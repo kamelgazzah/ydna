@@ -1,0 +1,16 @@
+# CLAUDE.md — ydna (Msaken DNA / YDNA)
+
+Lire d'abord :
+- [docs/claude/README.md](docs/claude/README.md) — reprise sur un nouveau PC
+- [docs/claude/INFRA.md](docs/claude/INFRA.md) — GitHub, Render, Neon, variables (sans secrets)
+- [docs/claude/memory/](docs/claude/memory/) — contexte, préférences et règles de travail
+- [docs/PROPOSITION_ARCHITECTURE.md](docs/PROPOSITION_ARCHITECTURE.md) — architecture cible et roadmap
+
+Règles essentielles :
+- Répondre en français. Nom : « Kamel El Gazzah ».
+- Expliquer le plan et attendre la validation avant tout changement structurel ; commit/push seulement sur demande.
+- Commits : `git -c user.name="Kamel El Gazzah" -c user.email="kamelgazzah@gmail.com" commit …`
+- Ne jamais committer `.env`, `.env.*` (sauf `.env.example`), `.neon`. Dépôt **public** : aucun secret, aucune donnée personnelle.
+- Ne jamais utiliser de vraies données ADN pendant le développement : données fictives uniquement.
+- Tester sur la base Docker locale, pas sur Neon (production).
+- Tenir `docs/claude/` à jour quand le contexte ou l'infrastructure change.

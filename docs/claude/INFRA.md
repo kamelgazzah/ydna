@@ -1,0 +1,81 @@
+# Infrastructure — référence complète (sans secrets)
+
+État au 5 décembre 2026.
+
+## GitHub
+| Dépôt | Contenu | Publication |
+|---|---|---|
+| [kamelgazzah/dna](https://github.com/kamelgazzah/dna) (public) | Site statique HTML/CSS/JS, 5 langues | GitHub Pages → https://kamelgazzah.github.io/dna/ (branche `main`, racine) |
+| [kamelgazzah/ydna](https://github.com/kamelgazzah/ydna) (public) | Application React + Node + PostgreSQL | Render (déploiement à chaque push sur `main`) |
+
+Identité des commits : `Kamel El Gazzah <kamelgazzah@gmail.com>`.
+
+## Render (hébergement de l'app)
+| Élément | Valeur |
+|---|---|
+| Service | `ydna` — Web Service Node, offre **Free**, région **Frankfurt** |
+| URL | https://ydna.onrender.com |
+| Blueprint | `ydna` — ID `exs-dca5c7brjlhs738rvj20`, défini par [`render.yaml`](../../render.yaml) |
+| Build / Start | `npm ci --include=dev && npm run build` / `npm start` |
+| Health check | `/api/health` |
+
+Variables d'environnement du service :
+| Variable | Valeur / source |
+|---|---|
+| `NODE_VERSION` | `22` |
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | 🔒 chaîne Neon (pooled) — console Neon → Connect |
+| `BETTER_AUTH_SECRET` | 🔒 généré par Render — ne pas modifier |
+| `BETTER_AUTH_URL` | `https://ydna.onrender.com` |
+| `ALLOWED_EMAILS` | `kamelgazzah@gmail.com` |
+| `CORS_ORIGINS` | `https://kamelgazzah.github.io` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides pour l'instant (Google non configuré) |
+
+Recréer le service de zéro : Render → **New → Blueprint** → dépôt `kamelgazzah/ydna` → renseigner les variables 🔒.
+
+## Neon (PostgreSQL)
+| Élément | Valeur |
+|---|---|
+| Organisation | `org-rapid-queen-96432508` |
+| Projet | `ydna` — ID `cold-recipe-48144237` |
+| Région | `aws-eu-central-1` (Frankfurt) |
+| Branche | `main` (production) |
+| Console | https://console.neon.tech/app/projects/cold-recipe-48144237/ |
+| Base / rôle | `neondb` / `neondb_owner` |
+
+Lier un nouveau PC (écrit `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_*` dans `.env` et crée `.neon`, ignoré par git) :
+```bash
+npm i -g neon@latest
+neon login
+neon init -y --agent claude-code --org-id org-rapid-queen-96432508 --project-id cold-recipe-48144237 --no-config
+```
+
+Tables : créées automatiquement au démarrage de l'app (Better Auth : `user`, `session`, `account`, `verification` ; app : `visits`).
+Sauvegarde : l'offre gratuite Neon garde un historique de restauration limité (quelques heures) ; prévoir un `pg_dump` régulier avant toute donnée importante.
+
+## Google Sheets (suivi des visites — transition)
+- Script Apps Script déployé en application web ; URL `…/exec` dans `dna/js/track.js` (`SHEETS_ENDPOINT`).
+- Code source du script : `dna/tracking/apps-script.gs`, mode d'emploi : `dna/tracking/README.md`.
+- À terme : passer `SHEETS_ENDPOINT` à `""` quand le tableau de bord ydna suffit.
+
+## Suivi des visites (ydna)
+- Le site statique envoie chaque page vue à `POST https://ydna.onrender.com/api/visits` (corps JSON en `text/plain`).
+- Tableau de bord : https://ydna.onrender.com/dashboard (compte autorisé uniquement).
+- Désactiver le comptage sur son navigateur : ouvrir une page avec `?notrack` (annuler : `?track`).
+- Conservation : 365 jours (`VISIT_RETENTION_DAYS`), purge automatique quotidienne.
+
+## Google Analytics
+Balise `G-M5R0HK2H98` sur les pages du site statique (`js/analytics.js` + gtag).
+
+## Docker (base locale de test)
+```bash
+docker run -d --name dna-pg -e POSTGRES_PASSWORD=dnalocal -e POSTGRES_DB=dna \
+  -p 55432:5432 -v dna-pg-data:/var/lib/postgresql/data --restart unless-stopped postgres:17-alpine
+```
+Fichier `.env.local-docker` (non versionné) = `.env` avec
+`DATABASE_URL=postgresql://postgres:dnalocal@localhost:55432/dna`, puis :
+`node --env-file=.env.local-docker server/index.js`.
+(Mot de passe purement local, sans valeur en dehors de ce conteneur.)
+
+## Outils du site statique
+Les scripts Python qui ont généré/patché les pages multilingues sont dans `dna/tools/` (voir son README).

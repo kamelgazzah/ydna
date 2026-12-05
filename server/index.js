@@ -29,8 +29,9 @@ app.get("/{*any}", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 
 // Errors: never leak internals
 app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: "server error" });
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;  // e.g. 400 bad JSON, 413 too large
+  if (status === 500) console.error(err);
+  res.status(status).json({ error: status === 500 ? "server error" : "bad request" });
 });
 
 await migrateAuth();

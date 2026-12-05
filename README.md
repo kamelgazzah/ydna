@@ -1,4 +1,4 @@
-# dna-app — Espace dynamique Msaken DNA
+# ydna — Espace dynamique Msaken DNA
 
 Partie dynamique du site [kamelgazzah.github.io/dna](https://kamelgazzah.github.io/dna/) (qui reste statique sur GitHub Pages).
 
@@ -21,9 +21,9 @@ Les tables (Better Auth + `visits`) sont créées automatiquement au démarrage.
 ## Mise en ligne (gratuit) — une seule fois
 
 ### 1. GitHub
-Créer le dépôt **vide** `kamelgazzah/dna-app` (sans README), puis :
+Créer le dépôt **vide** `kamelgazzah/ydna` (sans README), puis :
 ```bash
-git remote add origin https://github.com/kamelgazzah/dna-app.git
+git remote add origin https://github.com/kamelgazzah/ydna.git
 git push -u origin main
 ```
 
@@ -33,12 +33,12 @@ git push -u origin main
 
 ### 3. Render (hébergement)
 1. <https://render.com> → *Sign up* avec GitHub.
-2. *New* → **Blueprint** → choisir le dépôt `dna-app` (le fichier `render.yaml` est lu).
+2. *New* → **Blueprint** → choisir le dépôt `ydna` (le fichier `render.yaml` est lu).
 3. Renseigner les variables demandées :
    - `DATABASE_URL` : celle de Neon
-   - `BETTER_AUTH_URL` : `https://dna-app.onrender.com` (l'adresse affichée par Render)
+   - `BETTER_AUTH_URL` : `https://ydna.onrender.com` (l'adresse affichée par Render)
    - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` : laisser vide pour l'instant (étape 4)
-4. *Apply*. Après le build, le site est en ligne sur `https://dna-app.onrender.com`.
+4. *Apply*. Après le build, le site est en ligne sur `https://ydna.onrender.com`.
 5. Aller sur `/login` → **Créer mon compte** avec `kamelgazzah@gmail.com`.
 
 > Offre gratuite : le service s'endort après 15 min sans visite ; le premier accès prend ~30–50 s.
@@ -46,8 +46,8 @@ git push -u origin main
 ### 4. Connexion Google (optionnel)
 1. <https://console.cloud.google.com> → nouveau projet → *APIs & Services* → *OAuth consent screen* (External, nom de l'app, votre e-mail).
 2. *Credentials* → *Create credentials* → **OAuth client ID** → *Web application*.
-   - *Authorized JavaScript origins* : `https://dna-app.onrender.com`
-   - *Authorized redirect URIs* : `https://dna-app.onrender.com/api/auth/callback/google`
+   - *Authorized JavaScript origins* : `https://ydna.onrender.com`
+   - *Authorized redirect URIs* : `https://ydna.onrender.com/api/auth/callback/google`
 3. Copier l'ID et le secret dans Render (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) → le service redémarre et le bouton « Continuer avec Google » apparaît.
 
 ## API

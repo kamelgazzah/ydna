@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { fromNodeHeaders } from "better-auth/node";
@@ -14,8 +14,11 @@ const clip = (v, n) => String(v ?? "").slice(0, n);
 const recordCors = cors({ origin: config.corsOrigins, methods: ["POST"] });
 const recordLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
 
+// text/plain too: the static site sends a "simple" request (no CORS preflight, one round trip)
+const recordBody = express.json({ type: ["application/json", "text/plain"], limit: "10kb" });
+
 visits.options("/visits", recordCors);
-visits.post("/visits", recordCors, recordLimit, async (req, res) => {
+visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => {
   const d = req.body || {};
   const page = clip(d.page, 120);
   if (!/^[\w-]+\.html$/.test(page)) return res.status(400).json({ error: "invalid page" });

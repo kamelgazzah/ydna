@@ -1,0 +1,30 @@
+# Render Blueprint — one free web service (React build + Node API)
+# The database is on Neon (free): paste its URL into DATABASE_URL.
+services:
+  - type: web
+    name: dna-app
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL
+        sync: false          # e.g. https://dna-app.onrender.com
+      - key: ALLOWED_EMAILS
+        value: kamelgazzah@gmail.com
+      - key: CORS_ORIGINS
+        value: https://kamelgazzah.github.io
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

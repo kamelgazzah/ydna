@@ -46,12 +46,20 @@ Si vous ouvrez un autre dossier, lancez une première fois Claude Code dedans, r
 
 Même sans cette étape, le fichier [`CLAUDE.md`](../../CLAUDE.md) à la racine du dépôt est lu automatiquement par Claude Code et renvoie vers ce dossier.
 
-## 5. Contenu du dossier
+## 5. Versions et mise en ligne
+- `npm ci` / `npm install` active automatiquement le hook `.githooks/pre-push` : **un push sur `main` sans nouvelle version est refusé**.
+- Pendant le travail : noter les changements sous `## [Non publié]` dans `docs/CHANGELOG.md`.
+- Avant chaque push : `npm run release` (correction), `npm run release -- minor` (fonctionnalité) ou `-- major`, mettre à jour les statuts de `docs/ROADMAP.md`, puis commit `release: vX.Y.Z` et push → Render redéploie (3 à 5 min). Vérifier : `https://ydna.onrender.com/api/health` renvoie la nouvelle version.
+- La roadmap et le changelog s'affichent dans l'application : **Administration** (compte admin kamelgazzah@gmail.com uniquement).
+
+## 6. Contenu du dossier
 | Fichier | Rôle |
 |---|---|
 | [INFRA.md](INFRA.md) | GitHub, Render, Neon, Google Sheets, Docker : identifiants, réglages, variables |
-| [memory/](memory/) | Copie de la mémoire Claude Code (profil, règles de travail, état du projet) |
-| [../PROPOSITION_ARCHITECTURE.md](../PROPOSITION_ARCHITECTURE.md) | Proposition d'architecture et roadmap YDNA (en attente de validation) |
+| [memory/](memory/) | Copie de la mémoire Claude Code (profil, règles de travail, état du projet, versioning) |
+| [../ROADMAP.md](../ROADMAP.md) | Roadmap détaillée (dont la spécification du module Arbre généalogique) et décisions |
+| [../CHANGELOG.md](../CHANGELOG.md) | Historique des versions |
+| [../PROPOSITION_ARCHITECTURE.md](../PROPOSITION_ARCHITECTURE.md) | Proposition d'architecture cible |
 
-## 6. Garder ce dossier à jour
+## 7. Garder ce dossier à jour
 À chaque évolution importante (nouvelle mémoire, changement d'infrastructure), mettre à jour `docs/claude/` et pousser.

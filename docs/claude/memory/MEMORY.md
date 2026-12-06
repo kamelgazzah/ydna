@@ -2,5 +2,6 @@
 - [Explain before acting](explain-before-acting.md) — present plan, wait for "oui"; push only when asked
 - [Git identity](git-identity.md) — commit as Kamel El Gazzah / kamelgazzah@gmail.com, never work email
 - [Repos & hosting](project-repos-hosting.md) — dna (GitHub Pages), ydna (Render + Neon), tracking transition
-- [YDNA v2 plan](ydna-v2-plan.md) — Msaken DNA + YDNA General proposal, awaiting validation
+- [YDNA v2 plan](ydna-v2-plan.md) — roadmap order, V0.2.0 live, family tree decisions (all settled)
 - [Charter: genetic data](charter-genetic-data.md) — no real DNA data; ask before risky sources
+- [Versioning & release](versioning-release.md) — every ydna push: npm run release, pre-push guard

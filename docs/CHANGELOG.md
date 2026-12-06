@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.2.1] — 2026-12-06
+
+### Modifié
+- Roadmap, module Arbre généalogique : décisions intégrées (accès après validation, un arbre par famille, personnes vivantes masquées sauf consentement, import CSV SQL Server et JSON de l'arbre actuel) ; plan de reprise de l'arbre existant (§H) ; l'admin tranche les revendications concurrentes ; un membre ne voit que l'arbre de sa famille.
+- Documentation de reprise sur un autre PC (`docs/claude/`) mise à jour : V0.2, versioning, administration, module Arbre.
+
 ## [0.2.0] — 2026-12-06
 
 ### Ajouté

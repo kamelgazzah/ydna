@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.2.0**
+**Version actuelle : V0.2.1**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -52,13 +52,17 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 - **Noms en double écriture** : chaque nom peut être saisi en **latin et/ou en arabe** ; au moins une des deux écritures est obligatoire. L'affichage bascule entre latin, arabe (RTL) ou les deux.
 - **Rien n'entre dans l'arbre final sans validation de l'admin.** Les saisies des utilisateurs restent des *propositions*.
 - **Aucune donnée inventée** : chaque information garde sa source (déclaration d'un utilisateur, import, document) et son auteur.
-- **Accès** : la page est liée depuis le site public, mais son contenu est réservé aux utilisateurs authentifiés.
+- **Accès** : la page est liée depuis le site public, mais son contenu est réservé aux utilisateurs authentifiés **et validés** par l'admin (décision du 2026-12-06).
+- **Un arbre par famille** : chaque personne appartient à une famille (`tree.family`), par exemple *Gazzah*. Le nom de famille d'une personne est celui de son arbre, sauf mention contraire.
+- **Personnes vivantes masquées** : une personne vivante n'est affichée en détail que si elle a donné son consentement ; sinon elle apparaît comme « Personne vivante » (position dans l'arbre conservée, aucun détail).
 
 ### §A — Modèle de données (schéma PostgreSQL `tree`)
 
 | Table | Rôle | Colonnes principales |
 |---|---|---|
-| `tree.person` | Une personne de l'arbre validé | `id` (UUID), `external_id` (id d'origine à l'import, unique par lot), `given_name_lat`, `given_name_ar`, `family_name_lat`, `family_name_ar`, `nickname` (*laqab*), `sex`, `father_id` → `person`, `mother_id` → `person` (facultatif), `mother_given_name` / `mother_family_name` (si la mère n'a pas de fiche), `birth_year`, `birth_year_approx`, `death_year`, `is_living`, `locality`, `branch` (branche / tribu, facultatif), `notes`, `photo_key`, `source`, `created_by`, `updated_by`, `created_at`, `updated_at`, `row_version` (contrôle des modifications concurrentes) |
+| `tree.family` | Un arbre = une famille | `id`, `slug` (ex. `gazzah`), `name_lat`, `name_ar`, `locality`, `description`, `root_person_id`, `created_at` |
+| `tree.consent` | Consentement des personnes vivantes | `person_id`, `user_id` (la personne elle-même), `scope` (nom, dates, photo), `given_at`, `withdrawn_at` |
+| `tree.person` | Une personne de l'arbre validé (+ `family_id` → `family`, `consent_status`) | `id` (UUID), `external_id` (id d'origine à l'import, unique par lot), `given_name_lat`, `given_name_ar`, `family_name_lat`, `family_name_ar`, `nickname` (*laqab*), `sex`, `father_id` → `person`, `mother_id` → `person` (facultatif), `mother_given_name` / `mother_family_name` (si la mère n'a pas de fiche), `birth_year`, `birth_year_approx`, `death_year`, `is_living`, `locality`, `branch` (branche / tribu, facultatif), `notes`, `photo_key`, `source`, `created_by`, `updated_by`, `created_at`, `updated_at`, `row_version` (contrôle des modifications concurrentes) |
 | `tree.person` (recherche) | Recherche tolérante | colonnes générées `search_lat` (minuscules, sans accents) et `search_ar` (arabe normalisé : sans voyelles brèves, alef/ya/ta marbuta unifiés) + index trigrammes (`pg_trgm`) |
 | `tree.user_person` | Lien compte ↔ fiche | `user_id`, `person_id`, `status` (proposé / confirmé). Une fiche est réclamée par un seul compte. |
 | `tree.submission` | Proposition d'un utilisateur | `id`, `user_id`, `status` (`pending`, `needs_info`, `approved`, `rejected`), `payload` JSONB (la chaîne déclarée : soi, père, grand-père, ancêtres connus, mère, localité, notes), `matches` JSONB (doublons suggérés), `review_note`, `reviewed_by`, `submitted_at`, `decided_at` |
@@ -68,11 +72,11 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression interdite d'une personne qui a des enfants, sauf rattachement des enfants ou suppression de la branche confirmée ; requêtes d'ascendance et de descendance par CTE récursives, index sur `father_id`.
 
 ### §B — Parcours utilisateur « Ma lignée » (première connexion)
-1. À la première connexion, l'accès aux arbres est bloqué tant que le formulaire n'est pas rempli.
+1. À la première connexion, l'accès aux arbres est bloqué tant que le formulaire n'est pas rempli **et validé par l'admin**. L'utilisateur choisit d'abord sa famille (ou en propose une nouvelle).
 2. Saisie, en latin et/ou en arabe : **prénom**, **nom de famille**, **prénom du père**, **prénom du grand-père**, puis **ancêtres connus** (liste qui remonte génération par génération), et en option la mère, la localité, la branche ou tribu, les dates approximatives, une note et des sources.
-3. Case de consentement : publication des noms dans l'arbre réservé aux membres.
-4. Envoi → soumission « en attente ». L'utilisateur voit son statut (en attente, informations demandées, validée, refusée) et le message de l'admin.
-5. **À trancher** : la consultation est-elle ouverte dès l'envoi du formulaire (proposé) ou seulement après validation ?
+3. Consentement : l'utilisateur accepte (ou non) que sa propre fiche soit visible des membres validés ; il ne peut consentir que pour lui-même.
+4. Envoi → soumission « en attente ». L'utilisateur voit son statut (en attente, informations demandées, validée, refusée) et le message de l'admin ; il est notifié par e-mail à la décision.
+5. Après validation : accès en lecture à **l'arbre de sa famille uniquement** (décisions 1 et 6 du 2026-12-06).
 
 ### §C — Administration de l'arbre
 - **File de validation** : liste des soumissions ; vue comparée « déclaré » / « déjà dans l'arbre » ; doublons suggérés par similarité de noms (latin et arabe) et de lignée (même père ou même grand-père) ; actions *Rattacher à une fiche existante*, *Créer les fiches manquantes*, *Demander des précisions*, *Refuser*. La validation insère les personnes et crée le lien compte ↔ fiche.
@@ -81,7 +85,8 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 - Ces droits sont réservés à l'admin (le rôle `dataadmin` pourra en recevoir une partie).
 
 ### §D — Import en masse (démarrage avec des données existantes)
-- Formats : **CSV et Excel** (GEDCOM plus tard).
+- Formats : **CSV** exporté de SQL Server (UTF-8, séparateur `,` ou `;` détecté automatiquement, arabe conservé), **JSON de l'arbre actuel** (format `data/<famille>.json` du site *msaken*), Excel ensuite, GEDCOM plus tard.
+- Chaque import vise **une famille** (créée au besoin).
 - Colonnes **obligatoires** : `id`, `prenom`, `nom`, `id_pere` (vide pour les ancêtres racines).
 - Colonnes **facultatives** : `prenom_ar`, `nom_ar`, `surnom`, `sexe`, `mere_prenom`, `mere_nom`, `id_mere`, `naissance`, `deces`, `vivant`, `localite`, `branche`, `notes`, `source`, `photo` (nom de fichier dans un ZIP joint, ou URL).
 - Déroulé : dépôt du fichier → **analyse à blanc** avec rapport (ids en double, `id_pere` inconnu, cycles, plusieurs racines, champs obligatoires manquants) → aperçu de l'arbre → import dans une transaction unique → lot annulable.
@@ -105,12 +110,21 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 - Droit de rectification et de retrait sur simple demande ; chaque modification est journalisée.
 - Le lien futur entre l'arbre et les résultats ADN relèvera du lot Conformité (données sensibles).
 
-### Points à clarifier
-1. Accès aux arbres dès l'envoi du formulaire ou seulement après validation ?
-2. Un seul grand arbre (M'saken) ou plusieurs arbres (par famille ou tribu) dès le départ ?
-3. Les membres voient-ils les personnes vivantes en détail, ou seulement les défunts ?
-4. Format exact du fichier existant à importer (CSV, Excel, autre) et volume approximatif.
-5. Que faire si plusieurs comptes réclament la même personne ?
+### §H — Reprise de l'arbre existant (site *msaken*)
+- Source actuelle : `kamelgazzah.github.io/msaken/msaken_tree.html?tree=<famille>` (Treant.js), données dans `data/<famille>.json` ; données maîtres dans SQL Server.
+- Constat (famille *gazzah*, analyse de structure le 2026-12-06) : **1 146 personnes**, **2 racines** ; champs `id`, `nom` (latin et/ou arabe dans un même champ), `genre`, `id_pere`, `photourl`, `comments` ; des fiches détaillées existent aussi sous `popups/`.
+- Correspondance d'import : `id` → `external_id`, `nom` → découpé automatiquement en `given_name_lat` / `given_name_ar` selon l'écriture (à vérifier dans l'aperçu), `genre` → `sex`, `id_pere` → `father_id`, `photourl` → photo (copiée vers le stockage d'objets), `comments` → `notes`. Les fiches `popups/` pourront être reprises dans un second temps.
+- Statut « vivant » : absent des données actuelles → **toutes les personnes importées sont considérées comme potentiellement vivantes et masquées** tant que l'admin ne les a pas marquées comme décédées ou qu'elles n'ont pas consenti. Prévoir un outil de marquage en masse (par génération ou par date).
+- ⚠️ L'arbre actuel du site *msaken* est **public** et montre des personnes vivantes sans consentement : prévoir de le restreindre ou de le retirer une fois le nouvel arbre en service.
+
+### Décisions (2026-12-06)
+1. Accès aux arbres **après validation** de l'admin.
+2. **Un arbre par famille**.
+3. Personnes vivantes : **non visibles** pour le moment, sauf consentement de la personne concernée.
+4. Import : l'admin exporte ses données SQL Server en **CSV** ; le JSON de l'arbre actuel sera aussi accepté.
+
+5. Plusieurs comptes réclament la même personne : **l'admin tranche** dans la file de validation (les demandes concurrentes y sont signalées côte à côte).
+6. Visibilité : un membre validé voit **uniquement l'arbre de sa famille** (celle de sa fiche validée). L'admin voit tous les arbres.
 
 ---
 
@@ -125,3 +139,5 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 | 2026-12-06 | Développement : uniquement des données ADN fictives (données sensibles, RGPD art. 9). |
 | 2026-12-06 | Nouveau module **Arbre généalogique** demandé par l'admin, planifié en V0.4 → V0.7 juste après les comptes (V0.3). Les lots suivants sont renumérotés (langues V0.8, migration Msaken V0.9, conformité V0.10, référentiels V0.11, kits V0.12). Non développé à ce stade. |
 | 2026-12-06 | Un module `tree` s'ajoute aux modules de l'architecture cible (schéma PostgreSQL `tree`). |
+| 2026-12-06 | Arbre : accès après validation ; un arbre par famille ; vivants masqués sauf consentement ; import CSV (SQL Server) + JSON de l'arbre actuel (1 146 personnes pour *gazzah*). |
+| 2026-12-06 | Arbre : l'admin tranche les revendications concurrentes d'une même personne ; un membre ne voit que l'arbre de sa famille. Toutes les questions du module sont tranchées. |

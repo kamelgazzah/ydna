@@ -4,7 +4,8 @@ Lire d'abord :
 - [docs/claude/README.md](docs/claude/README.md) — reprise sur un nouveau PC
 - [docs/claude/INFRA.md](docs/claude/INFRA.md) — GitHub, Render, Neon, variables (sans secrets)
 - [docs/claude/memory/](docs/claude/memory/) — contexte, préférences et règles de travail
-- [docs/PROPOSITION_ARCHITECTURE.md](docs/PROPOSITION_ARCHITECTURE.md) — architecture cible et roadmap
+- [docs/ROADMAP.md](docs/ROADMAP.md) et [docs/CHANGELOG.md](docs/CHANGELOG.md) — roadmap détaillée (module Arbre inclus), décisions, versions
+- [docs/PROPOSITION_ARCHITECTURE.md](docs/PROPOSITION_ARCHITECTURE.md) — architecture cible
 
 Règles essentielles :
 - Répondre en français. Nom : « Kamel El Gazzah ».

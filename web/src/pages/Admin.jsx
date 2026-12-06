@@ -5,11 +5,12 @@ import { APP_VERSION } from "../lib/version.js";
 const TABS = [
   { id: "roadmap", label: "Roadmap" },
   { id: "changelog", label: "Changelog" },
+  { id: "manuel", label: "Manuel technique" },
   { id: "smtp", label: "E-mail (SMTP)" },
 ];
 
 export default function Admin() {
-  const [tab, setTab] = useState(() => (location.hash.slice(1) in { roadmap: 1, changelog: 1, smtp: 1 } ? location.hash.slice(1) : "roadmap"));
+  const [tab, setTab] = useState(() => (TABS.some(t => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "roadmap"));
   const choose = id => { setTab(id); history.replaceState(null, "", `#${id}`); };
 
   return (

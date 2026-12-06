@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.2.1**
+**Version actuelle : V0.2.2**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 

@@ -59,6 +59,7 @@ Même sans cette étape, le fichier [`CLAUDE.md`](../../CLAUDE.md) à la racine 
 | [memory/](memory/) | Copie de la mémoire Claude Code (profil, règles de travail, état du projet, versioning) |
 | [../ROADMAP.md](../ROADMAP.md) | Roadmap détaillée (dont la spécification du module Arbre généalogique) et décisions |
 | [../CHANGELOG.md](../CHANGELOG.md) | Historique des versions |
+| [../MANUEL_ADMIN_TECHNIQUE.md](../MANUEL_ADMIN_TECHNIQUE.md) | Manuel d'administration technique (Render, Neon, GitHub, gouvernance, incidents) — aussi dans Administration → Manuel technique |
 | [../PROPOSITION_ARCHITECTURE.md](../PROPOSITION_ARCHITECTURE.md) | Proposition d'architecture cible |
 
 ## 7. Garder ce dossier à jour

@@ -5,6 +5,7 @@ Lire d'abord :
 - [docs/claude/INFRA.md](docs/claude/INFRA.md) — GitHub, Render, Neon, variables (sans secrets)
 - [docs/claude/memory/](docs/claude/memory/) — contexte, préférences et règles de travail
 - [docs/ROADMAP.md](docs/ROADMAP.md) et [docs/CHANGELOG.md](docs/CHANGELOG.md) — roadmap détaillée (module Arbre inclus), décisions, versions
+- [docs/MANUEL_ADMIN_TECHNIQUE.md](docs/MANUEL_ADMIN_TECHNIQUE.md) — manuel d'administration technique (à tenir à jour quand l'infrastructure change)
 - [docs/PROPOSITION_ARCHITECTURE.md](docs/PROPOSITION_ARCHITECTURE.md) — architecture cible
 
 Règles essentielles :

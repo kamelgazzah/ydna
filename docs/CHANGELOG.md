@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.2.2] — 2026-12-06
+
+### Ajouté
+- **Manuel d'administration technique** (`docs/MANUEL_ADMIN_TECHNIQUE.md`) : Render, Neon, GitHub (création, paramétrage, inspection, sauvegardes, rotation des secrets), gouvernance de l'application (rôles, versions, données, incidents, contrôles périodiques), services Google, liens rapides.
+- Onglet **Manuel technique** dans Administration (admin uniquement).
+
+### Modifié
+- Documents affichés dans Administration : les liens relatifs renvoient vers GitHub et s'ouvrent dans un nouvel onglet.
+
 ## [0.2.1] — 2026-12-06
 
 ### Modifié

@@ -11,14 +11,23 @@ export const admin = Router();
 admin.use("/admin", requireAdmin);            // every /api/admin/* route: admin role, checked server-side
 
 // ---- Roadmap & changelog (Markdown files in docs/, rendered for the admin only) ----
-const DOCS = { roadmap: "ROADMAP.md", changelog: "CHANGELOG.md" };
+const DOCS = { roadmap: "ROADMAP.md", changelog: "CHANGELOG.md", manuel: "MANUEL_ADMIN_TECHNIQUE.md" };
 
 admin.get("/admin/docs/:name", async (req, res) => {
   const file = DOCS[req.params.name];
   if (!file) return res.status(404).json({ error: "not found" });
   const md = await readFile(new URL(`../docs/${file}`, import.meta.url), "utf8");
-  res.json({ name: req.params.name, version: VERSION, html: marked.parse(md) });
+  res.json({ name: req.params.name, version: VERSION, html: fixLinks(marked.parse(md)) });
 });
+
+// Relative links between docs (e.g. "ROADMAP.md", "../render.yaml") point to GitHub; every link opens in a new tab.
+const REPO_DOCS = "https://github.com/kamelgazzah/ydna/blob/main/docs/";
+function fixLinks(html) {
+  return html.replace(/<a href="([^"]+)"/g, (_m, href) => {
+    const abs = /^(https?:|mailto:|#)/.test(href) ? href : new URL(href, REPO_DOCS).href;
+    return abs.startsWith("#") ? `<a href="${abs}"` : `<a href="${abs}" target="_blank" rel="noopener noreferrer"`;
+  });
+}
 
 // ---- SMTP settings ----
 admin.get("/admin/smtp", async (_req, res) => res.json(await getSmtpPublic()));

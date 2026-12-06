@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { APP_VERSION } from "../lib/version.js";
 import EmailSettings from "../components/admin/EmailSettings.jsx";
 import UsersAdmin from "../components/admin/UsersAdmin.jsx";
@@ -14,23 +15,24 @@ const TABS = [
 ];
 
 export default function Admin() {
-  const [tab, setTab] = useState(() => (TABS.some(t => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "users"));
+  const { t } = useTranslation();
+  const [tab, setTab] = useState(() => (TABS.some(x => x.id === location.hash.slice(1)) ? location.hash.slice(1) : "users"));
   const choose = id => { setTab(id); history.replaceState(null, "", `/admin#${id}`); };
 
   return (
     <section className="container page">
       <div className="admin-head">
         <div>
-          <p className="kicker">Administration</p>
-          <h1>Pilotage de la plateforme</h1>
+          <p className="kicker">{t("Administration")}</p>
+          <h1>{t("Pilotage de la plateforme")}</h1>
         </div>
-        <span className="version-pill">YDNA {APP_VERSION}</span>
+        <span className="version-pill" dir="ltr">YDNA {APP_VERSION}</span>
       </div>
 
       <div className="tabs" role="tablist">
-        {TABS.map(t => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "tab active" : "tab"}
-                  onClick={() => choose(t.id)}>{t.label}</button>
+        {TABS.map(x => (
+          <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab active" : "tab"}
+                  onClick={() => choose(x.id)}>{t(x.label)}</button>
         ))}
       </div>
 
@@ -40,6 +42,7 @@ export default function Admin() {
 }
 
 function MarkdownDoc({ name }) {
+  const { t, i18n } = useTranslation();
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -49,8 +52,13 @@ function MarkdownDoc({ name }) {
       .then(setDoc)
       .catch(s => setError(s === 403 ? "Accès réservé à l’administrateur." : "Document indisponible."));
   }, [name]);
-  if (error) return <p className="error">{error}</p>;
-  if (!doc) return <p className="muted">Chargement…</p>;
-  // Trusted content: Markdown files from the repository, rendered by the server, admin only
-  return <article className="card md" dangerouslySetInnerHTML={{ __html: doc.html }} />;
+  if (error) return <p className="error">{t(error)}</p>;
+  if (!doc) return <p className="muted">{t("Chargement…")}</p>;
+  // Trusted content: Markdown files from the repository, rendered by the server, admin only. Written in French.
+  return (
+    <>
+      {i18n.language !== "fr" && <p className="muted small">{t("Ce document de pilotage est rédigé en français.")}</p>}
+      <article className="card md" dir="ltr" lang="fr" dangerouslySetInnerHTML={{ __html: doc.html }} />
+    </>
+  );
 }

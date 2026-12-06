@@ -296,12 +296,25 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Noms latins** : générés automatiquement (signe ≈ sur la fiche) ; corriger sur la fiche (**Modifier** → Prénom latin) ; laisser vide pour revenir à l'automatique.
 - **Vivants / décédés** : à l'import, présumé décédé si ≥ 4 générations de descendants, décès mentionné dans les notes ou date ancienne ; sinon statut « inconnu » = **masqué** pour les membres. Compléter avec **Modifier** → Statut, ou **Décédé + ascendants** (la personne et toute sa lignée paternelle). Un vivant n'est affiché qu'avec la case **Consentement**.
 - **Accès des membres** : créer le compte (Utilisateurs), puis **Accès des membres** → choisir le membre et la famille → **Donner l'accès**. Retirer à tout moment ; supprimer un compte supprime ses accès.
+- **Éditer l'arbre (V0.5.0)** : page **Arbre généalogique**, sélectionner la personne (clic ou recherche), puis les boutons de sa fiche :
+  - **+ Enfant** / **+ Frère / sœur** : prénom arabe obligatoire (latin automatique si vide). Une personne ajoutée a le statut « inconnu » (masquée pour les membres) tant que Statut ou Consentement n'est pas renseigné. Sur une racine, « + Frère / sœur » crée une nouvelle racine.
+  - **Changer le père** : rechercher le nouveau père ; la personne part **avec toute sa descendance**. Refusé si le père choisi est une femme ou un descendant de la personne (boucle). **Aucun père (racine)** détache la personne.
+  - **Supprimer** : seulement une personne **sans enfants** (rattacher d'abord les enfants ailleurs). Le contenu de la fiche est gardé dans `tree.change_log` (action `delete`). ⚠️ Une personne supprimée qui figure encore dans un fichier d'import (même `id` d'origine) serait recréée par un **réimport** de ce fichier.
+  - Un **ancêtre commun** à Msaken et El Gazzah est signalé sur la fiche : la modification apparaît dans les deux arbres.
+  - **Historique** : créations, modifications (champs changés), suppressions, « décédé + ascendants », avec date et auteur.
 - **Contrôles** : la page `/tree` affiche le nombre de personnes et de fiches masquées ; l'historique d'une fiche est dans `tree.change_log`.
+
+### 4.3 ter Langues de l'interface
+- Français (référence), anglais, arabe (de droite à gauche). Choix par l'utilisateur (en-tête FR · EN · ع, ou profil), mémorisé dans le navigateur.
+- Les textes sont dans `web/src/i18n/en.js` et `ar.js` ; la clé est le **texte français** lui-même (un texte non traduit s'affiche en français, jamais une clé brute). Les messages d'erreur du serveur sont écrits en français et traduits dans le navigateur.
+- **Avant chaque version** : `npm run i18n:check` liste les textes sans traduction (code de sortie 1 s'il en manque). Après tout nouveau texte dans l'interface, ajouter sa traduction dans les deux fichiers.
+- Roadmap, changelog et ce manuel restent en français (bandeau d'information dans les autres langues).
 - SQL utile :
   ```sql
   SELECT f.slug, count(*) FROM tree.family f JOIN tree.family_person fp ON fp.family_id = f.id GROUP BY 1;
   SELECT living, count(*) FROM tree.person GROUP BY 1;
   SELECT * FROM tree.change_log ORDER BY at DESC LIMIT 20;
+  SELECT changes FROM tree.change_log WHERE action = 'delete' ORDER BY at DESC;   -- fiches supprimées (contenu complet)
   ```
 
 ### 4.4 Versions et mise en production

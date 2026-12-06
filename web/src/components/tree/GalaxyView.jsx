@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { toHierarchy, lines, branchColorer, lineageIds, GOLD, SURFACE } from "../../lib/treeviz.js";
 
 // View 5 — 3D galaxy: every person is a star, generations are concentric shells; the selected lineage glows.
 // The 3D engine (three.js) is loaded only when this view is opened.
 export default function GalaxyView({ t, family, script, selected, onSelect }) {
+  const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), graph = useRef(null);
   const [status, setStatus] = useState("Chargement du moteur 3D…");
 
@@ -29,7 +31,7 @@ export default function GalaxyView({ t, family, script, selected, onSelect }) {
         .nodeLabel(n => {
           const s = document.createElement("div");
           s.className = "g3-tip";
-          s.textContent = `${lines(n.p, script).join(" · ")} — génération ${n.depth}`;
+          s.textContent = `${lines(n.p, script).join(" · ")} — ${tt("génération {{g}}", { g: n.depth })}`;
           return s.outerHTML;
         })
         .linkColor(() => "rgba(159,178,196,0.35)").linkWidth(0.4)
@@ -39,11 +41,11 @@ export default function GalaxyView({ t, family, script, selected, onSelect }) {
       graph.current = { g, nodes };
       setStatus("");
       setTimeout(() => g.zoomToFit(800, 40), 1800);
-    }).catch(e => setStatus(`Vue 3D indisponible : ${e.message}`));
+    }).catch(e => setStatus(tt("Vue 3D indisponible : {{msg}}", { msg: e.message })));
     const onResize = () => graph.current?.g.width(ref.current.clientWidth).height(ref.current.clientHeight);
     window.addEventListener("resize", onResize);
     return () => { disposed = true; window.removeEventListener("resize", onResize); graph.current?.g._destructor?.(); graph.current = null; };
-  }, [t, family, script]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function fly(n) {
     const g = graph.current?.g;
@@ -66,10 +68,10 @@ export default function GalaxyView({ t, family, script, selected, onSelect }) {
   return (
     <div className="viz-wrap galaxy">
       <div className="viz-tools">
-        <button className="btn btn-ghost btn-sm" onClick={() => graph.current?.g.zoomToFit(800, 40)}>Vue d’ensemble</button>
-        <span className="muted small">Chaque étoile est une personne · coquilles = générations · taille = descendants · glisser pour tourner, molette pour zoomer</span>
+        <button className="btn btn-ghost btn-sm" onClick={() => graph.current?.g.zoomToFit(800, 40)}>{tt("Vue d’ensemble")}</button>
+        <span className="muted small">{tt("Chaque étoile est une personne · coquilles = générations · taille = descendants · glisser pour tourner, molette pour zoomer")}</span>
       </div>
-      {status && <p className="g3-status muted">{status}</p>}
+      {status && <p className="g3-status muted">{tt(status)}</p>}
       <div ref={ref} className="viz g3" />
     </div>
   );

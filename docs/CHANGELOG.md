@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.0] — 2026-12-06
+
+### Ajouté
+- **Édition de l'arbre par l'admin**, depuis la fiche d'une personne : **+ Enfant**, **+ Frère / sœur** (ou nouvelle racine), **Changer le père** (recherche du nouveau père ; la personne est déplacée avec toute sa descendance ; une boucle — rattacher quelqu'un sous son propre descendant — est refusée par le serveur), **Supprimer** (seulement une personne sans enfants ; la fiche reste dans le journal des modifications), **Historique** des actions sur la fiche. Les vues se mettent à jour immédiatement, l'arbre garde ses branches ouvertes et se centre sur la personne ajoutée ou déplacée.
+- Avertissement sur la fiche d'un **ancêtre commun à plusieurs arbres** (Msaken et El Gazzah) : une modification apparaît dans chacun.
+- **Interface en français, anglais et arabe** : sélecteur de langue dans l'en-tête (FR · EN · ع) et dans le profil, choix mémorisé (sinon langue du navigateur) ; l'arabe s'affiche **de droite à gauche** sur toute l'application ; dates au format de la langue ; messages d'erreur du serveur traduits ; **liens de parenté** dans les trois langues (frère, oncle paternel, cousin germain… / brother, paternal uncle, 1st cousin… / أخ، عمّ، ابن عمّ…). Le lien « Site public » ouvre la page dans la même langue. Les documents de pilotage (roadmap, changelog, manuel) restent en français.
+- Contrôle des traductions : `npm run i18n:check` (liste les textes sans traduction anglaise ou arabe).
+
+### Modifié
+- Accueil : le bouton principal ouvre l'arbre généalogique (le tableau de bord est réservé à l'admin).
+- Lien de parenté : quand deux personnes n'ont pas d'ancêtre commun dans les données, seul ce constat est affiché.
+
 ## [0.4.0] — 2026-12-06
 
 ### Ajouté

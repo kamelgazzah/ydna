@@ -1,4 +1,7 @@
+import { tr } from "../i18n/index.js";
+
 // Small JSON helper for the app's own API (session cookie included).
+// Server messages are written in French: they are translated here with the interface dictionaries.
 export async function api(path, { method = "GET", body } = {}) {
   const r = await fetch(path, {
     method,
@@ -8,7 +11,10 @@ export async function api(path, { method = "GET", body } = {}) {
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const err = new Error(data.error || (data.errors || []).join(" · ") || data.message || `Erreur ${r.status}`);
+    const msg = data.error ? tr(data.error)
+      : (data.errors || []).length ? data.errors.map(e => tr(e)).join(" · ")
+      : data.message ? tr(data.message) : tr("Erreur {{status}}", { status: r.status });
+    const err = new Error(msg);
     Object.assign(err, { status: r.status, data });
     throw err;
   }

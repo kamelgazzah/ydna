@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { select, cluster, linkRadial, zoom, zoomIdentity } from "d3";
+import { useTranslation } from "react-i18next";
 import { toHierarchy, lines, clip, branchColorer, lineageIds, GOLD, SURFACE } from "../../lib/treeviz.js";
 
 // View 3 — radial "poster": every person on one circular tree, leaves labelled around; hover = lineage; PNG/SVG export.
 export default function PosterView({ t, family, script, selected, onSelect }) {
+  const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), api = useRef({});
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export default function PosterView({ t, family, script, selected, onSelect }) {
     c.append("circle").attr("r", 70).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
     c.append("text").attr("class", "ps-title-ar").attr("dy", "-0.15em").text(family?.nameAr || "");
     c.append("text").attr("class", "ps-title").attr("dy", "1.2em").text(family?.nameLat || family?.slug || "");
-    c.append("text").attr("class", "ps-sub").attr("dy", "2.9em").text(`${root.value} personnes`);
+    c.append("text").attr("class", "ps-sub").attr("dy", "2.9em").text(tt("{{n}} personnes", { n: root.value }));
 
     function highlight(id) {
       const ids = id ? lineageIds(t, id) : new Set();
@@ -69,7 +71,7 @@ export default function PosterView({ t, family, script, selected, onSelect }) {
     svg.call(z);
     api.current = { highlight, z, svg, selected };
     highlight(selected);
-  }, [t, family, script]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { api.current.selected = selected; api.current.highlight?.(selected); }, [selected]);
 
@@ -79,13 +81,13 @@ export default function PosterView({ t, family, script, selected, onSelect }) {
   return (
     <div className="viz-wrap poster">
       <div className="viz-tools">
-        <button className="btn btn-ghost btn-sm" onClick={reset}>Recentrer</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadPng(ref.current, `${name}.png`, 2))}>Exporter PNG</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadSvg(ref.current, `${name}.svg`))}>Exporter SVG (impression)</button>
-        <span className="muted small">Les personnes vivantes restent anonymes dans l’export.</span>
+        <button className="btn btn-ghost btn-sm" onClick={reset}>{tt("Recentrer")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadPng(ref.current, `${name}.png`, 2))}>{tt("Exporter PNG")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadSvg(ref.current, `${name}.svg`))}>{tt("Exporter SVG (impression)")}</button>
+        <span className="muted small">{tt("Les personnes vivantes restent anonymes dans l’export.")}</span>
       </div>
-      <svg ref={ref} className="viz poster-svg" role="img" aria-label="Arbre radial de toute la famille" />
-      <p className="viz-hint muted small">Survol : lignée jusqu’au centre · clic : fiche · molette : zoom</p>
+      <svg ref={ref} className="viz poster-svg" role="img" aria-label={tt("Arbre radial de toute la famille")} />
+      <p className="viz-hint muted small">{tt("Survol : lignée jusqu’au centre · clic : fiche · molette : zoom")}</p>
     </div>
   );
 }

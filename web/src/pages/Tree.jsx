@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { buildTree, ancestors, nameOf, lineage, searchKey } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
@@ -23,16 +24,19 @@ const VIEWS = [
 ];
 
 export default function Tree() {
+  const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const [params, setParams] = useSearchParams();
   const [families, setFamilies] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [script, setScript] = useState(() => localStorage.getItem("tree.script") || "both");
   const [expanded, setExpanded] = useState(new Set());
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === localStorage.getItem("tree.view")) ? localStorage.getItem("tree.view") : "graph"));
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
+  const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
   const slug = params.get("f") || families?.[0]?.slug;
   useEffect(() => { localStorage.setItem("tree.view", view); }, [view]);
 
@@ -73,55 +77,80 @@ export default function Tree() {
     setFocusReq(r => ({ id: p.id, n: (r?.n || 0) + 1 }));
     setTimeout(() => document.getElementById(`node-${p.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
   };
+  useEffect(() => {
+    if (pendingFocus && t?.byId.has(pendingFocus)) { focus(t.byId.get(pendingFocus)); setPendingFocus(null); }
+  }, [t, pendingFocus]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const selectPerson = p => setSelected(p.id);
   const toggle = id => setExpanded(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const expandAll = () => setExpanded(new Set(data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
   const collapse = () => setExpanded(new Set(t.roots.map(r => r.id)));
 
-  const onSaved = person => setData(d => ({ ...d, persons: d.persons.map(p => (p.id === person.id ? { ...p, ...person } : p)) }));
+  // Admin edits: update the local list (the tree and every view are rebuilt from it)
+  const onSaved = (person, moved) => {
+    setData(d => ({ ...d, persons: d.persons.map(p => (p.id === person.id ? { ...p, ...person } : p)) }));
+    if (moved) { setPendingFocus(person.id); setNotice(tt("Personne déplacée avec sa descendance.")); }
+  };
+  const onCreated = person => {
+    setData(d => ({ ...d, persons: [...d.persons, person] }));
+    setPendingFocus(person.id);
+    setNotice(tt("{{name}} a été ajouté(e) à l’arbre.", { name: person.nameLat || person.nameAr }));
+  };
+  const onDeleted = person => {
+    setData(d => ({ ...d, persons: d.persons.filter(p => p.id !== person.id) }));
+    setSelected(person.fatherId ?? null);
+    setNotice(tt("{{name}} a été supprimé(e) de l’arbre.", { name: person.nameLat || person.nameAr }));
+  };
+  useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(id); }, [notice]);
 
-  if (error) return <section className="container page"><h1>Arbre généalogique</h1><p className="error">{error}</p></section>;
-  if (!families) return <div className="center muted">Chargement…</div>;
+  if (error) return <section className="container page"><h1>{tt("Arbre généalogique")}</h1><p className="error">{error}</p></section>;
+  if (!families) return <div className="center muted">{tt("Chargement…")}</div>;
   if (!families.length) {
     return (
       <section className="container page">
-        <p className="kicker">Arbre généalogique</p>
-        <h1>Accès en attente</h1>
-        <div className="card"><p>Votre accès à l’arbre de votre famille n’a pas encore été validé par l’administrateur.</p>
-          <p className="muted small">Dès qu’il sera accordé, l’arbre apparaîtra sur cette page.</p></div>
+        <p className="kicker">{tt("Arbre généalogique")}</p>
+        <h1>{tt("Accès en attente")}</h1>
+        <div className="card"><p>{tt("Votre accès à l’arbre de votre famille n’a pas encore été validé par l’administrateur.")}</p>
+          <p className="muted small">{tt("Dès qu’il sera accordé, l’arbre apparaîtra sur cette page.")}</p></div>
       </section>
     );
   }
 
   const sel = selected && t?.byId.get(selected);
   const fam = families.find(f => f.slug === slug);
+  const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
+  const card = sel
+    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} />
+    : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
     <section className="container page tree-page">
       <div className="admin-head">
         <div>
-          <p className="kicker">Arbre généalogique</p>
-          <h1>{fam?.nameLat || slug} {fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>}</h1>
+          <p className="kicker">{tt("Arbre généalogique")}</p>
+          <h1>{i18n.language === "ar"
+            ? <>{fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>} <bdi dir="ltr">{fam?.nameLat || slug}</bdi></>
+            : <><bdi>{fam?.nameLat || slug}</bdi> {fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>}</>}</h1>
         </div>
         {families.length > 1 && (
-          <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label="Famille">
-            {families.map(f => <option key={f.slug} value={f.slug}>{f.nameLat || f.slug}</option>)}
+          <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label={tt("Famille")}>
+            {families.map(f => <option key={f.slug} value={f.slug}>{famName(f)}</option>)}
           </select>
         )}
       </div>
 
-      <div className="tree-views" role="tablist" aria-label="Affichage">
+      <div className="tree-views" role="tablist" aria-label={tt("Affichage")}>
         {VIEWS.map(v => (
-          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "tab active" : "tab"} onClick={() => setView(v.id)}>{v.label}</button>
+          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "tab active" : "tab"} onClick={() => setView(v.id)}>{tt(v.label)}</button>
         ))}
       </div>
 
       <div className="tree-toolbar card">
-        <div className="seg" role="group" aria-label="Écriture des noms">
+        <div className="seg" role="group" aria-label={tt("Écriture des noms")}>
           {SCRIPTS.map(s => <button key={s.id} className={script === s.id ? "seg-btn active" : "seg-btn"} onClick={() => setScript(s.id)}>{s.label}</button>)}
         </div>
         <div className="tree-search">
-          <input className="search" placeholder="Rechercher un prénom (arabe ou latin)…" value={query} onChange={e => setQuery(e.target.value)} />
+          <input className="search" placeholder={tt("Rechercher un prénom (arabe ou latin)…")} value={query} onChange={e => setQuery(e.target.value)} />
           {results.length > 0 && (
             <ul className="tree-results">
               {results.map(p => (
@@ -135,16 +164,18 @@ export default function Tree() {
         </div>
         {view === "list" && (
           <div className="actions">
-            <button className="btn btn-ghost btn-sm" onClick={collapse} disabled={!t}>Replier</button>
-            <button className="btn btn-ghost btn-sm" onClick={expandAll} disabled={!t}>Tout déplier</button>
+            <button className="btn btn-ghost btn-sm" onClick={collapse} disabled={!t}>{tt("Replier")}</button>
+            <button className="btn btn-ghost btn-sm" onClick={expandAll} disabled={!t}>{tt("Tout déplier")}</button>
           </div>
         )}
       </div>
 
-      {!t ? <p className="muted">Chargement de l’arbre…</p> : view !== "list" ? (
+      {notice && <p className="success small" role="status">{notice}</p>}
+
+      {!t ? <p className="muted">{tt("Chargement de l’arbre…")}</p> : view !== "list" ? (
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
-            <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">Chargement de la vue…</div>}>
+            <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
               {view === "graph" && <GraphView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "sunburst" && <SunburstView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
@@ -152,33 +183,25 @@ export default function Tree() {
               {view === "galaxy" && <GalaxyView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
             </Suspense></ViewBoundary>
           </div>
-          <aside className="tree-side">
-            {sel
-              ? <PersonCard p={sel} t={t} admin={data.admin} script={script} onSelect={focus} onSaved={onSaved} />
-              : <div className="card muted">Cliquez sur une personne pour voir sa fiche.</div>}
-          </aside>
+          <aside className="tree-side">{card}</aside>
         </div>
       ) : (
         <div className="tree-layout">
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
-            <p className="muted small">{data.persons.length} personnes · {data.persons.filter(p => p.masked).length} masquées (personnes vivantes sans consentement)</p>
+            <p className="muted small">{tt("{{n}} personnes · {{m}} masquées (personnes vivantes sans consentement)", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
               {t.roots.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
             </ul>
             {t.loose.length > 0 && (
               <details className="tree-loose">
-                <summary>{t.loose.length} personnes non rattachées (père absent des données)</summary>
+                <summary>{tt("{{n}} personnes non rattachées (père absent des données)", { n: t.loose.length })}</summary>
                 <ul className="tree-list">
                   {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
                 </ul>
               </details>
             )}
           </div>
-          <aside className="tree-side">
-            {sel
-              ? <PersonCard p={sel} t={t} admin={data.admin} script={script} onSelect={focus} onSaved={onSaved} />
-              : <div className="card muted">Cliquez sur une personne pour voir sa fiche.</div>}
-          </aside>
+          <aside className="tree-side">{card}</aside>
         </div>
       )}
     </section>
@@ -187,12 +210,13 @@ export default function Tree() {
 
 function Label({ p, script }) {
   if (script === "both" && !p.masked) {
-    return <><bdi dir="rtl" className="n-ar">{p.nameAr}</bdi> <span className="n-lat">{p.nameLat}</span></>;
+    return <><bdi dir="rtl" className="n-ar">{p.nameAr}</bdi> <bdi dir="ltr" className="n-lat">{p.nameLat}</bdi></>;
   }
   return <bdi dir={script === "ar" ? "rtl" : "auto"} className={script === "ar" ? "n-ar" : "n-lat"}>{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>;
 }
 
 function Node({ p, t, script, expanded, toggle, selected, select }) {
+  const { t: tt } = useTranslation();
   const kids = t.children.get(p.id) || [];
   const open = expanded.has(p.id);
   const count = t.desc.get(p.id) || 0;
@@ -200,13 +224,13 @@ function Node({ p, t, script, expanded, toggle, selected, select }) {
     <li id={`node-${p.id}`}>
       <div className={`tree-node ${selected === p.id ? "sel" : ""} ${p.gender === "F" ? "g-f" : p.gender === "M" ? "g-m" : ""} ${p.masked ? "masked" : ""}`}>
         {kids.length
-          ? <button className="caret" aria-label={open ? "Replier" : "Déplier"} aria-expanded={open} onClick={() => toggle(p.id)}>{open ? "▾" : script === "ar" ? "◂" : "▸"}</button>
+          ? <button className="caret" aria-label={open ? tt("Replier") : tt("Déplier")} aria-expanded={open} onClick={() => toggle(p.id)}>{open ? "▾" : script === "ar" ? "◂" : "▸"}</button>
           : <span className="caret leaf">•</span>}
         <button className="tree-name" onClick={() => select(p.id)}>
           {p.masked && <span aria-hidden="true">👤 </span>}
           <Label p={p} script={script} />
         </button>
-        {count > 0 && <span className="tree-count" title="Descendants">{count}</span>}
+        {count > 0 && <span className="tree-count" title={tt("Descendants")}>{count}</span>}
       </div>
       {open && kids.length > 0 && (
         <ul className="tree-list">

@@ -1,5 +1,7 @@
 import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { authClient } from "./lib/auth-client.js";
+import { LANGS, staticSite } from "./i18n/index.js";
 import UserBadge from "./components/UserBadge.jsx";
 import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
@@ -10,9 +12,22 @@ import SetPassword from "./pages/SetPassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Tree from "./pages/Tree.jsx";
 
-export const STATIC_SITE = "https://kamelgazzah.github.io/dna/index_fr.html";
+function LangSwitch() {
+  const { t, i18n } = useTranslation();
+  return (
+    <div className="lang-switch" role="group" aria-label={t("Langue")}>
+      {LANGS.map(l => (
+        <button key={l.id} type="button" lang={l.id} title={l.label} aria-pressed={i18n.language === l.id}
+                className={i18n.language === l.id ? "active" : ""} onClick={() => i18n.changeLanguage(l.id)}>
+          {l.short}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function Header() {
+  const { t } = useTranslation();
   const { data: session } = authClient.useSession();
   const user = session?.user;
   return (
@@ -27,18 +42,19 @@ function Header() {
             </svg>
           </span>
           <span className="brand-text">
-            <span className="brand-title">Kamel El Gazzah</span>
-            <span className="brand-sub">Espace Msaken DNA</span>
+            <span className="brand-title">{t("Kamel El Gazzah")}</span>
+            <span className="brand-sub">{t("Espace Msaken DNA")}</span>
           </span>
         </Link>
         <nav className="topnav">
-          <a href={STATIC_SITE}>Site public ↗</a>
-          {user && <Link to="/tree">Arbre généalogique</Link>}
-          {user?.role === "admin" && <Link to="/dashboard">Statistiques</Link>}
-          {user?.role === "admin" && <Link to="/admin">Administration</Link>}
+          <a href={staticSite()}>{t("Site public")} ↗</a>
+          {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
+          {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
+          {user?.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
+          <LangSwitch />
           {user
             ? <UserBadge user={user} />
-            : <Link to="/login" className="btn btn-primary btn-sm">Connexion</Link>}
+            : <Link to="/login" className="btn btn-primary btn-sm">{t("Connexion")}</Link>}
         </nav>
       </div>
     </header>
@@ -46,14 +62,16 @@ function Header() {
 }
 
 function Protected({ role, children }) {
+  const { t } = useTranslation();
   const { data: session, isPending } = authClient.useSession();
-  if (isPending) return <div className="center muted">Chargement…</div>;
+  if (isPending) return <div className="center muted">{t("Chargement…")}</div>;
   if (!session) return <Navigate to="/login" replace />;
   if (role && session.user.role !== role) return <Navigate to="/" replace />;
   return children;
 }
 
 export default function App() {
+  const { t } = useTranslation();
   return (
     <>
       <Header />
@@ -70,7 +88,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="footer">© {new Date().getFullYear()} Kamel El Gazzah — Msaken, Tunisia</footer>
+      <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>
     </>
   );
 }

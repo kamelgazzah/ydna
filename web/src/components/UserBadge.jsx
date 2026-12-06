@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { APP_VERSION, ROLE_LABELS } from "../lib/version.js";
+import { locale } from "../i18n/index.js";
 
 export function initials(user) {
   const src = (user?.name || "").trim() || (user?.email || "").split("@")[0];
@@ -11,6 +13,7 @@ export function initials(user) {
 }
 
 export default function UserBadge({ user }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const navigate = useNavigate();
@@ -29,7 +32,7 @@ export default function UserBadge({ user }) {
     await authClient.signOut();
     navigate("/");
   };
-  const since = user.createdAt ? new Date(user.createdAt).toLocaleDateString("fr-FR", { year: "numeric", month: "long" }) : "";
+  const since = user.createdAt ? new Date(user.createdAt).toLocaleDateString(locale(), { year: "numeric", month: "long" }) : "";
 
   return (
     <div className="ub" ref={ref}>
@@ -44,27 +47,28 @@ export default function UserBadge({ user }) {
             <span className="ub-badge ub-badge-lg" aria-hidden="true">{initials(user)}</span>
             <div className="ub-id">
               <strong>{user.name || user.email.split("@")[0]}</strong>
-              <span className="ub-role">{ROLE_LABELS[user.role] || ROLE_LABELS.user}</span>
+              <span className="ub-role">{t(ROLE_LABELS[user.role] || ROLE_LABELS.user)}</span>
             </div>
           </div>
 
           <p className={user.about ? "ub-about" : "ub-about muted"}>
-            {user.about || "Ajoutez quelques mots sur vous dans votre profil."}
+            {user.about || t("Ajoutez quelques mots sur vous dans votre profil.")}
           </p>
 
           <dl className="ub-info">
-            <dt>E-mail</dt><dd>{user.email}</dd>
-            {since && (<><dt>Membre depuis</dt><dd>{since}</dd></>)}
+            <dt>{t("E-mail")}</dt><dd><bdi>{user.email}</bdi></dd>
+            {since && (<><dt>{t("Membre depuis")}</dt><dd>{since}</dd></>)}
           </dl>
 
           <nav className="ub-links" onClick={() => setOpen(false)}>
-            <Link to="/profile">Mon profil et paramètres</Link>
-            {user.role === "admin" && <Link to="/dashboard">Statistiques de visites</Link>}
-            {user.role === "admin" && <Link to="/admin">Administration</Link>}
-            <button type="button" onClick={signOut}>Déconnexion</button>
+            <Link to="/profile">{t("Mon profil et paramètres")}</Link>
+            <Link to="/tree">{t("Arbre généalogique")}</Link>
+            {user.role === "admin" && <Link to="/dashboard">{t("Statistiques de visites")}</Link>}
+            {user.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
+            <button type="button" onClick={signOut}>{t("Déconnexion")}</button>
           </nav>
 
-          <div className="ub-version">YDNA <strong>{APP_VERSION}</strong></div>
+          <div className="ub-version" dir="ltr">YDNA <strong>{APP_VERSION}</strong></div>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { toHierarchy, lines, clip, lineageIds, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors } from "../../lib/tree.js";
@@ -7,16 +8,18 @@ import { ancestors } from "../../lib/tree.js";
 const W = 176, GAP_DEPTH = 64, GAP_BREADTH = 14, DUR = 450;
 
 export default function GraphView({ t, family, script, selected, onSelect, focus }) {
+  const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
   const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || "h");
   const [, force] = useState(0);
 
-  // init expanded set once per tree: first 3 generations
-  if (!state.current || state.current.t !== t) {
-    const expanded = new Set();
-    const walk = (p, d) => { if (d >= 1) return; expanded.add(p.id); for (const c of t.children.get(p.id) || []) walk(c, d + 1); };
-    t.roots.forEach(r => walk(r, 0));
-    state.current = { t, expanded, pos: new Map(), hover: null, zoomT: zoomIdentity };
+  // expanded set: roots open on first display; kept when the data changes after an edit (same family)
+  if (!state.current || state.current.family !== family?.slug) {
+    const expanded = new Set(t.roots.map(r => r.id));
+    state.current = { t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
+  } else if (state.current.t !== t) {
+    state.current.t = t;
+    for (const id of state.current.expanded) if (!t.byId.has(id)) state.current.expanded.delete(id);
   }
 
   useEffect(() => { localStorage.setItem("tree.orient", orient); }, [orient]);
@@ -163,7 +166,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   useEffect(() => { draw(); });   // eslint-disable-line react-hooks/exhaustive-deps
 
   // frame the whole visible tree when it is first shown and when the orientation changes
-  useEffect(() => { const id = setTimeout(() => fit(true), 60); return () => clearTimeout(id); }, [t, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = setTimeout(() => fit(true), 60); return () => clearTimeout(id); }, [family?.slug, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // focus request (search, link in the person card): open the path, then centre on the person
   useEffect(() => {
@@ -195,20 +198,20 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   return (
     <div className="viz-wrap">
       <div className="viz-tools">
-        <div className="seg" role="group" aria-label="Orientation">
-          <button className={orient === "h" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ Horizontal</button>
-          <button className={orient === "v" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ Vertical</button>
+        <div className="seg" role="group" aria-label={tt("Orientation")}>
+          <button className={orient === "h" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ {tt("Horizontal")}</button>
+          <button className={orient === "v" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ {tt("Vertical")}</button>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={expandMore}>+1 génération</button>
-        <button className="btn btn-ghost btn-sm" onClick={collapse}>Replier</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => fit()}>Tout voir</button>
-        {selected && <button className="btn btn-ghost btn-sm" onClick={() => center(selected)}>Centrer la sélection</button>}
+        <button className="btn btn-ghost btn-sm" onClick={expandMore}>{tt("+1 génération")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={collapse}>{tt("Replier")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => fit()}>{tt("Tout voir")}</button>
+        {selected && <button className="btn btn-ghost btn-sm" onClick={() => center(selected)}>{tt("Centrer la sélection")}</button>}
       </div>
-      <svg ref={svgRef} className="viz graph" role="img" aria-label="Arbre généalogique interactif">
+      <svg ref={svgRef} className="viz graph" role="img" aria-label={tt("Arbre généalogique interactif")}>
         <g data-zoom=""><g className="links" /><g className="nodes" /></g>
       </svg>
       <svg ref={miniRef} className="minimap" width="160" height="110" aria-hidden="true" />
-      <p className="viz-hint muted small">Glisser pour se déplacer · molette ou pincement pour zoomer · « + » pour déplier · survol : lignée en doré</p>
+      <p className="viz-hint muted small">{tt("Glisser pour se déplacer · molette ou pincement pour zoomer · « + » pour déplier · survol : lignée en doré")}</p>
     </div>
   );
 }

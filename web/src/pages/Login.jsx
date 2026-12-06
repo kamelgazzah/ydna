@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 
+// Better Auth / server messages (English) -> French keys of the dictionaries
 const MESSAGES = {
   "This e-mail address is not allowed on this site.": "Cette adresse e-mail n’est pas autorisée sur ce site.",
   "This account is disabled.": "Ce compte est désactivé. Contactez l’administrateur.",
   "Invalid email or password": "E-mail ou mot de passe incorrect.",
   "User already exists. Use another email.": "Un compte existe déjà avec cette adresse : connectez-vous.",
 };
-const fr = err => MESSAGES[err?.message] || err?.message || "Une erreur est survenue.";
 
 export default function Login() {
+  const { t } = useTranslation();
+  const msg = err => (err?.message ? t(MESSAGES[err.message] || err.message) : t("Une erreur est survenue."));
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
   // Accounts are created by the admin. "?signup=1" keeps direct sign-up for the bootstrap of the first admin only.
@@ -38,7 +41,7 @@ export default function Login() {
       ? await authClient.signIn.email({ email: form.email, password: form.password })
       : await authClient.signUp.email({ email: form.email, password: form.password, name: form.name || form.email });
     setBusy(false);
-    if (error) return setError(fr(error));
+    if (error) return setError(msg(error));
     navigate("/");
   };
 
@@ -48,38 +51,38 @@ export default function Login() {
   return (
     <section className="auth-wrap">
       <div className="card auth-card">
-        <h1>{mode === "signin" ? "Connexion" : "Créer le compte administrateur"}</h1>
-        <p className="muted">{mode === "signin" ? "Votre identifiant est votre adresse e-mail." : "Réservé à l’initialisation de la plateforme."}</p>
+        <h1>{mode === "signin" ? t("Connexion") : t("Créer le compte administrateur")}</h1>
+        <p className="muted">{mode === "signin" ? t("Votre identifiant est votre adresse e-mail.") : t("Réservé à l’initialisation de la plateforme.")}</p>
 
         {google && mode === "signin" && (
           <>
             <button type="button" className="btn btn-google" onClick={withGoogle}>
               <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
-              Continuer avec Google
+              {t("Continuer avec Google")}
             </button>
-            <div className="sep"><span>ou</span></div>
+            <div className="sep"><span>{t("ou")}</span></div>
           </>
         )}
 
         <form onSubmit={submit} className="form">
           {mode === "signup" && (
-            <label>Nom<input value={form.name} onChange={set("name")} autoComplete="name" /></label>
+            <label>{t("Nom")}<input value={form.name} onChange={set("name")} autoComplete="name" /></label>
           )}
-          <label>E-mail<input type="email" required value={form.email} onChange={set("email")} autoComplete="email" /></label>
-          <label>Mot de passe
-            <input type="password" required minLength={10} value={form.password} onChange={set("password")}
+          <label>{t("E-mail")}<input type="email" dir="ltr" required value={form.email} onChange={set("email")} autoComplete="email" /></label>
+          <label>{t("Mot de passe")}
+            <input type="password" dir="ltr" required minLength={10} value={form.password} onChange={set("password")}
               autoComplete={mode === "signin" ? "current-password" : "new-password"} />
           </label>
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && <p className="error" role="alert">{t(error)}</p>}
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? "…" : mode === "signin" ? "Se connecter" : "Créer le compte"}
+            {busy ? "…" : mode === "signin" ? t("Se connecter") : t("Créer le compte")}
           </button>
         </form>
 
         {mode === "signin"
-          ? <Link to="/forgot-password" className="link">Mot de passe oublié ?</Link>
-          : <button type="button" className="link" onClick={() => setMode("signin")}>J’ai déjà un compte : me connecter</button>}
-        {mode === "signin" && <p className="muted small" style={{ marginTop: "1rem" }}>Pas encore de compte ? Les comptes sont créés par l’administrateur, qui vous envoie une invitation par e-mail.</p>}
+          ? <Link to="/forgot-password" className="link">{t("Mot de passe oublié ?")}</Link>
+          : <button type="button" className="link" onClick={() => setMode("signin")}>{t("J’ai déjà un compte : me connecter")}</button>}
+        {mode === "signin" && <p className="muted small" style={{ marginTop: "1rem" }}>{t("Pas encore de compte ? Les comptes sont créés par l’administrateur, qui vous envoie une invitation par e-mail.")}</p>}
       </div>
     </section>
   );

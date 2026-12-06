@@ -3,7 +3,9 @@
 // may drop it from views that do not use d3-zoom: import the package itself (sideEffects: true) explicitly.
 import "d3-transition";
 import { hierarchy } from "d3";
-import { nameOf, ancestors } from "./tree.js";
+import { createElement, Fragment } from "react";
+import { nameOf, ancestors, MASKED } from "./tree.js";
+import { tr, lang as curLang } from "../i18n/index.js";
 
 // Validated categorical palette, dark mode (dataviz reference palette), fixed order, never cycled.
 export const SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
@@ -11,6 +13,7 @@ export const OTHER = "#6b7785";
 export const GENDER = { M: "#338ced", F: "#e24d8b" };
 export const GOLD = "#f3d08a";
 export const SURFACE = "#0b1a2a";
+const LOOSE = "Non rattachés"; // i18n
 
 /**
  * d3 hierarchy with a virtual root (the family) above the main roots, and optionally a group of loose persons.
@@ -18,7 +21,7 @@ export const SURFACE = "#0b1a2a";
  */
 export function toHierarchy(t, family, { expanded, includeLoose = false } = {}) {
   const root = { id: "root", virtual: true, nameAr: family?.nameAr || "", nameLat: family?.nameLat || family?.slug || "" };
-  const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, nameAr: "غير مرتبطين", nameLat: "Non rattachés" } : null;
+  const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, nameAr: "غير مرتبطين", nameLat: LOOSE } : null;
   return hierarchy(root, d => {
     if (d.id === "root") return loose ? [...t.roots, loose] : t.roots;
     if (d.id === "loose") return t.loose;
@@ -30,8 +33,11 @@ export function toHierarchy(t, family, { expanded, includeLoose = false } = {}) 
 
 /** Text of a node for the chosen script ("ar" | "lat" | "both" → array of lines). */
 export function lines(d, script) {
-  if (d.virtual) return script === "lat" ? [d.nameLat] : script === "ar" ? [d.nameAr || d.nameLat] : [d.nameAr, d.nameLat].filter(Boolean);
-  if (d.masked) return [script === "ar" ? "شخص حي" : script === "lat" ? "Personne vivante" : "👤 شخص حي"];
+  if (d.virtual) {
+    const lat = d.group ? tr(d.nameLat) : d.nameLat;
+    return script === "lat" ? [lat] : script === "ar" ? [d.nameAr || lat] : [d.nameAr, lat].filter(Boolean);
+  }
+  if (d.masked) return [script === "ar" ? MASKED.ar : script === "lat" ? tr(MASKED.lat) : "👤 " + MASKED.ar];
   if (script === "both") return [d.nameAr || d.nameLat, d.nameLat].filter(Boolean);
   return [nameOf(d, script)];
 }
@@ -55,35 +61,76 @@ export function branchColorer(topNode) {
   };
 }
 
-/** Relationship between two persons (patrilineal tree): returns { lca, upA, upB, label } or null. */
-export function relationship(t, a, b) {
+/**
+ * Relationship between two persons (patrilineal tree): { lca, upA, upB, pathA, pathB, label } or null.
+ * label = what b is to a, in the interface language (fr / en / ar).
+ */
+export function relationship(t, a, b, lng = curLang()) {
   if (!a || !b) return null;
   const chainA = [a, ...ancestors(t.byId, a)];
   const idx = new Map(chainA.map((p, i) => [p.id, i]));
   const chainB = [b, ...ancestors(t.byId, b)];
   const j = chainB.findIndex(p => idx.has(p.id));
-  if (j < 0) return { lca: null, pathA: chainA, pathB: chainB, label: "Aucun ancêtre commun dans les données" };
+  if (j < 0) return { lca: null, pathA: chainA, pathB: chainB, label: tr("Aucun ancêtre commun dans les données") };
   const lca = chainB[j];
   const i = idx.get(lca.id);
-  const f = b.gender === "F";
-  const s = n => (n > 1 ? "s" : "");
-  let label;
-  if (i === 0 && j === 0) label = "Même personne";
-  else if (i === 0) label = j === 1 ? (f ? "fille" : "fils") : j === 2 ? (f ? "petite-fille" : "petit-fils")
-    : `descendant${f ? "e" : ""} à la ${j}e génération`;
-  else if (j === 0) label = i === 1 ? (f ? "mère" : "père") : i === 2 ? (f ? "grand-mère" : "grand-père")
-    : i === 3 ? (f ? "arrière-grand-mère" : "arrière-grand-père") : `ancêtre (${i} générations au-dessus)`;
-  else if (i === 1 && j === 1) label = f ? "sœur" : "frère";
-  else if (Math.min(i, j) === 1) {
-    if (i === 1) label = j === 2 ? (f ? "nièce" : "neveu") : `${f ? "petite-nièce" : "petit-neveu"} (${j - 1} générations plus bas)`;
-    else label = i === 2 ? (f ? "tante paternelle" : "oncle paternel") : `${f ? "grand-tante" : "grand-oncle"} (${i - 1} générations plus haut)`;
-  } else {
-    const degree = Math.min(i, j) - 1, removed = Math.abs(i - j);
-    label = degree === 1 ? `cousin${f ? "e" : ""} germain${f ? "e" : ""}` : degree === 2 ? `cousin${f ? "e" : ""} issu${f ? "e" : ""} de germains`
-      : `cousin${f ? "e" : ""} au ${degree}e degré`;
-    if (removed) label += ` (décalage de ${removed} génération${s(removed)})`;
-  }
+  const label = (KIN[lng] || KIN.fr)(i, j, b.gender === "F");
   return { lca, upA: i, upB: j, pathA: chainA.slice(0, i + 1), pathB: chainB.slice(0, j + 1), label };
+}
+
+// Kinship terms per language. i = generations from a up to the common ancestor, j = from b; f = b is a woman.
+const KIN = {
+  fr(i, j, f) {
+    const s = n => (n > 1 ? "s" : "");
+    if (i === 0 && j === 0) return "même personne";
+    if (i === 0) return j === 1 ? (f ? "fille" : "fils") : j === 2 ? (f ? "petite-fille" : "petit-fils") : `descendant${f ? "e" : ""} à la ${j}e génération`;
+    if (j === 0) return i === 1 ? (f ? "mère" : "père") : i === 2 ? (f ? "grand-mère" : "grand-père")
+      : i === 3 ? (f ? "arrière-grand-mère" : "arrière-grand-père") : `ancêtre (${i} générations au-dessus)`;
+    if (i === 1 && j === 1) return f ? "sœur" : "frère";
+    if (i === 1) return j === 2 ? (f ? "nièce" : "neveu") : `${f ? "petite-nièce" : "petit-neveu"} (${j - 1} générations plus bas)`;
+    if (j === 1) return i === 2 ? (f ? "tante paternelle" : "oncle paternel") : `${f ? "grand-tante" : "grand-oncle"} (${i - 1} générations plus haut)`;
+    const degree = Math.min(i, j) - 1, removed = Math.abs(i - j);
+    let l = degree === 1 ? `cousin${f ? "e" : ""} germain${f ? "e" : ""}` : degree === 2 ? `cousin${f ? "e" : ""} issu${f ? "e" : ""} de germains`
+      : `cousin${f ? "e" : ""} au ${degree}e degré`;
+    if (removed) l += ` (décalage de ${removed} génération${s(removed)})`;
+    return l;
+  },
+  en(i, j, f) {
+    const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+    const gens = n => `${n} generation${n > 1 ? "s" : ""}`;
+    if (i === 0 && j === 0) return "same person";
+    if (i === 0) return j === 1 ? (f ? "daughter" : "son") : j === 2 ? (f ? "granddaughter" : "grandson") : `descendant (${gens(j)} down)`;
+    if (j === 0) return i === 1 ? (f ? "mother" : "father") : i === 2 ? (f ? "grandmother" : "grandfather")
+      : i === 3 ? (f ? "great-grandmother" : "great-grandfather") : `ancestor (${gens(i)} up)`;
+    if (i === 1 && j === 1) return f ? "sister" : "brother";
+    if (i === 1) return j === 2 ? (f ? "niece" : "nephew") : `${f ? "grandniece" : "grandnephew"} (${gens(j - 1)} down)`;
+    if (j === 1) return i === 2 ? (f ? "paternal aunt" : "paternal uncle") : `${f ? "great-aunt" : "great-uncle"} (${gens(i - 1)} up)`;
+    const degree = Math.min(i, j) - 1, removed = Math.abs(i - j);
+    const times = removed === 1 ? "once" : removed === 2 ? "twice" : `${removed} times`;
+    return `${ord(degree)} cousin${removed ? ` ${times} removed` : ""}`;
+  },
+  ar(i, j, f) {
+    const g = n => (n === 1 ? "جيل واحد" : n === 2 ? "جيلان" : n <= 10 ? `${n} أجيال` : `${n} جيلًا`);
+    if (i === 0 && j === 0) return "الشخص نفسه";
+    if (i === 0) return j === 1 ? (f ? "ابنة" : "ابن") : j === 2 ? (f ? "حفيدة" : "حفيد") : `${f ? "حفيدة" : "حفيد"} (الجيل ${j})`;
+    if (j === 0) return i === 1 ? (f ? "أم" : "أب") : i === 2 ? (f ? "جدّة" : "جدّ")
+      : i === 3 ? (f ? "جدّة الأب" : "جدّ الأب") : `جدّ أعلى (${g(i)} فوق)`;
+    if (i === 1 && j === 1) return f ? "أخت" : "أخ";
+    if (i === 1) return j === 2 ? (f ? "ابنة أخ" : "ابن أخ") : `${f ? "حفيدة أخ" : "حفيد أخ"} (${g(j - 1)} تحت)`;
+    if (j === 1) return i === 2 ? (f ? "عمّة" : "عمّ") : i === 3 ? (f ? "عمّة الأب" : "عمّ الأب") : `${f ? "عمّة" : "عمّ"} (${g(i - 1)} فوق)`;
+    const degree = Math.min(i, j) - 1, removed = Math.abs(i - j);
+    let l = degree === 1 ? (f ? "ابنة عمّ" : "ابن عمّ") : `${f ? "ابنة عمّ" : "ابن عمّ"} من الدرجة ${degree}`;
+    if (removed) l += ` (فارق ${g(removed)})`;
+    return l;
+  },
+};
+
+/** Splits a translated sentence with {{placeholders}} into text and React nodes: fill("{{a}} is {{b}}", { a: <b/>, … }). */
+export function fill(str, nodes) {
+  return String(str).split(/(\{\{\w+\}\})/).map((part, k) => {
+    const m = part.match(/^\{\{(\w+)\}\}$/);
+    return m ? createElement(Fragment, { key: k }, nodes[m[1]]) : part;
+  });
 }
 
 /** Download helpers for the poster. */

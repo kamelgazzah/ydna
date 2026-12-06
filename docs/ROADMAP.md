@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.4.0**
+**Version actuelle : V0.5.0**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -19,35 +19,36 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.3.x | Envoi automatique des e-mails | ⏸ | Reporté : Render gratuit bloque le SMTP (25/465/587). Options étudiées : **Brevo** (API HTTPS ou SMTP port 2525, ~300/jour gratuits, recommandé), Mailjet, Gmail API (déjà développé, configuration Google Cloud lourde), ou Render payant (SMTP autorisé). À trancher par l'admin | décision admin |
 | V0.3.y | Inscription libre | ⬜ | Mode d'inscription réglable (fermée / sur invitation / ouverte) ; inscription « e-mail d'abord » avec lien de confirmation | envoi des e-mails |
 | V0.4.0 | Arbre 1 — Première famille (Gazzah) | ✅ | Schéma `tree` (§A, version simplifiée) ; **import JSON/CSV** avec analyse à blanc puis import transactionnel, réimport sans doublons (§D) ; **arbres Msaken (9) et El Gazzah (1 146) importés automatiquement une seule fois au déploiement** (script garde-fou, §H) ; **noms latins générés** par translittération tunisienne (corrigeables) ; règle « présumé décédé », vivants masqués côté serveur ; page « Arbre généalogique » : arbre dépliable, **arabe / latin / les deux**, recherche, lignée « بن / ben », fiche personne ; édition admin d'une fiche + « décédé + ascendants » ; accès des membres par famille (Administration → Arbres) ; journal des modifications | V0.3.0 |
-| V0.5.0 | Arbre 2 — Contributions et validation | ⬜ | Demande d'accès par le membre (aujourd'hui accordé manuellement par l'admin) ; parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.4 |
-| V0.6.0 | Arbre 3 — Édition ergonomique admin | ⬜ | Édition directe dans l'arbre : ajouter, modifier, déplacer (glisser-déposer), supprimer, fusionner des doublons ; historique et annulation ; photos (§C, §F) | V0.5 ; stockage d'objets pour les photos |
-| V0.7.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif, éventail zoomable, Ma lignée + lien de parenté, poster radial (export PNG/SVG), galaxie 3D. Reste : | Ascendance / descendance, recherche, chemin de parenté entre deux personnes, vues alternatives, export (§E, niveaux 2 et 3) | V0.4 |
-| V0.8.0 | Interface et langues | ⬜ | Traductions centralisées 5 langues + RTL arabe ; sélecteur d'espace Msaken / YDNA General | V0.2 |
+| V0.5.0 | Édition de l'arbre + interface en 3 langues | ✅ | **Édition admin depuis la fiche** : ajouter un enfant, un frère/une sœur ou une racine ; changer le père (branche déplacée avec sa descendance, boucles refusées côté serveur) ; supprimer une personne sans enfants (fiche conservée dans le journal) ; avertissement pour les ancêtres communs à plusieurs arbres ; historique par fiche. **Interface en français, anglais et arabe (RTL)** : sélecteur dans l'en-tête et le profil, messages serveur traduits, liens de parenté dans les 3 langues, contrôle `npm run i18n:check`. Documents de pilotage (roadmap, changelog, manuel) laissés en français | V0.4 |
+| V0.6.0 | Arbre 2 — Contributions et validation | ⬜ | Demande d'accès par le membre (aujourd'hui accordé manuellement par l'admin) ; parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.5 |
+| V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
+| V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |
+| V0.9.0 | Interface et langues (suite) | ⬜ | Français, anglais, arabe : **faits en V0.5.0**. Reste : chinois et turc (langues du site public) ; e-mails dans la langue du destinataire ; sélecteur d'espace Msaken / YDNA General | V0.5 |
 
 ## Moyen terme — Migrer Msaken, poser YDNA
 
 | Version | Lot | Statut | Contenu | Dépend de |
 |---|---|---|---|---|
-| V0.9.0 | Migration Msaken | ⬜ | Façade publique pré-rendue, contenus Markdown 5 langues, redirections depuis GitHub Pages | V0.8 |
-| V0.10.0 | Conformité | ⬜ | Analyse d'impact (AIPD), consentement explicite, export/suppression des données, chiffrement, sauvegardes | **Préalable à toute donnée ADN réelle** |
-| V0.11.0 | Référentiels | ⬜ | Lieux (Tunisie d'abord) ; arbre des haplogroupes (source sous licence compatible) | V0.2 |
-| V0.12.0 | Profils et kits | ⬜ | Profil généalogique, confidentialité par champ ; kits Y-SNP / Y-STR ; niveaux de preuve ; statut « membre actif » ; lien kit ↔ personne de l'arbre | V0.10, V0.11, V0.5 |
-| V1.0.0 | Matching v1 | ⬜ | Distance STR, haplogroupe/SNP partagés ; rapprochements géographiques séparés ; ouverture publique | V0.12 |
+| V0.10.0 | Migration Msaken | ⬜ | Façade publique pré-rendue, contenus Markdown 5 langues, redirections depuis GitHub Pages | V0.9 |
+| V0.11.0 | Conformité | ⬜ | Analyse d'impact (AIPD), consentement explicite, export/suppression des données, chiffrement, sauvegardes | **Préalable à toute donnée ADN réelle** |
+| V0.12.0 | Référentiels | ⬜ | Lieux (Tunisie d'abord) ; arbre des haplogroupes (source sous licence compatible) | V0.2 |
+| V0.13.0 | Profils et kits | ⬜ | Profil généalogique, confidentialité par champ ; kits Y-SNP / Y-STR ; niveaux de preuve ; statut « membre actif » ; lien kit ↔ personne de l'arbre | V0.11, V0.12, V0.6 |
+| V1.0.0 | Matching v1 | ⬜ | Distance STR, haplogroupe/SNP partagés ; rapprochements géographiques séparés ; ouverture publique | V0.13 |
 
 ## Long terme — Fonctions avancées
 
 | Lot | Statut | Contenu | Dépend de |
 |---|---|---|---|
-| Arbre 5 — Généalogie complète | ⬜ | Unions (épouses multiples, lignées maternelles), import/export **GEDCOM**, plusieurs arbres (par famille, tribu, localité) reliés entre eux | V0.7 |
+| Arbre 5 — Généalogie complète | ⬜ | Unions (épouses multiples, lignées maternelles), import/export **GEDCOM**, plusieurs arbres (par famille, tribu, localité) reliés entre eux | V0.8 |
 | mtDNA | ⬜ | Kits mtDNA, haplogroupes mt, matching mt | V1.0 |
 | Rôle dataadmin | ⬜ | Périmètre à définir (curation, validation des données, dont la file de validation de l'arbre) | spécification |
-| Noms de familles | ⬜ | Tunisie puis international : variantes latin/arabe, répartition, statistiques, sources ; alimenté par les noms de l'arbre | V0.11 |
+| Noms de familles | ⬜ | Tunisie puis international : variantes latin/arabe, répartition, statistiques, sources ; alimenté par les noms de l'arbre | V0.12 |
 | Phylogénie et migrations | ⬜ | Explorateur d'arbre phylogénétique, cartes, TMRCA | V1.0 |
 | Notifications | ⬜ | Alertes (soumission validée/refusée, nouvelles correspondances), messagerie consentie | V0.3, V1.0 |
 
 ---
 
-## Spécification — Module Arbre généalogique (V0.4 → V0.7)
+## Spécification — Module Arbre généalogique (V0.4 → V0.8)
 
 ### Principes
 - **Arbre patrilinéaire d'abord** : chaque personne a au plus un père (`father_id`). La mère est facultative (fiche liée ou simple nom). Les unions complètes viendront avec « Arbre 5 ».
@@ -60,7 +61,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 
 ### §A — Modèle de données (schéma PostgreSQL `tree`)
 
-> **Implémenté en V0.4 (version simplifiée)** : `tree.family` (slug, noms arabe/latin) ; `tree.person` (id interne, `legacy_id` = id d'origine unique, `legacy_father_id`, `father_id`, prénom arabe/latin + indicateur « latin automatique », nom de famille, genre, mère arabe/latin, années, `living` inconnu/vivant/décédé + source, `consent`, notes, photo, `manual_edit`) ; `tree.family_person` (une personne peut appartenir à plusieurs familles : **les ancêtres communs** des qsours de Msaken sont stockés une seule fois) ; `tree.member_access` (accès accordés par l'admin) ; `tree.import_batch` ; `tree.change_log`. Les tables `consent` détaillée, `user_person` et `submission` viendront en V0.5.
+> **Implémenté en V0.4 (version simplifiée)** : `tree.family` (slug, noms arabe/latin) ; `tree.person` (id interne, `legacy_id` = id d'origine unique, `legacy_father_id`, `father_id`, prénom arabe/latin + indicateur « latin automatique », nom de famille, genre, mère arabe/latin, années, `living` inconnu/vivant/décédé + source, `consent`, notes, photo, `manual_edit`) ; `tree.family_person` (une personne peut appartenir à plusieurs familles : **les ancêtres communs** des qsours de Msaken sont stockés une seule fois) ; `tree.member_access` (accès accordés par l'admin) ; `tree.import_batch` ; `tree.change_log`. Les tables `consent` détaillée, `user_person` et `submission` viendront en V0.6.
 
 | Table | Rôle | Colonnes principales |
 |---|---|---|
@@ -99,8 +100,8 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 
 ### §E — Affichage et outils
 - **Niveau 1 (V0.4, simple)** : arbre hiérarchique de descendance à partir d'un ancêtre ; zoom et déplacement ; ouvrir/replier les branches ; noms en latin, en arabe ou les deux ; mise en évidence de sa propre lignée ; fiche personne au clic.
-- **Niveau 2 (V0.7)** : vue ascendance (« mes ancêtres ») ; recherche avec centrage sur la personne ; **chemin de parenté** entre deux personnes ; orientation verticale ou horizontale ; mini-carte ; vue liste par générations.
-- **Niveau 3 (V0.7 et au-delà)** : vue en éventail, export PNG/PDF, impression, statistiques (nombre de générations, branches, localités).
+- **Niveau 2 (V0.8)** : vue ascendance (« mes ancêtres ») ; recherche avec centrage sur la personne ; **chemin de parenté** entre deux personnes ; orientation verticale ou horizontale ; mini-carte ; vue liste par générations.
+- **Niveau 3 (V0.8 et au-delà)** : vue en éventail, export PNG/PDF, impression, statistiques (nombre de générations, branches, localités).
 - **Technique proposée** : `d3-hierarchy` pour la mise en page simple du niveau 1 ; **React Flow + ELK** pour l'édition interactive (glisser-déposer, menus) ; chargement progressif par générations pour les grands arbres.
 
 ### §F — Photos
@@ -118,7 +119,7 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 - Source actuelle : `kamelgazzah.github.io/msaken/msaken_tree.html?tree=<famille>` (Treant.js), données dans `data/<famille>.json` ; données maîtres dans SQL Server.
 - Dépôt : https://github.com/kamelgazzah/msaken — fichier de référence `data/gazzah.json` (les fichiers `gazzah-01.json` et `gazzah.json` à la racine sont des versions antérieures, plus courtes).
 - Constat (analyse du 2026-12-06) : **1 146 personnes** sur 25 générations ; champs `id`, `nom`, `genre`, `id_pere`, `photourl`, `comments` ; **tous les prénoms sont en arabe** (aucun en latin), une partie en caractères arabes « de présentation » (copiés d'un PDF) ; 137 commentaires historiques ; 6 photos référencées ; **26 personnes dont le père est absent** du fichier ; l'ancêtre racine (الجد الجامع لأهل القصور الخمسة) et les fondateurs des qsours sont **communs** à d'autres familles (ex. `bensikali.json`).
-- **Réalisé en V0.4** : `id` → `legacy_id`, `id_pere` → `legacy_father_id` puis `father_id` (résolu sur toute la base, donc entre familles), `nom` → prénom arabe normalisé (NFKC), prénom latin **translittéré automatiquement** (dictionnaire des 442 prénoms distincts, style tunisien : محمد → Mohamed, بلقاسم → Belgacem), `genre` → genre, `comments` → notes. Photos et fiches `popups/` : plus tard (V0.6, stockage d'objets).
+- **Réalisé en V0.4** : `id` → `legacy_id`, `id_pere` → `legacy_father_id` puis `father_id` (résolu sur toute la base, donc entre familles), `nom` → prénom arabe normalisé (NFKC), prénom latin **translittéré automatiquement** (dictionnaire des 442 prénoms distincts, style tunisien : محمد → Mohamed, بلقاسم → Belgacem), `genre` → genre, `comments` → notes. Photos et fiches `popups/` : plus tard (V0.7, stockage d'objets).
 - Statut « vivant » (décision du 2026-12-06) : **présumé décédé** si au moins 4 générations de descendants, décès mentionné dans les notes (توفي…) ou date ancienne (< 1950, date hégirienne) ; les ancêtres d'une personne datée sont aussi décédés. Résultat : 86 présumés décédés, 1 060 masqués pour les membres. Outil admin « **Décédé + ascendants** » pour compléter rapidement.
 - **Import en production** : script unique `server/tree/seeds/` (seed `2026-12-06-tree-msaken-gazzah`), données copiées dans le dépôt *ydna* (dépôt autonome, décision de l'admin) ; exécuté au premier démarrage après le déploiement ; jamais rejoué (table `app_migrations`, familles existantes ignorées, verrou, transaction).
 - ⚠️ L'arbre actuel du site *msaken* est **public** et montre des personnes vivantes sans consentement : **décision de l'admin (2026-12-06) : retirer les arbres du site public une fois l'import dans ydna testé et validé** (étape à confirmer par l'admin).
@@ -151,6 +152,7 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 | 2026-12-06 | Arbre : accès après validation ; un arbre par famille ; vivants masqués sauf consentement ; import CSV (SQL Server) + JSON de l'arbre actuel (1 146 personnes pour *gazzah*). |
 | 2026-12-06 | Arbre : l'admin tranche les revendications concurrentes d'une même personne ; un membre ne voit que l'arbre de sa famille. Toutes les questions du module sont tranchées. |
 | 2026-12-06 | **Envoi des e-mails mis en pause** (Render bloque le SMTP, y compris le port 587) : les liens d'invitation / mot de passe sont transmis par l'admin. Fournisseur à choisir plus tard (Brevo recommandé). Le module Gmail API reste dans le code. |
+| 2026-12-06 | **V0.5.0** demandée par l'admin : les données des arbres sont en base (PostgreSQL, schéma `tree`) ; l'admin peut ajouter, modifier, déplacer et supprimer chaque personne ; interface en **français, anglais et arabe**. Livrée avant les e-mails et l'inscription libre ; lots suivants renumérotés (contributions V0.6, édition suite V0.7, affichage V0.8, langues suite V0.9, migration Msaken V0.10, conformité V0.11, référentiels V0.12, kits V0.13). Choix : suppression seulement sans enfants, père = homme (arbre patrilinéaire), documents de pilotage en français. |
 | 2026-12-06 | Affichages « modernes » demandés par l'admin, dans l'ordre : 1 arbre interactif, 2 éventail, 4 Ma lignée, 3 poster, 5 galaxie 3D ; la liste actuelle est conservée ; livraison groupée avec la V0.4.0. |
 | 2026-12-06 | Deux arbres importés : **Msaken** (`msaken.json`, conservé tel quel) et **El Gazzah**, en arabe (+ latin automatique) ; script exécuté une seule fois au prochain déploiement ; données recopiées dans le dépôt *ydna* (autonome) ; les arbres seront ensuite **supprimés du site public *msaken*** après validation. |
 | 2026-12-06 | Arbre Gazzah : source `github.com/kamelgazzah/msaken` (`data/gazzah.json`) ; noms latins générés automatiquement et corrigeables ; règle « présumé décédé » validée par l'admin (4 générations de descendants, décès mentionné ou date ancienne). |

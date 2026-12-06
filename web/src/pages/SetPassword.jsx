@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 
 // Reached from the e-mailed link (invitation or "forgot password"): /set-password?token=… (or ?error=INVALID_TOKEN)
 export default function SetPassword() {
+  const { t } = useTranslation();
   const q = new URLSearchParams(location.search);
   const token = q.get("token");
   const linkError = q.get("error");
@@ -17,9 +19,9 @@ export default function SetPassword() {
     return (
       <section className="auth-wrap">
         <div className="card auth-card">
-          <h1>Lien invalide</h1>
-          <p className="muted">Ce lien a expiré ou a déjà été utilisé. Les liens sont valables 24 heures et ne servent qu’une fois.</p>
-          <Link to="/forgot-password" className="btn btn-primary">Recevoir un nouveau lien</Link>
+          <h1>{t("Lien invalide")}</h1>
+          <p className="muted">{t("Ce lien a expiré ou a déjà été utilisé. Les liens sont valables 24 heures et ne servent qu’une fois.")}</p>
+          <Link to="/forgot-password" className="btn btn-primary">{t("Recevoir un nouveau lien")}</Link>
         </div>
       </section>
     );
@@ -42,9 +44,9 @@ export default function SetPassword() {
     return (
       <section className="auth-wrap">
         <div className="card auth-card">
-          <h1>Mot de passe enregistré</h1>
-          <p className="muted">Votre compte est actif. Connectez-vous avec votre adresse e-mail et ce mot de passe.</p>
-          <button className="btn btn-primary" onClick={() => navigate("/login")}>Se connecter</button>
+          <h1>{t("Mot de passe enregistré")}</h1>
+          <p className="muted">{t("Votre compte est actif. Connectez-vous avec votre adresse e-mail et ce mot de passe.")}</p>
+          <button className="btn btn-primary" onClick={() => navigate("/login")}>{t("Se connecter")}</button>
         </div>
       </section>
     );
@@ -53,17 +55,17 @@ export default function SetPassword() {
   return (
     <section className="auth-wrap">
       <form className="card auth-card form-center" onSubmit={submit}>
-        <h1>Définir mon mot de passe</h1>
-        <p className="muted">Choisissez un mot de passe d’au moins 10 caractères.</p>
+        <h1>{t("Définir mon mot de passe")}</h1>
+        <p className="muted">{t("Choisissez un mot de passe d’au moins 10 caractères.")}</p>
         <div className="form">
-          <label>Nouveau mot de passe
-            <input type="password" required minLength={10} autoComplete="new-password" value={pwd.a} onChange={e => setPwd({ ...pwd, a: e.target.value })} />
+          <label>{t("Nouveau mot de passe")}
+            <input type="password" dir="ltr" required minLength={10} autoComplete="new-password" value={pwd.a} onChange={e => setPwd({ ...pwd, a: e.target.value })} />
           </label>
-          <label>Confirmer le mot de passe
-            <input type="password" required minLength={10} autoComplete="new-password" value={pwd.b} onChange={e => setPwd({ ...pwd, b: e.target.value })} />
+          <label>{t("Confirmer le mot de passe")}
+            <input type="password" dir="ltr" required minLength={10} autoComplete="new-password" value={pwd.b} onChange={e => setPwd({ ...pwd, b: e.target.value })} />
           </label>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn btn-primary" disabled={busy}>{busy ? "…" : "Enregistrer mon mot de passe"}</button>
+          {error && <p className="error" role="alert">{t(error)}</p>}
+          <button className="btn btn-primary" disabled={busy}>{busy ? "…" : t("Enregistrer mon mot de passe")}</button>
         </div>
       </form>
     </section>

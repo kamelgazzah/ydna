@@ -1,4 +1,5 @@
 // Helpers for the family-tree page (pure functions, no React).
+import { tr } from "../i18n/index.js";
 
 /** Build lookup structures from the flat list of persons returned by the API. */
 export function buildTree(persons) {
@@ -37,7 +38,7 @@ export const MASKED = { ar: "شخص على قيد الحياة", lat: "Personne 
 
 export function nameOf(p, script) {
   if (!p) return "";
-  if (p.masked) return script === "ar" ? MASKED.ar : MASKED.lat;
+  if (p.masked) return script === "ar" ? MASKED.ar : tr(MASKED.lat);
   return script === "ar" ? p.nameAr || p.nameLat || "?" : p.nameLat || p.nameAr || "?";
 }
 

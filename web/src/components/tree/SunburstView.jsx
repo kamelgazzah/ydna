@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { select, partition, arc as d3arc, interpolate } from "d3";
 import { toHierarchy, lines, clip, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
 import { lineage } from "../../lib/tree.js";
+import { useTranslation } from "react-i18next";
 
 // View 2 — zoomable sunburst: the whole descendance in rings; click a branch to zoom in, the centre to go back up.
 const LEVELS = 6;
 
 export default function SunburstView({ t, family, script, selected, onSelect, focus }) {
+  const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), tip = useRef(null), api = useRef({});
   const [focusName, setFocusName] = useState("");
   const [legend, setLegend] = useState([]);
@@ -31,7 +33,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       const map = new Map(kids.map((k, i) => [k, i < SERIES.length ? SERIES[i] : OTHER]));
       setLegend([
         ...kids.slice(0, SERIES.length).map((k, i) => ({ color: SERIES[i], name: k.data.masked ? "👤" : lines(k.data, script === "both" ? "ar" : script)[0], n: k.value })),
-        ...(kids.length > SERIES.length ? [{ color: OTHER, name: `Autres (${kids.length - SERIES.length})`, n: kids.slice(SERIES.length).reduce((s, k) => s + k.value, 0) }] : []),
+        ...(kids.length > SERIES.length ? [{ color: OTHER, name: tt("Autres ({{n}})", { n: kids.length - SERIES.length }), n: kids.slice(SERIES.length).reduce((s, k) => s + k.value, 0) }] : []),
       ]);
       colorOf = d => {
         let n = d;
@@ -76,7 +78,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     function setCentre(p) {
       const ls = lines(p.data, script);
       cName.text(clip(ls[0], 16));
-      cSub.text(p.data.virtual ? `${p.value} personnes` : `${p.value - 1} descendants${p.parent && p.parent !== root ? " · ↑" : ""}`);
+      cSub.text(p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : ""));
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
     }
 
@@ -106,16 +108,16 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
     function showTip(e, d) {
       const el = tip.current, box = ref.current.parentNode.getBoundingClientRect();
-      const name = d.data.masked ? "👤 Personne vivante" : lineage(t.byId, d.data, script === "ar" ? "ar" : "lat", 3);
+      const name = d.data.masked ? "👤 " + tt("Personne vivante") : lineage(t.byId, d.data, script === "ar" ? "ar" : "lat", 3);
       el.innerHTML = "";
       const b = document.createElement("strong"); b.textContent = name; b.dir = "auto"; el.appendChild(b);
-      const s = document.createElement("div"); s.className = "muted small"; s.textContent = `${d.value - 1} descendant(s) · génération ${d.depth}`; el.appendChild(s);
+      const s = document.createElement("div"); s.className = "muted small"; s.textContent = tt("{{n}} descendant(s) · génération {{g}}", { n: d.value - 1, g: d.depth }); el.appendChild(s);
       el.style.left = `${e.clientX - box.left + 14}px`; el.style.top = `${e.clientY - box.top + 14}px`; el.style.opacity = 1;
     }
 
     api.current = { root, zoomTo, focus: root };
     setCentre(root);
-  }, [t, family, script]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
   useEffect(() => {
@@ -127,21 +129,21 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   return (
     <div className="viz-wrap sunburst">
       <div className="viz-tools">
-        <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>Vue d’ensemble</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>{tt("Vue d’ensemble")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => {
           const n = api.current.root.descendants().find(d => d.data.id === selected);
           if (n) api.current.zoomTo(n.children ? n : n.parent);
-        }}>Zoomer sur la sélection</button>}
-        {focusName && <span className="muted small" dir="auto">Centre : {focusName}</span>}
+        }}>{tt("Zoomer sur la sélection")}</button>}
+        {focusName && <span className="muted small">{tt("Centre :")} <bdi>{focusName}</bdi></span>}
       </div>
-      <svg ref={ref} className="viz sb" role="img" aria-label="Éventail solaire de la descendance" />
+      <svg ref={ref} className="viz sb" role="img" aria-label={tt("Éventail solaire de la descendance")} />
       <div ref={tip} className="viz-tip" role="tooltip" />
       {legend.length > 1 && (
-        <ul className="viz-legend" aria-label="Branches">
+        <ul className="viz-legend" aria-label={tt("Branches")}>
           {legend.map((l, i) => <li key={i}><span className="sw" style={{ background: l.color }} /><bdi dir="auto">{l.name}</bdi> <span className="muted">{l.n}</span></li>)}
         </ul>
       )}
-      <p className="viz-hint muted small">Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre</p>
+      <p className="viz-hint muted small">{tt("Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre")}</p>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { authClient } from "../lib/auth-client.js";
 
 const MESSAGES = {
   "This e-mail address is not allowed on this site.": "Cette adresse e-mail n’est pas autorisée sur ce site.",
+  "This account is disabled.": "Ce compte est désactivé. Contactez l’administrateur.",
   "Invalid email or password": "E-mail ou mot de passe incorrect.",
   "User already exists. Use another email.": "Un compte existe déjà avec cette adresse : connectez-vous.",
 };
@@ -12,7 +13,9 @@ const fr = err => MESSAGES[err?.message] || err?.message || "Une erreur est surv
 export default function Login() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("signin");          // signin | signup
+  // Accounts are created by the admin. "?signup=1" keeps direct sign-up for the bootstrap of the first admin only.
+  const bootstrap = new URLSearchParams(location.search).has("signup");
+  const [mode, setMode] = useState(bootstrap ? "signup" : "signin");
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,12 +23,11 @@ export default function Login() {
 
   useEffect(() => {
     fetch("/api/config").then(r => r.json()).then(c => setGoogle(Boolean(c.google))).catch(() => {});
-    // Google sign-in refused (address not allowed) comes back with ?error=...
     const e = new URLSearchParams(location.search).get("error");
     if (e) setError("Connexion Google refusée : cette adresse n’est pas autorisée.");
   }, []);
 
-  if (session) return <Navigate to="/dashboard" replace />;
+  if (session) return <Navigate to="/" replace />;
 
   const set = k => e => setForm({ ...form, [k]: e.target.value });
 
@@ -37,19 +39,19 @@ export default function Login() {
       : await authClient.signUp.email({ email: form.email, password: form.password, name: form.name || form.email });
     setBusy(false);
     if (error) return setError(fr(error));
-    navigate("/dashboard");
+    navigate("/");
   };
 
   const withGoogle = () =>
-    authClient.signIn.social({ provider: "google", callbackURL: "/dashboard", errorCallbackURL: "/login" });
+    authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" });
 
   return (
     <section className="auth-wrap">
       <div className="card auth-card">
-        <h1>{mode === "signin" ? "Connexion" : "Créer mon compte"}</h1>
-        <p className="muted">Espace réservé au propriétaire du site.</p>
+        <h1>{mode === "signin" ? "Connexion" : "Créer le compte administrateur"}</h1>
+        <p className="muted">{mode === "signin" ? "Votre identifiant est votre adresse e-mail." : "Réservé à l’initialisation de la plateforme."}</p>
 
-        {google && (
+        {google && mode === "signin" && (
           <>
             <button type="button" className="btn btn-google" onClick={withGoogle}>
               <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
@@ -68,16 +70,16 @@ export default function Login() {
             <input type="password" required minLength={10} value={form.password} onChange={set("password")}
               autoComplete={mode === "signin" ? "current-password" : "new-password"} />
           </label>
-          {mode === "signup" && <p className="hint">10 caractères minimum.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn btn-primary" disabled={busy}>
             {busy ? "…" : mode === "signin" ? "Se connecter" : "Créer le compte"}
           </button>
         </form>
 
-        <button type="button" className="link" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }}>
-          {mode === "signin" ? "Première fois ? Créer mon compte" : "J’ai déjà un compte : me connecter"}
-        </button>
+        {mode === "signin"
+          ? <Link to="/forgot-password" className="link">Mot de passe oublié ?</Link>
+          : <button type="button" className="link" onClick={() => setMode("signin")}>J’ai déjà un compte : me connecter</button>}
+        {mode === "signin" && <p className="muted small" style={{ marginTop: "1rem" }}>Pas encore de compte ? Les comptes sont créés par l’administrateur, qui vous envoie une invitation par e-mail.</p>}
       </div>
     </section>
   );

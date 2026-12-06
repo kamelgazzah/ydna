@@ -3,14 +3,19 @@ import { readFile } from "node:fs/promises";
 import { marked } from "marked";
 import { rateLimit } from "express-rate-limit";
 import { requireAdmin } from "./roles.js";
-import { getSmtpPublic, saveSmtp } from "./settings.js";
+import { getGmailPublic, saveGmailClient, clearGmailAuthorization } from "./settings.js";
+import { consentUrl, handleCallback, redirectUri } from "./gmail.js";
 import { sendMail, describeMailError } from "./mailer.js";
+import { testEmail } from "./emails.js";
+import { config } from "./config.js";
 import { VERSION } from "./version.js";
+import { users } from "./users.js";
 
 export const admin = Router();
 admin.use("/admin", requireAdmin);            // every /api/admin/* route: admin role, checked server-side
+admin.use("/admin", users);
 
-// ---- Roadmap & changelog (Markdown files in docs/, rendered for the admin only) ----
+// ---- Roadmap, changelog, manual (Markdown files in docs/, rendered for the admin only) ----
 const DOCS = { roadmap: "ROADMAP.md", changelog: "CHANGELOG.md", manuel: "MANUEL_ADMIN_TECHNIQUE.md" };
 
 admin.get("/admin/docs/:name", async (req, res) => {
@@ -29,28 +34,48 @@ function fixLinks(html) {
   });
 }
 
-// ---- SMTP settings ----
-admin.get("/admin/smtp", async (_req, res) => res.json(await getSmtpPublic()));
+// ---- E-mail sending (Gmail API over HTTPS) ----
+admin.get("/admin/email", async (_req, res) => res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() }));
 
-admin.put("/admin/smtp", async (req, res) => {
-  const r = await saveSmtp(req.body || {}, req.user.email);
+admin.put("/admin/email", async (req, res) => {
+  const r = await saveGmailClient(req.body || {}, req.user.email);
   if (r.errors) return res.status(400).json({ errors: r.errors });
-  res.json(await getSmtpPublic());
+  res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() });
+});
+
+// Step 1: the admin's browser goes to Google's consent page
+admin.get("/admin/email/connect", async (req, res) => {
+  try {
+    res.redirect(await consentUrl(req.user.id));
+  } catch (e) {
+    res.redirect(`/admin?email_error=${encodeURIComponent(describeMailError(e).message)}#email`);
+  }
+});
+
+// Step 2: Google redirects back here with an authorization code
+admin.get("/admin/email/callback", async (req, res) => {
+  try {
+    const { email } = await handleCallback(req.query, req.user);
+    res.redirect(`/admin?email_connected=${encodeURIComponent(email)}#email`);
+  } catch (e) {
+    res.redirect(`/admin?email_error=${encodeURIComponent(describeMailError(e).message)}#email`);
+  }
+});
+
+admin.post("/admin/email/disconnect", async (req, res) => {
+  await clearGmailAuthorization(req.user.email);
+  res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() });
 });
 
 const testLimit = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
                               keyGenerator: req => req.user.id });
 
-admin.post("/admin/smtp/test", testLimit, async (req, res) => {
+admin.post("/admin/email/test", testLimit, async (req, res) => {
   const to = String(req.body?.to || req.user.email).trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: "Adresse de test invalide" });
   try {
-    await sendMail({
-      to,
-      subject: `YDNA — test SMTP (V${VERSION})`,
-      text: `Ce message confirme que la configuration SMTP de YDNA fonctionne.\nEnvoyé le ${new Date().toISOString()} par ${req.user.email}.`,
-    });
-    res.json({ ok: true, to });
+    const r = await sendMail({ to, ...testEmail({ by: req.user.email, version: VERSION, appUrl: config.baseUrl }) });
+    res.json({ ok: true, to, from: r.from });
   } catch (e) {
     res.status(502).json({ ok: false, ...describeMailError(e) });
   }

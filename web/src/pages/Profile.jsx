@@ -44,7 +44,7 @@ export default function Profile() {
           <dl className="kv">
             <dt>Identifiant (e-mail)</dt><dd>{user.email}</dd>
             <dt>Rôle</dt><dd>{ROLE_LABELS[user.role] || ROLE_LABELS.user}</dd>
-            <dt>E-mail vérifié</dt><dd>{user.emailVerified ? "Oui" : "Non (vérification bientôt disponible)"}</dd>
+            <dt>E-mail vérifié</dt><dd>{user.emailVerified ? "Oui" : "Non — utilisez « Mot de passe oublié » pour recevoir un lien de validation"}</dd>
             <dt>Créé le</dt><dd>{new Date(user.createdAt).toLocaleDateString("fr-FR")}</dd>
             <dt>Version</dt><dd>YDNA {APP_VERSION}</dd>
           </dl>

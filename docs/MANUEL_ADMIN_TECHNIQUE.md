@@ -14,7 +14,8 @@ Visiteurs ──► GitHub Pages ─ site statique « dna »  (kamelgazzah.githu
 Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ──► Neon ─ PostgreSQL « ydna »
              (React + API Node/Express, Better Auth)                (Francfort)
                  │
-                 └─► Gmail SMTP (e-mails automatiques, réglé dans Administration)
+                 └─► API Gmail en HTTPS (e-mails automatiques : invitations, mots de passe ;
+                     réglée dans Administration → E-mail). Render bloque le SMTP sortant.
 ```
 
 | Composant | Rôle | Console | Compte |
@@ -25,7 +26,8 @@ Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ─�
 | Neon `ydna` | Base de données | https://console.neon.tech/app/projects/cold-recipe-48144237/ | connexion via GitHub / Google |
 | Google Apps Script + Sheets | Suivi des visites (transition) | https://script.google.com | Google personnel |
 | Google Analytics | Audience du site statique (`G-M5R0HK2H98`) | https://analytics.google.com | Google personnel |
-| Google Cloud (OAuth) | Connexion Google (non activée) | https://console.cloud.google.com | Google personnel |
+| Google Cloud (OAuth) | API Gmail (envoi des e-mails) ; connexion Google (non activée) | https://console.cloud.google.com | Google personnel |
+| Compte Gmail d'envoi | Expéditeur des e-mails de la plateforme (adresse dédiée, configurée dans Administration) | https://mail.google.com | compte Gmail dédié |
 
 Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md`](claude/INFRA.md).
 
@@ -68,9 +70,9 @@ Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md
 | `NODE_VERSION` | `22` | |
 | `NODE_ENV` | `production` | |
 | `DATABASE_URL` | 🔒 chaîne Neon *pooled* | Neon → **Connect** |
-| `BETTER_AUTH_SECRET` | 🔒 générée par Render | **Ne pas changer** : déconnecte tout le monde et rend illisible le mot de passe SMTP chiffré (sauf si `SETTINGS_ENCRYPTION_KEY` est défini) |
-| `BETTER_AUTH_URL` | `https://ydna.onrender.com` | Adresse publique exacte du service |
-| `ALLOWED_EMAILS` | `kamelgazzah@gmail.com` | Adresses autorisées à créer un compte (jusqu'à la V0.3) |
+| `BETTER_AUTH_SECRET` | 🔒 générée par Render | **Ne pas changer** : déconnecte tout le monde et rend illisibles les paramètres Gmail chiffrés (sauf si `SETTINGS_ENCRYPTION_KEY` est défini) : il faudrait alors ressaisir le secret client et reconnecter Gmail |
+| `BETTER_AUTH_URL` | `https://ydna.onrender.com` | Adresse publique exacte du service ; sert aussi à construire les liens envoyés par e-mail et l'URI de redirection Gmail |
+| `ALLOWED_EMAILS` | `kamelgazzah@gmail.com` | Adresses autorisées à s'inscrire directement (initialisation du compte admin via `/login?signup=1`). Les autres comptes sont créés par l'admin |
 | `ADMIN_EMAILS` | facultatif | Par défaut = `ALLOWED_EMAILS`. Rôle admin attribué au démarrage |
 | `SETTINGS_ENCRYPTION_KEY` | 🔒 facultatif | Clé dédiée au chiffrement des paramètres en base (recommandé à terme) |
 | `CORS_ORIGINS` | `https://kamelgazzah.github.io` | Sites autorisés à envoyer des visites |
@@ -93,7 +95,7 @@ Modifier une variable : **Environment** → éditer → **Save** (choisir *Save,
 | « Deploy failed » | Events → le déploiement → journaux de build | Erreur `npm ci` / `vite build` ; reproduire en local avec `npm ci && npm run build` |
 | Le service redémarre en boucle | Logs | Variable manquante (`Missing environment variables…`), base injoignable (`ECONNREFUSED`, `password authentication failed`) |
 | Erreurs 500 | Logs (le serveur journalise les erreurs 500, jamais les secrets) | Rechercher la pile d'appel |
-| Test SMTP « délai dépassé / connexion impossible » | Administration → SMTP | L'offre gratuite peut bloquer les ports SMTP sortants (25/465/587) : passer en offre payante ou utiliser une API d'envoi |
+| E-mail de test en échec | Administration → E-mail (message affiché) ; Logs | Voir §4.2 « Diagnostic des erreurs Gmail » |
 | Les visites ne s'enregistrent plus | Logs ; DevTools du site statique | `CORS_ORIGINS`, URL `API_ENDPOINT` dans `dna/js/track.js`, service endormi (premier envoi perdu possible) |
 
 Commandes de contrôle rapide (depuis n'importe quel PC) :
@@ -103,7 +105,7 @@ curl https://ydna.onrender.com/api/config      # {"google":false,"version":"…"
 ```
 
 ### 1.6 Offre gratuite : limites et passage au payant
-- Mise en veille après inactivité, quota mensuel d'heures d'instance, pas d'accès *Shell*, ports SMTP sortants possiblement bloqués.
+- Mise en veille après inactivité, quota mensuel d'heures d'instance, pas d'accès *Shell*, ports SMTP sortants bloqués (d'où l'envoi par l'API Gmail en HTTPS).
 - **Passage en Starter** (environ 7 $/mois) : `ydna` → **Settings** → *Instance Type* → choisir l'offre. Aucune modification de code ; le service ne s'endort plus.
 - Domaine personnalisé : Settings → *Custom Domains* → ajouter le domaine → créer chez le registraire l'enregistrement DNS indiqué (CNAME) → certificat HTTPS automatique. Mettre ensuite à jour `BETTER_AUTH_URL`, `track.js` et Google OAuth.
 
@@ -134,7 +136,7 @@ neon login
 neon init -y --agent claude-code --org-id org-rapid-queen-96432508 --project-name ydna --region-id aws-eu-central-1 --no-config
 ```
 Option console : **New project** → nom `ydna`, PostgreSQL 17, région *AWS Europe (Frankfurt)* → **Connect** → copier la chaîne → la coller dans Render (`DATABASE_URL`) et dans le `.env` local.
-Les tables sont créées automatiquement au premier démarrage de l'application (Better Auth : `user`, `session`, `account`, `verification` ; application : `visits`, `app_settings`).
+Les tables sont créées automatiquement au premier démarrage de l'application (Better Auth : `user`, `session`, `account`, `verification` ; application : `visits`, `app_settings` ; schéma `tree` pour les arbres). Après une reconstruction, réimporter les arbres (§4.3 bis) si la base n'a pas été restaurée.
 
 ### 2.3 Lier un nouveau PC à la base existante
 ```bash
@@ -185,13 +187,13 @@ SELECT date_trunc('day', created_at)::date AS jour, count(*) FROM visits
  WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1;
 SELECT page, count(*) FROM visits GROUP BY page ORDER BY 2 DESC LIMIT 20;
 
--- Paramètres (le mot de passe SMTP est chiffré : ne jamais le copier ailleurs)
+-- Paramètres (secret client et jeton Gmail chiffrés : ne jamais les copier ailleurs)
 SELECT key, updated_at, updated_by FROM app_settings;
 
 -- Taille des tables
 SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) FROM pg_catalog.pg_statio_user_tables ORDER BY 2 DESC;
 ```
-⚠️ Supprimer un compte : préférer la future interface (V0.3). En SQL, supprimer d'abord `session` et `account` du compte, puis la ligne `"user"`.
+⚠️ Supprimer ou désactiver un compte : utiliser **Administration → Utilisateurs**. En dernier recours en SQL, supprimer d'abord `session` et `account` du compte, puis la ligne `"user"`.
 
 ### 2.8 Limites de l'offre gratuite
 Stockage limité par projet (~0,5 Go), quota mensuel de calcul, mise en veille du calcul après quelques minutes d'inactivité (premier accès un peu plus lent), historique de restauration court. Surveiller **Usage** ; passer à l'offre payante depuis **Billing** sans changer la chaîne de connexion.
@@ -221,11 +223,11 @@ Stockage limité par projet (~0,5 Go), quota mensuel de calcul, mise en veille d
 ### 3.3 Règles de contribution
 - Identité des commits : `git -c user.name="Kamel El Gazzah" -c user.email="kamelgazzah@gmail.com" commit …`.
 - Jamais de `.env`, `.env.*` (sauf `.env.example`), `.neon`, sauvegardes `.dump`, fichiers personnels (PDF, exports SQL Server).
-- **Versioning obligatoire dans `ydna`** : chaque push sur `main` porte une nouvelle version (§4.3). Le hook `.githooks/pre-push` refuse sinon.
+- **Versioning obligatoire dans `ydna`** : chaque push sur `main` porte une nouvelle version (§4.4). Le hook `.githooks/pre-push` refuse sinon.
 - Site statique : après modification, `python tools/check_links.py .` doit afficher `broken links: 0`.
 
 ### 3.4 Si un secret a été poussé par erreur
-1. **Considérer le secret comme compromis** : le changer immédiatement (Neon §2.6, Render, Google, SMTP).
+1. **Considérer le secret comme compromis** : le changer immédiatement (Neon §2.6, Render, Google Cloud, Gmail).
 2. Supprimer le fichier et committer ; l'historique Git conserve l'ancienne version : la rotation du secret est la vraie protection.
 3. Consulter **Security → Secret scanning alerts** pour clôturer l'alerte.
 
@@ -236,17 +238,73 @@ Stockage limité par projet (~0,5 Go), quota mensuel de calcul, mise en veille d
 ### 4.1 Rôles
 | Rôle | Attribution | Droits |
 |---|---|---|
-| `admin` | Variable `ADMIN_EMAILS` (par défaut `ALLOWED_EMAILS`), appliquée à chaque démarrage ; ou SQL | Administration (roadmap, changelog, manuel, SMTP), statistiques, futures gestions (utilisateurs, arbres, validation) |
-| `dataadmin` | SQL (en attendant l'interface V0.3) | Périmètre à définir (gestion des données) |
-| `user` | Par défaut à l'inscription | Profil ; arbre de sa famille après validation (à venir) |
+| `admin` | Variable `ADMIN_EMAILS` (par défaut `ALLOWED_EMAILS`), appliquée à chaque démarrage ; ou Administration → Utilisateurs | Administration (utilisateurs, arbres, e-mail, roadmap, changelog, manuel), statistiques, tous les arbres, édition des fiches |
+| `dataadmin` | Administration → Utilisateurs | Périmètre à définir (gestion des données) |
+| `user` | Par défaut à la création du compte | Profil ; lecture des arbres auxquels l'admin lui a donné accès (vivants masqués) |
 
-Le rôle ne peut pas être modifié par l'utilisateur lui-même (refusé par l'API). Les contrôles d'accès sont faits **côté serveur**.
+Le rôle et l'état « désactivé » ne peuvent pas être modifiés par l'utilisateur lui-même (refusé par l'API). Les contrôles d'accès sont faits **côté serveur**.
 
-### 4.2 Paramètres de la plateforme (Administration)
-- **E-mail (SMTP)** : compte Gmail d'envoi. Prérequis : validation en deux étapes sur le compte Google, puis mot de passe d'application (https://myaccount.google.com/apppasswords). Le mot de passe est chiffré en base, jamais réaffiché ; laisser le champ vide conserve l'ancien. Bouton **Envoyer le test** pour valider.
-- Rotation : créer un nouveau mot de passe d'application, le saisir, tester, puis révoquer l'ancien dans Google.
+### 4.2 E-mail : API Gmail en HTTPS (Administration → E-mail)
+Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mails par l'**API Gmail** (HTTPS, port 443) avec une autorisation OAuth 2 limitée à l'envoi (`gmail.send`). L'adresse d'envoi est un **compte Gmail dédié**, choisi dans l'interface (rien n'est écrit dans le code).
 
-### 4.3 Versions et mise en production
+**Mise en place (une fois)** — le guide pas à pas est aussi affiché dans l'onglet E-mail :
+1. Se connecter à https://console.cloud.google.com avec le compte Google qui administrera le projet → **créer un projet** (ex. `ydna-mail`).
+2. **APIs & Services → Library** → rechercher *Gmail API* → **Enable**.
+3. **APIs & Services → OAuth consent screen** (*Google Auth Platform*) : type **External**, nom de l'application `YDNA`, e-mail d'assistance, scope `.../auth/gmail.send`. Puis **Audience → Publish app** pour passer en **In production**. ⚠️ En mode *Testing*, l'autorisation expire au bout de **7 jours** et les e-mails cessent de partir.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID** : type **Web application** ; *Authorized redirect URIs* :
+   - `https://ydna.onrender.com/api/admin/email/callback` (production) ;
+   - `http://localhost:3000/api/admin/email/callback` (local, facultatif).
+   L'URI exacte est affichée (copiable) dans l'onglet E-mail.
+5. Copier l'**ID client** et le **secret client** → Administration → **E-mail** → les coller avec le nom d'expéditeur (ex. « Msaken DNA ») → **Enregistrer**.
+6. Cliquer **Connecter le compte Gmail** → se connecter avec le **compte Gmail dédié** → accepter. Google peut afficher « application non validée » : *Paramètres avancés → Accéder à YDNA* (normal pour une application personnelle non soumise à vérification).
+7. De retour dans l'onglet E-mail : statut « Connecté : adresse… » → **Envoyer un e-mail de test**.
+
+**Stockage** : l'ID client est en clair ; le secret client et le jeton de rafraîchissement sont **chiffrés** (AES-256-GCM) dans `app_settings` et jamais renvoyés au navigateur.
+
+**Changer d'adresse d'envoi** : **Déconnecter**, puis **Connecter le compte Gmail** avec la nouvelle adresse. Changer d'ID client réinitialise automatiquement la connexion.
+
+**Rotation du secret client** : Google Cloud → Credentials → le client → *Add secret* → coller le nouveau dans l'onglet E-mail → enregistrer → reconnecter Gmail → test → supprimer l'ancien secret dans Google.
+
+**Révoquer l'accès** (compte d'envoi compromis) : https://myaccount.google.com/permissions (avec le compte d'envoi) → YDNA → supprimer l'accès ; puis Déconnecter dans l'application.
+
+**Diagnostic des erreurs Gmail** (message affiché dans l'onglet E-mail ou dans Utilisateurs) :
+| Message / cause | Action |
+|---|---|
+| Gmail n'est pas connecté | Étapes 5 à 7 |
+| Autorisation expirée ou révoquée (`invalid_grant`) | Application restée en *Testing* (7 jours), mot de passe du compte changé ou accès révoqué : publier l'application (étape 3) puis reconnecter |
+| Client OAuth invalide (`invalid_client`) | ID ou secret client erroné/supprimé : ressaisir |
+| `redirect_uri_mismatch` | L'URI de l'étape 4 ne correspond pas exactement à celle affichée (http/https, domaine, `BETTER_AUTH_URL`) |
+| API Gmail désactivée (403) | Étape 2 sur le bon projet Google Cloud |
+| Quota dépassé | Limite d'envoi Gmail (~500/jour pour un compte gratuit) : attendre 24 h |
+| Aucun jeton de rafraîchissement reçu | Retirer l'accès YDNA sur https://myaccount.google.com/permissions puis reconnecter : Google ne renvoie le jeton qu'au premier consentement |
+
+### 4.3 Comptes utilisateurs (Administration → Utilisateurs)
+- **Créer** : e-mail, nom, rôle → le compte est créé sans mot de passe et une **invitation** part par e-mail avec un lien « Définir mon mot de passe » (valable **24 h**, à usage unique). Si l'e-mail ne peut pas partir (Gmail non connecté, erreur), le lien est **affiché à l'admin** pour le transmettre lui-même.
+- **Renvoyer le lien** : nouvelle invitation (compte sans mot de passe) ou lien de réinitialisation (compte actif).
+- **Statuts** : *Invité* (mot de passe jamais défini), *Actif*, *Désactivé*. Dernière connexion visible.
+- **Désactiver** : bloque la connexion et ferme immédiatement toutes les sessions ; réversible. **Supprimer** : définitif (compte, sessions, identifiants).
+- Garde-fous : un admin ne peut ni se rétrograder, ni se désactiver, ni se supprimer.
+- **Mot de passe oublié** : lien sur `/login` → e-mail de réinitialisation (réponse identique que l'adresse existe ou non). Définir un mot de passe via un lien valide aussi l'adresse e-mail.
+- L'inscription libre est désactivée (prévue en V0.3.x) ; seul le compte admin initial peut s'inscrire via `/login?signup=1` (adresse de `ALLOWED_EMAILS`).
+
+> **Envoi d'e-mails en pause (V0.3.0)** : tant qu'aucun fournisseur n'est choisi, les liens d'invitation / de mot de passe s'affichent dans Utilisateurs : **Copier le lien** ou **Envoyer avec ma messagerie** (message pré-rempli dans votre messagerie). Options pour réactiver l'envoi : Brevo (API HTTPS ou SMTP port 2525), Gmail API (§4.2), ou Render payant (SMTP autorisé).
+
+### 4.3 bis Arbres généalogiques (Administration → Arbres)
+- **Importer** : identifiant de famille (`gazzah`), noms arabe et latin, fichier **JSON** (format `data/<famille>.json` du dépôt https://github.com/kamelgazzah/msaken : `id, nom, genre, id_pere, photourl, comments`) ou **CSV** exporté de SQL Server en **UTF-8** (colonnes `id`, `nom`/`prenom`, `id_pere` ; facultatif `genre`, `prenom_lat`, `mere`, `naissance`, `deces`, `comments`). **1. Analyser** (rien n'est écrit) → vérifier le rapport → **2. Importer** (transaction unique). Limite : 7 Mo par fichier.
+- **Import initial automatique (V0.4.0)** : au premier démarrage après le déploiement, le script `server/tree/seeds/` importe les arbres **Msaken** et **El Gazzah** (fichiers dans `server/tree/seeds/data/`). Il ne s'exécute qu'une fois (ligne `2026-12-06-tree-msaken-gazzah` dans la table `app_migrations`) et ignore une famille déjà présente. Vérifier dans Render → Logs les lignes `[seed] … importée`, puis Administration → Arbres. En cas d'échec, rien n'est écrit et le script retente au démarrage suivant (message `[seed] … a échoué`). ⚠️ Un serveur **local** branché sur Neon (`npm start` avec le `.env` de production) exécuterait aussi ce script sur la production : sans danger (même résultat, une seule fois), mais à savoir.
+- **Réimporter** le même fichier met à jour les fiches (clé : `id` d'origine, colonne `legacy_id`) sans doublon ; une fiche **modifiée à la main** n'est plus écrasée. Les ancêtres communs à plusieurs familles sont partagés (même `id` d'origine).
+- **Noms latins** : générés automatiquement (signe ≈ sur la fiche) ; corriger sur la fiche (**Modifier** → Prénom latin) ; laisser vide pour revenir à l'automatique.
+- **Vivants / décédés** : à l'import, présumé décédé si ≥ 4 générations de descendants, décès mentionné dans les notes ou date ancienne ; sinon statut « inconnu » = **masqué** pour les membres. Compléter avec **Modifier** → Statut, ou **Décédé + ascendants** (la personne et toute sa lignée paternelle). Un vivant n'est affiché qu'avec la case **Consentement**.
+- **Accès des membres** : créer le compte (Utilisateurs), puis **Accès des membres** → choisir le membre et la famille → **Donner l'accès**. Retirer à tout moment ; supprimer un compte supprime ses accès.
+- **Contrôles** : la page `/tree` affiche le nombre de personnes et de fiches masquées ; l'historique d'une fiche est dans `tree.change_log`.
+- SQL utile :
+  ```sql
+  SELECT f.slug, count(*) FROM tree.family f JOIN tree.family_person fp ON fp.family_id = f.id GROUP BY 1;
+  SELECT living, count(*) FROM tree.person GROUP BY 1;
+  SELECT * FROM tree.change_log ORDER BY at DESC LIMIT 20;
+  ```
+
+### 4.4 Versions et mise en production
 1. Noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`.
 2. `npm run release` (correction, `z`) · `npm run release -- minor` (fonctionnalité, `y`) · `npm run release -- major` (refonte, `x`).
 3. Mettre à jour les statuts de `docs/ROADMAP.md`.
@@ -254,41 +312,44 @@ Le rôle ne peut pas être modifié par l'utilisateur lui-même (refusé par l'A
 5. Contrôler `/api/health` (version) et une connexion admin.
 La version est visible dans le panneau du badge utilisateur et dans Administration.
 
-### 4.4 Données et conservation
+### 4.5 Données et conservation
 | Donnée | Lieu | Conservation |
 |---|---|---|
 | Comptes, sessions | Neon (`user`, `session`, `account`) | Jusqu'à suppression du compte ; sessions 7 jours |
 | Visites (date, IP, page, langue, provenance) | Neon (`visits`) + Google Sheets (transition) | 365 jours, purge automatique quotidienne (Neon) ; purge manuelle côté Sheets |
-| Paramètres (SMTP) | Neon (`app_settings`) | Tant que configuré |
-| Arbres généalogiques (à venir) | Neon (schéma `tree`) | Voir roadmap §G : vivants masqués sans consentement |
+| Paramètres (e-mail Gmail) | Neon (`app_settings`) | Tant que configuré |
+| Liens d'invitation / réinitialisation | Neon (`verification`) | 24 h, usage unique |
+| Arbres généalogiques | Neon (schéma `tree` : `family`, `person`, `family_person`, `member_access`, `import_batch`, `change_log`) | Permanente ; vivants masqués côté serveur sans consentement ; rectification / retrait sur demande |
 
 Demande d'accès / suppression d'un visiteur ou membre : adresse de contact de la page de confidentialité ; traiter sous un mois ; tracer la demande.
 **Développement : jamais de données ADN réelles** (données sensibles, RGPD art. 9).
 
-### 4.5 Inventaire des secrets et rotation
+### 4.6 Inventaire des secrets et rotation
 | Secret | Où il est stocké | Rotation |
 |---|---|---|
 | Mot de passe base Neon | Neon, Render (`DATABASE_URL`), `.env` local | §2.6 |
-| `BETTER_AUTH_SECRET` | Render, `.env` local | Déconnecte tous les comptes ; ressaisir le mot de passe SMTP si pas de `SETTINGS_ENCRYPTION_KEY` |
-| `SETTINGS_ENCRYPTION_KEY` (si utilisé) | Render | Ressaisir le mot de passe SMTP après changement |
-| Mot de passe d'application Gmail | Neon (chiffré) | §4.2 |
+| `BETTER_AUTH_SECRET` | Render, `.env` local | Déconnecte tous les comptes ; ressaisir le secret client Gmail et reconnecter si pas de `SETTINGS_ENCRYPTION_KEY` |
+| `SETTINGS_ENCRYPTION_KEY` (si utilisé) | Render | Ressaisir le secret client Gmail et reconnecter après changement |
+| Secret client OAuth Gmail + jeton de rafraîchissement | Neon (chiffrés) ; secret aussi dans Google Cloud | §4.2 |
 | Google OAuth (si activé) | Render | Google Cloud → Credentials → régénérer le secret |
 | Comptes GitHub / Render / Neon / Google | — | 2FA obligatoire, codes de récupération hors ligne |
 
-### 4.6 Procédures d'incident
+### 4.7 Procédures d'incident
 | Incident | Actions |
 |---|---|
 | Site applicatif indisponible | 1) `/api/health` ; 2) Render → Events/Logs ; 3) Neon → état du projet / quotas ; 4) **Rollback** du dernier déploiement si régression |
 | Base inaccessible | Neon : quota dépassé (Usage), calcul suspendu, mot de passe changé ? Corriger `DATABASE_URL` dans Render |
-| Compte admin perdu (mot de passe oublié) | En attendant la réinitialisation par e-mail (V0.3) : supprimer en SQL `session`/`account`/`"user"` de l'adresse admin, puis recréer le compte sur `/login` (le rôle admin est réattribué automatiquement) |
-| Suspicion de fuite d'un secret | Rotation immédiate (§4.5), contrôle des journaux Render, des sessions (`session`) et des comptes (`"user"`) |
+| Compte admin perdu (mot de passe oublié) | `/login` → **Mot de passe oublié ?** (nécessite Gmail connecté). Sans e-mail : supprimer en SQL `session`/`account`/`"user"` de l'adresse admin, puis recréer le compte sur `/login?signup=1` (le rôle admin est réattribué automatiquement) |
+| Les e-mails ne partent plus | Administration → E-mail → **Envoyer un e-mail de test** ; tableau « Diagnostic des erreurs Gmail » (§4.2). En attendant, les liens s'affichent à l'admin dans Utilisateurs |
+| Un membre n'a pas reçu son invitation | Vérifier ses courriers indésirables ; **Renvoyer le lien** (le précédent reste valable 24 h) ou transmettre le lien affiché |
+| Suspicion de fuite d'un secret | Rotation immédiate (§4.6), contrôle des journaux Render, des sessions (`session`) et des comptes (`"user"`) |
 | Afflux de spam sur les visites | Limite de 60 envois/min par visiteur déjà active ; resserrer `CORS_ORIGINS` ; purger en SQL les lignes concernées |
 
-### 4.7 Contrôles périodiques
+### 4.8 Contrôles périodiques
 | Fréquence | Contrôles |
 |---|---|
 | Hebdomadaire | `/api/health` ; Render Events (échecs) ; Neon Usage ; tableau de bord des visites |
-| Mensuelle | Sauvegarde `pg_dump` ; GitHub Security (Dependabot) ; `npm audit` en local ; revue des comptes et rôles ; test SMTP |
+| Mensuelle | Sauvegarde `pg_dump` ; GitHub Security (Dependabot) ; `npm audit` en local ; revue des comptes, rôles et comptes « Invité » anciens ; e-mail de test |
 | Trimestrielle | Revue des accès (collaborateurs GitHub, membres Render/Neon) ; test de restauration d'une sauvegarde sur une branche Neon ; relecture de la page de confidentialité |
 | À chaque version | Changelog + roadmap à jour ; contrôle de la version en ligne ; non-régression (connexion, administration, envoi de visites) |
 
@@ -318,7 +379,7 @@ node --env-file=.env.local-docker server/index.js
 |---|---|---|
 | Apps Script + Sheets | Copie des visites (transition) | https://script.google.com → projet du suivi ; code source dans `dna/tracking/apps-script.gs` ; nouveau déploiement = nouvelle URL à reporter dans `dna/js/track.js` (`SHEETS_ENDPOINT`). Arrêt : mettre `SHEETS_ENDPOINT = ""` |
 | Google Analytics | Audience du site statique | https://analytics.google.com, propriété `G-M5R0HK2H98` |
-| Gmail (SMTP) | Envoi des e-mails de la plateforme | Mot de passe d'application : https://myaccount.google.com/apppasswords ; limite d'environ 500 envois/jour |
+| API Gmail (HTTPS) | Envoi des e-mails de la plateforme depuis le compte Gmail dédié | Google Cloud → projet d'envoi → *Gmail API* activée, écran de consentement **In production**, client OAuth *Web* (redirection `https://ydna.onrender.com/api/admin/email/callback`) ; accès accordés : https://myaccount.google.com/permissions ; limite d'environ 500 envois/jour. Voir §4.2 |
 | Google Cloud OAuth | « Continuer avec Google » (non activé) | https://console.cloud.google.com → *APIs & Services* → *Credentials* → client OAuth *Web* ; origine `https://ydna.onrender.com`, redirection `https://ydna.onrender.com/api/auth/callback/google` ; reporter ID et secret dans Render |
 
 ---

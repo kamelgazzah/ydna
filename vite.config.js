@@ -8,7 +8,8 @@ export default defineConfig({
   root: "web",
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(version) },   // shown in the account panel
-  build: { outDir: "../dist", emptyOutDir: true },
+  // the 3D engine (three.js, ~1.5 MB) is a separate chunk loaded only by the "Galaxie 3D" view
+  build: { outDir: "../dist", emptyOutDir: true, chunkSizeWarningLimit: 1600 },
   server: {
     port: 5173,
     proxy: { "/api": "http://localhost:3000" },   // dev: API served by Express

@@ -1,0 +1,9 @@
+[{ "id":-17, "nom":"محمّد", "genre":"M","id_pere":null,"photourl":"","comments":"الجدّ الجامع لأهل القصور الخمسة لمدينة مساكن"},
+{ "id":97, "nom":"مكّي", "genre":"M","id_pere":-17,"photourl":"","comments":""},
+{ "id":98, "nom":"هلال", "genre":"M","id_pere":-17,"photourl":"","comments":""},
+{ "id":-16, "nom":"عبد المحسن النّجّاري", "genre":"M","id_pere":-17,"photourl":"","comments":"صاحب قصر النّجاجرة"},
+{ "id":99, "nom":"عبد اللّه الحاري", "genre":"M","id_pere":97,"photourl":"","comments":"صاحب قصر الجبليّين"},
+{ "id":100, "nom":"محمّد الجديدي", "genre":"M","id_pere":97,"photourl":"","comments":"صاحب قصر الجديديّين"},
+{ "id":101, "nom":"عبد المنعم", "genre":"M","id_pere":98,"photourl":"","comments":"صاحب قصر المناعمة"},
+{ "id":102, "nom":"أبو بكر", "genre":"M","id_pere":98,"photourl":"","comments":"صاحب قصر القبليّين"},
+{ "id":255, "nom":"علي", "genre":"M","id_pere":254,"photourl":"","comments":""}]

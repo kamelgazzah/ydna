@@ -7,6 +7,37 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.4.0] — 2026-12-06
+
+### Ajouté
+- **Affichages modernes de l'arbre** (sélecteur sur la page, en plus de la liste) : **Arbre** interactif (cartes, liens courbes, déplacement/zoom, dépliage animé, lignée en doré au survol, mini-carte, horizontal/vertical, lecture de droite à gauche en arabe) ; **Éventail** solaire zoomable (générations en anneaux, couleurs par branche avec légende) ; **Ma lignée** (récit de l'ancêtre fondateur à la personne, génération par génération) avec **lien de parenté** entre deux personnes (frère, oncle, cousin germain, cousin au n-ième degré, décalage de générations) ; **Poster** radial de toute la famille avec export PNG/SVG ; **Galaxie 3D** (chargée à la demande). Vues chargées à la demande (d3 ; moteur 3D séparé) ; une vue en erreur n'empêche pas les autres de s'afficher.
+- **Arbre généalogique** (page « Arbre généalogique », lien dans l'en-tête pour les membres connectés) : arbre dépliable sur toutes les générations, noms en **arabe (RTL), latin ou les deux**, recherche tolérante (arabe sans voyelles, latin sans accents), centrage sur une personne, nombre de descendants, fiche personne avec lignée « فلان بن فلان » / « X ben Y », père, enfants, notes ; personnes non rattachées regroupées.
+- **Import initial automatique des arbres Msaken et El Gazzah** (noms arabes) par un script exécuté **une seule fois** au démarrage suivant le déploiement (`server/tree/seeds/`) : données recopiées dans le dépôt (`server/tree/seeds/data/msaken.json` 9 personnes, `gazzah.json` 1 146 personnes, 25 générations, depuis le dépôt *msaken*) ; garde-fous contre la double insertion : table `app_migrations`, famille déjà existante ignorée (conservée telle quelle), verrou PostgreSQL contre deux démarrages simultanés, transaction unique (rien n'est écrit en cas d'erreur). Les ancêtres communs sont stockés une seule fois et rattachés aux deux arbres.
+- Schéma PostgreSQL `tree` : familles, personnes (ancêtres communs partagés entre familles), appartenance, accès des membres, lots d'import, journal des modifications.
+- **Import** (Administration → **Arbres**) : JSON de l'arbre actuel ou CSV exporté de SQL Server (séparateur détecté, guillemets gérés) ; analyse à blanc (racines, pères absents, doublons, présumés décédés, exemples de translittération) puis import transactionnel ; réimport sans doublons ; les fiches modifiées à la main ne sont pas écrasées ; un import ne fait jamais repasser une personne « décédée » en « inconnue ».
+- **Translittération arabe → latin** à la tunisienne (dictionnaire couvrant les 442 prénoms de l'arbre, règles pour « عبد … » et « … الدين », repli lettre à lettre) ; noms latins marqués « automatiques » et corrigeables.
+- **Vie privée** : règle « présumé décédé » (≥ 4 générations de descendants, décès mentionné, date ancienne) ; les autres personnes sont masquées **côté serveur** pour les membres (« Personne vivante », sans nom ni notes) sauf consentement.
+- Édition admin d'une fiche (prénoms, genre, statut vivant/décédé, consentement, années, mère, notes) avec historique ; action « **Décédé + ascendants** ».
+- Accès des membres par famille (donner / retirer dans Administration → Arbres) ; un membre ne voit que les arbres accordés, l'admin voit tout.
+
+## [0.3.0] — 2026-12-06
+
+### Ajouté
+- **E-mail par l'API Gmail (HTTPS)** : Administration → **E-mail** ; client OAuth Google saisi dans l'interface, bouton « Connecter le compte Gmail » (compte d'envoi dédié, scope `gmail.send` uniquement), statut de connexion, déconnexion, e-mail de test, guide Google Cloud pas à pas avec URI de redirection copiable. Secret client et jeton chiffrés (AES-256-GCM), jamais renvoyés au navigateur.
+- **Gestion des utilisateurs** (Administration → **Utilisateurs**) : création par l'admin (e-mail, nom, rôle), statuts Invité / Actif / Désactivé, dernière connexion, changement de rôle, désactivation (sessions fermées immédiatement), réactivation, suppression, renvoi du lien. Garde-fous : l'admin ne peut ni se rétrograder, ni se désactiver, ni se supprimer.
+- **Invitation et définition du mot de passe** : e-mail d'invitation avec lien valable 24 h à usage unique → page `/set-password` ; si l'e-mail ne part pas, le lien est affiché à l'admin pour transmission.
+- **Mot de passe oublié** (`/forgot-password`), réponse neutre ; définir un mot de passe par lien valide l'adresse e-mail.
+- Modèles d'e-mails HTML en français (invitation, réinitialisation, test).
+
+### Modifié
+- **Envoi d'e-mails mis en pause** (Render bloque le SMTP, choix du fournisseur reporté) : les liens d'invitation et de mot de passe s'affichent à l'admin avec les boutons « Copier le lien » et « Envoyer avec ma messagerie » (message pré-rempli) ; bandeau « en pause » dans l'onglet E-mail et sur la page « Mot de passe oublié ».
+- Inscription libre fermée : les comptes sont créés par l'admin (bootstrap du premier admin via `/login?signup=1`). Comptes désactivés refusés à la connexion.
+- Manuel technique : section E-mail (API Gmail, diagnostic des erreurs), comptes utilisateurs, incidents.
+- Roadmap : envoi des e-mails par l'API Gmail (HTTPS) au lieu du SMTP bloqué par Render ; V0.3.0 = Gmail API + création des utilisateurs par l'admin + lien de définition du mot de passe ; inscription libre reportée en V0.3.x ; V0.4.0 = arbre de la famille Gazzah (arabe et latin).
+
+### Supprimé
+- Paramétrage SMTP (ports SMTP bloqués par Render) ; l'ancien réglage SMTP est effacé de la base au démarrage.
+
 ## [0.2.2] — 2026-12-06
 
 ### Ajouté

@@ -1,6 +1,6 @@
 # Infrastructure — référence complète (sans secrets)
 
-État au 5 décembre 2026.
+État au 6 décembre 2026 (V0.4.0). Envoi d'e-mails **en pause** (liens transmis par l'admin) ; arbre Gazzah importé depuis https://github.com/kamelgazzah/msaken (`data/gazzah.json`).
 
 ## GitHub
 | Dépôt | Contenu | Publication |
@@ -31,9 +31,11 @@ Variables d'environnement du service :
 | `CORS_ORIGINS` | `https://kamelgazzah.github.io` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides pour l'instant (Google non configuré) |
 | `ADMIN_EMAILS` | facultatif — par défaut `ALLOWED_EMAILS` (donc kamelgazzah@gmail.com = admin) |
-| `SETTINGS_ENCRYPTION_KEY` | 🔒 facultatif — sinon clé dérivée de `BETTER_AUTH_SECRET` (chiffre le mot de passe SMTP en base) |
+| `SETTINGS_ENCRYPTION_KEY` | 🔒 facultatif — sinon clé dérivée de `BETTER_AUTH_SECRET` (chiffre le secret client et le jeton Gmail en base) |
 
-Paramètres stockés en base (table `app_settings`, modifiables dans **Administration → E-mail (SMTP)**) : compte SMTP Gmail ; le mot de passe d'application y est chiffré.
+**E-mail : API Gmail en HTTPS** (Render bloque le SMTP sortant). Paramètres stockés en base (table `app_settings`, clé `gmail`, modifiables dans **Administration → E-mail**) : nom d'expéditeur, ID client OAuth, secret client (chiffré), jeton de rafraîchissement (chiffré), adresse du compte Gmail d'envoi dédié (connecté par OAuth, scope `gmail.send`). Projet Google Cloud : Gmail API activée, écran de consentement **In production** (sinon expiration à 7 jours), client OAuth *Web* avec redirection `https://ydna.onrender.com/api/admin/email/callback` (+ `http://localhost:3000/api/admin/email/callback`). Procédure complète : [`MANUEL_ADMIN_TECHNIQUE.md` §4.2](../MANUEL_ADMIN_TECHNIQUE.md).
+
+**Comptes** : créés par l'admin (Administration → Utilisateurs) → invitation par e-mail avec lien « Définir mon mot de passe » (24 h, usage unique ; affiché à l'admin si l'e-mail échoue). Inscription libre fermée (prévue V0.3.x) ; bootstrap admin : `/login?signup=1` avec une adresse de `ALLOWED_EMAILS`.
 
 Recréer le service de zéro : Render → **New → Blueprint** → dépôt `kamelgazzah/ydna` → renseigner les variables 🔒.
 
@@ -54,7 +56,8 @@ neon login
 neon init -y --agent claude-code --org-id org-rapid-queen-96432508 --project-id cold-recipe-48144237 --no-config
 ```
 
-Tables : créées automatiquement au démarrage de l'app (Better Auth : `user`, `session`, `account`, `verification` ; app : `visits`).
+Tables : créées automatiquement au démarrage de l'app (Better Auth : `user`, `session`, `account`, `verification` ; app : `visits`, `app_settings` ; schéma `tree` : `family`, `person`, `family_person`, `member_access`, `import_batch`, `change_log`).
+Code du module arbre : `server/tree/` (schema, importer, translit, routes), `web/src/pages/Tree.jsx`, `web/src/components/tree/`, `web/src/components/admin/TreeAdmin.jsx`.
 Sauvegarde : l'offre gratuite Neon garde un historique de restauration limité (quelques heures) ; prévoir un `pg_dump` régulier avant toute donnée importante.
 
 ## Google Sheets (suivi des visites — transition)

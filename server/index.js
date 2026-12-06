@@ -9,6 +9,10 @@ import { visits, purgeOldVisits } from "./visits.js";
 import { admin } from "./admin.js";
 import { migrateSettings } from "./settings.js";
 import { VERSION } from "./version.js";
+import { requireAdmin } from "./roles.js";
+import { migrateTree } from "./tree/schema.js";
+import { tree, treeAdmin, importHandler } from "./tree/routes.js";
+import { runSeeds } from "./tree/seeds/index.js";
 
 checkConfig();
 
@@ -19,11 +23,16 @@ app.disable("x-powered-by");
 // Better Auth must be mounted BEFORE express.json()
 app.all("/api/auth/{*any}", toNodeHandler(auth));
 
+// Tree import: large body (whole file), admin checked BEFORE the body is read
+app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }), importHandler);
+
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
 app.use("/api", visits);
+app.use("/api", treeAdmin);
 app.use("/api", admin);
+app.use("/api", tree);
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
 // React app (built by Vite into /dist)
@@ -41,6 +50,8 @@ app.use((err, _req, res, _next) => {
 await migrateAuth();
 await migrateApp();
 await migrateSettings();
+await migrateTree();
+await runSeeds();                     // one-time data imports (guarded: never inserted twice)
 await purgeOldVisits();
 setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
 

@@ -31,6 +31,8 @@ export async function migrateSettings() {
       updated_by TEXT
     );
   `);
+  // V0.3: SMTP replaced by the Gmail API (Render blocks outbound SMTP)
+  await pool.query("DELETE FROM app_settings WHERE key = 'smtp'");
 }
 
 async function getSetting(key) {
@@ -46,54 +48,68 @@ async function setSetting(key, value, by) {
   );
 }
 
-// ---- SMTP ----
-export const SMTP_DEFAULTS = {               // Gmail preset
-  fromEmail: "", fromName: "YDNA", host: "smtp.gmail.com", port: 465, security: "ssl", user: "",
-};
-const SECURITY = ["ssl", "starttls", "none"];
+// ---- E-mail sending through the Gmail API (HTTPS + OAuth 2) ----
+// Stored under key "gmail": { fromName, clientId, clientSecretEnc, refreshTokenEnc, email, connectedAt }
+// Secrets (client secret, refresh token) are encrypted and never leave the server.
 
-/** Internal use only (mailer): includes the decrypted password. */
-export async function getSmtpConfig() {
-  const row = await getSetting("smtp");
+/** Internal use only (gmail.js): decrypted secrets. */
+export async function getGmailConfig() {
+  const row = await getSetting("gmail");
   if (!row) return null;
-  const { passwordEnc, ...rest } = row.value;
-  return { ...SMTP_DEFAULTS, ...rest, password: passwordEnc ? decrypt(passwordEnc) : "" };
-}
-
-/** Safe for the browser: the password is replaced by a boolean. */
-export async function getSmtpPublic() {
-  const row = await getSetting("smtp");
-  if (!row) return { ...SMTP_DEFAULTS, hasPassword: false, configured: false };
-  const { passwordEnc, ...rest } = row.value;
-  return { ...SMTP_DEFAULTS, ...rest, hasPassword: Boolean(passwordEnc), configured: true,
-           updatedAt: row.updated_at, updatedBy: row.updated_by };
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export async function saveSmtp(input, by) {
-  const errors = [];
-  const v = {
-    fromEmail: String(input.fromEmail || "").trim().slice(0, 200),
-    fromName: String(input.fromName || "").trim().slice(0, 100),
-    host: String(input.host || "").trim().slice(0, 200),
-    port: Number(input.port),
-    security: String(input.security || ""),
-    user: String(input.user || "").trim().slice(0, 200),
+  const v = row.value;
+  return {
+    fromName: v.fromName || "YDNA",
+    clientId: v.clientId || "",
+    clientSecret: v.clientSecretEnc ? decrypt(v.clientSecretEnc) : "",
+    refreshToken: v.refreshTokenEnc ? decrypt(v.refreshTokenEnc) : "",
+    email: v.email || "",
   };
-  if (!EMAIL.test(v.fromEmail)) errors.push("Adresse d’expédition invalide");
-  if (!/^[a-z0-9.-]+$/i.test(v.host)) errors.push("Serveur SMTP invalide");
-  if (!Number.isInteger(v.port) || v.port < 1 || v.port > 65535) errors.push("Port invalide");
-  if (!SECURITY.includes(v.security)) errors.push("Chiffrement invalide");
-  if (!v.user) errors.push("Identifiant requis");
+}
+
+/** Safe for the browser. */
+export async function getGmailPublic() {
+  const row = await getSetting("gmail");
+  const v = row?.value || {};
+  return {
+    fromName: v.fromName || "YDNA",
+    clientId: v.clientId || "",
+    hasClientSecret: Boolean(v.clientSecretEnc),
+    connected: Boolean(v.refreshTokenEnc),
+    email: v.email || "",
+    connectedAt: v.connectedAt || null,
+    updatedAt: row?.updated_at || null,
+    updatedBy: row?.updated_by || null,
+  };
+}
+
+export async function saveGmailClient(input, by) {
+  const errors = [];
+  const fromName = String(input.fromName || "").trim().slice(0, 100) || "YDNA";
+  const clientId = String(input.clientId || "").trim();
+  const newSecret = String(input.clientSecret || "").trim();
+  if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) errors.push("ID client OAuth invalide (se termine par .apps.googleusercontent.com)");
+  const current = (await getSetting("gmail"))?.value || {};
+  const clientSecretEnc = newSecret ? encrypt(newSecret) : current.clientSecretEnc;
+  if (!clientSecretEnc) errors.push("Secret client OAuth requis");
   if (errors.length) return { errors };
-
-  const current = await getSetting("smtp");
-  // Password: write-only. Empty field = keep the stored one. Gmail app passwords are shown with spaces.
-  const newPassword = String(input.password || "").replace(/\s+/g, "");
-  const passwordEnc = newPassword ? encrypt(newPassword) : current?.value?.passwordEnc;
-  if (!passwordEnc) return { errors: ["Mot de passe d’application requis"] };
-
-  await setSetting("smtp", { ...v, passwordEnc }, by);
+  // A different OAuth client invalidates the previous authorization
+  const sameClient = current.clientId === clientId && !newSecret;
+  await setSetting("gmail", {
+    fromName, clientId, clientSecretEnc,
+    ...(sameClient ? { refreshTokenEnc: current.refreshTokenEnc, email: current.email, connectedAt: current.connectedAt } : {}),
+  }, by);
   return { ok: true };
 }
+
+export async function saveGmailAuthorization({ refreshToken, email }, by) {
+  const current = (await getSetting("gmail"))?.value || {};
+  await setSetting("gmail", { ...current, refreshTokenEnc: encrypt(refreshToken), email, connectedAt: new Date().toISOString() }, by);
+}
+
+export async function clearGmailAuthorization(by) {
+  const current = (await getSetting("gmail"))?.value;
+  if (!current) return;
+  const { refreshTokenEnc, email, connectedAt, ...rest } = current;
+  await setSetting("gmail", rest, by);
+}
+

@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from "react";
+import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
+import { toHierarchy, lines, clip, lineageIds, GENDER, GOLD } from "../../lib/treeviz.js";
+import { ancestors } from "../../lib/tree.js";
+
+// View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
+const W = 176, GAP_DEPTH = 64, GAP_BREADTH = 14, DUR = 450;
+
+export default function GraphView({ t, family, script, selected, onSelect, focus }) {
+  const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
+  const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || "h");
+  const [, force] = useState(0);
+
+  // init expanded set once per tree: first 3 generations
+  if (!state.current || state.current.t !== t) {
+    const expanded = new Set();
+    const walk = (p, d) => { if (d >= 1) return; expanded.add(p.id); for (const c of t.children.get(p.id) || []) walk(c, d + 1); };
+    t.roots.forEach(r => walk(r, 0));
+    state.current = { t, expanded, pos: new Map(), hover: null, zoomT: zoomIdentity };
+  }
+
+  useEffect(() => { localStorage.setItem("tree.orient", orient); }, [orient]);
+
+  // setup zoom once
+  useEffect(() => {
+    const svg = select(svgRef.current);
+    const z = zoom().scaleExtent([0.08, 2.5]).on("zoom", e => {
+      svg.select("g[data-zoom]").attr("transform", e.transform);
+      state.current.zoomT = e.transform;
+      drawMini();
+    });
+    svg.call(z).on("dblclick.zoom", null);
+    state.current.zoom = z;
+    const r = svgRef.current.getBoundingClientRect();
+    svg.call(z.transform, zoomIdentity.translate(script === "ar" && orient === "h" ? r.width - 140 : 140, orient === "h" ? r.height / 2 : 60).scale(0.85));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const H = script === "both" ? 48 : 36;
+  const rtl = script === "ar";
+
+  function layout() {
+    const root = toHierarchy(t, family, { expanded: state.current.expanded });
+    d3tree().nodeSize(orient === "h" ? [H + GAP_BREADTH, W + GAP_DEPTH] : [W + GAP_BREADTH, H + GAP_DEPTH])
+      .separation((a, b) => (a.parent === b.parent ? 1 : 1.15))(root);
+    // screen coordinates of the node centre
+    root.each(d => {
+      if (orient === "h") { d.sx = (rtl ? -1 : 1) * d.y; d.sy = d.x; }
+      else { d.sx = (rtl ? -1 : 1) * d.x; d.sy = d.y; }
+    });
+    return root;
+  }
+
+  function draw(sourceId) {
+    const st = state.current;
+    const root = layout();
+    const nodes = root.descendants(), links = root.links();
+    const svg = select(svgRef.current);
+    const gLinks = svg.select("g.links"), gNodes = svg.select("g.nodes");
+    const hl = new Set([...(selected ? lineageIds(t, selected) : []), ...(st.hover ? lineageIds(t, st.hover) : [])]);
+    const src = st.pos.get(sourceId) || { x: 0, y: 0 };
+    const linkGen = orient === "h"
+      ? linkHorizontal().x(p => p[0]).y(p => p[1])
+      : linkVertical().x(p => p[0]).y(p => p[1]);
+    const edge = (s, d) => {
+      const dir = rtl ? -1 : 1;
+      return orient === "h"
+        ? linkGen({ source: [s.x + dir * W / 2, s.y], target: [d.x - dir * W / 2, d.y] })
+        : linkGen({ source: [s.x, s.y + H / 2], target: [d.x, d.y - H / 2] });
+    };
+
+    const L = gLinks.selectAll("path").data(links, l => l.target.data.id);
+    L.enter().append("path").attr("class", "g-link").attr("d", () => edge(src, src))
+      .merge(L)
+      .classed("hl", l => hl.has(l.target.data.id) && (l.source.data.virtual || hl.has(l.source.data.id)))
+      .transition().duration(DUR).attr("d", l => edge({ x: l.source.sx, y: l.source.sy }, { x: l.target.sx, y: l.target.sy }));
+    L.exit().transition().duration(DUR).attr("d", () => { const p = posOf(root, sourceId); return edge(p, p); }).remove();
+
+    const N = gNodes.selectAll("g.g-node").data(nodes, d => d.data.id);
+    const enter = N.enter().append("g").attr("class", "g-node").attr("transform", `translate(${src.x},${src.y})`).style("opacity", 0);
+    enter.append("rect").attr("class", "card");
+    enter.append("rect").attr("class", "stripe");
+    enter.append("g").attr("class", "txt");
+    enter.append("g").attr("class", "tog");
+    enter.on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); })
+      .on("mouseenter", (e, d) => { if (!d.data.virtual) { st.hover = d.data.id; draw(); } })
+      .on("mouseleave", () => { st.hover = null; draw(); });
+
+    const all = enter.merge(N);
+    all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
+      .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked);
+    all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 10);
+    all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + 6).attr("width", 4).attr("height", H - 12).attr("rx", 2)
+      .attr("fill", d => (d.data.virtual ? GOLD : d.data.masked ? "#56677a" : GENDER[d.data.gender] || "#56677a"));
+    all.select("g.txt").each(function (d) {
+      const g = select(this); g.selectAll("*").remove();
+      const ls = lines(d.data, script);
+      const count = d.data.virtual ? null : t.desc.get(d.data.id) || 0;
+      ls.forEach((s, i) => {
+        const ar = /[؀-ۿ]/.test(s);
+        g.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
+          .attr("y", ls.length === 2 ? (i === 0 ? -5 : 13) : 5).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
+      });
+      if (count) g.append("text").attr("class", "t-count").attr("text-anchor", rtl ? "start" : "end")
+        .attr("x", rtl ? -W / 2 + 8 : W / 2 - 8).attr("y", -H / 2 + 11).text(count);
+    });
+    all.select("g.tog").each(function (d) {
+      const g = select(this); g.selectAll("*").remove();
+      if (d.data.virtual || !t.children.has(d.data.id)) return;
+      const open = st.expanded.has(d.data.id);
+      const [x, y] = orient === "h" ? [(rtl ? -1 : 1) * (W / 2 + 11), 0] : [0, H / 2 + 11];
+      g.attr("transform", `translate(${x},${y})`).style("cursor", "pointer")
+        .on("click", e => { e.stopPropagation(); toggle(d.data.id); });
+      g.append("circle").attr("r", 9);
+      g.append("text").attr("text-anchor", "middle").attr("y", 4).text(open ? "−" : "+");
+    });
+    all.transition().duration(DUR).style("opacity", 1).attr("transform", d => `translate(${d.sx},${d.sy})`);
+    N.exit().transition().duration(DUR).style("opacity", 0)
+      .attr("transform", () => { const p = posOf(root, sourceId); return `translate(${p.x},${p.y})`; }).remove();
+
+    st.pos = new Map(nodes.map(d => [d.data.id, { x: d.sx, y: d.sy }]));
+    st.nodes = nodes;
+    drawMini();
+  }
+
+  function posOf(root, id) {
+    const n = root.descendants().find(d => d.data.id === id);
+    return n ? { x: n.sx, y: n.sy } : { x: 0, y: 0 };
+  }
+
+  function drawMini() {
+    const st = state.current, mini = miniRef.current, svg = svgRef.current;
+    if (!mini || !st.nodes?.length) return;
+    const xs = st.nodes.map(d => d.sx), ys = st.nodes.map(d => d.sy);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - W, Math.max(...xs) + W, Math.min(...ys) - 60, Math.max(...ys) + 60];
+    const mw = 160, mh = 110, k = Math.min(mw / (x1 - x0), mh / (y1 - y0));
+    const m = select(mini);
+    m.selectAll("circle").data(st.nodes, d => d.data.id).join("circle")
+      .attr("cx", d => (d.sx - x0) * k).attr("cy", d => (d.sy - y0) * k).attr("r", 1.4)
+      .attr("fill", d => (d.data.id === selected ? GOLD : "#8fb0cc"));
+    const r = svg.getBoundingClientRect(), z = st.zoomT;
+    const vx = (-z.x / z.k - x0) * k, vy = (-z.y / z.k - y0) * k;
+    m.selectAll("rect.vp").data([0]).join("rect").attr("class", "vp")
+      .attr("x", vx).attr("y", vy).attr("width", (r.width / z.k) * k).attr("height", (r.height / z.k) * k);
+  }
+
+  function toggle(id) {
+    const ex = state.current.expanded;
+    ex.has(id) ? ex.delete(id) : ex.add(id);
+    draw(id);
+  }
+
+  function center(id, scale) {
+    const p = state.current.pos.get(id);
+    if (!p) return;
+    const r = svgRef.current.getBoundingClientRect();
+    const k = scale || Math.max(state.current.zoomT.k, 0.8);
+    select(svgRef.current).transition().duration(750)
+      .call(state.current.zoom.transform, zoomIdentity.translate(r.width / 2 - p.x * k, r.height / 2 - p.y * k).scale(k));
+  }
+
+  // redraw on any change of inputs
+  useEffect(() => { draw(); });   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // frame the whole visible tree when it is first shown and when the orientation changes
+  useEffect(() => { const id = setTimeout(() => fit(true), 60); return () => clearTimeout(id); }, [t, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // focus request (search, link in the person card): open the path, then centre on the person
+  useEffect(() => {
+    if (!focus?.id) return;
+    const p = t.byId.get(focus.id);
+    if (!p) return;
+    for (const a of ancestors(t.byId, p)) state.current.expanded.add(a.id);
+    draw(focus.id);
+    setTimeout(() => center(focus.id), DUR + 20);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n]);
+
+  const expandMore = () => {
+    // open one more generation below every visible open leaf
+    for (const d of state.current.nodes || []) if (!d.data.virtual && !d.children && t.children.has(d.data.id)) state.current.expanded.add(d.data.id);
+    draw(); force(n => n + 1);
+  };
+  const collapse = () => { state.current.expanded = new Set(t.roots.map(r => r.id)); draw(); center(t.roots[0]?.id, 0.85); };
+  function fit(instant) {
+    const st = state.current, r = svgRef.current?.getBoundingClientRect();
+    if (!r || !st.nodes?.length) return;
+    const xs = st.nodes.map(d => d.sx), ys = st.nodes.map(d => d.sy);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - W, Math.max(...xs) + W, Math.min(...ys) - H, Math.max(...ys) + H];
+    const k = Math.max(0.3, Math.min(1.1, 0.95 * Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
+    select(svgRef.current).transition().duration(instant === true ? 0 : 750).call(st.zoom.transform,
+      zoomIdentity.translate(r.width / 2 - ((x0 + x1) / 2) * k, r.height / 2 - ((y0 + y1) / 2) * k).scale(k));
+  }
+
+  return (
+    <div className="viz-wrap">
+      <div className="viz-tools">
+        <div className="seg" role="group" aria-label="Orientation">
+          <button className={orient === "h" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ Horizontal</button>
+          <button className={orient === "v" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ Vertical</button>
+        </div>
+        <button className="btn btn-ghost btn-sm" onClick={expandMore}>+1 génération</button>
+        <button className="btn btn-ghost btn-sm" onClick={collapse}>Replier</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => fit()}>Tout voir</button>
+        {selected && <button className="btn btn-ghost btn-sm" onClick={() => center(selected)}>Centrer la sélection</button>}
+      </div>
+      <svg ref={svgRef} className="viz graph" role="img" aria-label="Arbre généalogique interactif">
+        <g data-zoom=""><g className="links" /><g className="nodes" /></g>
+      </svg>
+      <svg ref={miniRef} className="minimap" width="160" height="110" aria-hidden="true" />
+      <p className="viz-hint muted small">Glisser pour se déplacer · molette ou pincement pour zoomer · « + » pour déplier · survol : lignée en doré</p>
+    </div>
+  );
+}

@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import { select, partition, arc as d3arc, interpolate } from "d3";
+import { toHierarchy, lines, clip, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
+import { lineage } from "../../lib/tree.js";
+
+// View 2 — zoomable sunburst: the whole descendance in rings; click a branch to zoom in, the centre to go back up.
+const LEVELS = 6;
+
+export default function SunburstView({ t, family, script, selected, onSelect, focus }) {
+  const ref = useRef(null), tip = useRef(null), api = useRef({});
+  const [focusName, setFocusName] = useState("");
+  const [legend, setLegend] = useState([]);
+
+  useEffect(() => {
+    const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
+    const root = toHierarchy(t, family).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
+    partition().size([2 * Math.PI, root.height + 1])(root);
+    root.each(d => (d.current = d));
+
+    const svg = select(ref.current).attr("viewBox", [-radius, -radius, size, size]);
+    svg.selectAll("*").remove();
+    const arc = d3arc()
+      .startAngle(d => d.x0).endAngle(d => d.x1)
+      .padAngle(d => Math.min((d.x1 - d.x0) / 2, 0.004)).padRadius(radius / 2)
+      .innerRadius(d => d.y0 * ring).outerRadius(d => Math.max(d.y0 * ring, d.y1 * ring - 1.5));
+
+    // colours: branches of the current focus, fixed order by size (validated palette), deeper = more transparent
+    let colorOf = () => OTHER;
+    const recolor = p => {
+      const kids = p.children || [];
+      const map = new Map(kids.map((k, i) => [k, i < SERIES.length ? SERIES[i] : OTHER]));
+      setLegend([
+        ...kids.slice(0, SERIES.length).map((k, i) => ({ color: SERIES[i], name: k.data.masked ? "👤" : lines(k.data, script === "both" ? "ar" : script)[0], n: k.value })),
+        ...(kids.length > SERIES.length ? [{ color: OTHER, name: `Autres (${kids.length - SERIES.length})`, n: kids.slice(SERIES.length).reduce((s, k) => s + k.value, 0) }] : []),
+      ]);
+      colorOf = d => {
+        let n = d;
+        while (n.parent && n.parent !== p) n = n.parent;
+        return map.get(n) || OTHER;
+      };
+    };
+    recolor(root);
+    const visible = d => d.y1 <= LEVELS + 1 && d.y0 >= 1 && d.x1 > d.x0;
+    const labelVisible = d => d.y1 <= LEVELS + 1 && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.045;
+    const labelTransform = d => {
+      const x = (((d.x0 + d.x1) / 2) * 180) / Math.PI, y = ((d.y0 + d.y1) / 2) * ring;
+      return `rotate(${x - 90}) translate(${y},0) rotate(${x < 180 ? 0 : 180})`;
+    };
+    const opacity = (d, p) => (visible(d.current) ? (d.data.masked ? 0.28 : Math.max(0.35, 0.95 - (d.depth - p.depth - 1) * 0.11)) : 0);
+
+    const g = svg.append("g");
+    const path = g.append("g").selectAll("path").data(root.descendants().slice(1)).join("path")
+      .attr("fill", d => (d.data.masked ? "#56677a" : colorOf(d)))
+      .attr("fill-opacity", d => opacity(d, root))
+      .attr("stroke", SURFACE).attr("stroke-width", 1)
+      .attr("pointer-events", d => (visible(d.current) ? "auto" : "none"))
+      .attr("d", d => arc(d.current))
+      .style("cursor", "pointer")
+      .on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); zoomTo(d.children ? d : d.parent); })
+      .on("mousemove", (e, d) => showTip(e, d))
+      .on("mouseleave", () => { tip.current.style.opacity = 0; });
+
+    const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle").style("user-select", "none")
+      .selectAll("text").data(root.descendants().slice(1)).join("text")
+      .attr("class", d => (script === "lat" ? "sb-lat" : "sb-ar"))
+      .attr("dy", "0.35em")
+      .attr("fill-opacity", d => +labelVisible(d.current))
+      .attr("transform", d => labelTransform(d.current))
+      .text(d => (d.data.masked ? "" : clip(lines(d.data, script === "both" ? "ar" : script)[0], 14)));
+
+    const centre = svg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
+    centre.append("circle").attr("r", ring).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
+    const cName = centre.append("text").attr("class", "sb-centre").attr("text-anchor", "middle").attr("dy", "-0.2em");
+    const cSub = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "1.3em");
+
+    function setCentre(p) {
+      const ls = lines(p.data, script);
+      cName.text(clip(ls[0], 16));
+      cSub.text(p.data.virtual ? `${p.value} personnes` : `${p.value - 1} descendants${p.parent && p.parent !== root ? " · ↑" : ""}`);
+      setFocusName(p.data.virtual ? "" : ls.join(" · "));
+    }
+
+    function zoomTo(p) {
+      if (!p) return;
+      api.current.focus = p;
+      recolor(p);
+      setCentre(p);
+      root.each(d => (d.target = {
+        x0: Math.max(0, Math.min(1, (d.x0 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+        x1: Math.max(0, Math.min(1, (d.x1 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+        y0: Math.max(0, d.y0 - p.depth),
+        y1: Math.max(0, d.y1 - p.depth),
+      }));
+      const tr = svg.transition().duration(750);
+      path.transition(tr)
+        .tween("data", d => { const i = interpolate(d.current, d.target); return s => (d.current = i(s)); })
+        .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
+        .attr("fill", d => (d.data.masked ? "#56677a" : colorOf(d)))
+        .attr("fill-opacity", d => (visible(d.target) ? (d.data.masked ? 0.28 : Math.max(0.35, 0.95 - (d.depth - p.depth - 1) * 0.11)) : 0))
+        .attr("pointer-events", d => (visible(d.target) ? "auto" : "none"))
+        .attrTween("d", d => () => arc(d.current));
+      label.filter(function (d) { return +this.getAttribute("fill-opacity") || labelVisible(d.target); }).transition(tr)
+        .attr("fill-opacity", d => +labelVisible(d.target))
+        .attrTween("transform", d => () => labelTransform(d.current));
+    }
+
+    function showTip(e, d) {
+      const el = tip.current, box = ref.current.parentNode.getBoundingClientRect();
+      const name = d.data.masked ? "👤 Personne vivante" : lineage(t.byId, d.data, script === "ar" ? "ar" : "lat", 3);
+      el.innerHTML = "";
+      const b = document.createElement("strong"); b.textContent = name; b.dir = "auto"; el.appendChild(b);
+      const s = document.createElement("div"); s.className = "muted small"; s.textContent = `${d.value - 1} descendant(s) · génération ${d.depth}`; el.appendChild(s);
+      el.style.left = `${e.clientX - box.left + 14}px`; el.style.top = `${e.clientY - box.top + 14}px`; el.style.opacity = 1;
+    }
+
+    api.current = { root, zoomTo, focus: root };
+    setCentre(root);
+  }, [t, family, script]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // external focus (search / card links): zoom on the person's father so the person is visible in its branch
+  useEffect(() => {
+    if (!focus?.id || !api.current.root) return;
+    const n = api.current.root.descendants().find(d => d.data.id === focus.id);
+    if (n) api.current.zoomTo(n.children ? n : n.parent);
+  }, [focus?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="viz-wrap sunburst">
+      <div className="viz-tools">
+        <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>Vue d’ensemble</button>
+        {selected && <button className="btn btn-ghost btn-sm" onClick={() => {
+          const n = api.current.root.descendants().find(d => d.data.id === selected);
+          if (n) api.current.zoomTo(n.children ? n : n.parent);
+        }}>Zoomer sur la sélection</button>}
+        {focusName && <span className="muted small" dir="auto">Centre : {focusName}</span>}
+      </div>
+      <svg ref={ref} className="viz sb" role="img" aria-label="Éventail solaire de la descendance" />
+      <div ref={tip} className="viz-tip" role="tooltip" />
+      {legend.length > 1 && (
+        <ul className="viz-legend" aria-label="Branches">
+          {legend.map((l, i) => <li key={i}><span className="sw" style={{ background: l.color }} /><bdi dir="auto">{l.name}</bdi> <span className="muted">{l.n}</span></li>)}
+        </ul>
+      )}
+      <p className="viz-hint muted small">Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre</p>
+    </div>
+  );
+}

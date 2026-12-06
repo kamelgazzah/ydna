@@ -6,6 +6,9 @@ import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Profile from "./pages/Profile.jsx";
 import Admin from "./pages/Admin.jsx";
+import SetPassword from "./pages/SetPassword.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
+import Tree from "./pages/Tree.jsx";
 
 export const STATIC_SITE = "https://kamelgazzah.github.io/dna/index_fr.html";
 
@@ -30,6 +33,7 @@ function Header() {
         </Link>
         <nav className="topnav">
           <a href={STATIC_SITE}>Site public ↗</a>
+          {user && <Link to="/tree">Arbre généalogique</Link>}
           {user?.role === "admin" && <Link to="/dashboard">Statistiques</Link>}
           {user?.role === "admin" && <Link to="/admin">Administration</Link>}
           {user
@@ -57,7 +61,10 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/set-password" element={<SetPassword />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
+          <Route path="/tree" element={<Protected><Tree /></Protected>} />
           <Route path="/dashboard" element={<Protected role="admin"><Dashboard /></Protected>} />
           <Route path="/admin" element={<Protected role="admin"><Admin /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />

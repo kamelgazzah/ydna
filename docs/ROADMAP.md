@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.2.2**
+**Version actuelle : V0.4.0**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -15,11 +15,13 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 |---|---|---|---|---|
 | V0.1.0 | Existant | ✅ | Site statique 5 langues (GitHub Pages) ; app React + Node + PostgreSQL (Render + Neon) ; connexion e-mail/mot de passe (Better Auth) ; statistiques de visites | — |
 | V0.2.0 | Socle d'administration | ✅ | Rôles `admin` / `dataadmin` / `user` (admin désigné par variable d'environnement) ; roadmap et changelog réservés à l'admin ; badge utilisateur + panneau compte avec version ; profil (nom, « À propos ») ; versioning automatique à chaque push ; paramétrage SMTP Gmail chiffré + test ; correction de l'adresse IP des visiteurs | V0.1 |
-| V0.3.0 | Comptes et e-mail | ⬜ | Inscription « e-mail d'abord » avec lien de confirmation ; réinitialisation du mot de passe ; mode d'inscription (fermée / invitation / ouverte) ; gestion des utilisateurs et des rôles dans l'admin. **Prérequis de l'arbre** : aujourd'hui seules les adresses de `ALLOWED_EMAILS` peuvent créer un compte | V0.2 ; envoi SMTP opérationnel depuis l'hébergeur |
-| V0.4.0 | Arbre 1 — Données, import, affichage simple | ⬜ | Modèle de données (§A) ; **import en masse** CSV/Excel (§D) ; page « Arbre généalogique » réservée aux membres avec un affichage simple (§E, niveau 1) ; fiche personne en lecture | V0.3 |
-| V0.5.0 | Arbre 2 — Contributions et validation | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.4 |
+| V0.3.0 | Comptes | ✅ | **Création des utilisateurs par l'admin** et lien « Définir mon mot de passe » (24 h, usage unique, valide l'adresse) **transmis par l'admin** (copie ou « Envoyer avec ma messagerie ») ; **mot de passe oublié** ; page Utilisateurs (rôles, renvoi du lien, désactivation, suppression) ; inscription libre fermée. Module Gmail API (HTTPS, OAuth) développé mais **envoi en pause** | V0.2 |
+| V0.3.x | Envoi automatique des e-mails | ⏸ | Reporté : Render gratuit bloque le SMTP (25/465/587). Options étudiées : **Brevo** (API HTTPS ou SMTP port 2525, ~300/jour gratuits, recommandé), Mailjet, Gmail API (déjà développé, configuration Google Cloud lourde), ou Render payant (SMTP autorisé). À trancher par l'admin | décision admin |
+| V0.3.y | Inscription libre | ⬜ | Mode d'inscription réglable (fermée / sur invitation / ouverte) ; inscription « e-mail d'abord » avec lien de confirmation | envoi des e-mails |
+| V0.4.0 | Arbre 1 — Première famille (Gazzah) | ✅ | Schéma `tree` (§A, version simplifiée) ; **import JSON/CSV** avec analyse à blanc puis import transactionnel, réimport sans doublons (§D) ; **arbres Msaken (9) et El Gazzah (1 146) importés automatiquement une seule fois au déploiement** (script garde-fou, §H) ; **noms latins générés** par translittération tunisienne (corrigeables) ; règle « présumé décédé », vivants masqués côté serveur ; page « Arbre généalogique » : arbre dépliable, **arabe / latin / les deux**, recherche, lignée « بن / ben », fiche personne ; édition admin d'une fiche + « décédé + ascendants » ; accès des membres par famille (Administration → Arbres) ; journal des modifications | V0.3.0 |
+| V0.5.0 | Arbre 2 — Contributions et validation | ⬜ | Demande d'accès par le membre (aujourd'hui accordé manuellement par l'admin) ; parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.4 |
 | V0.6.0 | Arbre 3 — Édition ergonomique admin | ⬜ | Édition directe dans l'arbre : ajouter, modifier, déplacer (glisser-déposer), supprimer, fusionner des doublons ; historique et annulation ; photos (§C, §F) | V0.5 ; stockage d'objets pour les photos |
-| V0.7.0 | Arbre 4 — Options d'affichage et outils | ⬜ | Ascendance / descendance, recherche, chemin de parenté entre deux personnes, vues alternatives, export (§E, niveaux 2 et 3) | V0.4 |
+| V0.7.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif, éventail zoomable, Ma lignée + lien de parenté, poster radial (export PNG/SVG), galaxie 3D. Reste : | Ascendance / descendance, recherche, chemin de parenté entre deux personnes, vues alternatives, export (§E, niveaux 2 et 3) | V0.4 |
 | V0.8.0 | Interface et langues | ⬜ | Traductions centralisées 5 langues + RTL arabe ; sélecteur d'espace Msaken / YDNA General | V0.2 |
 
 ## Moyen terme — Migrer Msaken, poser YDNA
@@ -57,6 +59,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 - **Personnes vivantes masquées** : une personne vivante n'est affichée en détail que si elle a donné son consentement ; sinon elle apparaît comme « Personne vivante » (position dans l'arbre conservée, aucun détail).
 
 ### §A — Modèle de données (schéma PostgreSQL `tree`)
+
+> **Implémenté en V0.4 (version simplifiée)** : `tree.family` (slug, noms arabe/latin) ; `tree.person` (id interne, `legacy_id` = id d'origine unique, `legacy_father_id`, `father_id`, prénom arabe/latin + indicateur « latin automatique », nom de famille, genre, mère arabe/latin, années, `living` inconnu/vivant/décédé + source, `consent`, notes, photo, `manual_edit`) ; `tree.family_person` (une personne peut appartenir à plusieurs familles : **les ancêtres communs** des qsours de Msaken sont stockés une seule fois) ; `tree.member_access` (accès accordés par l'admin) ; `tree.import_batch` ; `tree.change_log`. Les tables `consent` détaillée, `user_person` et `submission` viendront en V0.5.
 
 | Table | Rôle | Colonnes principales |
 |---|---|---|
@@ -112,10 +116,12 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 
 ### §H — Reprise de l'arbre existant (site *msaken*)
 - Source actuelle : `kamelgazzah.github.io/msaken/msaken_tree.html?tree=<famille>` (Treant.js), données dans `data/<famille>.json` ; données maîtres dans SQL Server.
-- Constat (famille *gazzah*, analyse de structure le 2026-12-06) : **1 146 personnes**, **2 racines** ; champs `id`, `nom` (latin et/ou arabe dans un même champ), `genre`, `id_pere`, `photourl`, `comments` ; des fiches détaillées existent aussi sous `popups/`.
-- Correspondance d'import : `id` → `external_id`, `nom` → découpé automatiquement en `given_name_lat` / `given_name_ar` selon l'écriture (à vérifier dans l'aperçu), `genre` → `sex`, `id_pere` → `father_id`, `photourl` → photo (copiée vers le stockage d'objets), `comments` → `notes`. Les fiches `popups/` pourront être reprises dans un second temps.
-- Statut « vivant » : absent des données actuelles → **toutes les personnes importées sont considérées comme potentiellement vivantes et masquées** tant que l'admin ne les a pas marquées comme décédées ou qu'elles n'ont pas consenti. Prévoir un outil de marquage en masse (par génération ou par date).
-- ⚠️ L'arbre actuel du site *msaken* est **public** et montre des personnes vivantes sans consentement : prévoir de le restreindre ou de le retirer une fois le nouvel arbre en service.
+- Dépôt : https://github.com/kamelgazzah/msaken — fichier de référence `data/gazzah.json` (les fichiers `gazzah-01.json` et `gazzah.json` à la racine sont des versions antérieures, plus courtes).
+- Constat (analyse du 2026-12-06) : **1 146 personnes** sur 25 générations ; champs `id`, `nom`, `genre`, `id_pere`, `photourl`, `comments` ; **tous les prénoms sont en arabe** (aucun en latin), une partie en caractères arabes « de présentation » (copiés d'un PDF) ; 137 commentaires historiques ; 6 photos référencées ; **26 personnes dont le père est absent** du fichier ; l'ancêtre racine (الجد الجامع لأهل القصور الخمسة) et les fondateurs des qsours sont **communs** à d'autres familles (ex. `bensikali.json`).
+- **Réalisé en V0.4** : `id` → `legacy_id`, `id_pere` → `legacy_father_id` puis `father_id` (résolu sur toute la base, donc entre familles), `nom` → prénom arabe normalisé (NFKC), prénom latin **translittéré automatiquement** (dictionnaire des 442 prénoms distincts, style tunisien : محمد → Mohamed, بلقاسم → Belgacem), `genre` → genre, `comments` → notes. Photos et fiches `popups/` : plus tard (V0.6, stockage d'objets).
+- Statut « vivant » (décision du 2026-12-06) : **présumé décédé** si au moins 4 générations de descendants, décès mentionné dans les notes (توفي…) ou date ancienne (< 1950, date hégirienne) ; les ancêtres d'une personne datée sont aussi décédés. Résultat : 86 présumés décédés, 1 060 masqués pour les membres. Outil admin « **Décédé + ascendants** » pour compléter rapidement.
+- **Import en production** : script unique `server/tree/seeds/` (seed `2026-12-06-tree-msaken-gazzah`), données copiées dans le dépôt *ydna* (dépôt autonome, décision de l'admin) ; exécuté au premier démarrage après le déploiement ; jamais rejoué (table `app_migrations`, familles existantes ignorées, verrou, transaction).
+- ⚠️ L'arbre actuel du site *msaken* est **public** et montre des personnes vivantes sans consentement : **décision de l'admin (2026-12-06) : retirer les arbres du site public une fois l'import dans ydna testé et validé** (étape à confirmer par l'admin).
 
 ### Décisions (2026-12-06)
 1. Accès aux arbres **après validation** de l'admin.
@@ -136,8 +142,15 @@ Contraintes : pas de cycle père/fils (contrôle à l'écriture) ; suppression i
 | 2026-12-06 | Paramétrage SMTP avancé de V0.3 à V0.2 à la demande de l'admin (configuration + test). Les envois automatiques (confirmation, réinitialisation) restent prévus en V0.3. |
 | 2026-12-06 | Versioning : version unique dans `package.json`, incrémentée par `npm run release` ; un hook `pre-push` refuse un push sans nouvelle version. |
 | 2026-12-06 | Risque : l'offre gratuite Render peut bloquer les ports SMTP sortants — à confirmer avec le bouton de test ; sinon offre payante ou API d'envoi d'e-mails. |
+| 2026-12-06 | **Confirmé : Render n'autorise pas le SMTP.** Les e-mails passent par l'**API Gmail (HTTPS, OAuth 2)** avec un compte d'expédition dédié, configuré dans l'admin (jamais en dur). Le paramétrage SMTP de la V0.2 est remplacé. |
+| 2026-12-06 | Comptes : création **par l'admin uniquement** dans un premier temps (invitation + définition du mot de passe) ; l'inscription libre sera ouverte ensuite (V0.3.x). |
+| 2026-12-06 | Première famille de l'arbre : **Gazzah** ; affichage en **lettres arabes et latines**. Données migrées depuis le dépôt GitHub du projet *msaken*. |
 | 2026-12-06 | Développement : uniquement des données ADN fictives (données sensibles, RGPD art. 9). |
 | 2026-12-06 | Nouveau module **Arbre généalogique** demandé par l'admin, planifié en V0.4 → V0.7 juste après les comptes (V0.3). Les lots suivants sont renumérotés (langues V0.8, migration Msaken V0.9, conformité V0.10, référentiels V0.11, kits V0.12). Non développé à ce stade. |
 | 2026-12-06 | Un module `tree` s'ajoute aux modules de l'architecture cible (schéma PostgreSQL `tree`). |
 | 2026-12-06 | Arbre : accès après validation ; un arbre par famille ; vivants masqués sauf consentement ; import CSV (SQL Server) + JSON de l'arbre actuel (1 146 personnes pour *gazzah*). |
 | 2026-12-06 | Arbre : l'admin tranche les revendications concurrentes d'une même personne ; un membre ne voit que l'arbre de sa famille. Toutes les questions du module sont tranchées. |
+| 2026-12-06 | **Envoi des e-mails mis en pause** (Render bloque le SMTP, y compris le port 587) : les liens d'invitation / mot de passe sont transmis par l'admin. Fournisseur à choisir plus tard (Brevo recommandé). Le module Gmail API reste dans le code. |
+| 2026-12-06 | Affichages « modernes » demandés par l'admin, dans l'ordre : 1 arbre interactif, 2 éventail, 4 Ma lignée, 3 poster, 5 galaxie 3D ; la liste actuelle est conservée ; livraison groupée avec la V0.4.0. |
+| 2026-12-06 | Deux arbres importés : **Msaken** (`msaken.json`, conservé tel quel) et **El Gazzah**, en arabe (+ latin automatique) ; script exécuté une seule fois au prochain déploiement ; données recopiées dans le dépôt *ydna* (autonome) ; les arbres seront ensuite **supprimés du site public *msaken*** après validation. |
+| 2026-12-06 | Arbre Gazzah : source `github.com/kamelgazzah/msaken` (`data/gazzah.json`) ; noms latins générés automatiquement et corrigeables ; règle « présumé décédé » validée par l'admin (4 générations de descendants, décès mentionné ou date ancienne). |

@@ -3,8 +3,15 @@ import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { pool } from "./db.js";
 import { config, googleEnabled, isAllowed, isAdminEmail } from "./config.js";
+import { sendMail, describeMailError } from "./mailer.js";
+import { invitationEmail, resetEmail } from "./emails.js";
 
 export const ROLES = ["admin", "dataadmin", "user"];   // dataadmin: scope to be defined
+
+// Accounts being created by an admin (bypass the sign-up allow-list): email -> { role, invitedBy }
+export const pendingInvites = new Map();
+// Last password-link delivery per e-mail, read by the admin "users" routes: email -> { url, sent, error, at }
+export const deliveries = new Map();
 
 const options = {
   database: pool,
@@ -14,6 +21,28 @@ const options = {
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,
+    resetPasswordTokenExpiresIn: 24 * 3600,      // invitation / reset link: 24 h, single use
+    revokeSessionsOnPasswordReset: true,
+    // One mechanism for both "set my password" (invitation: never had a password) and "forgot my password"
+    sendResetPassword: async ({ user, url }) => {
+      const email = String(user.email).toLowerCase();
+      if (user.disabled) { deliveries.set(email, { url: null, sent: false, error: "Compte désactivé", at: Date.now() }); return; }
+      const invite = !(await hasPassword(user.id));
+      const invitedBy = pendingInvites.get(email)?.invitedBy;
+      const mail = invite ? invitationEmail({ name: user.name, url, invitedBy }) : resetEmail({ name: user.name, url });
+      try {
+        await sendMail({ to: user.email, ...mail });
+        deliveries.set(email, { url, sent: true, error: null, kind: invite ? "invitation" : "reset", at: Date.now() });
+      } catch (e) {
+        // Never break the flow: the admin sees the error and can copy the link manually
+        deliveries.set(email, { url, sent: false, error: describeMailError(e).message, kind: invite ? "invitation" : "reset", at: Date.now() });
+        console.error(`E-mail not sent to ${email}: ${describeMailError(e).code}`);
+      }
+    },
+    // Setting a password through the e-mailed link proves the address
+    onPasswordReset: async ({ user }) => {
+      await pool.query(`UPDATE "user" SET "emailVerified" = true, "updatedAt" = now() WHERE id = $1`, [user.id]);
+    },
   },
   socialProviders: googleEnabled()
     ? { google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret } }
@@ -22,6 +51,7 @@ const options = {
     additionalFields: {
       // Never settable by the user (input: false): assigned by the server only
       role: { type: "string", required: false, defaultValue: "user", input: false },
+      disabled: { type: "boolean", required: false, defaultValue: false, input: false },
       // Short "about" text shown in the account panel, editable by the user
       about: { type: "string", required: false, defaultValue: "", input: true },
     },
@@ -29,21 +59,33 @@ const options = {
   databaseHooks: {
     user: {
       create: {
-        // Private site: refuse any account whose e-mail is not in ALLOWED_EMAILS
-        // (applies to e-mail sign-up AND to "Sign in with Google").
+        // Accounts are created by an admin (V0.3). Direct sign-up stays possible only for ALLOWED_EMAILS
+        // (bootstrap of the first admin); open sign-up comes later (V0.3.x).
         before: async user => {
-          if (!isAllowed(user.email)) {
+          const email = String(user.email).toLowerCase();
+          const invite = pendingInvites.get(email);
+          if (!invite && !isAllowed(email)) {
             throw new APIError("FORBIDDEN", { message: "This e-mail address is not allowed on this site." });
           }
-          return { data: { ...user, role: isAdminEmail(user.email) ? "admin" : "user" } };
+          const role = isAdminEmail(email) ? "admin" : (invite?.role || "user");
+          return { data: { ...user, role, disabled: false } };
         },
       },
       update: {
         before: async data => {
-          const { role, ...rest } = data;            // role can never be changed through the auth API
+          const { role, disabled, ...rest } = data;    // never changeable through the auth API
           if (typeof rest.about === "string") rest.about = rest.about.slice(0, 500);
           if (typeof rest.name === "string") rest.name = rest.name.slice(0, 100);
           return { data: rest };
+        },
+      },
+    },
+    session: {
+      create: {
+        before: async session => {
+          const r = await pool.query(`SELECT disabled FROM "user" WHERE id = $1`, [session.userId]);
+          if (r.rows[0]?.disabled) throw new APIError("FORBIDDEN", { message: "This account is disabled." });
+          return { data: session };
         },
       },
     },
@@ -51,6 +93,11 @@ const options = {
 };
 
 export const auth = betterAuth(options);
+
+export async function hasPassword(userId) {
+  const r = await pool.query(`SELECT 1 FROM account WHERE "userId" = $1 AND "providerId" = 'credential' AND password IS NOT NULL LIMIT 1`, [userId]);
+  return r.rowCount > 0;
+}
 
 export async function migrateAuth() {
   const { runMigrations } = await getMigrations(options);
@@ -63,4 +110,5 @@ export async function migrateAuth() {
     );
   }
   await pool.query(`UPDATE "user" SET role = 'user' WHERE role IS NULL`);
+  await pool.query(`UPDATE "user" SET disabled = false WHERE disabled IS NULL`);
 }

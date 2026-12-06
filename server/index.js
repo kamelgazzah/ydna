@@ -6,20 +6,24 @@ import { config, checkConfig, googleEnabled } from "./config.js";
 import { migrateApp } from "./db.js";
 import { auth, migrateAuth } from "./auth.js";
 import { visits, purgeOldVisits } from "./visits.js";
+import { admin } from "./admin.js";
+import { migrateSettings } from "./settings.js";
+import { VERSION } from "./version.js";
 
 checkConfig();
 
 const app = express();
-app.set("trust proxy", 1);           // Render sits behind one proxy: req.ip = real visitor IP
+app.set("trust proxy", 1);           // HTTPS detection behind Render; the visitor IP comes from client-ip.js
 app.disable("x-powered-by");
 
 // Better Auth must be mounted BEFORE express.json()
 app.all("/api/auth/{*any}", toNodeHandler(auth));
 
 app.use(express.json({ limit: "10kb" }));
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
-app.get("/api/config", (_req, res) => res.json({ google: googleEnabled() }));
+app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
+app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
 app.use("/api", visits);
+app.use("/api", admin);
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
 // React app (built by Vite into /dist)
@@ -36,7 +40,8 @@ app.use((err, _req, res, _next) => {
 
 await migrateAuth();
 await migrateApp();
+await migrateSettings();
 await purgeOldVisits();
 setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
 
-app.listen(config.port, () => console.log(`dna-app listening on :${config.port}`));
+app.listen(config.port, () => console.log(`ydna V${VERSION} listening on :${config.port}`));

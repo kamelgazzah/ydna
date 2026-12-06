@@ -14,3 +14,9 @@ Règles essentielles :
 - Ne jamais utiliser de vraies données ADN pendant le développement : données fictives uniquement.
 - Tester sur la base Docker locale, pas sur Neon (production).
 - Tenir `docs/claude/` à jour quand le contexte ou l'infrastructure change.
+
+Versioning (obligatoire à chaque push) :
+- Pendant le travail, noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`.
+- Avant de pousser : `npm run release` (correction) / `npm run release -- minor` (fonctionnalité) / `-- major`, mettre à jour les statuts de `docs/ROADMAP.md`, commit `release: vX.Y.Z`, push.
+- Le hook `.githooks/pre-push` (activé par `npm install`) refuse un push sur `main` sans nouvelle version.
+- Roadmap et changelog s'affichent dans Administration (rôle admin uniquement).

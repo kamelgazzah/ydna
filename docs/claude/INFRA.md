@@ -30,6 +30,10 @@ Variables d'environnement du service :
 | `ALLOWED_EMAILS` | `kamelgazzah@gmail.com` |
 | `CORS_ORIGINS` | `https://kamelgazzah.github.io` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides pour l'instant (Google non configuré) |
+| `ADMIN_EMAILS` | facultatif — par défaut `ALLOWED_EMAILS` (donc kamelgazzah@gmail.com = admin) |
+| `SETTINGS_ENCRYPTION_KEY` | 🔒 facultatif — sinon clé dérivée de `BETTER_AUTH_SECRET` (chiffre le mot de passe SMTP en base) |
+
+Paramètres stockés en base (table `app_settings`, modifiables dans **Administration → E-mail (SMTP)**) : compte SMTP Gmail ; le mot de passe d'application y est chiffré.
 
 Recréer le service de zéro : Render → **New → Blueprint** → dépôt `kamelgazzah/ydna` → renseigner les variables 🔒.
 

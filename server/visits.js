@@ -1,10 +1,10 @@
 import express, { Router } from "express";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
-import { fromNodeHeaders } from "better-auth/node";
-import { auth } from "./auth.js";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
+import { clientIp } from "./client-ip.js";
+import { requireAdmin } from "./roles.js";
 import { pool } from "./db.js";
-import { config, isAllowed } from "./config.js";
+import { config } from "./config.js";
 
 export const visits = Router();
 
@@ -12,7 +12,10 @@ const clip = (v, n) => String(v ?? "").slice(0, n);
 
 // ---- Public: record one page view (called by the static site) ----
 const recordCors = cors({ origin: config.corsOrigins, methods: ["POST"] });
-const recordLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
+const recordLimit = rateLimit({
+  windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false,
+  keyGenerator: req => ipKeyGenerator(clientIp(req)),   // per visitor, not per Render proxy
+});
 
 // text/plain too: the static site sends a "simple" request (no CORS preflight, one round trip)
 const recordBody = express.json({ type: ["application/json", "text/plain"], limit: "10kb" });
@@ -24,21 +27,13 @@ visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => 
   if (!/^[\w-]+\.html$/.test(page)) return res.status(400).json({ error: "invalid page" });
   await pool.query(
     "INSERT INTO visits (ip, page, title, lang, referrer) VALUES ($1, $2, $3, $4, $5)",
-    [clip(req.ip, 45), page, clip(d.title, 200), clip(d.lang, 10), clip(d.ref, 300)]
+    [clip(clientIp(req), 45), page, clip(d.title, 200), clip(d.lang, 10), clip(d.ref, 300)]
   );
   res.status(204).end();
 });
 
-// ---- Private: statistics for the signed-in owner ----
-async function requireOwner(req, res, next) {
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-  if (!session) return res.status(401).json({ error: "not signed in" });
-  if (!isAllowed(session.user.email)) return res.status(403).json({ error: "forbidden" });
-  req.user = session.user;
-  next();
-}
-
-visits.get("/visits/stats", requireOwner, async (_req, res) => {
+// ---- Private: statistics for the admin ----
+visits.get("/visits/stats", requireAdmin, async (_req, res) => {
   const [totals, byPage, byDay, recent] = await Promise.all([
     pool.query(`SELECT
         count(*)::int AS total,

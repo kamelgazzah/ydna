@@ -12,6 +12,10 @@ export const config = {
   },
   // Only these e-mail addresses may create an account (private site)
   allowedEmails: list(process.env.ALLOWED_EMAILS),
+  // Administrators (role "admin"). Defaults to ALLOWED_EMAILS so no extra variable is required.
+  adminEmails: list(process.env.ADMIN_EMAILS || process.env.ALLOWED_EMAILS),
+  // Key protecting secrets stored in the database (SMTP password). Defaults to a key derived from BETTER_AUTH_SECRET.
+  settingsKey: process.env.SETTINGS_ENCRYPTION_KEY || "",
   // Origins allowed to POST visits (the static GitHub Pages site)
   corsOrigins: list(process.env.CORS_ORIGINS),
   visitRetentionDays: Number(process.env.VISIT_RETENTION_DAYS) || 365,
@@ -31,3 +35,4 @@ export function checkConfig() {
 
 export const googleEnabled = () => Boolean(config.google.clientId && config.google.clientSecret);
 export const isAllowed = email => config.allowedEmails.includes(String(email || "").toLowerCase());
+export const isAdminEmail = email => config.adminEmails.includes(String(email || "").toLowerCase());

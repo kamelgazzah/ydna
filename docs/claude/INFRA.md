@@ -1,6 +1,6 @@
 # Infrastructure — référence complète (sans secrets)
 
-État au 6 décembre 2026 (V0.5.0 commitée en local avec V0.4.0 ; push à faire par l'utilisateur, puis déploiement Render automatique). Envoi d'e-mails **en pause** (liens transmis par l'admin) ; arbres Msaken et El Gazzah importés une fois au déploiement depuis `server/tree/seeds/data/` (copie de https://github.com/kamelgazzah/msaken) ; édition admin de l'arbre ; interface fr/en/ar (`web/src/i18n/`, contrôle `npm run i18n:check`).
+État au 7 décembre 2026 (V0.5.1 : réimport correctif d'El Gazzah au déploiement ; **dernière version autorisée à insérer des données d'arbre** — ensuite les arbres ne changent que par l'admin dans l'application). Source des arbres : dépôt https://github.com/kamelgazzah/msaken, cloné en lecture seule dans `d:\kamel\msaken` (page `msaken_tree.html?tree=<famille>`, données `data/<famille>.json`, script `js/msaken_tree_js.js`). Envoi d'e-mails **en pause** (liens transmis par l'admin) ; arbres Msaken et El Gazzah importés une fois au déploiement depuis `server/tree/seeds/data/` (copie de https://github.com/kamelgazzah/msaken) ; édition admin de l'arbre ; interface fr/en/ar (`web/src/i18n/`, contrôle `npm run i18n:check`).
 
 ## GitHub
 | Dépôt | Contenu | Publication |

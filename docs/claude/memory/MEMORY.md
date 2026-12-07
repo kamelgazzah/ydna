@@ -2,6 +2,7 @@
 - [Explain before acting](explain-before-acting.md) — present plan, wait for "oui"; push only when asked
 - [Git identity](git-identity.md) — commit as Kamel El Gazzah / kamelgazzah@gmail.com, never work email
 - [Repos & hosting](project-repos-hosting.md) — dna (GitHub Pages), ydna (Render + Neon), tracking transition
-- [YDNA v2 plan](ydna-v2-plan.md) — roadmap order, V0.5.0 committed (tree editing + fr/en/ar UI; V0.2.2 live, push pending), family tree decisions
+- [YDNA v2 plan](ydna-v2-plan.md) — roadmap order, V0.5.1 gazzah re-import (identical to public msaken page), V0.5.2 next, family tree decisions
 - [Charter: genetic data](charter-genetic-data.md) — no real DNA data; ask before risky sources
 - [Versioning & release](versioning-release.md) — every ydna push: npm run release, pre-push guard
+- [No tree data insertion](no-tree-data-insertion.md) — after V0.5.1 never ship seeds/re-imports of tree data

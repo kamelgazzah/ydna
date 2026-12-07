@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.1] — 2026-12-07
+
+### Corrigé
+- **Arbre El Gazzah importé incorrectement** (diagnostic par comparaison avec la page publique `msaken_tree.html?tree=gazzah` du dépôt *msaken*) : l'import lisait le père d'identifiant **0** comme « pas de père », ce qui détachait la branche de محمّد (id 1, fils de حسن id 0) — **478 personnes** — en arbre séparé ; et il importait **41 personnes que le site public n'affiche jamais** (père absent du fichier), d'où 28 racines au lieu d'une. L'arbre El Gazzah est **supprimé puis réimporté une seule fois** au démarrage suivant le déploiement (script `2026-12-07-tree-gazzah-reimport`) : **1 105 personnes, une seule racine**, identiques fiche par fiche au site public (pères, noms, genres, commentaires, photos, ordre des enfants). Les 41 personnes écartées sont listées dans le journal des modifications (action `reimport`). Garde-fou : si une fiche Msaken ou El Gazzah a été modifiée à la main, le réimport n'est pas fait et rien n'est changé (message `[seed] … bloqué`).
+- Arbre **Msaken** : 8 personnes comme sur le site public (علي, id 255, dont le père n'est pas dans `msaken.json`, est retiré).
+
+### Modifié
+- Vue **Arbre** : un arbre à une seule racine commence directement par l'ancêtre (محمّد), sans la case du nom de famille au-dessus, comme sur le site public.
+- **Import d'un arbre** : par défaut, seuls la racine et ses descendants sont importés, **comme sur le site public** (case à cocher dans Administration → Arbres) ; l'analyse indique les personnes écartées. L'identifiant 0 est un père valide.
+
 ## [0.5.0] — 2026-12-06
 
 ### Ajouté

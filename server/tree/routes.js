@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser, requireAdmin } from "../roles.js";
 import { cleanArabic, transliterate } from "./translit.js";
-import { parseSource, analyse, commitImport } from "./importer.js";
+import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Members: read the trees they were given access to (admin: every tree). Living persons are masked server-side
@@ -69,7 +69,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
 
 /** POST /api/admin/tree/import — mounted in index.js with a larger body limit. commit=false → preview only. */
 export async function importHandler(req, res) {
-  const { slug, nameAr, nameLat, filename, format = "json", content, commit } = req.body || {};
+  const { slug, nameAr, nameLat, filename, format = "json", content, commit, rootOnly = true } = req.body || {};
   if (!SLUG.test(String(slug || ""))) return res.status(400).json({ error: "Identifiant de famille invalide (minuscules, chiffres, tirets)" });
   if (!["json", "csv"].includes(format)) return res.status(400).json({ error: "Format attendu : json ou csv" });
   let parsed;
@@ -79,12 +79,14 @@ export async function importHandler(req, res) {
     return res.status(400).json({ error: `Fichier illisible : ${e.message}` });
   }
   if (!parsed.rows.length) return res.status(400).json({ error: "Aucune personne trouvée dans le fichier", errors: parsed.errors.slice(0, 30) });
-  const stats = await analyse(parsed.rows, parsed.errors);
+  // Default: same rule as the public site (one root and its descendants); persons outside it are listed, not imported
+  const { rows, excluded } = rootOnly ? keepRootTree(parsed.rows) : { rows: parsed.rows, excluded: [] };
+  const stats = await analyse(rows, parsed.errors, pool, excluded);
   const { deceased, ...preview } = stats;
   if (!commit) return res.json({ preview });
   const result = await commitImport({
     family: { slug, nameAr: cleanArabic(nameAr) || null, nameLat: String(nameLat || "").trim() || null },
-    rows: parsed.rows, deceased, filename: String(filename || "").slice(0, 200), format, stats, userEmail: req.user.email,
+    rows, deceased, filename: String(filename || "").slice(0, 200), format, stats, userEmail: req.user.email,
   });
   res.json({ preview, ...result });
 }

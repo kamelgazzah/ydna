@@ -63,6 +63,7 @@ function Importer({ onDone }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [rootOnly, setRootOnly] = useState(true);
 
   const choose = e => {
     const f = e.target.files?.[0];
@@ -77,7 +78,7 @@ function Importer({ onDone }) {
   const send = async commit => {
     setBusy(commit ? "commit" : "preview"); setError("");
     try {
-      const d = await api("/api/admin/tree/import", { method: "POST", body: { ...fam, filename: file.name, format: file.format, content: file.content, commit } });
+      const d = await api("/api/admin/tree/import", { method: "POST", body: { ...fam, filename: file.name, format: file.format, content: file.content, commit, rootOnly } });
       setPreview(d.preview);
       if (commit) {
         onDone(t("Import terminé : {{n}} personnes dans l’arbre « {{name}} ».", { n: d.preview.total, name: fam.nameLat || fam.slug }));
@@ -101,6 +102,10 @@ function Importer({ onDone }) {
         <label>{t("Nom (latin)")}<input dir="ltr" value={fam.nameLat} onChange={e => setFam({ ...fam, nameLat: e.target.value })} /></label>
       </div>
       <label>{t("Fichier")}<input type="file" accept=".json,.csv,application/json,text/csv" onChange={choose} /></label>
+      <label className="check">
+        <input type="checkbox" checked={rootOnly} onChange={e => { setRootOnly(e.target.checked); setPreview(null); }} />
+        {t("Seulement la racine et ses descendants (comme le site public msaken)")}
+      </label>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button className="btn btn-ghost" disabled={!file || !!busy} onClick={() => send(false)}>{busy === "preview" ? t("Analyse…") : t("1. Analyser")}</button>
@@ -125,6 +130,7 @@ function Preview({ p }) {
       <ul className="small">
         <li>{t("{{men}} hommes, {{women}} femmes, {{other}} genre non renseigné ; {{notes}} avec notes.", { men: p.men, women: p.women, other: p.total - p.men - p.women, notes: p.withNotes })}</li>
         <li>{t("{{roots}} racine(s) ; {{orphans}} personne(s) dont le père est absent", { roots: p.roots, orphans: p.orphans })}{p.orphanSamples.length ? ` (${t("ex.")} ${p.orphanSamples.join(", ")})` : ""}.</li>
+        {p.excluded > 0 && <li>{t("{{n}} personne(s) écartée(s) car hors de la racine (non affichées sur le site public)", { n: p.excluded })} ({t("ex.")} {p.excludedSamples.join(", ")}).</li>}
         <li>{t("{{n}} prénoms latins générés automatiquement (corrigeables sur chaque fiche). Exemples :", { n: p.autoLatin })} <bdi>{p.samples.map(s => `${s.ar} → ${s.lat}`).join(" · ")}</bdi></li>
         <li>{t("Règle « présumé décédé » : au moins 4 générations de descendants, décès mentionné dans les notes ou date ancienne ; les autres sont masqués tant qu’ils ne sont pas marqués décédés ou consentants.")}</li>
       </ul>

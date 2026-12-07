@@ -396,4 +396,6 @@ export default {
   "Vous ne pouvez pas retirer votre propre rôle d’administrateur": "لا يمكنك سحب دور المدير من نفسك",
   "Vous ne pouvez pas désactiver votre propre compte": "لا يمكنك تعطيل حسابك",
   "Vous ne pouvez pas supprimer votre propre compte": "لا يمكنك حذف حسابك",
+  "Seulement la racine et ses descendants (comme le site public msaken)": "الجذر وذريّته فقط (كما في موقع مساكن العامّ)",
+  "{{n}} personne(s) écartée(s) car hors de la racine (non affichées sur le site public)": "{{n}} شخص مستبعد لأنّه خارج الجذر (غير معروض في الموقع العامّ)",
 };

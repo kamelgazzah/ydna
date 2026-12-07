@@ -1,23 +1,102 @@
 import { readFile } from "node:fs/promises";
 import { pool } from "../../db.js";
-import { parseSource, analyse, commitImport } from "../importer.js";
+import { parseSource, analyse, commitImport, keepRootTree } from "../importer.js";
 
 // One-time data migrations ("seeds"), run at server startup (so on the next Render deploy).
 // Guards against double insertion:
 //   1. a seed recorded in app_migrations is never run again;
-//   2. a family that already exists in the database is skipped (its data is kept as is);
+//   2. a family that already exists in the database is skipped (its data is kept as is) — first seed;
 //   3. a transaction-level advisory lock prevents two instances from running the same seed together;
 //   4. everything happens in ONE transaction: on error nothing is written and the seed is retried at next start.
+// Trees are imported like the public msaken site shows them (msaken_tree.html): the root and its descendants only.
+
+const MSAKEN = { slug: "msaken", nameAr: "مساكن", nameLat: "Msaken", file: "msaken.json" };
+const GAZZAH = { slug: "gazzah", nameAr: "القزّاح", nameLat: "El Gazzah", file: "gazzah.json" };
+
+async function loadFamily(f) {
+  const content = await readFile(new URL(`./data/${f.file}`, import.meta.url), "utf8");
+  const { rows: all, errors } = parseSource(content, "json");
+  const { rows, excluded } = keepRootTree(all);
+  return { rows, excluded, errors };
+}
+
+async function importFamily(client, f, seedId) {
+  const { rows, excluded, errors } = await loadFamily(f);
+  const stats = await analyse(rows, errors, client, excluded);
+  await commitImport({
+    family: { slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat },
+    rows, deceased: stats.deceased, filename: `seed:${f.file}`, format: "json", stats,
+    userEmail: `seed:${seedId}`, db: client,
+  });
+  return { persons: rows.length, excluded: excluded.length, presumedDeceased: stats.presumedDeceased };
+}
 
 const SEEDS = [
   {
     id: "2026-12-06-tree-msaken-gazzah",
     description: "Import initial des arbres Msaken et El Gazzah (dépôt msaken, noms arabes)",
-    families: [
+    async run(client, log, details) {
       // Msaken first: the common ancestor and the qsour founders, shared with El Gazzah (same ids → stored once)
-      { slug: "msaken", nameAr: "مساكن", nameLat: "Msaken", file: "msaken.json" },
-      { slug: "gazzah", nameAr: "القزّاح", nameLat: "El Gazzah", file: "gazzah.json" },
-    ],
+      for (const f of [MSAKEN, GAZZAH]) {
+        const exists = await client.query("SELECT id FROM tree.family WHERE slug = $1", [f.slug]);
+        if (exists.rowCount) {
+          details.families.push({ slug: f.slug, status: "skipped-exists" });
+          log(`[seed] ${this.id}: famille « ${f.slug} » déjà présente — conservée, non réimportée`);
+          continue;
+        }
+        const r = await importFamily(client, f, this.id);
+        details.families.push({ slug: f.slug, status: "imported", ...r });
+        log(`[seed] ${this.id}: famille « ${f.slug} » importée (${r.persons} personnes)`);
+      }
+    },
+  },
+  {
+    // V0.5.1: the first import cut the branch of محمّد (id 1, father حسن id 0: "0" was read as "no father") and kept
+    // 41 persons the public site never shows. El Gazzah is deleted and imported again; Msaken keeps its 8 displayed
+    // persons (علي id 255, whose father is not in msaken.json, leaves it). Persons shared by both trees are kept.
+    id: "2026-12-07-tree-gazzah-reimport",
+    description: "Suppression et réimport de l'arbre El Gazzah tel qu'affiché sur le site public msaken",
+    async run(client, log, details) {
+      const fams = (await client.query("SELECT id, slug FROM tree.family WHERE slug = ANY($1)", [[MSAKEN.slug, GAZZAH.slug]])).rows;
+      const famId = Object.fromEntries(fams.map(f => [f.slug, f.id]));
+      const scope = Object.values(famId);
+      // Safety: never erase work done by hand in the application
+      const manual = (await client.query(`
+        SELECT DISTINCT p.id, p.first_name_ar FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id
+         WHERE fp.family_id = ANY($1) AND (p.manual_edit OR p.consent OR p.living_source <> 'import' OR p.legacy_id IS NULL)`,
+        [scope])).rows;
+      if (manual.length) {
+        return { blocked: `${manual.length} fiche(s) modifiée(s) à la main dans Msaken/El Gazzah `
+          + `(ex. ${manual.slice(0, 5).map(p => `${p.first_name_ar} #${p.id}`).join(", ")}) — réimport non fait, rien n'a été changé` };
+      }
+      const before = (await client.query(
+        "SELECT DISTINCT person_id FROM tree.family_person WHERE family_id = ANY($1)", [scope])).rows.map(r => r.person_id);
+
+      // Msaken: keep only the persons displayed by the public site
+      if (famId.msaken) {
+        const keep = (await loadFamily(MSAKEN)).rows.map(r => r.legacy_id);
+        const out = await client.query(`
+          DELETE FROM tree.family_person fp USING tree.person p
+           WHERE fp.person_id = p.id AND fp.family_id = $1 AND NOT (p.legacy_id = ANY($2::bigint[]))
+          RETURNING p.legacy_id`, [famId.msaken, keep]);
+        details.families.push({ slug: "msaken", status: "trimmed", removedLegacyIds: out.rows.map(r => Number(r.legacy_id)) });
+      }
+      // El Gazzah: unlink everyone, then delete the persons that no longer belong to any tree
+      if (famId.gazzah) await client.query("DELETE FROM tree.family_person WHERE family_id = $1", [famId.gazzah]);
+      const deleted = (await client.query(`
+        DELETE FROM tree.person p WHERE p.id = ANY($1::int[])
+           AND NOT EXISTS (SELECT 1 FROM tree.family_person fp WHERE fp.person_id = p.id)
+        RETURNING p.legacy_id`, [before])).rows.map(r => Number(r.legacy_id));
+
+      const { excluded } = await loadFamily(GAZZAH);
+      const r = await importFamily(client, GAZZAH, this.id);
+      await client.query(`INSERT INTO tree.change_log (action, changes, user_email) VALUES ('reimport', $1, $2)`, [{
+        family: "gazzah", deletedPersons: deleted.length, imported: r.persons,
+        excluded: excluded.map(x => ({ id: x.legacy_id, nom: x.first_name_ar, pere: x.legacy_father_id })),
+      }, `seed:${this.id}`]);
+      details.families.push({ slug: "gazzah", status: "reimported", deletedPersons: deleted.length, ...r });
+      log(`[seed] ${this.id}: arbre « gazzah » supprimé (${deleted.length} personnes) et réimporté (${r.persons} personnes, ${r.excluded} écartées)`);
+    },
   },
 ];
 
@@ -43,23 +122,12 @@ export async function runSeeds({ log = console.log } = {}) {
         continue;
       }
       const details = { description: seed.description, families: [] };
-      for (const f of seed.families) {
-        const exists = await client.query("SELECT id FROM tree.family WHERE slug = $1", [f.slug]);
-        if (exists.rowCount) {
-          details.families.push({ slug: f.slug, status: "skipped-exists" });
-          log(`[seed] ${seed.id}: famille « ${f.slug} » déjà présente — conservée, non réimportée`);
-          continue;
-        }
-        const content = await readFile(new URL(`./data/${f.file}`, import.meta.url), "utf8");
-        const { rows, errors } = parseSource(content, "json");
-        const stats = await analyse(rows, errors, client);
-        await commitImport({
-          family: { slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat },
-          rows, deceased: stats.deceased, filename: `seed:${f.file}`, format: "json", stats,
-          userEmail: `seed:${seed.id}`, db: client,
-        });
-        details.families.push({ slug: f.slug, status: "imported", persons: rows.length, presumedDeceased: stats.presumedDeceased });
-        log(`[seed] ${seed.id}: famille « ${f.slug} » importée (${rows.length} personnes)`);
+      const out = await seed.run(client, log, details);
+      if (out?.blocked) {
+        await client.query("ROLLBACK");
+        console.warn(`[seed] ${seed.id} bloqué : ${out.blocked}`);
+        results.push({ id: seed.id, status: "blocked", reason: out.blocked });
+        continue;
       }
       await client.query("INSERT INTO app_migrations (id, details) VALUES ($1, $2)", [seed.id, details]);
       await client.query("COMMIT");

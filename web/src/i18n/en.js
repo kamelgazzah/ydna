@@ -396,4 +396,6 @@ export default {
   "Vous ne pouvez pas retirer votre propre rôle d’administrateur": "You cannot remove your own administrator role",
   "Vous ne pouvez pas désactiver votre propre compte": "You cannot disable your own account",
   "Vous ne pouvez pas supprimer votre propre compte": "You cannot delete your own account",
+  "Seulement la racine et ses descendants (comme le site public msaken)": "Only the root and its descendants (like the public msaken site)",
+  "{{n}} personne(s) écartée(s) car hors de la racine (non affichées sur le site public)": "{{n}} person(s) left out because they are outside the root (not shown on the public site)",
 };

@@ -43,7 +43,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const rtl = script === "ar";
 
   function layout() {
-    const root = toHierarchy(t, family, { expanded: state.current.expanded });
+    const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true });
     d3tree().nodeSize(orient === "h" ? [H + GAP_BREADTH, W + GAP_DEPTH] : [W + GAP_BREADTH, H + GAP_DEPTH])
       .separation((a, b) => (a.parent === b.parent ? 1 : 1.15))(root);
     // screen coordinates of the node centre

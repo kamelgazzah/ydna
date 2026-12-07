@@ -77,7 +77,7 @@ export function parseSource(content, format) {
     seen.add(id);
     let father = toInt(pick(r, COLS.father));
     if (Number.isNaN(father)) { errors.push(`Ligne ${line} : identifiant du père invalide (ignoré)`); father = null; }
-    if (father === 0 || father === id) father = null;
+    if (father === id) father = null;          // 0 is a real id (gazzah: محمّد id 1 → father حسن id 0)
     const nameAr = text(pick(r, COLS.nameAr), 200);
     if (!nameAr) errors.push(`Ligne ${line} (id ${id}) : prénom vide`);
     const g = String(pick(r, COLS.gender) || "").trim().toUpperCase();
@@ -101,6 +101,22 @@ export function parseSource(content, format) {
     });
   });
   return { rows, errors };
+}
+
+/** Same rule as the public site (msaken_tree.html): the first person without a father (file order) and all of his
+ *  descendants; everyone else (father missing from the file, and their descendants) is excluded. File order is kept. */
+export function keepRootTree(rows) {
+  const root = rows.find(r => r.legacy_father_id === null);
+  if (!root) return { rows, excluded: [] };
+  const kids = new Map();
+  for (const r of rows) if (r.legacy_father_id !== null) {
+    if (!kids.has(r.legacy_father_id)) kids.set(r.legacy_father_id, []);
+    kids.get(r.legacy_father_id).push(r.legacy_id);
+  }
+  const keep = new Set([root.legacy_id]);
+  const stack = [root.legacy_id];
+  while (stack.length) for (const k of kids.get(stack.pop()) || []) if (!keep.has(k)) { keep.add(k); stack.push(k); }
+  return { rows: rows.filter(r => keep.has(r.legacy_id)), excluded: rows.filter(r => !keep.has(r.legacy_id)) };
 }
 
 // Presumed deceased: >= 4 generations of descendants, a death mentioned in the notes, or an old date (< 1950 / hijri).
@@ -141,7 +157,7 @@ export function presumeDeceased(rows) {
 }
 
 /** Analyse rows against the database (preview). */
-export async function analyse(rows, errors, db = pool) {
+export async function analyse(rows, errors, db = pool, excluded = []) {
   const ids = new Set(rows.map(r => r.legacy_id));
   const fathers = [...new Set(rows.map(r => r.legacy_father_id).filter(f => f !== null && !ids.has(f)))];
   const known = fathers.length
@@ -159,6 +175,8 @@ export async function analyse(rows, errors, db = pool) {
     roots: rows.filter(r => r.legacy_father_id === null).length,
     orphans: orphans.length,
     orphanSamples: orphans.slice(0, 5).map(r => `${r.first_name_ar} (id ${r.legacy_id} → père ${r.legacy_father_id})`),
+    excluded: excluded.length,
+    excludedSamples: excluded.slice(0, 5).map(r => `${r.first_name_ar} (id ${r.legacy_id} → père ${r.legacy_father_id})`),
     men: rows.filter(r => r.gender === "M").length,
     women: rows.filter(r => r.gender === "F").length,
     presumedDeceased: deceased.size,

@@ -3,13 +3,16 @@ import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors } from "../../lib/tree.js";
+import { loadJson, saveJson } from "../../lib/viewstate.js";
 
 // View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
 // Compact layout (V0.5.2): narrow gaps between lines and generations; touch screens get bigger +/− buttons
-const W = 160, GAP_DEPTH = 40, GAP_BREADTH = 6, DUR = 450;
 const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+// V0.5.5: tighter rows on desktop (mouse, wide screen); touch screens keep room for the fingers
+const COMPACT = !TOUCH && typeof window !== "undefined" && window.innerWidth >= 760;
+const W = 160, GAP_DEPTH = COMPACT ? 28 : 40, GAP_BREADTH = COMPACT ? 3 : 6, DUR = 450;
 
-export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false }) {
+export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
   const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
@@ -18,13 +21,18 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   // expanded set: roots open on first display; kept when the data changes after an edit (same family)
   if (!state.current || state.current.family !== family?.slug) {
     // openAll: partial tree "up to a person" (a single line) is shown entirely
-    const expanded = new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
-    state.current = { t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
+    // V0.5.5: open branches remembered in the browser (persons deleted since then are ignored)
+    const saved = stateKey && loadJson(stateKey);
+    const expanded = saved?.expanded
+      ? new Set(saved.expanded.filter(id => t.byId.has(id)))
+      : new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
+    state.current = { saved, t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
     state.current.t = t;
     for (const id of state.current.expanded) if (!t.byId.has(id)) state.current.expanded.delete(id);
   }
 
+  state.current.orient = orient;   // read by the zoom handler (set up once)
   useEffect(() => { localStorage.setItem("tree.orient", orient); }, [orient]);
 
   // setup zoom once
@@ -34,6 +42,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       svg.select("g[data-zoom]").attr("transform", e.transform);
       state.current.zoomT = e.transform;
       drawMini();
+      remember();
     });
     svg.call(z).on("dblclick.zoom", null);
     state.current.zoom = z;
@@ -42,7 +51,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const H = script === "both" ? 42 : 30;
+  const H = script === "both" ? (COMPACT ? 34 : 42) : (COMPACT ? 24 : 30);
   const rtl = script === "ar";
 
   function layout() {
@@ -96,7 +105,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
       .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked);
     all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 8);
-    all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + 6).attr("width", 4).attr("height", H - 12).attr("rx", 2)
+    all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + (COMPACT ? 4 : 6)).attr("width", 4).attr("height", H - (COMPACT ? 8 : 12)).attr("rx", 2)
       .attr("fill", d => (d.data.virtual ? GOLD : d.data.masked ? "#56677a" : GENDER[d.data.gender] || "#56677a"));
     all.select("g.txt").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
@@ -105,7 +114,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       ls.forEach((s, i) => {
         const ar = /[؀-ۿ]/.test(s);
         g.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
-          .attr("y", ls.length === 2 ? (i === 0 ? -4 : 12) : 5).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
+          .attr("y", ls.length === 2 ? (COMPACT ? (i === 0 ? -3 : 11) : (i === 0 ? -4 : 12)) : (COMPACT ? 4 : 5)).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
       });
       if (count) g.append("text").attr("class", "t-count").attr("text-anchor", rtl ? "start" : "end")
         .attr("x", rtl ? -W / 2 + 7 : W / 2 - 7).attr("y", -H / 2 + 10).text(count);
@@ -128,6 +137,15 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     st.pos = new Map(nodes.map(d => [d.data.id, { x: d.sx, y: d.sy }]));
     st.nodes = nodes;
     drawMini();
+    remember();
+  }
+
+  // V0.5.5: remember open branches + zoom / position (orientation kept with them: a position only fits its layout)
+  function remember() {
+    const st = state.current;
+    if (!stateKey || !st.ready) return;
+    const z = st.zoomT;
+    saveJson(stateKey, { expanded: [...st.expanded], zoom: { x: z.x, y: z.y, k: z.k }, orient: st.orient });
   }
 
   function posOf(root, id) {
@@ -170,7 +188,18 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   useEffect(() => { draw(); });   // eslint-disable-line react-hooks/exhaustive-deps
 
   // frame the whole visible tree when it is first shown and when the orientation changes
-  useEffect(() => { const id = setTimeout(() => fit(true), 60); return () => clearTimeout(id); }, [family?.slug, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // V0.5.5: on first display, the remembered zoom / position is restored instead (same orientation only)
+  useEffect(() => {
+    const st = state.current, z = st.saved?.zoom;
+    const id = setTimeout(() => {
+      if (z && st.saved.orient === orient && !st.ready) {
+        select(svgRef.current).call(st.zoom.transform, zoomIdentity.translate(z.x, z.y).scale(z.k));
+      } else fit(true);
+      st.ready = true;     // from now on every change is remembered
+      remember();
+    }, 60);
+    return () => clearTimeout(id);
+  }, [family?.slug, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // focus request (search, link in the person card): open the path, then centre on the person
   const firstFocus = useRef(true);
@@ -191,6 +220,9 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     for (const d of state.current.nodes || []) if (!d.data.virtual && !d.children && t.children.has(d.data.id)) state.current.expanded.add(d.data.id);
     draw(); force(n => n + 1);
   };
+  // zoom buttons (V0.5.5): without a wheel (laptop touchpad, mouse without wheel); zoom around the centre of the view
+  const zoomBy = f => select(svgRef.current).transition().duration(250).call(state.current.zoom.scaleBy, f);
+  const zoom100 = () => select(svgRef.current).transition().duration(300).call(state.current.zoom.scaleTo, 1);
   const collapse = () => { state.current.expanded = new Set(t.roots.map(r => r.id)); draw(); center(t.roots[0]?.id, 0.85); };
   function fit(instant) {
     const st = state.current, r = svgRef.current?.getBoundingClientRect();
@@ -217,6 +249,11 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
           <button className={orient === "h" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ {tt("Horizontal")}</button>
           <button className={orient === "v" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ {tt("Vertical")}</button>
         </div>
+        <div className="seg zoom-seg" role="group" aria-label={tt("Zoom")}>
+          <button className="seg-btn" onClick={() => zoomBy(1 / 1.3)} title={tt("Dézoomer")} aria-label={tt("Dézoomer")}>−</button>
+          <button className="seg-btn" onClick={zoom100} title={tt("Taille réelle (100 %)")}>100 %</button>
+          <button className="seg-btn" onClick={() => zoomBy(1.3)} title={tt("Zoomer")} aria-label={tt("Zoomer")}>+</button>
+        </div>
         <button className="btn btn-ghost btn-sm" onClick={expandMore}>{tt("+1 génération")}</button>
         <button className="btn btn-ghost btn-sm" onClick={collapse}>{tt("Replier")}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => fit()}>{tt("Tout voir")}</button>
@@ -224,7 +261,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
         <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")} title={tt("Image de toutes les branches ouvertes")}>{tt("Exporter PNG")}</button>
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>
       </div>
-      <svg ref={svgRef} className="viz graph" role="img" aria-label={tt("Arbre généalogique interactif")}>
+      <svg ref={svgRef} className={COMPACT ? "viz graph compact" : "viz graph"} role="img" aria-label={tt("Arbre généalogique interactif")}>
         <g data-zoom=""><g className="links" /><g className="nodes" /></g>
       </svg>
       <svg ref={miniRef} className="minimap" width="160" height="110" aria-hidden="true" />

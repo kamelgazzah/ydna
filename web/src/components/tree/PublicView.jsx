@@ -4,6 +4,7 @@ import Raphael from "raphael";
 import "../../vendor/treant/Treant.css";
 import treantUrl from "../../vendor/treant/Treant.min.js?url";
 import { ancestors, nameOf } from "../../lib/tree.js";
+import { loadJson, saveJson } from "../../lib/viewstate.js";
 
 // View "Site public": the exact display of the public msaken site (msaken_tree.html + js/msaken_tree_js.js):
 // same library (Treant.js + Raphael), same chart settings, same boxes, same +/− buttons (all folded but the root on
@@ -35,12 +36,14 @@ export default function PublicView({ t, full, family, script, selected, onSelect
   const lookup = full || t;                       // father / grandfather even outside a partial view
   const root = t.roots[0];
   const storeKey = `tree.public.hidden.${family?.slug}.${scopeKey}`;
+  const scrollKey = `tree.public.scroll.${family?.slug}.${scopeKey}`;
+  const scrollRestored = useRef(false);   // V0.5.5: the remembered scroll position is restored once, after the first drawing
 
   const [hidden, setHidden] = useState(() => {
     if (openAll) return new Set();
     try {
-      const s = JSON.parse(localStorage.getItem(storeKey) || "[]");
-      if (Array.isArray(s) && s.length) return new Set(s);
+      const s = JSON.parse(localStorage.getItem(storeKey) || "null");
+      if (Array.isArray(s)) return new Set(s.filter(id => t.byId.has(id)));   // [] = everything unfolded
     } catch { /* ignore */ }
     // like the site: every person folded except the root
     return new Set([...t.byId.keys()].filter(id => id !== root?.id));
@@ -102,6 +105,16 @@ export default function PublicView({ t, full, family, script, selected, onSelect
                 n.appendChild(b);
               }
             }
+            if (!scrollRestored.current) {
+              scrollRestored.current = true;
+              const sp = loadJson(scrollKey), w = wrapRef.current;
+              if (sp && w && !recenter.current) {
+                w.scrollLeft = sp.left || 0; w.scrollTop = sp.top || 0;
+                const inner = document.getElementById(boxId);   // the box of the site scrolls too (overflow: auto)
+                if (inner) { inner.scrollLeft = sp.innerLeft || 0; inner.scrollTop = sp.innerTop || 0; }
+                return;
+              }
+            }
             const target = recenter.current && document.getElementById(`${boxId}-n${recenter.current}`);
             if (target) target.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
             recenter.current = null;
@@ -137,6 +150,11 @@ export default function PublicView({ t, full, family, script, selected, onSelect
     return () => { clearTimeout(id); document.removeEventListener("click", close); };
   }, [popup]);
 
+  const saveScroll = () => {
+    const w = wrapRef.current, inner = document.getElementById(boxId);
+    if (!scrollRestored.current || !w) return;
+    saveJson(scrollKey, { left: w.scrollLeft, top: w.scrollTop, innerLeft: inner?.scrollLeft || 0, innerTop: inner?.scrollTop || 0 });
+  };
   const unfoldAll = () => setHidden(new Set());
   const foldAll = () => setHidden(new Set([...t.byId.keys()].filter(id => id !== root?.id)));
 
@@ -150,8 +168,8 @@ export default function PublicView({ t, full, family, script, selected, onSelect
         <button className="btn btn-ghost btn-sm" onClick={unfoldAll}>{tt("Tout déplier")}</button>
         <span className="muted small hide-mobile">{tt("Affichage identique au site public msaken")}</span>
       </div>
-      <div className="pub-scroll" ref={wrapRef}>
-        <div id={boxId} className="pub-tree" dir="ltr" />
+      <div className="pub-scroll" ref={wrapRef} onScroll={saveScroll}>
+        <div id={boxId} className="pub-tree" dir="ltr" onScroll={saveScroll} />
         {pp && (
           <div className="popup-person" style={{ left: Math.max(10, popup.x), top: popup.y }}>
             <div style={{ direction: "rtl", textAlign: "right", fontFamily: "'Amiri', 'Scheherazade', serif" }}>

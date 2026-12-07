@@ -32,17 +32,17 @@ tree.get("/tree/families/:slug", async (req, res) => {
   const r = await pool.query(`
     SELECT p.id, p.father_id, p.first_name_ar, p.first_name_lat, p.name_lat_auto, p.family_name_ar, p.family_name_lat,
            p.gender, p.mother_name_ar, p.mother_name_lat, p.birth_year, p.death_year, p.living, p.living_source,
-           p.consent, p.notes, p.photo_url, p.legacy_id, p.updated_at, p.updated_by,
+           p.consent, p.notes, p.photo_url, p.legacy_id, p.updated_at, p.updated_by, p.sibling_order,
            CASE WHEN $2 THEN (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                                WHERE x.person_id = p.id) END AS families
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
-     ORDER BY p.id`, [fam.id, admin]);
+     ORDER BY p.sibling_order NULLS LAST, p.id`, [fam.id, admin]);
   res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin)) });
 });
 
 export function personOut(p, admin) {
   const visible = admin || p.living === "deceased" || p.consent;
-  const base = { id: p.id, fatherId: p.father_id, gender: p.gender, masked: !visible };
+  const base = { id: p.id, fatherId: p.father_id, gender: p.gender, order: p.sibling_order ?? null, masked: !visible };
   if (!visible) return base;
   const out = {
     ...base,
@@ -207,6 +207,7 @@ treeAdmin.patch("/admin/tree/persons/:id", async (req, res) => {
     if (f.error) return res.status(400).json({ error: f.error });
     set.father_id = f.fatherId;
     set.legacy_father_id = f.legacyFatherId;      // keeps the origin link coherent (a manual edit is never re-imported anyway)
+    if (f.fatherId !== cur.father_id) set.sibling_order = null;   // new father: placed after his new brothers and sisters
   }
   const cols = Object.keys(set);
   if (!cols.length) return res.status(400).json({ error: "Rien à modifier" });
@@ -280,6 +281,43 @@ treeAdmin.delete("/admin/tree/persons/:id", async (req, res) => {
     client.release();
   }
   res.json({ ok: true });
+});
+
+// V0.5.5: display order among brothers and sisters (same father). direction -1 = before the previous one, +1 = after
+// the next one. The children of the father are renumbered 1..n (all of them: the order then no longer depends on ids).
+treeAdmin.post("/admin/tree/persons/:id/order", async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const dir = Number(req.body?.direction);
+  if (dir !== -1 && dir !== 1) return res.status(400).json({ error: "Sens invalide" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const p = (await client.query("SELECT id, father_id FROM tree.person WHERE id = $1", [id])).rows[0];
+    if (!p) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Personne introuvable" }); }
+    if (p.father_id == null) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Une personne sans père n’a pas de frères et sœurs à ordonner" }); }
+    const sibs = (await client.query(
+      "SELECT id, sibling_order FROM tree.person WHERE father_id = $1 ORDER BY sibling_order NULLS LAST, id FOR UPDATE",
+      [p.father_id])).rows;
+    const i = sibs.findIndex(s => s.id === id), j = i + dir;
+    if (j < 0 || j >= sibs.length) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: dir < 0 ? "Déjà en première position" : "Déjà en dernière position" });
+    }
+    [sibs[i], sibs[j]] = [sibs[j], sibs[i]];
+    for (let k = 0; k < sibs.length; k++) {
+      if (sibs[k].sibling_order !== k + 1) await client.query("UPDATE tree.person SET sibling_order = $1 WHERE id = $2", [k + 1, sibs[k].id]);
+    }
+    await client.query("UPDATE tree.person SET updated_at = now(), updated_by = $1 WHERE id = $2", [req.user.email, id]);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'reorder', $2, $3)`,
+      [id, { fatherId: p.father_id, from: i + 1, to: j + 1, of: sibs.length, swappedWith: sibs[i].id }, req.user.email]);
+    await client.query("COMMIT");
+    res.json({ order: sibs.map((s, k) => ({ id: s.id, order: k + 1 })) });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 });
 
 // Bulk: this person and every ancestor -> deceased (a person's ancestors several generations up are long dead)

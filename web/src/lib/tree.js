@@ -11,6 +11,9 @@ export function buildTree(persons) {
       children.get(p.fatherId).push(p);
     }
   }
+  // brothers and sisters: order chosen by the admin (V0.5.5), otherwise import order (id)
+  const rank = p => (p.order == null ? Infinity : p.order);
+  for (const list of children.values()) list.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
   const roots = persons.filter(p => p.fatherId == null || !byId.has(p.fatherId));
   // Descendant counts (iterative post-order: depth can reach ~25+, no recursion limits involved anyway)
   const desc = new Map();

@@ -7,6 +7,21 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.5] — 2026-12-07
+
+### Ajouté
+- **Arbre généalogique : agrandir la fenêtre de l'arbre** (toutes les vues) : une **poignée** sous l'arbre se tire vers le bas ou le haut pour changer sa hauteur (clavier : flèches, Maj + flèches par grands pas, Début pour revenir ; double-clic ou bouton « Hauteur par défaut ») ; la hauteur choisie est mémorisée. Bouton **« Agrandir / Réduire »** : l'arbre occupe toute la largeur de la fenêtre et la fiche passe en dessous (en-tête et menus restent visibles). Le plein écran est inchangé.
+- **Affichage de chaque arbre mémorisé dans le navigateur** : en rouvrant la page, on retrouve l'arbre tel qu'on l'a laissé — personne sélectionnée, « À partir de / Jusqu'à cette personne », branches ouvertes, zoom et position (vue Arbre), branches et défilement (vue Site public), branches ouvertes (vue Liste), séparément pour chaque famille. Personnes supprimées entre-temps ignorées. Bouton **« ↺ Réinitialiser »** (avec confirmation) : remet à zéro sélections, zooms, positions et branches ouvertes de **tous** les arbres ; les préférences (vue, écriture, orientation, hauteur, largeur) sont gardées.
+- Vue **Arbre** : boutons de zoom **− / 100 % / +** (sans molette, pavé tactile).
+- **Ordre des frères et sœurs** (admin) : sur la fiche, « Position 2 sur 5 enfants de … » et boutons **↑ Avant / ↓ Après** ; toutes les vues suivent cet ordre. Nouvelle colonne `tree.person.sibling_order` (vide au déploiement : l'ordre d'import reste tant que rien n'est déplacé ; seuls les enfants du père concerné sont renumérotés) ; chaque déplacement est noté dans l'historique. Une personne qui change de père passe après ses nouveaux frères et sœurs.
+
+### Corrigé
+- Vue **Site public** : l'état « tout déplié » n'était pas mémorisé (la page revenait à l'affichage replié).
+
+### Modifié
+- **Affichage plus compact sur ordinateur** : vue **Arbre** avec cases moins hautes (34 px au lieu de 42 en arabe + latin, 24 au lieu de 30 avec une seule écriture), 3 px entre deux personnes voisines (au lieu de 6) et 28 px entre deux générations (au lieu de 40) ; vue **Liste** aux lignes resserrées. Mobile et vue « Site public » (copie exacte du site msaken) inchangés.
+- **En-tête de la page Arbre resserré** : moins d'espace sous la barre du haut, entre « Arbre généalogique » et le nom de la famille, et avant les onglets (ordinateur et mobile).
+
 ## [0.5.4] — 2026-12-07
 
 ### Corrigé

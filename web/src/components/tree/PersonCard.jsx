@@ -6,7 +6,7 @@ import { locale } from "../../i18n/index.js";
 
 const LIVING = { unknown: "Inconnu (masqué)", living: "Vivant", deceased: "Décédé" };
 
-export default function PersonCard({ p, t, admin, script, slug, onSelect, onSaved, onCreated, onDeleted }) {
+export default function PersonCard({ p, t, admin, script, slug, onSelect, onSaved, onCreated, onDeleted, onReordered }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const [mode, setMode] = useState(null);   // null | edit | child | sibling | father | history
   useEffect(() => setMode(null), [p.id]);
@@ -54,6 +54,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         {admin && p.legacyId != null && <><dt>{tt("Id d’origine")}</dt><dd className="small">{p.legacyId}</dd></>}
       </dl>
 
+      {admin && father && <SiblingOrder p={p} father={father} siblings={t.children.get(father.id) || []} script={scr} onReordered={onReordered} />}
       {admin && !mode && (
         <div className="actions wrap">
           <button className="btn btn-ghost btn-sm" onClick={() => setMode("edit")}>{tt("Modifier")}</button>
@@ -74,6 +75,27 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
       {admin && mode === "father" && <FatherPicker p={p} t={t} script={scr} onCancel={() => setMode(null)}
         onSubmit={async fatherId => { const d = await api(`/api/admin/tree/persons/${p.id}`, { method: "PATCH", body: { fatherId } }); onSaved(d.person, true); setMode(null); }} />}
       {admin && mode === "history" && <History p={p} onClose={() => setMode(null)} />}
+    </div>
+  );
+}
+
+// V0.5.5: move a person before / after his brother or sister (children of the same father); every view follows
+function SiblingOrder({ p, father, siblings, script, onReordered }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const i = siblings.findIndex(s => s.id === p.id), n = siblings.length;
+  if (n < 2 || i < 0) return null;
+  const move = async direction => {
+    setBusy(true);
+    try { const d = await api(`/api/admin/tree/persons/${p.id}/order`, { method: "POST", body: { direction } }); onReordered(d.order); }
+    catch (e) { alert(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="sib-order">
+      <span className="small">{t("Position {{i}} sur {{n}} enfants de {{name}}", { i: i + 1, n, name: nameOf(father, script) })}</span>
+      <button className="btn btn-ghost btn-sm" disabled={busy || i === 0} onClick={() => move(-1)} title={t("Placer avant le frère ou la sœur précédent")}>↑ {t("Avant")}</button>
+      <button className="btn btn-ghost btn-sm" disabled={busy || i === n - 1} onClick={() => move(1)} title={t("Placer après le frère ou la sœur suivant")}>↓ {t("Après")}</button>
     </div>
   );
 }
@@ -207,7 +229,7 @@ function FatherPicker({ p, t: tree, script, onCancel, onSubmit }) {
   );
 }
 
-const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression" };
+const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression", reorder: "Ordre parmi les frères et sœurs", reimport: "Réimport" };
 
 function History({ p, onClose }) {
   const { t } = useTranslation();
@@ -222,6 +244,7 @@ function History({ p, onClose }) {
             <li key={i}>
               <strong>{t(ACTIONS[r.action] || r.action)}</strong> · {new Date(r.at).toLocaleString(locale())} · <bdi>{r.userEmail}</bdi>
               {r.action === "update" && r.changes && <span className="muted"> — {Object.keys(r.changes).join(", ")}</span>}
+              {r.action === "reorder" && r.changes && <span className="muted"> — {r.changes.from} → {r.changes.to} / {r.changes.of}</span>}
             </li>
           ))}
         </ul>

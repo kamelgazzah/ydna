@@ -53,6 +53,9 @@ export async function migrateTree() {
     );
     CREATE INDEX IF NOT EXISTS person_father_idx ON tree.person (father_id);
     CREATE INDEX IF NOT EXISTS person_legacy_father_idx ON tree.person (legacy_father_id);
+    -- V0.5.5: display order among the children of the same father (NULL = import order, i.e. by id).
+    -- Only the admin's "Avant / Après" buttons write it, for the children of one father at a time.
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS sibling_order INT;
 
     CREATE TABLE IF NOT EXISTS tree.family_person (
       family_id INT NOT NULL REFERENCES tree.family(id) ON DELETE CASCADE,

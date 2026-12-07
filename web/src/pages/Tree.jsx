@@ -5,6 +5,7 @@ import { api } from "../lib/api.js";
 import { buildTree, ancestors, nameOf, lineage, searchKey } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
+import { loadJson, saveJson, clearAllTreeState } from "../lib/viewstate.js";
 
 // Graphical views are loaded on demand (d3; three.js only for the galaxy)
 const GraphView = lazy(() => import("../components/tree/GraphView.jsx"));
@@ -42,26 +43,73 @@ export default function Tree() {
   const [scope, setScope] = useState(null);       // { mode: "from" | "to", id }: show from / up to a person
   const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
   const stageRef = useRef(null);
+  // Enlarging the tree window (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
+  const [treeH, setTreeH] = useState(() => Number(localStorage.getItem("tree.height")) || null);
+  const [wide, setWide] = useState(() => localStorage.getItem("tree.wide") === "1");
+  useEffect(() => { treeH ? localStorage.setItem("tree.height", String(treeH)) : localStorage.removeItem("tree.height"); }, [treeH]);
+  useEffect(() => { localStorage.setItem("tree.wide", wide ? "1" : "0"); }, [wide]);
+  // views that size themselves on window resize (3D galaxy) follow the new size
+  useEffect(() => { const id = setTimeout(() => window.dispatchEvent(new Event("resize")), 60); return () => clearTimeout(id); }, [treeH, wide]);
+  const treeBox = () => stageRef.current?.querySelector(".viz-main .viz, .viz-main .pub-scroll, .tree-box");
+  const clampH = h => Math.round(Math.min(4000, Math.max(240, h)));
+  const startResize = e => {
+    const box = treeBox();
+    if (!box) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = box.getBoundingClientRect().height, handle = e.currentTarget;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = ev => setTreeH(clampH(h0 + ev.clientY - y0));
+    const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); };
+    handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+  };
+  const keyResize = e => {
+    const step = e.shiftKey ? 200 : 60, h = treeH || treeBox()?.getBoundingClientRect().height || 600;
+    if (e.key === "ArrowDown") { e.preventDefault(); setTreeH(clampH(h + step)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setTreeH(clampH(h - step)); }
+    else if (e.key === "Home" || e.key === "Escape") setTreeH(null);
+  };
   const slug = params.get("f") || families?.[0]?.slug;
   useEffect(() => { localStorage.setItem("tree.view", view); }, [view]);
 
   useEffect(() => { api("/api/tree/families").then(d => setFamilies(d.families)).catch(e => setError(e.message)); }, []);
 
+  // V0.5.5: display state of each family remembered in the browser (lib/viewstate.js); "restored" = slug whose
+  // remembered state has been applied (nothing is saved before, so loading never overwrites it)
+  const restored = useRef(null);
+  const [resetN, setResetN] = useState(0);        // "Réinitialiser": remounts the views with their default display
+  const defaultOpen = t => {
+    // open the first three generations of the main branch
+    const open = new Set();
+    const walk = (p, depth) => { if (depth >= 3) return; open.add(p.id); for (const c of t.children.get(p.id) || []) walk(c, depth + 1); };
+    t.roots.forEach(r => walk(r, 0));
+    return open;
+  };
   useEffect(() => {
     if (!slug) return;
+    restored.current = null;
     setData(null); setSelected(null); setError(""); setScope(null);
     api(`/api/tree/families/${encodeURIComponent(slug)}`)
       .then(d => {
         setData(d);
         const t = buildTree(d.persons);
-        // open the first three generations of the main branch
-        const open = new Set();
-        const walk = (p, depth) => { if (depth >= 3) return; open.add(p.id); for (const c of t.children.get(p.id) || []) walk(c, depth + 1); };
-        t.roots.forEach(r => walk(r, 0));
-        setExpanded(open);
+        const saved = loadJson(`tree.state.${slug}`) || {};
+        setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
+        if (t.byId.has(saved.selected)) setSelected(saved.selected);
+        if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) setScope(saved.scope);
+        restored.current = slug;
       })
       .catch(e => setError(e.message));
   }, [slug]);
+  useEffect(() => {
+    if (!data || restored.current !== slug) return;
+    saveJson(`tree.state.${slug}`, { selected, scope, expanded: [...expanded] });
+  }, [selected, scope, expanded, data, slug]);
+  const resetView = () => {
+    if (!confirm(tt("Réinitialiser l’affichage de tous les arbres ? Sélections, zooms, positions et branches ouvertes seront oubliés."))) return;
+    clearAllTreeState();
+    setScope(null); setSelected(null); setExpanded(defaultOpen(t));
+    setResetN(n => n + 1);
+  };
 
   useEffect(() => { localStorage.setItem("tree.script", script); }, [script]);
 
@@ -78,6 +126,7 @@ export default function Tree() {
     return buildTree(data.persons.filter(p => keep.has(p.id)));
   }, [t, scopePerson, scope?.mode, data]);   // eslint-disable-line react-hooks/exhaustive-deps
   const viewKey = scopePerson ? `${scope.mode}-${scope.id}` : "all";
+  const mountKey = `${viewKey}#${resetN}`;
 
   // list view: open the partial tree (whole line of ancestors, or the first generations below the person)
   useEffect(() => {
@@ -129,6 +178,10 @@ export default function Tree() {
     setData(d => ({ ...d, persons: d.persons.map(p => (p.id === person.id ? { ...p, ...person } : p)) }));
     if (moved) { setPendingFocus(person.id); setNotice(tt("Personne déplacée avec sa descendance.")); }
   };
+  const onReordered = order => {
+    const m = new Map(order.map(o => [o.id, o.order]));
+    setData(d => ({ ...d, persons: d.persons.map(p => (m.has(p.id) ? { ...p, order: m.get(p.id) } : p)) }));
+  };
   const onCreated = person => {
     setData(d => ({ ...d, persons: [...d.persons, person] }));
     setPendingFocus(person.id);
@@ -163,14 +216,25 @@ export default function Tree() {
         title={tt("Afficher la lignée des ancêtres jusqu’à cette personne")}>↥ {tt("Jusqu’à cette personne")}</button>
     </div>
   );
+  // handle placed right under the tree window (before the person card on mobile)
+  const resizer = !full && view !== "lineage" && (
+    <div className="tree-resize-row">
+      <div className="tree-resize" role="separator" aria-orientation="horizontal" tabIndex={0}
+           aria-label={tt("Hauteur de l’arbre : tirer vers le bas pour agrandir")} title={tt("Tirer pour changer la hauteur · double-clic : taille par défaut")}
+           onPointerDown={startResize} onKeyDown={keyResize} onDoubleClick={() => setTreeH(null)}>
+        <span aria-hidden="true" />
+      </div>
+      {treeH && <button className="btn btn-ghost btn-sm" onClick={() => setTreeH(null)}>{tt("Hauteur par défaut")}</button>}
+    </div>
+  );
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} />
+    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
-    <section className="container page tree-page">
+    <section className={wide ? "container page tree-page tree-wide" : "container page tree-page"}>
       <div className="admin-head">
         <div>
           <p className="kicker">{tt("Arbre généalogique")}</p>
@@ -191,7 +255,8 @@ export default function Tree() {
         ))}
       </div>
 
-      <div ref={stageRef} className={full ? "tree-stage full" : "tree-stage"}>
+      <div ref={stageRef} className={["tree-stage", full && "full", treeH && !full && "sized"].filter(Boolean).join(" ")}
+           style={treeH && !full ? { "--tree-h": `${treeH}px` } : undefined}>
       <div className="tree-toolbar card">
         <div className="seg" role="group" aria-label={tt("Écriture des noms")}>
           {SCRIPTS.map(s => <button key={s.id} className={script === s.id ? "seg-btn active" : "seg-btn"} onClick={() => setScript(s.id)}>{s.label}</button>)}
@@ -211,6 +276,13 @@ export default function Tree() {
         </div>
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
+        <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
+          ↺<span className="btn-label"> {tt("Réinitialiser")}</span></button>
+        {!full && (
+          <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}
+            title={wide ? tt("Revenir à la largeur normale") : tt("Afficher l’arbre sur toute la largeur de la fenêtre")}>
+            {wide ? "⇥⇤" : "⇤⇥"} {wide ? tt("Réduire") : tt("Agrandir")}</button>
+        )}
         {view === "list" && (
           <div className="actions">
             <button className="btn btn-ghost btn-sm" onClick={collapse} disabled={!t}>{tt("Replier")}</button>
@@ -232,18 +304,20 @@ export default function Tree() {
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView key={viewKey} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
-              {view === "sunburst" && <SunburstView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "sunburst" && <SunburstView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "poster" && <PosterView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "public" && <PublicView key={viewKey} openAll={scope?.mode === "to"} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
-              {view === "galaxy" && <GalaxyView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "poster" && <PosterView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "public" && <PublicView key={mountKey} openAll={scope?.mode === "to"} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "galaxy" && <GalaxyView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
             </Suspense></ViewBoundary>
+            {resizer}
           </div>
           <aside className="tree-side">{scopeBtns}{card}</aside>
         </div>
       ) : (
         <div className="tree-layout">
+          <div className="viz-main">
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
             <p className="muted small">{tt("{{n}} personnes · {{m}} masquées (personnes vivantes sans consentement)", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
@@ -257,6 +331,8 @@ export default function Tree() {
                 </ul>
               </details>
             )}
+          </div>
+          {resizer}
           </div>
           <aside className="tree-side">{scopeBtns}{card}</aside>
         </div>

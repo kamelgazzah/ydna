@@ -472,3 +472,49 @@ body.no-scroll { overflow: hidden; }
 @media (max-width: 760px) { .sys-grid { grid-template-columns: 1fr; } .sys-head .btn { width: 100%; } }
 .sys > *, .sys-grid > * { min-width: 0; }
 .sys .table-scroll { max-width: 100%; }
+
+/* V0.5.5: enlarge the tree window — drag handle (height) and full page width */
+.tree-stage.sized .viz { height: var(--tree-h); max-height: none; min-height: 0; }
+.tree-stage.sized .viz.sb { height: var(--tree-h); aspect-ratio: auto; max-height: none; }
+.tree-stage.sized .pub-scroll { height: var(--tree-h); max-height: none; }
+.tree-stage.sized .tree-box { height: var(--tree-h); max-height: none; }
+.tree-resize-row { display: flex; align-items: center; justify-content: center; gap: .6rem; margin-top: .35rem; }
+.tree-resize { flex: 1; max-width: 520px; height: 18px; display: grid; place-items: center; cursor: ns-resize; touch-action: none;
+  border-radius: 9px; user-select: none; -webkit-user-select: none; }
+.tree-resize span { width: 72px; height: 6px; border-radius: 3px; background: var(--line); transition: background .15s, width .15s; }
+.tree-resize:hover span, .tree-resize:focus-visible span, .tree-resize:active span { background: var(--teal); width: 110px; }
+.tree-resize:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.tree-page.tree-wide { width: calc(100% - 1.5rem); max-width: none; }
+.tree-wide .tree-layout { grid-template-columns: 1fr; }
+.tree-wide .tree-side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .8rem; align-items: start; }
+@media (max-width: 760px) {
+  .tree-resize { height: 28px; max-width: none; }
+  .tree-resize span { width: 96px; height: 7px; }
+}
+
+/* V0.5.5: compact display on desktop (Arbre view boxes, List rows) */
+.viz.graph.compact .g-node .t-ar { font-size: 14px; }
+.viz.graph.compact .g-node .t-lat { font-size: 11.5px; }
+.viz.graph.compact .g-node text.t-lat:nth-child(2) { font-size: 10.5px; }
+.viz.graph.compact .g-node .t-count { font-size: 8.5px; }
+@media (min-width: 761px) and (pointer: fine) {
+  .tree-node { padding: 0; gap: .2rem; line-height: 1.25; }
+  .tree-node .caret { width: 1.15rem; height: 1.15rem; font-size: .75rem; }
+  .tree-name { padding: .02rem .4rem; }
+  .tree-box .tree-list { margin: 0; }
+}
+
+/* V0.5.5: tree page header tighter (less space under the top bar, between the kicker, the title and the tabs) */
+.tree-page.page { padding-top: .9rem; gap: .8rem; }
+.tree-page .admin-head .kicker { margin: 0; line-height: 1.2; }
+.tree-page .admin-head h1 { margin: 0; line-height: 1.05; }
+@media (max-width: 760px) {
+  .tree-page.page { padding-top: .5rem; gap: .6rem; }
+}
+
+/* V0.5.5: order among brothers and sisters (person card, admin) */
+.sib-order { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .6rem; padding: .45rem .6rem; border: 1px dashed var(--line); border-radius: 10px; }
+.sib-order > span { flex: 1 1 160px; color: var(--muted); }
+
+/* V0.5.5: zoom buttons of the Arbre view */
+.zoom-seg .seg-btn { min-width: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }

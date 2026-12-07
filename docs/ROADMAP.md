@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.5.5**
+**Version actuelle : V0.5.6**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -25,6 +25,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.5.3 | Administration → Base de données et application | ✅ | Sous « Pilotage de la plateforme », en lecture seule : taille de la base et reste de l'offre gratuite Neon, état de l'app Render, liste des tables et affichage de leurs données, export de toutes les tables (ZIP CSV + JSON) ou d'une table (CSV) ; clés API Neon/Render facultatives ; secrets masqués | V0.5.2 |
 | V0.5.4 | Correctif : réimport El Gazzah appliqué en ligne + suivi des migrations | ✅ | La V0.5.1 était bloquée en production par 5 fiches marquées « Décédé + ascendants » (ID 97 à 101) ; ces marques sont conservées et réappliquées après le réimport ; bloc « Migrations de données » dans l'admin. Exception unique, validée, à la règle « plus d'insertion de données d'arbre » | V0.5.3 |
 | V0.5.5 | Agrandir la fenêtre de l'arbre, affichage compact, affichage mémorisé, ordre des frères et sœurs | ✅ | Poignée de redimensionnement en hauteur (mémorisée, souris, doigt, clavier) et bouton « Agrandir » pleine largeur, dans toutes les vues ; plein écran inchangé ; sur ordinateur, vues Arbre et Liste resserrées (Site public inchangé) ; état d'affichage de chaque arbre mémorisé dans le navigateur (sélection, portée, branches, zoom, défilement) + bouton « Réinitialiser » (tous les arbres) ; boutons de zoom − / 100 % / + ; ordre des frères et sœurs modifiable par l'admin (↑ Avant / ↓ Après sur la fiche) | V0.5.4 |
+| V0.5.6 | Correctif vue Arbre horizontale | ✅ | En vue Arbre, le survol d'une case remettait l'orientation verticale après un clic sur « Horizontal » : survol, clic et zoom utilisent désormais l'orientation en cours | V0.5.5 |
 | V0.6.0 | Arbre 2 — Contributions et validation | ⬜ | Demande d'accès par le membre (aujourd'hui accordé manuellement par l'admin) ; parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.5 |
 | V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
 | V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |

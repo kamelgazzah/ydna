@@ -33,6 +33,8 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   }
 
   state.current.orient = orient;   // read by the zoom handler (set up once)
+  state.current.drawMini = () => drawMini();
+  state.current.remember = () => remember();
   useEffect(() => { localStorage.setItem("tree.orient", orient); }, [orient]);
 
   // setup zoom once
@@ -41,8 +43,9 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const z = zoom().scaleExtent([0.08, 2.5]).on("zoom", e => {
       svg.select("g[data-zoom]").attr("transform", e.transform);
       state.current.zoomT = e.transform;
-      drawMini();
-      remember();
+      // latest versions (refreshed at every render: current orientation, selection)
+      state.current.drawMini();
+      state.current.remember();
     });
     svg.call(z).on("dblclick.zoom", null);
     state.current.zoom = z;
@@ -97,11 +100,12 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     enter.append("rect").attr("class", "stripe");
     enter.append("g").attr("class", "txt");
     enter.append("g").attr("class", "tog");
-    enter.on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); })
+    const all = enter.merge(N);
+    // handlers bound again at every drawing (not only when a box first appears): they must use the CURRENT
+    // orientation / script / selection — a box created in vertical mode kept redrawing the tree vertically on hover
+    all.on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); })
       .on("mouseenter", (e, d) => { if (!d.data.virtual) { st.hover = d.data.id; draw(); } })
       .on("mouseleave", () => { st.hover = null; draw(); });
-
-    const all = enter.merge(N);
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
       .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked);
     all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 8);

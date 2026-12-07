@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.6] — 2026-12-07
+
+### Corrigé
+- Vue **Arbre** : après un clic sur « Horizontal », le simple survol d'une case à la souris remettait l'arbre en vertical (les cases gardaient l'orientation de leur premier affichage). Le survol, le clic et le zoom utilisent maintenant toujours l'orientation en cours.
+
 ## [0.5.5] — 2026-12-07
 
 ### Ajouté

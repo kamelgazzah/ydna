@@ -79,6 +79,27 @@ export default function SystemAdmin() {
         </div>
       </div>
 
+      {info.seeds?.length > 0 && (
+        <div className="card">
+          <h2>{t("Migrations de données")}</h2>
+          <p className="muted small">{t("Imports uniques exécutés au démarrage de l’application. Une migration bloquée n’a rien modifié ; elle est retentée à chaque démarrage.")}</p>
+          <ul className="sys-seeds">
+            {info.seeds.map(s => {
+              const lvl = s.status === "applied" ? "good" : s.status === "pending" ? "warning" : "critical";
+              const label = { applied: t("Appliquée"), blocked: t("Bloquée"), failed: t("En échec"), pending: t("En attente") }[s.status] || s.status;
+              return (
+                <li key={s.id}>
+                  <p className={`status-line ${lvl}`}><span aria-hidden="true">{lvl === "good" ? "✓" : lvl === "warning" ? "!" : "✕"}</span>{" "}
+                    <b>{label}</b>{s.appliedAt && <> — {fmtDate(s.appliedAt)}</>}</p>
+                  <div><span dir="ltr" className="muted small">{s.id}</span> · {s.description}</div>
+                  {s.reason && s.status !== "applied" && <div className="small error">{s.reason}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="card">
         <div className="sys-head">
           <h2>{t("Tables")}</h2>

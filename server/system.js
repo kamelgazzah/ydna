@@ -3,6 +3,7 @@ import os from "node:os";
 import { deflateRawSync, crc32 } from "node:zlib";
 import { pool } from "./db.js";
 import { VERSION } from "./version.js";
+import { lastSeedRun, SEED_LIST } from "./tree/seeds/index.js";
 
 // Administration → "Base de données et application" (V0.5.3). READ ONLY: no route here writes to the database.
 // Mounted under /api/admin (admin role checked by admin.js). Secrets are masked on screen AND in the export.
@@ -113,6 +114,14 @@ system.get("/admin/system", async (_req, res) => {
                        split_part(version(), ' ', 2) AS pg, now() AS now`),
     listTables(), neonFigures(), renderFigures(),
   ]);
+  // one-time data migrations: applied (app_migrations) or, at the last start, blocked / failed with the reason
+  const applied = new Map((await pool.query("SELECT id, applied_at FROM app_migrations").catch(() => ({ rows: [] }))).rows
+    .map(r => [r.id, r.applied_at]));
+  const seeds = SEED_LIST().map(s => {
+    const last = lastSeedRun.results.find(r => r.id === s.id);
+    return { ...s, appliedAt: applied.get(s.id) || null,
+      status: applied.has(s.id) ? "applied" : last?.status || "pending", reason: last?.reason || last?.error || null };
+  });
   const d = db.rows[0], mem = process.memoryUsage();
   const onNeon = /neon\.tech/.test(process.env.DATABASE_URL || "");
   res.json({
@@ -126,7 +135,7 @@ system.get("/admin/system", async (_req, res) => {
       url: process.env.RENDER_EXTERNAL_URL || null, region: process.env.RENDER_REGION || null,
       env: process.env.NODE_ENV || "development",
     },
-    neon, render,
+    neon, render, seeds, seedsCheckedAt: lastSeedRun.at,
   });
 });
 

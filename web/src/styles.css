@@ -450,6 +450,9 @@ body.no-scroll { overflow: hidden; }
 .sys h2 { margin: 0 0 .7rem; font-size: 1.15rem; }
 .sys-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin-bottom: .4rem; }
 .sys-head h2 { margin: 0; }
+.sys-seeds { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; }
+.sys-seeds .status-line { margin: 0 0 .15rem; }
+.sys-seeds .error { margin-top: .2rem; }
 .sys-head .actions { margin: 0; }
 .sys-big { margin: .5rem 0 .3rem; font-size: 1.25rem; }
 .gauge { height: 12px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }

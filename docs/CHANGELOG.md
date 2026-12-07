@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.4] — 2026-12-07
+
+### Corrigé
+- **Arbre El Gazzah en ligne** : la correction V0.5.1 (réimport identique au site public : 1 105 personnes, 1 racine ; Msaken 8) ne s'était jamais appliquée en production. Sa sécurité l'avait bloquée car 5 fiches (ID source 97 à 101) avaient été marquées « Décédé + ascendants ». Cette action est désormais tolérée : le réimport se fait, puis ces fiches retrouvent leur statut « décédé (admin) » et leur historique. Toute autre modification manuelle (nom, père, ajout, suppression, consentement) bloque toujours le réimport.
+
+### Ajouté
+- **Administration → Base de données et application** : bloc **Migrations de données** (appliquée, bloquée avec la raison, en échec, en attente), pour qu'un import bloqué ne passe plus inaperçu.
+
 ## [0.5.3] — 2026-12-07
 
 ### Ajouté

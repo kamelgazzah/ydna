@@ -60,15 +60,27 @@ const SEEDS = [
       const fams = (await client.query("SELECT id, slug FROM tree.family WHERE slug = ANY($1)", [[MSAKEN.slug, GAZZAH.slug]])).rows;
       const famId = Object.fromEntries(fams.map(f => [f.slug, f.id]));
       const scope = Object.values(famId);
-      // Safety: never erase work done by hand in the application
-      const manual = (await client.query(`
-        SELECT DISTINCT p.id, p.first_name_ar FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id
+      // Safety: never erase work done by hand in the application.
+      // V0.5.4: one kind of hand work is tolerated and carried over: the "Décédé + ascendants" action (persons
+      // marked deceased by the admin, nothing else changed). Production had 5 such persons (sources 97–101), which
+      // blocked this seed. Any other edit (update, create, delete, consent, person without source id) still blocks.
+      const edited = (await client.query(`
+        SELECT DISTINCT p.id, p.first_name_ar, p.legacy_id, p.living, p.living_source, p.consent,
+               (SELECT count(*) FROM tree.change_log l WHERE l.person_id = p.id AND l.action <> 'deceased-up')::int AS other_logs
+          FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id
          WHERE fp.family_id = ANY($1) AND (p.manual_edit OR p.consent OR p.living_source <> 'import' OR p.legacy_id IS NULL)`,
         [scope])).rows;
-      if (manual.length) {
-        return { blocked: `${manual.length} fiche(s) modifiée(s) à la main dans Msaken/El Gazzah `
-          + `(ex. ${manual.slice(0, 5).map(p => `${p.first_name_ar} #${p.id}`).join(", ")}) — réimport non fait, rien n'a été changé` };
+      const onlyDeceased = p => p.living === "deceased" && p.living_source === "admin" && !p.consent
+        && p.legacy_id != null && p.other_logs === 0;
+      const manual = edited.filter(p => !onlyDeceased(p));
+      const otherLogs = (await client.query(
+        "SELECT count(*)::int AS n FROM tree.change_log WHERE action IN ('update', 'create', 'delete')")).rows[0].n;
+      if (manual.length || otherLogs) {
+        return { blocked: `${Math.max(manual.length, otherLogs)} modification(s) faite(s) à la main dans Msaken/El Gazzah `
+          + `(ex. ${manual.slice(0, 5).map(p => `${p.first_name_ar} #${p.id}`).join(", ") || "historique : modification, ajout ou suppression"})`
+          + ` — réimport non fait, rien n'a été changé` };
       }
+      const keepDeceased = edited.map(p => ({ oldId: p.id, legacyId: Number(p.legacy_id) }));
       const before = (await client.query(
         "SELECT DISTINCT person_id FROM tree.family_person WHERE family_id = ANY($1)", [scope])).rows.map(r => r.person_id);
 
@@ -90,15 +102,33 @@ const SEEDS = [
 
       const { excluded } = await loadFamily(GAZZAH);
       const r = await importFamily(client, GAZZAH, this.id);
+
+      // carry over the persons the admin had marked deceased, and move their history to the new records
+      const restored = [];
+      for (const k of keepDeceased) {
+        const p = (await client.query(`
+          SELECT DISTINCT p.id FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id
+           WHERE fp.family_id = ANY($1) AND p.legacy_id = $2`, [scope, k.legacyId])).rows[0];
+        if (!p) continue;   // no longer in the displayed tree
+        await client.query(`UPDATE tree.person SET living = 'deceased', living_source = 'admin', manual_edit = true
+                             WHERE id = $1`, [p.id]);
+        if (p.id !== k.oldId) await client.query("UPDATE tree.change_log SET person_id = $1 WHERE person_id = $2", [p.id, k.oldId]);
+        restored.push(k.legacyId);
+      }
+
       await client.query(`INSERT INTO tree.change_log (action, changes, user_email) VALUES ('reimport', $1, $2)`, [{
-        family: "gazzah", deletedPersons: deleted.length, imported: r.persons,
+        family: "gazzah", deletedPersons: deleted.length, imported: r.persons, keptDeceasedByAdmin: restored,
         excluded: excluded.map(x => ({ id: x.legacy_id, nom: x.first_name_ar, pere: x.legacy_father_id })),
       }, `seed:${this.id}`]);
-      details.families.push({ slug: "gazzah", status: "reimported", deletedPersons: deleted.length, ...r });
+      details.families.push({ slug: "gazzah", status: "reimported", deletedPersons: deleted.length, keptDeceasedByAdmin: restored, ...r });
       log(`[seed] ${this.id}: arbre « gazzah » supprimé (${deleted.length} personnes) et réimporté (${r.persons} personnes, ${r.excluded} écartées)`);
     },
   },
 ];
+
+// result of the last run at startup, shown in Administration → Base de données et application
+export const lastSeedRun = { at: null, results: [] };
+export const SEED_LIST = () => SEEDS.map(s => ({ id: s.id, description: s.description }));
 
 const LOCK_KEY = 72_814_406;   // arbitrary constant for pg_advisory_xact_lock
 
@@ -140,5 +170,7 @@ export async function runSeeds({ log = console.log } = {}) {
       client.release();
     }
   }
+  lastSeedRun.at = new Date().toISOString();
+  lastSeedRun.results = results.map(({ details, ...r }) => r);
   return results;
 }

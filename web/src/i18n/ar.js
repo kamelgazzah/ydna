@@ -460,4 +460,10 @@ export default {
   "Base de données et application": "قاعدة البيانات والتطبيق",
   "PostgreSQL local": "PostgreSQL محلّي",
   "Neon": "Neon",
+  "Migrations de données": "ترحيل البيانات",
+  "Imports uniques exécutés au démarrage de l’application. Une migration bloquée n’a rien modifié ; elle est retentée à chaque démarrage.": "عمليات استيراد تُنفَّذ مرّة واحدة عند تشغيل التطبيق. الترحيل الموقوف لم يغيّر شيئًا، ويُعاد محاولته عند كلّ تشغيل.",
+  "Appliquée": "مُطبَّق",
+  "Bloquée": "موقوف",
+  "En échec": "فشل",
+  "En attente": "في الانتظار",
 };

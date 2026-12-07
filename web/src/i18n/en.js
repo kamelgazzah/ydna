@@ -460,4 +460,10 @@ export default {
   "Base de données et application": "Database and application",
   "PostgreSQL local": "Local PostgreSQL",
   "Neon": "Neon",
+  "Migrations de données": "Data migrations",
+  "Imports uniques exécutés au démarrage de l’application. Une migration bloquée n’a rien modifié ; elle est retentée à chaque démarrage.": "One-time imports run when the application starts. A blocked migration changed nothing; it is retried at every start.",
+  "Appliquée": "Applied",
+  "Bloquée": "Blocked",
+  "En échec": "Failed",
+  "En attente": "Pending",
 };

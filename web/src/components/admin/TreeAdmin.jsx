@@ -42,7 +42,7 @@ function Families({ ov }) {
       <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
       {!ov ? <p className="muted">{t("Chargement…")}</p> : ov.families.length === 0 ? <p className="muted">{t("Aucun arbre : importez le premier ci-dessous.")}</p> : (
         <div className="table-scroll"><table className="table">
-          <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées")}</th><th className="num">{t("Noms latins auto")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th></th></tr></thead>
           <tbody>{ov.families.map(f => (
             <tr key={f.id}>
               <td><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi><br /><span className="muted small">{f.slug}</span></td>
@@ -125,14 +125,14 @@ function Preview({ p }) {
         <div className="kpi"><span className="kpi-value">{p.newPersons}</span><span className="kpi-label">{t("nouvelles")}</span></div>
         <div className="kpi"><span className="kpi-value">{p.updatedPersons}</span><span className="kpi-label">{t("mises à jour")}</span></div>
         <div className="kpi"><span className="kpi-value">{p.presumedDeceased}</span><span className="kpi-label">{t("présumées décédées")}</span></div>
-        <div className="kpi"><span className="kpi-value">{p.maskedByDefault}</span><span className="kpi-label">{t("masquées (vivantes ?)")}</span></div>
+        <div className="kpi"><span className="kpi-value">{p.maskedByDefault}</span><span className="kpi-label">{t("présumées vivantes")}</span></div>
       </div>
       <ul className="small">
         <li>{t("{{men}} hommes, {{women}} femmes, {{other}} genre non renseigné ; {{notes}} avec notes.", { men: p.men, women: p.women, other: p.total - p.men - p.women, notes: p.withNotes })}</li>
         <li>{t("{{roots}} racine(s) ; {{orphans}} personne(s) dont le père est absent", { roots: p.roots, orphans: p.orphans })}{p.orphanSamples.length ? ` (${t("ex.")} ${p.orphanSamples.join(", ")})` : ""}.</li>
         {p.excluded > 0 && <li>{t("{{n}} personne(s) écartée(s) car hors de la racine (non affichées sur le site public)", { n: p.excluded })} ({t("ex.")} {p.excludedSamples.join(", ")}).</li>}
         <li>{t("{{n}} prénoms latins générés automatiquement (corrigeables sur chaque fiche). Exemples :", { n: p.autoLatin })} <bdi>{p.samples.map(s => `${s.ar} → ${s.lat}`).join(" · ")}</bdi></li>
-        <li>{t("Règle « présumé décédé » : au moins 4 générations de descendants, décès mentionné dans les notes ou date ancienne ; les autres sont masqués tant qu’ils ne sont pas marqués décédés ou consentants.")}</li>
+        <li>{t("Règle « présumé décédé » : au moins 4 générations de descendants, décès mentionné dans les notes ou date ancienne. Les membres rattachés voient tout l’arbre, sauf les personnes que vous masquez (fiche → Modifier → « Masquer cette personne aux membres »).")}</li>
       </ul>
       {p.errorCount > 0 && <div className="warn">{t("{{n}} avertissement(s) :", { n: p.errorCount })}<ul className="small">{p.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
     </div>
@@ -160,7 +160,7 @@ function Access({ ov, users, onChange, setMsg }) {
   return (
     <div className="card form">
       <h2>{t("Accès des membres")}</h2>
-      <p className="muted small">{t("Un membre ne voit que l’arbre des familles auxquelles vous lui avez donné accès (l’administrateur voit tout). Les personnes vivantes restent masquées sauf consentement.")}</p>
+      <p className="muted small">{t("Un membre ne voit que l’arbre des familles auxquelles vous lui avez donné accès (l’administrateur voit tout), et seulement s’il est rattaché à une personne de l’arbre (Demandes d’inscription). Il voit l’arbre en entier, en lecture seule, sauf les personnes masquées aux membres.")}</p>
       {families.length === 0 ? <p className="muted">{t("Importez d’abord un arbre.")}</p> : (
         <form className="row3" onSubmit={grant}>
           <label>{t("Membre")}<select required value={form.userId} onChange={e => setForm({ ...form, userId: e.target.value })}>

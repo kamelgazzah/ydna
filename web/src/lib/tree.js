@@ -41,15 +41,41 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
     desc.set(p.id, (children.get(p.id) || []).reduce((n, c) => n + 1 + (desc.get(c.id) || 0), 0));
   }
   roots.sort((a, b) => (desc.get(b.id) || 0) - (desc.get(a.id) || 0));
+  // V0.6.5: children of a woman of this tree recorded outside it (her husband's tree…), by mother
+  const mkids = new Map();
+  // (recorded in this tree under their father, or elsewhere)
+  for (const p of all.values()) {
+    if (p.motherId == null || !byId.has(p.motherId) || byId.get(p.motherId).gender !== "F") continue;
+    (mkids.get(p.motherId) || mkids.set(p.motherId, []).get(p.motherId)).push(p);
+  }
+  for (const list of mkids.values()) list.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
-  return { byId, all, spouses, children, roots: main, loose, desc };
+  return { byId, all, spouses, children, mkids, roots: main, loose, desc };
 }
 
 /** V0.6.4: spouses of a person, in order (rank, then year) — [{ marriage, person }] */
 export const spousesOf = (t, id) => t.spouses?.get(id) || [];
 /** V0.6.4: the mother of a person when known (linked person), else null */
 export const motherOf = (t, p) => (p.motherId != null ? t.all?.get(p.motherId) || null : null);
+/** V0.6.5: the father, also when he is outside this tree (father of a spouse…) */
+export const fatherOf = (t, p) => (p.fatherId != null ? t.all?.get(p.fatherId) || null : null);
+/**
+ * V0.6.5: person of the displayed tree next to whom an outside person is drawn (spouse, or parent of a spouse…):
+ * walks through spouses and children; null when none.
+ */
+export function anchorOf(t, id) {
+  const seen = new Set([id]), queue = [id];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (t.byId.has(cur) && cur !== id) return t.byId.get(cur);
+    const me = t.all.get(cur);
+    const next = [...spousesOf(t, cur).map(x => x.person.id), ...(me ? [me.motherId, me.fatherId].filter(x => x != null) : []),
+      ...[...t.all.values()].filter(x => x.fatherId === cur || x.motherId === cur).map(x => x.id)];
+    for (const n of next) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  }
+  return null;
+}
 
 export function ancestors(byId, p) {
   const out = [];

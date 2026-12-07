@@ -5,8 +5,9 @@ import { cleanArabic, transliterate } from "./translit.js";
 import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
 
 // ---------------------------------------------------------------------------------------------------------------
-// Members: read the trees they were given access to (admin: every tree). Living persons are masked server-side
-// unless they consented; the browser never receives their names.
+// Members: read the trees they were given access to (admin: every tree). V0.6.6: only a member whose request was
+// approved AND linked to a person of the tree sees trees; he sees them whole, read-only, except the persons the admin
+// hid from members (masked server-side: the browser never receives their names).
 // ---------------------------------------------------------------------------------------------------------------
 export const tree = Router();
 tree.use("/tree", requireUser);
@@ -18,12 +19,22 @@ async function familiesFor(user) {
     SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat",
            (SELECT count(*)::int FROM tree.family_person fp WHERE fp.family_id = f.id) AS persons
       FROM tree.family f
-     WHERE $1 OR EXISTS (SELECT 1 FROM tree.member_access m WHERE m.family_id = f.id AND m.user_id = $2)
+     WHERE $1 OR (EXISTS (SELECT 1 FROM tree.member_access m WHERE m.family_id = f.id AND m.user_id = $2)
+                  AND EXISTS (SELECT 1 FROM signup_request s WHERE s.user_id = $2 AND s.status = 'approved' AND s.person_id IS NOT NULL))
      ORDER BY f.name_lat NULLS LAST, f.slug`, [isAdmin(user), user.id]);
   return r.rows;
 }
 
-tree.get("/tree/families", async (req, res) => res.json({ families: await familiesFor(req.user), admin: isAdmin(req.user) }));
+// V0.6.6: the person the member is linked to (null for the admin, a guest or a member waiting to be linked)
+async function linkedPerson(user) {
+  if (isAdmin(user)) return null;
+  return (await pool.query(`SELECT person_id FROM signup_request WHERE user_id = $1 AND status = 'approved' AND person_id IS NOT NULL`, [user.id])).rows[0]?.person_id ?? null;
+}
+
+tree.get("/tree/families", async (req, res) => {
+  const [families, me] = await Promise.all([familiesFor(req.user), linkedPerson(req.user)]);
+  res.json({ families, admin: isAdmin(req.user), me, linked: isAdmin(req.user) || me !== null });
+});
 
 tree.get("/tree/families/:slug", async (req, res) => {
   const fam = (await familiesFor(req.user)).find(f => f.slug === req.params.slug);
@@ -33,22 +44,14 @@ tree.get("/tree/families/:slug", async (req, res) => {
     SELECT p.id, p.father_id, p.first_name_ar, p.first_name_lat, p.name_lat_auto, p.family_name_ar, p.family_name_lat,
            p.gender, p.mother_name_ar, p.mother_name_lat, p.birth_year, p.death_year, p.living, p.living_source,
            p.consent, p.notes, p.photo_url, p.legacy_id, p.updated_at, p.updated_by, p.sibling_order,
-           p.mother_id, p.father_name_ar, p.father_name_lat,
+           p.mother_id, p.father_name_ar, p.father_name_lat, p.hidden_from_members,
            CASE WHEN $2 THEN (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                                WHERE x.person_id = p.id) END AS families
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
      ORDER BY p.sibling_order NULLS LAST, p.id`, [fam.id, admin]);
-  // V0.6.0: a member linked to a person of the tree sees that person and his direct ancestors (father, grandfather…),
-  // even if they are living without consent; everyone else in the tree stays masked.
-  const own = admin ? new Set() : new Set((await pool.query(`
-    WITH RECURSIVE up AS (
-      SELECT p.id, p.father_id, 0 AS depth FROM tree.person p
-       WHERE p.id = (SELECT person_id FROM signup_request WHERE user_id = $1 AND status = 'approved' AND person_id IS NOT NULL)
-      UNION ALL
-      SELECT f.id, f.father_id, up.depth + 1 FROM tree.person f JOIN up ON f.id = up.father_id WHERE up.depth < 200)
-    SELECT id FROM up`, [req.user.id])).rows.map(x => x.id));
-  // V0.6.4: the linked member also sees the mothers of his line (his mother, his father's mother…)
-  if (own.size) for (const x of (await pool.query(`SELECT mother_id FROM tree.person WHERE id = ANY($1::int[]) AND mother_id IS NOT NULL`, [[...own]])).rows) own.add(x.mother_id);
+  // V0.6.6: the member sees every person except those hidden from members; his own card is always shown to him
+  const me = await linkedPerson(req.user);
+  const own = new Set(me === null ? [] : [me]);
   // V0.6.4: marriages of the persons of this tree, and spouses who are not in it (other tree, or created for the marriage)
   const ids = r.rows.map(p => p.id);
   const marriages = (await pool.query(`
@@ -57,18 +60,36 @@ tree.get("/tree/families/:slug", async (req, res) => {
       FROM tree.marriage m WHERE m.husband_id = ANY($1::int[]) OR m.wife_id = ANY($1::int[])
      ORDER BY m.sort_order NULLS LAST, m.marriage_year NULLS LAST, m.id`, [ids])).rows;
   const inTree = new Set(ids);
-  const outside = [...new Set(marriages.flatMap(m => [m.husbandId, m.wifeId]).filter(id => !inTree.has(id)))];
+  const spouseIds = [...new Set(marriages.flatMap(m => [m.husbandId, m.wifeId]).filter(id => !inTree.has(id)))];
+  // V0.6.5: fathers and mothers of these spouses, without limit of generations (their own line, outside this tree)
+  const outside = spouseIds.length ? (await pool.query(`
+    WITH RECURSIVE up AS (
+      SELECT id, father_id, mother_id, 0 AS depth FROM tree.person WHERE id = ANY($1::int[])
+      UNION ALL
+      SELECT p.id, p.father_id, p.mother_id, up.depth + 1 FROM tree.person p JOIN up ON p.id IN (up.father_id, up.mother_id) WHERE up.depth < 60)
+    SELECT DISTINCT id FROM up`, [spouseIds])).rows.map(x => x.id).filter(id => !inTree.has(id)) : [];
+  // V0.6.5: children of the women of this tree (mother_id), recorded elsewhere — shown under their mother on demand
+  const known0 = new Set(outside);
+  for (const x of (await pool.query(`SELECT id FROM tree.person WHERE mother_id = ANY($1::int[])`, [ids])).rows) if (!inTree.has(x.id) && !known0.has(x.id)) outside.push(x.id);
+  if (outside.length > spouseIds.length) {
+    // marriages between these ancestors (father ∞ mother of a spouse…)
+    const known = new Set(marriages.map(m => m.id)), both = [...ids, ...outside];
+    for (const m of (await pool.query(`
+      SELECT m.id, m.husband_id AS "husbandId", m.wife_id AS "wifeId", m.sort_order AS "order", m.marriage_year AS year,
+             m.end_reason AS "endReason", m.notes
+        FROM tree.marriage m WHERE m.husband_id = ANY($1::int[]) AND m.wife_id = ANY($1::int[])`, [both])).rows) if (!known.has(m.id)) marriages.push(m);
+  }
   const spouses = outside.length ? (await pool.query(`
     SELECT p.*, (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                   WHERE x.person_id = p.id) AS families
       FROM tree.person p WHERE p.id = ANY($1::int[])`, [outside])).rows : [];
-  res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin, own)), marriages,
+  res.json({ family: fam, admin, me, persons: r.rows.map(p => personOut(p, admin, own)), marriages,
              spouses: spouses.map(p => ({ ...personOut(p, admin, own), outside: true, families: p.families || [] })) });
 });
 
 export function personOut(p, admin, own = null) {
   const mine = Boolean(own?.has(p.id));
-  const visible = admin || p.living === "deceased" || p.consent || mine;
+  const visible = admin || !p.hidden_from_members || mine;
   const base = { id: p.id, fatherId: p.father_id, motherId: p.mother_id ?? null, gender: p.gender, order: p.sibling_order ?? null, masked: !visible };
   if (mine) base.mine = true;
   if (!visible) return base;
@@ -82,7 +103,7 @@ export function personOut(p, admin, own = null) {
     photoUrl: p.photo_url || null, sourceId: p.legacy_id === null || p.legacy_id === undefined ? null : Number(p.legacy_id),
   };
   if (admin) Object.assign(out, {
-    living: p.living, livingSource: p.living_source, consent: p.consent, nameLatAuto: p.name_lat_auto,
+    living: p.living, livingSource: p.living_source, consent: p.consent, hiddenFromMembers: Boolean(p.hidden_from_members), nameLatAuto: p.name_lat_auto,
     legacyId: p.legacy_id === null ? null : Number(p.legacy_id), updatedAt: p.updated_at, updatedBy: p.updated_by,
     families: p.families || [],
   });
@@ -126,7 +147,7 @@ treeAdmin.get("/admin/tree/overview", async (_req, res) => {
     pool.query(`
       SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat",
              count(fp.person_id)::int AS persons,
-             count(*) FILTER (WHERE p.living <> 'deceased' AND NOT p.consent)::int AS masked,
+             count(*) FILTER (WHERE p.hidden_from_members)::int AS masked,
              count(*) FILTER (WHERE p.name_lat_auto)::int AS "autoLatin"
         FROM tree.family f
         LEFT JOIN tree.family_person fp ON fp.family_id = f.id
@@ -233,6 +254,7 @@ function readFields(b, cur = {}) {
     set.living = b.living; set.living_source = "admin";
   }
   if (b.consent !== undefined) set.consent = Boolean(b.consent);
+  if (b.hiddenFromMembers !== undefined) set.hidden_from_members = Boolean(b.hiddenFromMembers);
   for (const [k, col] of [["birthYear", "birth_year"], ["deathYear", "death_year"]]) {
     if (b[k] === undefined) continue;
     const y = yearOrNull(b[k]);
@@ -495,6 +517,146 @@ treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.6.5 — father / mother of a person who has none (typically a spouse from outside the trees, then her parents…):
+// an existing person (any tree) or a new person in no tree. When both parents are known they are married (created
+// if needed). A father who belongs to trees brings his child into these trees.
+// ---------------------------------------------------------------------------------------------------------------
+async function ensureMarriage(client, husband, wife, email) {
+  if ((await client.query(`SELECT 1 FROM tree.marriage WHERE husband_id = $1 AND wife_id = $2`, [husband, wife])).rowCount) return null;
+  const m = (await client.query(`
+    INSERT INTO tree.marriage (husband_id, wife_id, sort_order, created_by)
+    VALUES ($1, $2, (SELECT count(*) + 1 FROM tree.marriage WHERE husband_id = $1), $3) RETURNING *`, [husband, wife, email])).rows[0];
+  for (const pid of [husband, wife]) await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'marriage-add', $2, $3)`,
+    [pid, { marriage: m.id, husband, wife, created: false, withParent: true }, email]);
+  return m;
+}
+
+treeAdmin.post("/admin/tree/persons/:id/parents", async (req, res) => {
+  const id = Number(req.params.id) || 0, b = req.body || {};
+  const role = b.role === "mother" ? "mother" : b.role === "father" ? "father" : null;
+  if (!role) return res.status(400).json({ error: "Parent invalide" });
+  const gender = role === "father" ? "M" : "F";
+  const client = await pool.connect();
+  const fail = async (code, error) => { await client.query("ROLLBACK"); res.status(code).json({ error }); };
+  try {
+    await client.query("BEGIN");
+    const me = (await client.query(`SELECT id, father_id, mother_id FROM tree.person WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!me) return fail(404, "Personne introuvable");
+    if (role === "father" && me.father_id != null) return fail(409, "Cette personne a déjà un père");
+    if (role === "mother" && me.mother_id != null) return fail(409, "Cette personne a déjà une mère");
+    let pid, created = false;
+    if (b.personId != null) {
+      pid = Number(b.personId) || 0;
+      const x = (await client.query(`SELECT id, gender FROM tree.person WHERE id = $1`, [pid])).rows[0];
+      if (!x) return fail(400, role === "father" ? "Père introuvable" : "Mère introuvable");
+      if (pid === id) return fail(400, "Une personne ne peut pas être son propre parent");
+      if (x.gender !== gender) return fail(400, role === "father" ? "Le père doit être un homme (arbre patrilinéaire)" : "La mère doit être une femme");
+      if (await isAncestor(id, pid, client)) return fail(400, "Impossible : ce parent est un descendant de la personne (boucle dans l’arbre)");
+    } else {
+      const nb = b.person || {};
+      if (!cleanArabic(nb.nameAr)) return fail(400, "Le prénom en arabe est obligatoire");
+      const { set, error } = readFields({ living: "unknown", ...nb, gender, nameLat: nb.nameLat ?? "" });
+      if (error) return fail(400, error);
+      set.living_source = "admin";
+      const cols = Object.keys(set);
+      pid = (await client.query(
+        `INSERT INTO tree.person (${cols.join(", ")}, manual_edit, updated_by) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}, true, $${cols.length + 1}) RETURNING id`,
+        [...cols.map(c => set[c]), req.user.email])).rows[0].id;
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'create', $2, $3)`,
+                         [pid, { parentOf: id, role, ...set }, req.user.email]);
+      created = true;
+    }
+    const other = role === "father" ? me.mother_id : me.father_id;
+    if (role === "father") {
+      const legacy = (await client.query(`SELECT legacy_id FROM tree.person WHERE id = $1`, [pid])).rows[0].legacy_id;
+      await client.query(`UPDATE tree.person SET father_id = $1, legacy_father_id = $2, sibling_order = NULL, manual_edit = true, updated_at = now(), updated_by = $3 WHERE id = $4`,
+                         [pid, legacy, req.user.email, id]);
+    } else {
+      await client.query(`UPDATE tree.person SET mother_id = $1, manual_edit = true, updated_at = now(), updated_by = $2 WHERE id = $3`, [pid, req.user.email, id]);
+    }
+    // the two parents are husband and wife
+    const marriage = other != null ? await ensureMarriage(client, role === "father" ? pid : other, role === "father" ? other : pid, req.user.email) : null;
+    // a father who is in trees: his child joins them (shown among his children)
+    const joined = role === "father" ? (await client.query(`
+      INSERT INTO tree.family_person (family_id, person_id) SELECT x.family_id, $2 FROM tree.family_person x WHERE x.person_id = $1
+      ON CONFLICT DO NOTHING RETURNING family_id`, [pid, id])).rows.map(r => r.family_id) : [];
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'parent-add', $2, $3)`,
+                       [id, { role, parent: pid, created, marriage: marriage?.id ?? null, joinedFamilies: joined }, req.user.email]);
+    await client.query("COMMIT");
+    res.status(201).json({ person: personOut(await loadPerson(id), true), parent: personOut(await loadPerson(pid), true), created,
+                           marriage: marriage ? marriageOut(marriage) : null, joinedFamilies: joined });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
+// Unlink the father or the mother of a person. A parent created this way (in no tree, no other child, no marriage
+// except with the other parent of this person) is removed; everything stays in the change log.
+treeAdmin.delete("/admin/tree/persons/:id/parents/:role", async (req, res) => {
+  const id = Number(req.params.id) || 0, role = req.params.role;
+  if (!["father", "mother"].includes(role)) return res.status(400).json({ error: "Parent invalide" });
+  const col = role === "father" ? "father_id" : "mother_id";
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const me = (await client.query(`SELECT id, father_id, mother_id FROM tree.person WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!me) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Personne introuvable" }); }
+    const pid = me[col];
+    if (pid == null) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Rien à modifier" }); }
+    await client.query(`UPDATE tree.person SET ${col} = NULL${role === "father" ? ", legacy_father_id = NULL" : ""}, updated_at = now(), updated_by = $1 WHERE id = $2`, [req.user.email, id]);
+    // trees the person joined through this father (logged when he was added) are left with him
+    const left = [];
+    if (role === "father") {
+      const log = (await client.query(`SELECT changes FROM tree.change_log WHERE person_id = $1 AND action = 'parent-add'
+                                        AND changes->>'role' = 'father' AND (changes->>'parent')::int = $2 ORDER BY at DESC LIMIT 1`, [id, pid])).rows[0];
+      const fams = (log?.changes?.joinedFamilies || []).map(Number).filter(Boolean);
+      if (fams.length) left.push(...(await client.query(`DELETE FROM tree.family_person WHERE person_id = $1 AND family_id = ANY($2::int[]) RETURNING family_id`, [id, fams])).rows.map(r => r.family_id));
+    }
+    const removed = [];
+    const lone = (await client.query(`
+      SELECT 1 FROM tree.person p WHERE p.id = $1
+         AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
+         AND NOT EXISTS (SELECT 1 FROM tree.person c WHERE c.father_id = p.id OR c.mother_id = p.id)
+         AND NOT EXISTS (SELECT 1 FROM tree.marriage m WHERE (m.husband_id = p.id OR m.wife_id = p.id) AND m.husband_id <> coalesce($2, 0) AND m.wife_id <> coalesce($2, 0))`,
+      [pid, role === "father" ? me.mother_id : me.father_id])).rowCount;
+    if (lone) {
+      await client.query(`DELETE FROM tree.marriage WHERE husband_id = $1 OR wife_id = $1`, [pid]);
+      const row = (await client.query(`DELETE FROM tree.person WHERE id = $1 RETURNING *`, [pid])).rows[0];
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'delete', $2, $3)`, [pid, row, req.user.email]);
+      removed.push(pid);
+    }
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'parent-remove', $2, $3)`,
+                       [id, { role, parent: pid, removed, leftFamilies: left }, req.user.email]);
+    await client.query("COMMIT");
+    res.json({ ok: true, removed, leftFamilies: left });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
+// V0.6.5: the husband's children whose mother is not given become the children of this couple (explicit admin action)
+treeAdmin.post("/admin/tree/marriages/:id/children", async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const m = (await pool.query(`SELECT * FROM tree.marriage WHERE id = $1`, [id])).rows[0];
+  if (!m) return res.status(404).json({ error: "Mariage introuvable" });
+  const only = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : null;
+  const r = await pool.query(`
+    UPDATE tree.person SET mother_id = $2, manual_edit = true, updated_at = now(), updated_by = $3
+     WHERE father_id = $1 AND mother_id IS NULL AND id <> $2 AND ($4::int[] IS NULL OR id = ANY($4::int[])) RETURNING id`,
+    [m.husband_id, m.wife_id, req.user.email, only]);
+  const ids = r.rows.map(x => x.id);
+  for (const cid of ids) await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'update', $2, $3)`,
+    [cid, { mother_id: { from: null, to: m.wife_id }, marriage: id }, req.user.email]);
+  res.json({ ok: true, ids, motherId: m.wife_id });
 });
 
 treeAdmin.patch("/admin/tree/marriages/:id", async (req, res) => {

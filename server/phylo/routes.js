@@ -34,7 +34,12 @@ phylo.get("/phylo/trees", async (req, res) => res.json({ trees: await treesFor(r
 
 phylo.get("/phylo/trees/:slug", async (req, res) => {
   const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
-  if (!tree) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
+  if (!tree) {
+    // V0.6.5: say whether the tree is missing (not imported yet) or only not shared with this account
+    const exists = (await pool.query(`SELECT 1 FROM phylo.tree WHERE slug = $1`, [req.params.slug])).rowCount;
+    return exists ? res.status(403).json({ error: "Accès à cet arbre non accordé" })
+      : res.status(404).json({ error: isAdmin(req.user) ? "Arbre introuvable : il n’a pas encore été importé (Administration → Phylogénie)." : "Arbre introuvable." });
+  }
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
            n.formed, n.formed_low AS "formedLow", n.formed_high AS "formedHigh", n.tmrca, n.tmrca_low AS "tmrcaLow", n.tmrca_high AS "tmrcaHigh",

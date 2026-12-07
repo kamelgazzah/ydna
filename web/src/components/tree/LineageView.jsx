@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ancestors, nameOf, lineage, searchKey } from "../../lib/tree.js";
+import { ancestors, nameOf, lineage, searchKey, motherOf } from "../../lib/tree.js";
 import { relationship, fill } from "../../lib/treeviz.js";
 
 // View 4 — "Ma lignée": the story from the founding ancestor down to the chosen person, + relationship between two people.
 export default function LineageView({ t, persons, script, selected, onSelect }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
-  const p = selected ? t.byId.get(selected) : null;
+  const p = selected ? t.byId.get(selected) || t.all?.get(selected) || null : null;
+  const lookup = t.all || t.byId;     // V0.6.5: the line of a spouse from elsewhere goes up through persons outside this tree
   const [other, setOther] = useState(null);
-  const chain = useMemo(() => (p ? [p, ...ancestors(t.byId, p)].reverse() : []), [p, t]);
+  const chain = useMemo(() => (p ? [p, ...ancestors(lookup, p)].reverse() : []), [p, t]);   // eslint-disable-line react-hooks/exhaustive-deps
   const rel = useMemo(() => (p && other && t.byId.get(other) ? relationship(t, p, t.byId.get(other), i18n.language) : null), [p, other, t, i18n.language]);
   const listRef = useRef(null);
 
@@ -37,14 +38,17 @@ export default function LineageView({ t, persons, script, selected, onSelect }) 
       <div className="card lg-head">
         <p className="kicker">{tt("Ma lignée")}</p>
         <h2 dir="auto">{p.masked ? "👤" : both ? <><bdi dir="rtl" className="n-ar">{p.nameAr}</bdi> · <bdi>{p.nameLat}</bdi></> : <bdi>{nameOf(p, sc)}</bdi>}</h2>
-        <p className="lineage" dir={sc === "ar" ? "rtl" : "ltr"}>{lineage(t.byId, p, sc, 40)}</p>
+        <p className="lineage" dir={sc === "ar" ? "rtl" : "ltr"}>{lineage(lookup, p, sc, 40)}</p>
         <p className="muted small">{tt("{{n}} générations depuis l’ancêtre fondateur.", { n: chain.length })}</p>
       </div>
 
       <ol className="lg-list" ref={listRef}>
         {chain.map((x, i) => {
-          const siblings = x.fatherId != null ? (t.children.get(x.fatherId) || []).length - 1 : 0;
-          const kids = (t.children.get(x.id) || []).length;
+          // V0.6.5: counted among every loaded person (a line from outside this tree too)
+          const all = [...lookup.values()];
+          const siblings = x.fatherId != null ? Math.max(0, all.filter(y => y.fatherId === x.fatherId).length - 1) : 0;
+          const kids = all.filter(y => y.fatherId === x.id || y.motherId === x.id).length;
+          const mother = motherOf(t, x);
           return (
             <li key={x.id} className={`lg-card ${x.id === p.id ? "me" : ""} ${x.masked ? "masked" : ""}`} style={{ transitionDelay: `${Math.min(i, 8) * 40}ms` }}>
               <div className="lg-gen"><span lang="ar">الجيل {i + 1}</span>{i18n.language !== "ar" && <span>{tt("Génération {{n}}", { n: i + 1 })}</span>}</div>
@@ -59,6 +63,7 @@ export default function LineageView({ t, persons, script, selected, onSelect }) 
                   {(x.birthYear || x.deathYear) && <><bdi dir="ltr">{x.birthYear || "?"} – {x.deathYear || "?"}</bdi> · </>}
                   {tt("{{kids}} enfant(s) · {{sib}} frère(s)/sœur(s)", { kids, sib: siblings })}
                 </span>
+                {mother && <span className="small lg-mother">{tt("Mère")} : <bdi dir="auto">{nameOf(mother, sc)}</bdi></span>}
                 {x.notes && <bdi dir="auto" className="lg-notes">{x.notes}</bdi>}
               </button>
             </li>

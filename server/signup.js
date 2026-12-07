@@ -352,6 +352,38 @@ signupAdmin.post("/signups/:id/approve", (req, res) => decide(req, res, async (d
   return { status: "approved", decision: "linked" };
 }));
 
+// V0.6.6: a request approved as guest (or a linked one, to correct it) is linked later to a person of the tree:
+// only a linked member sees the trees.
+signupAdmin.post("/signups/:id/link", async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const r = await loadRequest(req.params.id, client);
+    const fail = async (status, error) => { await client.query("ROLLBACK"); res.status(status).json({ error }); };
+    if (!r) return fail(404, "Demande introuvable");
+    if (r.status !== "approved") return fail(409, "Seule une demande approuvée peut être rattachée");
+    const pid = Number(req.body?.personId) || 0;
+    if (!(await client.query("SELECT 1 FROM tree.person WHERE id = $1", [pid])).rowCount) return fail(400, "Personne introuvable dans l’arbre");
+    const other = (await client.query(`SELECT email FROM signup_request WHERE status = 'approved' AND person_id = $1 AND id <> $2`, [pid, r.id])).rows[0];
+    if (other) return fail(409, `Cette personne est déjà rattachée au compte ${other.email}`);
+    await client.query(`UPDATE signup_request SET decision = 'linked', person_id = $1, decided_by = $2, decided_at = now() WHERE id = $3`,
+                       [pid, req.user.email, r.id]);
+    await client.query(`
+      INSERT INTO tree.member_access (user_id, family_id, granted_by)
+      SELECT $1, fp.family_id, $2 FROM tree.family_person fp WHERE fp.person_id = $3
+      ON CONFLICT DO NOTHING`, [r.user_id, req.user.email, pid]);
+    await client.query("COMMIT");
+    if (r.decision !== "linked") await notify(r.user_id, "signup-approved", { decision: "linked" });
+    const [updated] = (await pool.query("SELECT * FROM signup_request WHERE id = $1", [r.id])).rows;
+    res.json({ request: requestOut(updated) });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
 signupAdmin.post("/signups/:id/reject", (req, res) => decide(req, res, async (db, r) => {
   const reason = text(req.body?.reason, 500) || null;
   await db.query(`UPDATE signup_request SET status = 'rejected', reason = $1, decided_by = $2, decided_at = now() WHERE id = $3`,

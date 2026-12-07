@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
-import { buildTree, ancestors, nameOf, lineage, searchKey, spousesOf } from "../lib/tree.js";
+import { buildTree, ancestors, nameOf, lineage, searchKey, anchorOf, spousesOf } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState } from "../lib/viewstate.js";
@@ -30,6 +30,7 @@ export default function Tree() {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const [params, setParams] = useSearchParams();
   const [families, setFamilies] = useState(null);
+  const [linked, setLinked] = useState(true);     // V0.6.6: false = approved account not yet linked to a person of the tree
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -40,9 +41,12 @@ export default function Tree() {
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === localStorage.getItem("tree.view")) ? localStorage.getItem("tree.view") : "graph"));
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
-  const [scope, setScope] = useState(null);       // { mode: "from" | "to", id }: show from / up to a person
+  const [scope, setScope] = useState(null);       // { mode: "from" | "to", id, up }: show from / up to a person (up: V0.6.5, ancestors shown above in "from")
   const [showSpouses, setShowSpouses] = useState(() => localStorage.getItem("tree.spouses") === "1");   // V0.6.4
   useEffect(() => { localStorage.setItem("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
+  // V0.6.5: parents of the spouses above their cards (with "Avec épouses" only)
+  const [showInLaws, setShowInLaws] = useState(() => localStorage.getItem("tree.inlaws") === "1");
+  useEffect(() => { localStorage.setItem("tree.inlaws", showInLaws ? "1" : "0"); }, [showInLaws]);
   const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
   const stageRef = useRef(null);
   // Enlarging the tree window (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
@@ -73,7 +77,7 @@ export default function Tree() {
   const slug = params.get("f") || families?.[0]?.slug;
   useEffect(() => { localStorage.setItem("tree.view", view); }, [view]);
 
-  useEffect(() => { api("/api/tree/families").then(d => setFamilies(d.families)).catch(e => setError(e.message)); }, []);
+  useEffect(() => { api("/api/tree/families").then(d => { setFamilies(d.families); setLinked(d.linked !== false); }).catch(e => setError(e.message)); }, []);
 
   // V0.5.5: display state of each family remembered in the browser (lib/viewstate.js); "restored" = slug whose
   // remembered state has been applied (nothing is saved before, so loading never overwrites it)
@@ -94,13 +98,21 @@ export default function Tree() {
       .then(d => {
         setData(d);
         const t = buildTree(d.persons, { marriages: d.marriages, extra: d.spouses });
-        const saved = loadJson(`tree.state.${slug}`) || {};
+        const stored = loadJson(`tree.state.${slug}`);
+        const saved = stored || {};
         setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
         if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) setScope(saved.scope);
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
         const asked = Number(new URLSearchParams(location.search).get("p"));
         if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
+        else if (!stored && d.me != null && t.byId.has(d.me)) {
+          // V0.6.6: a member's first visit: the tree from his great-great-grandfather (4 generations up, or the highest
+          // known), his own card selected and centred; he goes further with "↥ +1 génération" / "Arbre complet"
+          const up = ancestors(t.byId, t.byId.get(d.me));
+          if (up.length) setScope({ mode: "from", id: up[Math.min(3, up.length - 1)].id, up: 0 });
+          setPendingFocus(d.me);
+        }
         restored.current = slug;
       })
       .catch(e => setError(e.message));
@@ -125,11 +137,15 @@ export default function Tree() {
     if (!t || !scopePerson) return t;
     const keep = new Set([scopePerson.id]);
     if (scope.mode === "from") {
+      // V0.6.5: "up" generations of ancestors above the person, direct line only (no uncles, no cousins)
+      ancestors(t.byId, scopePerson).slice(0, scope.up || 0).forEach(a => keep.add(a.id));
       const stack = [scopePerson];
       while (stack.length) for (const c of t.children.get(stack.pop().id) || []) { keep.add(c.id); stack.push(c); }
     } else for (const a of ancestors(t.byId, scopePerson)) keep.add(a.id);
     return buildTree(data.persons.filter(p => keep.has(p.id)), { marriages: data.marriages, extra: [...data.persons, ...(data.spouses || [])] });
-  }, [t, scopePerson, scope?.mode, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, scopePerson, scope?.mode, scope?.up, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const upMax = scopePerson && scope.mode === "from" ? ancestors(t.byId, scopePerson).length : 0;
+  const setUp = n => setScope(s => ({ ...s, up: Math.max(0, Math.min(upMax, n)) }));
   const viewKey = scopePerson ? `${scope.mode}-${scope.id}` : "all";
   const mountKey = `${viewKey}#${resetN}`;
 
@@ -138,6 +154,11 @@ export default function Tree() {
     if (!scopePerson || !tv) return;
     setExpanded(e => { const n = new Set(e); for (const id of tv.children.keys()) if (scope.mode === "to" || id === scopePerson.id) n.add(id); return n; });
   }, [viewKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ancestors shown above the person: their line is open
+  useEffect(() => {
+    if (!scopePerson || scope.mode !== "from" || !scope.up) return;
+    setExpanded(e => { const n = new Set(e); ancestors(t.byId, scopePerson).slice(0, scope.up).forEach(a => n.add(a.id)); return n; });
+  }, [scope?.up]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!full) return;
@@ -161,17 +182,30 @@ export default function Tree() {
 
   const focus = p => {
     if (!t.byId.has(p.id)) {
-      const anchor = spousesOf(t, p.id).map(x => x.person).find(x => t.byId.has(x.id));
+      // V0.6.5: spouse from elsewhere, or parent of such a spouse: centre on the person of this tree next to whom she is drawn
+      const anchor = anchorOf(t, p.id);
       setSelected(p.id); setQuery("");
       if (!anchor) return;
       if (tv && !tv.byId.has(anchor.id)) setScope(null);
       const open = new Set(expanded);
       for (const a of ancestors(t.byId, anchor)) open.add(a.id);
       setExpanded(open);
-      setFocusReq(r => ({ id: anchor.id, n: (r?.n || 0) + 1 }));
+      // a child recorded outside, whose mother is the anchor: her "+" opens (shown under her)
+      setFocusReq(r => ({ id: anchor.id, open: p.motherId === anchor.id ? anchor.id : null, n: (r?.n || 0) + 1 }));
       return;
     }
-    if (tv && !tv.byId.has(p.id)) setScope(null);     // person outside the partial view: back to the whole tree
+    if (tv && !tv.byId.has(p.id)) {
+      // V0.6.5: a person of the tree who can be shown in the partial view keeps it as it is: the child of a woman of
+      // the view (shown under his mother: her "+" opens) or a spouse of a person of the view (card next to him / her)
+      const mom = p.motherId != null ? tv.byId.get(p.motherId) : null;
+      const host = mom?.gender === "F" ? mom : spousesOf(tv, p.id).map(x => x.person).find(x => tv.byId.has(x.id));
+      if (host) {
+        setSelected(p.id); setQuery("");
+        setFocusReq(r => ({ id: host.id, open: host === mom ? mom.id : null, n: (r?.n || 0) + 1 }));
+        return;
+      }
+      setScope(null);     // otherwise: back to the whole tree
+    }
     const open = new Set(expanded);
     for (const a of ancestors(t.byId, p)) open.add(a.id);
     setExpanded(open);
@@ -214,10 +248,21 @@ export default function Tree() {
     added: ({ marriage, spouse }) => setData(d => ({ ...d, marriages: [...(d.marriages || []), marriage],
       spouses: d.persons.some(p => p.id === spouse.id) || (d.spouses || []).some(p => p.id === spouse.id) ? d.spouses : [...(d.spouses || []), { ...spouse, outside: true }] })),
     updated: m => setData(d => ({ ...d, marriages: d.marriages.map(x => (x.id === m.id ? m : x)) })),
+    // V0.6.5: children attached to the couple (mother given)
+    children: r => setData(d => ({ ...d, persons: d.persons.map(p => (r.ids.includes(p.id) ? { ...p, motherId: r.motherId } : p)),
+      spouses: (d.spouses || []).map(p => (r.ids.includes(p.id) ? { ...p, motherId: r.motherId } : p)) })),
     removed: (id, r) => setData(d => ({ ...d, marriages: d.marriages.filter(x => x.id !== id),
       persons: d.persons.map(p => (r.childrenUnlinked.includes(p.id) ? { ...p, motherId: null } : p)),
       spouses: (d.spouses || []).filter(p => !r.removed.includes(p.id)) })),
   };
+  // V0.6.5: father / mother added or removed (persons, marriages and tree membership may change): reload the family
+  const onParents = r => {
+    api(`/api/tree/families/${encodeURIComponent(slug)}`).then(d => {
+      setData(d);
+      if (r?.parent && !r.removed) setNotice(tt("{{name}} a été ajouté(e).", { name: r.parent.nameLat || r.parent.nameAr }));
+    }).catch(e => setNotice(e.message));
+  };
+  const onLineage = p => { setSelected(p.id); setView("lineage"); };
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(id); }, [notice]);
 
   if (error) return <section className="container page"><h1>{tt("Arbre généalogique")}</h1><p className="error">{error}</p></section>;
@@ -226,8 +271,9 @@ export default function Tree() {
     return (
       <section className="container page">
         <p className="kicker">{tt("Arbre généalogique")}</p>
-        <h1>{tt("Accès en attente")}</h1>
-        <div className="card"><p>{tt("Votre accès à l’arbre de votre famille n’a pas encore été validé par l’administrateur.")}</p>
+        <h1>{tt(linked ? "Accès en attente" : "En attente de rattachement")}</h1>
+        <div className="card"><p>{linked ? tt("Votre accès à l’arbre de votre famille n’a pas encore été validé par l’administrateur.")
+                                         : tt("Votre compte n’est pas encore rattaché à votre fiche dans l’arbre généalogique : l’administrateur doit vous rattacher à une personne de l’arbre.")}</p>
           <p className="muted small">{tt("Dès qu’il sera accordé, l’arbre apparaîtra sur cette page.")}</p></div>
       </section>
     );
@@ -256,7 +302,7 @@ export default function Tree() {
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} families={families} />
+    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} families={families} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
@@ -306,6 +352,11 @@ export default function Tree() {
             <button className={showSpouses ? "seg-btn active" : "seg-btn"} aria-pressed={showSpouses} onClick={() => setShowSpouses(true)}>∞ {tt("Avec épouses")}</button>
           </div>
         )}
+        {view === "graph" && showSpouses && (
+          <label className="check inlaws-check" title={tt("Afficher le père et la mère de chaque épouse ou époux venu d’une autre famille, au-dessus de sa case")}>
+            <input type="checkbox" checked={showInLaws} onChange={e => setShowInLaws(e.target.checked)} /> {tt("Parents des conjoints")}
+          </label>
+        )}
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
@@ -326,7 +377,12 @@ export default function Tree() {
       {scopePerson && (
         <div className="scope-bar" role="status">
           <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? tt("Descendance de") : tt("Lignée jusqu’à")} <bdi dir={script === "ar" ? "rtl" : "auto"}><b>{lineage(t.byId, scopePerson, script === "ar" ? "ar" : "lat", 3)}</b></bdi>
-            {" · "}{tt("{{n}} personnes", { n: tv.byId.size })}</span>
+            {" · "}{tt("{{n}} personnes", { n: tv.byId.size })}{scope.up > 0 && <> · {tt("{{n}} génération(s) au-dessus", { n: scope.up })}</>}</span>
+          {scope.mode === "from" && <>
+            <button className="btn btn-ghost btn-sm" onClick={() => setUp((scope.up || 0) + 1)} disabled={(scope.up || 0) >= upMax}
+                    title={tt("Afficher le père de la personne du haut (lignée directe)")}>↥ {tt("+1 génération au-dessus")}</button>
+            {scope.up > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setUp(scope.up - 1)} title={tt("Retirer la génération du haut")}>↧ {tt("Retirer")}</button>}
+          </>}
           <button className="btn btn-ghost btn-sm" onClick={() => setScope(null)}>{tt("Arbre complet")}</button>
         </div>
       )}
@@ -336,7 +392,7 @@ export default function Tree() {
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView showSpouses={showSpouses} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView upOne={scope?.mode === "from" && (scope.up || 0) < upMax ? () => setUp((scope.up || 0) + 1) : null} showSpouses={showSpouses} showInLaws={showSpouses && showInLaws} onLineage={onLineage} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "sunburst" && <SunburstView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
               {view === "poster" && <PosterView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
@@ -351,7 +407,7 @@ export default function Tree() {
         <div className="tree-layout">
           <div className="viz-main">
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
-            <p className="muted small">{tt("{{n}} personnes · {{m}} masquées (personnes vivantes sans consentement)", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
+            <p className="muted small">{tt("{{n}} personnes · {{m}} masquées aux membres", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
               {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} showSpouses={showSpouses} />)}
             </ul>

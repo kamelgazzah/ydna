@@ -7,6 +7,32 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.6] — 2026-12-07
+
+### Modifié
+- **Accès des membres à l'arbre généalogique.** Un membre **accepté et rattaché** à une personne de l'arbre voit **tout l'arbre**, en lecture seule, **sans masquage des personnes vivantes**. Un invité, ou un compte approuvé mais pas encore rattaché, ne voit aucun arbre (page « En attente de rattachement »).
+- **Première ouverture** (aucun affichage mémorisé dans le navigateur) : l'arbre s'ouvre « À partir de » l'**arrière-arrière-grand-père** du membre (4 générations au-dessus, ou le plus haut ancêtre connu), sa fiche sélectionnée et centrée ; il va plus loin avec « ↥ +1 génération au-dessus » ou « Arbre complet ». Ensuite, l'affichage qu'il laisse est conservé.
+- **« Masquer cette personne aux membres »** (fiche → Modifier, admin) remplace la case « Consentement » pour l'affichage : une personne masquée n'est envoyée aux membres que sans nom (opposition RGPD). La fiche du membre lui reste toujours visible. Le tableau Administration → Arbres compte les personnes masquées aux membres.
+- **Demandes d'inscription** : une demande approuvée comme invité (ou déjà rattachée) peut être **rattachée** (ou rattachée à une autre personne) depuis « Détails » ; le membre reçoit une notification.
+- Base : colonne `tree.person.hidden_from_members` (ajout seulement, faux par défaut) ; la colonne `consent` est conservée mais ne sert plus à l'affichage.
+
+## [0.6.5] — 2026-12-07
+
+### Ajouté
+- **Parents des conjoints, sans limite de générations.** Sur la fiche d'une épouse ou d'un époux venu d'ailleurs (hors de l'arbre), l'admin ajoute **« + Père »** et **« + Mère »** : une **personne existante** (recherche dans tous les arbres) ou une **nouvelle personne** (hors arbre). Chaque parent ajouté a sa propre fiche avec les mêmes boutons : on remonte ainsi sa lignée aussi loin que l'on veut. Quand le père et la mère sont connus, ils sont **mariés automatiquement** (si ce n'est déjà le cas).
+- Un père choisi **dans un arbre** y fait entrer sa fille ou son fils (affiché parmi ses enfants, et toujours à côté de son conjoint) ; retirer ce père l'en fait sortir.
+- **« Retirer le père / la mère »** : un parent créé depuis la fiche (sans arbre ni autre enfant) est supprimé avec le lien ; tout reste dans le journal (« Parent ajouté / retiré »).
+- **Option « Parents des conjoints »** (vue Arbre, avec « Avec épouses », mémorisée) : le père ∞ la mère d'un conjoint venu d'ailleurs s'affichent **au-dessus de sa case**, reliés à elle, dans une bande réservée entre les générations (aucun chevauchement, horizontal et vertical). Un bouton **↥** sur leur case ouvre **Ma lignée** quand leur lignée remonte plus haut.
+- **Ma lignée** fonctionne aussi pour une personne hors de l'arbre (conjoint, parent de conjoint) et indique la mère à chaque génération quand elle est connue ; bouton « Voir sa lignée » sur la fiche.
+- **Enfants d'une femme de l'arbre** : quand des enfants l'ont pour mère (enregistrés sous leur père dans ce même arbre, dans l'arbre de son mari, ou hors arbre), un **« + »** apparaît sur sa case, comme pour un homme ; il les affiche sous elle (une génération, **liens en pointillés dorés**, partant du milieu du couple quand « Avec épouses » est choisi), « − » les cache. Pas de « + » sans enfant enregistré ; état mémorisé comme les autres branches.
+- **« À partir de cette personne » : remonter génération par génération.** Bouton **« ↥ +1 génération au-dessus »** (bandeau du périmètre, et ↥ sur la case du haut de la vue Arbre) : le père, puis le grand-père… apparaissent au-dessus, **lignée directe seulement** (sans oncles ni cousins) ; « ↧ Retirer » enlève la génération du haut. Vues Arbre et Liste ; mémorisé avec le périmètre.
+- **« Rattacher à ce couple les N enfants … sans mère indiquée »** (fiche, sous la ligne du conjoint, visible quand de tels enfants existent) : indique en une fois l'épouse comme mère des enfants du mari dont la mère n'est pas indiquée (action explicite, inscrite au journal).
+- **Cases d'un couple rapprochées** (époux, épouses, parents d'un conjoint) : un petit espace seulement ; le signe du mariage est posé à cheval sur les deux cases — « ∞ » pour des cases côte à côte, « 8 » vertical pour des cases empilées (placé près de la barre de couleur pour ne pas cacher les noms).
+- La recherche et le centrage trouvent les ascendants des conjoints (centrés sur la personne de l'arbre à côté de laquelle ils sont dessinés).
+
+### Corrigé
+- Module Y-SNP : une adresse d'arbre qui n'existe pas (pas encore importé) affichait « Accès à cet arbre non accordé » ; elle affiche maintenant « Arbre introuvable », avec l'indication « Administration → Phylogénie » pour l'admin.
+
 ## [0.6.4] — 2026-12-07
 
 ### Ajouté

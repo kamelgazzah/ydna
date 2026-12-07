@@ -79,6 +79,8 @@ export async function migrateTree() {
     ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS mother_id INT REFERENCES tree.person(id) ON DELETE SET NULL;
     ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS father_name_ar TEXT;
     ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS father_name_lat TEXT;
+    -- V0.6.6: accepted members see the whole tree; the admin can hide a person from them (GDPR objection)
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS hidden_from_members BOOLEAN NOT NULL DEFAULT false;
     CREATE INDEX IF NOT EXISTS person_mother_idx ON tree.person (mother_id);
     CREATE TABLE IF NOT EXISTS tree.marriage (
       id            SERIAL PRIMARY KEY,

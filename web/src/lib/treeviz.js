@@ -19,7 +19,7 @@ const LOOSE = "Non rattachés"; // i18n
  * d3 hierarchy with a virtual root (the family) above the main roots, and optionally a group of loose persons.
  * expanded: Set of person ids whose children are shown (undefined = everything).
  */
-export function toHierarchy(t, family, { expanded, includeLoose = false, personRoot = false } = {}) {
+export function toHierarchy(t, family, { expanded, includeLoose = false, personRoot = false, maternal = false } = {}) {
   const root = { id: "root", virtual: true, nameAr: family?.nameAr || "", nameLat: family?.nameLat || family?.slug || "" };
   const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, nameAr: "غير مرتبطين", nameLat: LOOSE } : null;
   // personRoot: a tree with a single root starts at that person, like the public site (no family box above him)
@@ -28,7 +28,8 @@ export function toHierarchy(t, family, { expanded, includeLoose = false, personR
     if (d.id === "root") return loose ? [...t.roots, loose] : t.roots;
     if (d.id === "loose") return t.loose;
     if (expanded && !expanded.has(d.id)) return null;
-    const c = t.children.get(d.id);
+    if (d.mat) return null;      // a child shown under his mother: one generation only (his own line is under his father)
+    const c = t.children.get(d.id) || (maternal && t.byId.get(d.id)?.gender === "F" ? t.mkids?.get(d.id)?.map(k => ({ ...k, mat: true, matOf: d.id })) : null);
     return c && c.length ? c : null;
   });
 }

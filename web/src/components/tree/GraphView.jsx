@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
-import { ancestors, spousesOf, nameOf } from "../../lib/tree.js";
+import { ancestors, spousesOf, nameOf, fatherOf, motherOf } from "../../lib/tree.js";
 import { loadJson, saveJson } from "../../lib/viewstate.js";
 
 // View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
@@ -12,7 +12,7 @@ const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)"
 const COMPACT = !TOUCH && typeof window !== "undefined" && window.innerWidth >= 760;
 const W = 160, GAP_DEPTH = COMPACT ? 28 : 40, GAP_BREADTH = COMPACT ? 3 : 6, DUR = 450;
 
-export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null, showSpouses = false }) {
+export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null, showSpouses = false, showInLaws = false, onLineage = null, upOne = null }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
   const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
@@ -28,8 +28,19 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       : new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
     state.current = { saved, t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
+    const oldTop = state.current.t.roots[0];
     state.current.t = t;
     for (const id of state.current.expanded) if (!t.byId.has(id)) state.current.expanded.delete(id);
+    // V0.6.5: ONLY when a generation was added above ("from" a person, ↥): open the path from the new top ancestor
+    // down to the previous top. Any other rebuild (edit, marriage, children attached…) keeps the display as it was.
+    const top = t.roots[0];
+    if (oldTop && top && top.id !== oldTop.id && t.byId.has(oldTop.id)) {
+      for (let cur = t.byId.get(oldTop.id), guard = 0; cur && cur.fatherId != null && t.byId.has(cur.fatherId) && guard++ < 500; ) {
+        cur = t.byId.get(cur.fatherId);
+        state.current.expanded.add(cur.id);
+        if (cur.id === top.id) break;
+      }
+    }
   }
 
   state.current.orient = orient;   // read by the zoom handler (set up once)
@@ -58,27 +69,89 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const rtl = script === "ar", dir = rtl ? -1 : 1;
   // V0.6.4: option "with spouses" — every spouse gets a card next to the person (vertical: side by side,
   // horizontal: stacked under the person); a node is then a "couple" whose size depends on its number of spouses
-  const WS = W, GS = 18, GV = 12;   // spouse card width (same as a person card), side gap (vertical), stacking gap (horizontal)
+  // cards of a couple touch each other (no gap); the marriage sign sits on their junction
+  const WS = W, GS = 8, GV = 8, GB = 14;   // spouse card width (= person card), small gaps inside a couple, gap between the parents' blocks of two spouses
+  // the couple is computed in "layout" coordinates: u along the breadth (brothers side by side), v along the depth
+  // (generations); B / D = size of a card along them, G = gap between two cards of a couple (room for "∞")
+  const B = orient === "h" ? H : W, D = orient === "h" ? W : H, G = orient === "h" ? GV : GS;
+  // V0.6.5: band above the generations for the parents of the spouses (option "Parents des conjoints")
+  const GI = orient === "h" ? 34 : 24;
+  const toScreen = (u, v) => (orient === "h" ? [dir * v, u] : [dir * u, v]);
+
+  // "+" on a card: children in this tree (father), or children of a woman of this tree recorded elsewhere (V0.6.5)
+  const hasKids = id => t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id));
 
   function layout() {
-    const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true });
-    root.each(d => { d.sp = showSpouses && !d.data.virtual ? spousesOf(t, d.data.id) : []; });
-    // half size of a couple along the breadth axis: neighbours are spaced by their real sizes (no overlap)
-    const ext = d => (orient === "h" ? H + d.sp.length * (H + GV) : W + d.sp.length * (WS + GS)) / 2;
-    d3tree().nodeSize([1, orient === "h" ? W + GAP_DEPTH : H + GAP_DEPTH])
-      .separation((a, b) => (ext(a) + ext(b) + GAP_BREADTH) * (a.parent === b.parent ? 1 : 1.15))(root);
+    const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true, maternal: true });
+    let band = false;
     root.each(d => {
-      const k = d.sp.length;
-      // sx, sy: centre of the couple; px, py: centre of the person card; spPos: spouse cards, relative to the person card
-      if (orient === "h") { d.sx = dir * d.y; d.sy = d.x; d.px = d.sx; d.py = d.sy - k * (H + GV) / 2; }
-      else { d.sx = dir * d.x; d.sy = d.y; d.px = d.sx - dir * k * (WS + GS) / 2; d.py = d.sy; }
-      d.spPos = d.sp.map((s, j) => (orient === "h" ? [0, (j + 1) * (H + GV)] : [dir * (W / 2 + GS + WS / 2 + j * (WS + GS)), 0]));
+      d.sp = showSpouses && !d.data.virtual ? spousesOf(t, d.data.id) : [];
+      // spouse j: card at u = (j + 1)(B + G) from the person card
+      const su = d.sp.map((s, j) => (j + 1) * (B + G));
+      // parents of a spouse from elsewhere (not one of this tree: hers are already drawn), side by side above her card
+      d.inl = [];
+      let end = -Infinity;
+      if (showInLaws) d.sp.forEach((s, j) => {
+        if (t.byId.has(s.person.id)) return;
+        const ps = [fatherOf(t, s.person), motherOf(t, s.person)].filter(Boolean);
+        if (!ps.length) return;
+        const w = ps.length * B + (ps.length - 1) * G;
+        const start = Math.max(su[j] - w / 2, end + GB);     // blocks of two wives never overlap
+        end = start + w;
+        d.inl.push({ j, ps, us: ps.map((_, i) => start + B / 2 + i * (B + G)) });
+      });
+      if (d.inl.length) band = true;
+      // extent along the breadth, then everything is re-centred on the middle of the couple
+      const us = [0, ...su, ...d.inl.flatMap(b => b.us)];
+      const lo = Math.min(...us) - B / 2, hi = Math.max(...us) + B / 2, c = (lo + hi) / 2;
+      d.ext = (hi - lo) / 2;
+      d.u0 = -c;                                   // person card, relative to the centre of the couple
+      d.su = su; d.c = c;
+    });
+    const VI = band ? D + GI : 0;                   // depth of the in-law band
+    d3tree().nodeSize([1, D + GAP_DEPTH + VI])
+      .separation((a, b) => (a.ext + b.ext + GAP_BREADTH) * (a.parent === b.parent ? 1 : 1.15))(root);
+    root.each(d => {
+      // sx, sy: centre of the couple; px, py: centre of the person card; spPos / inlPos: relative to the person card
+      [d.sx, d.sy] = toScreen(d.x, d.y);
+      [d.px, d.py] = toScreen(d.x + d.u0, d.y);
+      d.spPos = d.su.map(u => toScreen(u, 0));
+      for (const b of d.inl) { b.pos = b.us.map(u => toScreen(u, -VI)); b.spouse = toScreen(d.su[b.j], 0); b.mid = toScreen((b.us[0] + b.us[b.us.length - 1]) / 2, -VI); }
       // bounding box of the couple (framing, minimap)
-      const hw = orient === "h" ? W / 2 : ext(d), hh = orient === "h" ? ext(d) : H / 2;
-      d.box = [d.sx - hw, d.sx + hw, d.sy - hh, d.sy + hh];
+      const [a0, b0] = toScreen(d.x - d.ext, d.y - D / 2 - (d.inl.length ? VI : 0)), [a1, b1] = toScreen(d.x + d.ext, d.y + D / 2);
+      d.box = [Math.min(a0, a1), Math.max(a0, a1), Math.min(b0, b1), Math.max(b0, b1)];
     });
     return root;
   }
+
+  // a card of the couple (spouse, parent of a spouse): same size as a person card, tinted by gender
+  function card(g, p, x, y, cls) {
+    const c = g.append("g").attr("class", `sp-card ${cls}`).attr("transform", `translate(${x},${y})`)
+      .classed("sel", p.id === selected).classed("masked", !!p.masked).classed("g-m", !p.masked && p.gender === "M").classed("g-f", !p.masked && p.gender === "F")
+      .on("click", e => { e.stopPropagation(); onSelect(p); });
+    c.append("rect").attr("class", "sp-bg").attr("x", -WS / 2).attr("y", -H / 2).attr("width", WS).attr("height", H).attr("rx", 8);
+    c.append("rect").attr("class", "stripe").attr("x", rtl ? WS / 2 - 4 : -WS / 2).attr("y", -H / 2 + (COMPACT ? 4 : 6)).attr("width", 4)
+      .attr("height", H - (COMPACT ? 8 : 12)).attr("rx", 2).attr("fill", p.masked ? "#56677a" : GENDER[p.gender] || "#56677a");
+    const ls = lines(p, script);
+    ls.forEach((txt, i) => {
+      const ar = /[؀-ۿ]/.test(txt);
+      c.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
+        .attr("y", ls.length === 2 ? (COMPACT ? (i === 0 ? -3 : 11) : (i === 0 ? -4 : 12)) : (COMPACT ? 4 : 5))
+        .style("direction", ar ? "rtl" : "ltr").text(clip(txt, ar ? 24 : 22));
+    });
+    c.append("title").text(nameOf(p, "lat") + (p.nameAr && !p.masked ? ` · ${p.nameAr}` : ""));
+    return c;
+  }
+  // marriage sign on the junction of two cards of a couple: "∞" side by side (vertical tree), upright "8" for stacked cards
+  const inf = (g, a, b) => {
+    const s = g.append("g").attr("class", "sp-ring")
+      // stacked cards: on the side of the junction (near the colour stripe), so that it never hides the names
+      .attr("transform", `translate(${(a[0] + b[0]) / 2 + (orient === "h" ? (rtl ? 1 : -1) * (W / 2 - 16) : 0)},${(a[1] + b[1]) / 2})${orient === "h" ? " rotate(90)" : ""}`);
+    s.append("rect").attr("x", -12).attr("y", -8).attr("width", 24).attr("height", 16).attr("rx", 8);     // wider than the gap: it lies on both cards
+    s.append("text").attr("text-anchor", "middle").attr("y", 4.5).text("∞");
+  };
+  // key of a drawn node: a child shown a second time under his mother has his own key (V0.6.5)
+  const kOf = d => (d.data.mat ? `m${d.data.matOf}:${d.data.id}` : d.data.id);
 
   function draw(sourceId) {
     const st = state.current;
@@ -94,20 +167,22 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const edge = (s, d) => (orient === "h"
       ? linkGen({ source: [s.x + dir * W / 2, s.y], target: [d.x - dir * W / 2, d.y] })
       : linkGen({ source: [s.x, s.y + H / 2], target: [d.x, d.y - H / 2] }));
-    // vertical, spouses shown: a child whose mother is known hangs from the middle of that couple
+    // vertical, spouses shown: a child whose other parent is known hangs from the middle of that couple
     const from = l => {
-      const p = l.source, j = orient === "v" ? p.sp.findIndex(s => s.person.id === l.target.data.motherId) : -1;
+      const other = l.source.data.gender === "F" ? l.target.data.fatherId : l.target.data.motherId;
+      const p = l.source, j = orient === "v" ? p.sp.findIndex(s => s.person.id === other) : -1;
       return { x: p.px + (j >= 0 ? p.spPos[j][0] / 2 : 0), y: p.py };
     };
 
-    const L = gLinks.selectAll("path").data(links, l => l.target.data.id);
+    const L = gLinks.selectAll("path").data(links, l => kOf(l.target));
     L.enter().append("path").attr("class", "g-link").attr("d", () => edge(src, src))
       .merge(L)
       .classed("hl", l => hl.has(l.target.data.id) && (l.source.data.virtual || hl.has(l.source.data.id)))
+      .classed("mat", l => !!l.target.data.mat)     // V0.6.5: child shown under his mother
       .transition().duration(DUR).attr("d", l => edge(from(l), { x: l.target.px, y: l.target.py }));
     L.exit().transition().duration(DUR).attr("d", () => { const p = posOf(root, sourceId); return edge(p, p); }).remove();
 
-    const N = gNodes.selectAll("g.g-node").data(nodes, d => d.data.id);
+    const N = gNodes.selectAll("g.g-node").data(nodes, kOf);
     const enter = N.enter().append("g").attr("class", "g-node").attr("transform", `translate(${src.x},${src.y})`).style("opacity", 0);
     enter.append("rect").attr("class", "card");
     enter.append("rect").attr("class", "stripe");
@@ -137,9 +212,15 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       if (count) g.append("text").attr("class", "t-count").attr("text-anchor", rtl ? "start" : "end")
         .attr("x", rtl ? -W / 2 + 7 : W / 2 - 7).attr("y", -H / 2 + 10).text(count);
     });
+    // V0.6.5: "↥" above the top card of a tree shown "from" a person: one more generation of ancestors
+    all.selectAll("g.root-up").remove();
+    if (upOne) all.filter(d => d.depth === 0 && !d.data.virtual).append("g").attr("class", "root-up")
+      .attr("transform", orient === "h" ? `translate(${-dir * (W / 2 + 14)},0)` : `translate(0,${-H / 2 - 14})`)
+      .on("click", e => { e.stopPropagation(); upOne(); })
+      .call(g => { g.append("circle").attr("r", TOUCH ? 12 : 9); g.append("text").attr("text-anchor", "middle").attr("y", 4).text("↥"); g.append("title").text(tt("+1 génération au-dessus")); });
     all.select("g.tog").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
-      if (d.data.virtual || !t.children.has(d.data.id)) return;
+      if (d.data.virtual || d.data.mat || !hasKids(d.data.id)) return;
       const open = st.expanded.has(d.data.id);
       const R = TOUCH ? 12 : 8;
       const [x, y] = orient === "h" ? [dir * (W / 2 + R + 2), 0] : [0, H / 2 + R + 2];
@@ -152,32 +233,39 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     all.select("g.sp").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
       d.sp.forEach((s, j) => {
-        const p = s.person, [x, y] = d.spPos[j];
-        const [ix, iy] = orient === "h" ? [0, y - H / 2 - GV / 2] : [x - dir * (WS / 2 + GS / 2), 0];
-        g.append("text").attr("class", "sp-inf").attr("x", ix).attr("y", iy + 4).attr("text-anchor", "middle").text("∞");
-        const c = g.append("g").attr("class", "sp-card").attr("transform", `translate(${x},${y})`)
-          .classed("sel", p.id === selected).classed("masked", !!p.masked).classed("g-m", !p.masked && p.gender === "M").classed("g-f", !p.masked && p.gender === "F").classed("ended", !!s.marriage?.endReason)
-          .on("click", e => { e.stopPropagation(); onSelect(p); });
-        c.append("rect").attr("class", "sp-bg").attr("x", -WS / 2).attr("y", -H / 2).attr("width", WS).attr("height", H).attr("rx", 8);
-        c.append("rect").attr("class", "stripe").attr("x", rtl ? WS / 2 - 4 : -WS / 2).attr("y", -H / 2 + (COMPACT ? 4 : 6)).attr("width", 4)
-          .attr("height", H - (COMPACT ? 8 : 12)).attr("rx", 2).attr("fill", p.masked ? "#56677a" : GENDER[p.gender] || "#56677a");
-        const ls = lines(p, script);
-        ls.forEach((txt, i) => {
-          const ar = /[؀-ۿ]/.test(txt);
-          c.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
-            .attr("y", ls.length === 2 ? (COMPACT ? (i === 0 ? -3 : 11) : (i === 0 ? -4 : 12)) : (COMPACT ? 4 : 5))
-            .style("direction", ar ? "rtl" : "ltr").text(clip(txt, ar ? 24 : 22));
-        });
-        c.append("title").text(nameOf(p, "lat") + (p.nameAr && !p.masked ? ` · ${p.nameAr}` : ""));
+        inf(g, j === 0 ? [0, 0] : d.spPos[j - 1], d.spPos[j]);
+        card(g, s.person, ...d.spPos[j], "spouse");
       });
+      // V0.6.5: parents of a spouse from elsewhere, above her card, linked to it; "↥" when their own line goes further up
+      for (const b of d.inl) {
+        const [mx, my] = b.mid, [sx, sy] = b.spouse;
+        const link = orient === "h"
+          ? linkHorizontal()({ source: [mx + dir * W / 2, my], target: [sx - dir * W / 2, sy] })
+          : linkVertical()({ source: [mx, my + H / 2], target: [sx, sy - H / 2] });
+        g.insert("path", ":first-child").attr("class", "inl-link").attr("d", link);
+        if (b.ps.length === 2) inf(g, b.pos[0], b.pos[1]);
+        b.ps.forEach((p, i) => {
+          const c = card(g, p, ...b.pos[i], "inlaw");
+          if (!p.masked && (p.fatherId != null || p.motherId != null) && onLineage) {
+            const up = c.append("g").attr("class", "inl-up").attr("transform", `translate(${rtl ? -W / 2 + 10 : W / 2 - 10},${-H / 2 + 9})`)
+              .on("click", e => { e.stopPropagation(); onLineage(p); });
+            up.append("circle").attr("r", 7);
+            up.append("text").attr("text-anchor", "middle").attr("y", 3.5).text("↥");
+            up.append("title").text(tt("Ses ascendants : voir sa lignée"));
+          }
+        });
+      }
     });
     all.transition().duration(DUR).style("opacity", 1).attr("transform", d => `translate(${d.px},${d.py})`);
     N.exit().transition().duration(DUR).style("opacity", 0)
       .attr("transform", () => { const p = posOf(root, sourceId); return `translate(${p.x},${p.y})`; }).remove();
 
     // positions of the person cards, and of the spouse cards (to centre on a spouse coming from elsewhere)
-    st.pos = new Map(nodes.map(d => [d.data.id, { x: d.px, y: d.py }]));
-    for (const d of nodes) d.sp.forEach((s, j) => { if (!st.pos.has(s.person.id)) st.pos.set(s.person.id, { x: d.px + d.spPos[j][0], y: d.py + d.spPos[j][1] }); });
+    st.pos = new Map(nodes.filter(d => !d.data.mat).map(d => [d.data.id, { x: d.px, y: d.py }]));
+    for (const d of nodes) {
+      d.sp.forEach((s, j) => { if (!st.pos.has(s.person.id)) st.pos.set(s.person.id, { x: d.px + d.spPos[j][0], y: d.py + d.spPos[j][1] }); });
+      for (const b of d.inl) b.ps.forEach((p, i) => { if (!st.pos.has(p.id)) st.pos.set(p.id, { x: d.px + b.pos[i][0], y: d.py + b.pos[i][1] }); });
+    }
     st.nodes = nodes;
     drawMini();
     remember();
@@ -258,6 +346,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const p = t.byId.get(focus.id);
     if (!p) return;
     for (const a of ancestors(t.byId, p)) state.current.expanded.add(a.id);
+    if (focus.open) state.current.expanded.add(focus.open);     // V0.6.5: a child shown under his mother
     draw(focus.id);
     setTimeout(() => center(focus.id), DUR + 20);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -265,7 +354,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
 
   const expandMore = () => {
     // open one more generation below every visible open leaf
-    for (const d of state.current.nodes || []) if (!d.data.virtual && !d.children && t.children.has(d.data.id)) state.current.expanded.add(d.data.id);
+    for (const d of state.current.nodes || []) if (!d.data.virtual && !d.children && hasKids(d.data.id)) state.current.expanded.add(d.data.id);
     draw(); force(n => n + 1);
   };
   // zoom buttons (V0.5.5): without a wheel (laptop touchpad, mouse without wheel); zoom around the centre of the view

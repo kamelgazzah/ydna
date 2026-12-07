@@ -51,7 +51,7 @@ export default function SignupsAdmin({ onCount }) {
           {r.status !== "pending" && (
             <p className="small">
               {r.status === "approved" && r.decision === "linked" && <>✓ {t("Rattaché(e) à")} <bdi><b>{r.personLineage}</b></bdi></>}
-              {r.status === "approved" && r.decision === "guest" && <>✓ {t("Approuvé(e) comme invité")}</>}
+              {r.status === "approved" && r.decision === "guest" && <>✓ {t("Approuvé(e) comme invité")} <span className="muted">— {t("ne voit aucun arbre tant qu’il n’est pas rattaché (Détails → Rattacher)")}</span></>}
               {r.status === "rejected" && <>✕ {t("Refusée")}{r.reason ? ` — ${r.reason}` : ""}</>}
               <span className="muted"> · {r.decidedBy} · {fmt(r.decidedAt)}</span>
             </p>
@@ -72,7 +72,8 @@ function Review({ r, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = r.status === "pending";
-  useEffect(() => { if (pending) api(`/api/admin/signups/${r.id}/suggestions`).then(setSug).catch(e => setError(e.message)); }, [r.id, pending]);
+  const canLink = pending || r.status === "approved";   // V0.6.6: an approved guest (or linked member) can be (re)linked
+  useEffect(() => { if (canLink) api(`/api/admin/signups/${r.id}/suggestions`).then(setSug).catch(e => setError(e.message)); }, [r.id, canLink]);
   const genLabel = i => (i < GEN_LABELS.length ? t(GEN_LABELS[i]) : t("Ancêtre (génération {{n}})", { n: i + 1 }));
 
   const act = async (path, body) => {
@@ -103,9 +104,9 @@ function Review({ r, onDone }) {
           {r.lineage.map((g, i) => (<span key={i} style={{ display: "contents" }}><dt>{genLabel(i)}</dt><dd><bdi dir="ltr">{g.nameLat}</bdi> <bdi dir="rtl" className="n-ar">{g.nameAr}</bdi></dd></span>))}
           {r.notes && <><dt>{t("Précisions")}</dt><dd><bdi>{r.notes}</bdi></dd></>}
         </dl>
-        {pending && (
+        {canLink && (
           <div>
-            <h4>{t("Rattacher à une personne de l’arbre")}</h4>
+            <h4>{pending || r.decision !== "linked" ? t("Rattacher à une personne de l’arbre") : t("Changer le rattachement")}</h4>
             {!sug && !error && <p className="muted small">{t("Recherche des correspondances…")}</p>}
             {sug && (
               <>
@@ -125,6 +126,11 @@ function Review({ r, onDone }) {
         )}
       </div>
       {error && <p className="error">{error}</p>}
+      {!pending && canLink && (
+        <div className="actions wrap">
+          <button className="btn btn-primary btn-sm" disabled={busy || !pick || pick === r.personId} onClick={() => act("link", { personId: pick })}>✓ {t("Rattacher")}</button>
+        </div>
+      )}
       {pending && (
         <div className="actions wrap">
           <button className="btn btn-primary btn-sm" disabled={busy || !pick} onClick={() => act("approve", { mode: "link", personId: pick })}>✓ {t("Approuver et rattacher")}</button>

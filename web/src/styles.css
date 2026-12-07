@@ -684,3 +684,22 @@ button.ph-tog:hover { color: var(--text); }
 .person-card .spouse .link-btn.small { margin-inline-start: .4rem; font-size: .78rem; }
 .person-card .kid-groups { display: grid; gap: .35rem; }
 .person-card .kid-groups .link-btn { margin-inline-end: .5rem; }
+
+/* V0.6.5 — parents of the spouses (band above the generation) */
+.g-node .inl-link { fill: none; stroke: rgba(243, 208, 138, .55); stroke-width: 1.4; stroke-dasharray: none; }
+.g-node .sp-card.inlaw .sp-bg { filter: none; }
+.g-node .inl-up { cursor: pointer; }
+.g-node .inl-up circle { fill: var(--ink); stroke: var(--gold); stroke-width: 1; }
+.g-node .inl-up text { fill: var(--gold); font-size: 10px; font-weight: 700; }
+.g-node .inl-up:hover circle { fill: rgba(243, 208, 138, .25); }
+.inlaws-check { display: inline-flex; align-items: center; gap: .4rem; font-size: .88rem; color: var(--muted); white-space: nowrap; }
+.lg-mother { display: block; color: var(--muted); }
+.g-link.mat { stroke: rgba(243, 208, 138, .7); stroke-dasharray: 5 4; }
+.g-node .root-up { cursor: pointer; }
+.g-node .root-up circle { fill: var(--ink); stroke: var(--gold); stroke-width: 1.4; }
+.g-node .root-up text { fill: var(--gold); font-size: 12px; font-weight: 700; }
+.g-node .root-up:hover circle { fill: rgba(243, 208, 138, .25); }
+.g-node .sp-ring { pointer-events: none; }
+.g-node .sp-ring rect { fill: var(--ink); stroke: var(--gold); stroke-width: 1.2; }
+.g-node .sp-ring text { fill: var(--gold); font-size: 13px; font-weight: 700; }
+.person-card .attach-kids { display: block; margin: .25rem 0 .1rem; white-space: normal; text-align: start; }

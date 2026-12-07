@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.6.4**
+**Version actuelle : V0.6.6**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -31,7 +31,12 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.6.2 | Bouton « Créer un compte » sur l'accueil + feuille de route du module Y-SNP | ✅ | Bouton doré « Créer un compte » vers l'inscription pour les visiteurs non connectés ; module Y-SNP (phylogénie J-SK1382, lots Y0 → Y7) inscrit dans la roadmap | V0.6.1 |
 | V0.6.3 | Module Y-SNP — lot Y1 : arbre J-SK1382 | ✅ | Schéma `phylo` ; import admin d'un extrait YFull (outil `npm run yfull:extract`, analyse à blanc, réimport sans perte des notes) ; page `/ysnp` : arbre dépliable, recherche par branche ou SNP, fiche de branche (SNP, âges, chemin, source, notes) ; accès par arbre ; choix de l'espace à la connexion | V0.6.2 |
 | V0.6.4 | Arbre — épouses, époux et mères | ✅ | Mariages (`tree.marriage`) : conjoint existant (recherche dans tous les arbres) ou nouvelle personne hors arbre, plusieurs épouses, rang / année / fin ; mère d'un enfant (`mother_id`) parmi les épouses du père ; fiche Père + Mère, enfants groupés par mère ; option « Sans épouses | Avec épouses » (cases des conjoints à côté de la personne, couleur selon le genre) ; contrôles serveur (genres, ancêtres, doublons) | V0.6.3 |
-| V0.6.5 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
+| V0.6.5 | Arbre — parents des conjoints | ✅ | « + Père » / « + Mère » sur la fiche d'un conjoint hors arbre (personne existante ou nouvelle), sans limite de générations ; parents mariés automatiquement ; un père d'un arbre y fait entrer son enfant ; option « Parents des conjoints » (bande au-dessus de la génération) ; Ma lignée pour les personnes hors arbre ; correctif message « Arbre introuvable » du module Y-SNP | V0.6.4 |
+| V0.6.6 | Arbre — accès des membres | ✅ | Membre accepté **et rattaché** à une personne : tout l'arbre en lecture seule, vivants non masqués ; invité ou compte non rattaché : aucun arbre ; première ouverture « À partir de » son arrière-arrière-grand-père, sa fiche sélectionnée et centrée ; case admin « Masquer cette personne aux membres » (`hidden_from_members`) ; rattachement d'une demande déjà approuvée | V0.6.5 |
+| V0.6.7 | Module Y-SNP — vues de l'arbre et édition manuelle des nœuds | ⬜ | Vues graphique (horizontal / vertical, zoom) et frise chronologique (formation, TMRCA) du même arbre ; ajout / modification / déplacement d'un nœud ou d'un SNP par l'admin (branches privées non publiées par YFull), journal ; un réimport YFull ne les écrase pas | V0.6.3 |
+| V0.6.8 | Module Y-SNP — lot Y3 : échantillons (fictifs) | ⬜ | Voir lot Y3 ci-dessous | V0.6.7 |
+| V0.6.9 | Module Y-SNP — lot Y4 : carte | ⬜ | Voir lot Y4 ci-dessous | V0.6.8 |
+| V0.6.10 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
 | V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
 | V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |
 | V0.9.0 | Interface et langues (suite) | ⬜ | Français, anglais, arabe : **faits en V0.5.0**. Reste : chinois et turc (langues du site public) ; e-mails dans la langue du destinataire ; sélecteur d'espace Msaken / YDNA General | V0.5 |

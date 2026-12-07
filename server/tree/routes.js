@@ -32,7 +32,7 @@ tree.get("/tree/families/:slug", async (req, res) => {
   const r = await pool.query(`
     SELECT p.id, p.father_id, p.first_name_ar, p.first_name_lat, p.name_lat_auto, p.family_name_ar, p.family_name_lat,
            p.gender, p.mother_name_ar, p.mother_name_lat, p.birth_year, p.death_year, p.living, p.living_source,
-           p.consent, p.notes, p.legacy_id, p.updated_at, p.updated_by,
+           p.consent, p.notes, p.photo_url, p.legacy_id, p.updated_at, p.updated_by,
            CASE WHEN $2 THEN (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                                WHERE x.person_id = p.id) END AS families
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
@@ -50,6 +50,7 @@ export function personOut(p, admin) {
     familyAr: p.family_name_ar, familyLat: p.family_name_lat,
     motherAr: p.mother_name_ar, motherLat: p.mother_name_lat,
     birthYear: p.birth_year, deathYear: p.death_year, notes: p.notes,
+    photoUrl: p.photo_url || null, sourceId: p.legacy_id === null || p.legacy_id === undefined ? null : Number(p.legacy_id),
   };
   if (admin) Object.assign(out, {
     living: p.living, livingSource: p.living_source, consent: p.consent, nameLatAuto: p.name_lat_auto,

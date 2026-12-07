@@ -304,6 +304,7 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
   - **Supprimer** : seulement une personne **sans enfants** (rattacher d'abord les enfants ailleurs). Le contenu de la fiche est gardé dans `tree.change_log` (action `delete`). ⚠️ Une personne supprimée qui figure encore dans un fichier d'import (même `id` d'origine) serait recréée par un **réimport** de ce fichier.
   - Un **ancêtre commun** à Msaken et El Gazzah est signalé sur la fiche : la modification apparaît dans les deux arbres.
   - **Historique** : créations, modifications (champs changés), suppressions, « décédé + ascendants », avec date et auteur.
+- **Affichage (V0.5.2)** : onglet **Site public** = copie exacte de l'affichage `msaken_tree.html` (fichiers Treant.js du site recopiés dans `web/src/vendor/treant/`, à ne pas modifier) ; boutons **À partir de cette personne** / **Jusqu'à cette personne** au-dessus de la fiche ; **Plein écran** ; vue **Arbre** : **Exporter PNG / SVG** (toutes les branches ouvertes). Cette version ne touche pas aux données des arbres.
 - **Contrôles** : la page `/tree` affiche le nombre de personnes et de fiches masquées ; l'historique d'une fiche est dans `tree.change_log`.
 
 ### 4.3 ter Langues de l'interface

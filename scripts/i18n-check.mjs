@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir, ext) => readdirSync(dir).flatMap(f => {
   const p = join(dir, f);
-  return statSync(p).isDirectory() ? (f === "node_modules" || f === "i18n" ? [] : walk(p, ext)) : ext.test(f) ? [p] : [];
+  return statSync(p).isDirectory() ? (f === "node_modules" || f === "i18n" || f === "vendor" ? [] : walk(p, ext)) : ext.test(f) ? [p] : [];
 });
 const STR = String.raw`"((?:[^"\\\n]|\\.)*)"`;
 const unescape = s => JSON.parse(`"${s}"`);

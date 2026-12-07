@@ -363,3 +363,83 @@ html[dir="rtl"] .kicker, html[dir="rtl"] .eyebrow { letter-spacing: 0; }
 .person-edit .row3 > label.check { grid-column: 1 / -1; }
 .person-edit input, .person-edit select, .person-edit textarea { min-width: 0; width: 100%; box-sizing: border-box; }
 .person-edit label.check input { width: auto; }
+/* ---------- V0.5.2: partial tree, full screen, mobile ---------- */
+.scope-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.scope-actions .btn { margin: 0; }
+.scope-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: -.4rem 0 .8rem;
+  padding: .5rem .8rem; border: 1px solid rgba(243,208,138,.45); background: rgba(243,208,138,.08); border-radius: 12px; }
+.scope-bar .btn { margin: 0; }
+body.no-scroll { overflow: hidden; }
+.tree-stage.full { position: fixed; inset: 0; z-index: 300; overflow: auto; padding: .6rem; background: var(--ink, #071422); }
+.tree-stage.full .tree-toolbar { margin-bottom: .5rem; padding: .5rem .7rem; }
+.tree-stage.full .viz { height: calc(100vh - 150px); max-height: none; }
+.tree-stage.full .viz.sb { height: auto; max-height: calc(100vh - 150px); }
+.tree-stage.full .pub-scroll { max-height: calc(100vh - 140px); }
+.tree-stage.full .tree-box { max-height: calc(100vh - 130px); }
+.tree-stage.full .tree-side { top: 0; }
+
+/* "Site public" view: copy of msaken css/style-tree.css (scoped) — Treant.css is imported by the view */
+.pub-scroll { position: relative; overflow: auto; max-height: 78vh; background: #f9f9f9; -webkit-overflow-scrolling: touch; }
+.pub-tree { width: 99%; margin: 20px auto; padding: 15px; min-height: 300px; overflow: auto; background-color: #f0f8ff;
+  border: 2px solid #007bff; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-family: Arial, sans-serif; font-size: 16px; color: #000; }
+.pub-tree p { margin: 1em 0; }
+.pub-tree .node { width: 80px; height: 60px; padding: 5px; border-radius: 20px; border: 1px solid #999; background: #fff;
+  box-shadow: 2px 2px 5px rgba(0,0,0,.1); text-align: center; font-weight: bold; color: blue; transition: .2s ease; display: flex;
+  align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-sizing: content-box; }
+.pub-tree .node:hover { transform: scale(1.05); background: #e3f2fd; cursor: pointer; }
+.pub-tree .male { border-color: #007bff; background-color: #eaedf0; }
+.pub-tree .female { border-color: #e83e8c; background-color: rgb(239, 233, 234); }
+.pub-tree .node.has-hidden-children { background-color: #fff3b0; border-color: #f4c430; }
+.pub-tree .node.sel { outline: 3px solid #d28e05; outline-offset: 1px; }
+.pub-tree .toggle-btn { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  border: 1px solid #555; background-color: #fff; color: #333; font: bold 14px/20px Arial, sans-serif; text-align: center; cursor: pointer;
+  box-shadow: 1px 1px 3px rgba(0,0,0,.3); z-index: 10; user-select: none; }
+.pub-tree .toggle-btn:hover { background-color: #f0f0f0; }
+.pub-scroll .popup-person { position: absolute; background: #fff; color: #222; border: 1px solid #888; border-radius: 8px; padding: 10px 14px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.25); min-width: 180px; max-width: 280px; z-index: 50; font-family: sans-serif; font-size: 14px; }
+.pub-scroll .popup-person h3 { margin: 0 0 6px 0; font-size: 16px; color: #222; line-height: 1.1; }
+.pub-scroll .popup-person .close-btn { float: right; cursor: pointer; color: #999; }
+.pub-scroll .popup-person .close-btn:hover { color: #000; }
+
+/* Mobile */
+@media (max-width: 760px) {
+  .hide-mobile { display: none !important; }
+  .tree-views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -.2rem; padding-bottom: .2rem; }
+  .tree-views::-webkit-scrollbar { display: none; }
+  .tree-views .tab { flex: none; }
+  .tree-toolbar { padding: .6rem; gap: .5rem; }
+  .tree-search { min-width: 100%; order: 3; }
+  .tree-toolbar .seg-btn { padding: .35rem .6rem; }
+  .viz-tools { gap: .35rem; padding: .45rem .5rem; }
+  .viz-tools .btn-sm { padding: .35rem .6rem; font-size: .82rem; }
+  .viz { height: 62vh; min-height: 360px; }
+  .minimap { display: none; }
+  .viz-hint { display: none; }
+  .tree-page .admin-head { flex-wrap: wrap; gap: .5rem; }
+  .tree-page .admin-head .search { width: 100%; }
+  .tree-page h1 { font-size: 1.6rem; }
+  .pub-scroll { max-height: 66vh; }
+  .tree-side .card { padding: .9rem; }
+  .tree-results { max-height: 50vh; }
+}
+@media (pointer: coarse) {
+  .tree-node .caret { width: 2rem; height: 2rem; }
+  .tree-name { padding: .35rem .55rem; }
+}
+@media (max-width: 760px) {
+  .tree-page.page { padding-block: 1rem; gap: .7rem; }
+  .tree-page .kicker { font-size: .7rem; margin: 0; }
+  .tree-page h1 { font-size: 1.35rem; margin: 0; }
+  .tree-page .admin-head { align-items: center; }
+  .tree-page .admin-head .search { padding: .4rem .7rem; }
+  .tree-views { margin-bottom: 0; }
+  .tree-views .tab { padding: .5rem .7rem; font-size: .85rem; }
+  .tree-toolbar { margin-bottom: .2rem; }
+  .tree-toolbar .seg { flex: 1; }
+  .tree-toolbar .seg-btn { flex: 1; font-size: .82rem; }
+  .full-btn .btn-label { display: none; }
+  .full-btn { font-size: 1.1rem; padding: .25rem .7rem; }
+  .tree-stage.full .tree-toolbar .tree-search { display: none; }
+  .tree-stage.full .viz { height: calc(100vh - 130px); min-height: 0; }
+  .tree-stage.full .pub-scroll { max-height: calc(100vh - 120px); }
+}

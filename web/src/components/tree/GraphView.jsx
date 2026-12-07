@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
-import { toHierarchy, lines, clip, lineageIds, GENDER, GOLD } from "../../lib/treeviz.js";
+import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors } from "../../lib/tree.js";
 
 // View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
-const W = 176, GAP_DEPTH = 64, GAP_BREADTH = 14, DUR = 450;
+// Compact layout (V0.5.2): narrow gaps between lines and generations; touch screens get bigger +/− buttons
+const W = 160, GAP_DEPTH = 40, GAP_BREADTH = 6, DUR = 450;
+const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
-export default function GraphView({ t, family, script, selected, onSelect, focus }) {
+export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
-  const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || "h");
+  const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
   const [, force] = useState(0);
 
   // expanded set: roots open on first display; kept when the data changes after an edit (same family)
   if (!state.current || state.current.family !== family?.slug) {
-    const expanded = new Set(t.roots.map(r => r.id));
+    // openAll: partial tree "up to a person" (a single line) is shown entirely
+    const expanded = new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
     state.current = { t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
     state.current.t = t;
@@ -39,7 +42,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const H = script === "both" ? 48 : 36;
+  const H = script === "both" ? 42 : 30;
   const rtl = script === "ar";
 
   function layout() {
@@ -92,7 +95,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const all = enter.merge(N);
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
       .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked);
-    all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 10);
+    all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 8);
     all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + 6).attr("width", 4).attr("height", H - 12).attr("rx", 2)
       .attr("fill", d => (d.data.virtual ? GOLD : d.data.masked ? "#56677a" : GENDER[d.data.gender] || "#56677a"));
     all.select("g.txt").each(function (d) {
@@ -102,19 +105,20 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       ls.forEach((s, i) => {
         const ar = /[؀-ۿ]/.test(s);
         g.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
-          .attr("y", ls.length === 2 ? (i === 0 ? -5 : 13) : 5).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
+          .attr("y", ls.length === 2 ? (i === 0 ? -4 : 12) : 5).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
       });
       if (count) g.append("text").attr("class", "t-count").attr("text-anchor", rtl ? "start" : "end")
-        .attr("x", rtl ? -W / 2 + 8 : W / 2 - 8).attr("y", -H / 2 + 11).text(count);
+        .attr("x", rtl ? -W / 2 + 7 : W / 2 - 7).attr("y", -H / 2 + 10).text(count);
     });
     all.select("g.tog").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
       if (d.data.virtual || !t.children.has(d.data.id)) return;
       const open = st.expanded.has(d.data.id);
-      const [x, y] = orient === "h" ? [(rtl ? -1 : 1) * (W / 2 + 11), 0] : [0, H / 2 + 11];
+      const R = TOUCH ? 12 : 8;
+      const [x, y] = orient === "h" ? [(rtl ? -1 : 1) * (W / 2 + R + 2), 0] : [0, H / 2 + R + 2];
       g.attr("transform", `translate(${x},${y})`).style("cursor", "pointer")
         .on("click", e => { e.stopPropagation(); toggle(d.data.id); });
-      g.append("circle").attr("r", 9);
+      g.append("circle").attr("r", R);
       g.append("text").attr("text-anchor", "middle").attr("y", 4).text(open ? "−" : "+");
     });
     all.transition().duration(DUR).style("opacity", 1).attr("transform", d => `translate(${d.sx},${d.sy})`);
@@ -169,7 +173,10 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   useEffect(() => { const id = setTimeout(() => fit(true), 60); return () => clearTimeout(id); }, [family?.slug, orient]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // focus request (search, link in the person card): open the path, then centre on the person
+  const firstFocus = useRef(true);
   useEffect(() => {
+    // a partial line "up to a person" is framed whole (fit), not centred on the person
+    if (firstFocus.current) { firstFocus.current = false; if (openAll) return; }
     if (!focus?.id) return;
     const p = t.byId.get(focus.id);
     if (!p) return;
@@ -190,10 +197,18 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     if (!r || !st.nodes?.length) return;
     const xs = st.nodes.map(d => d.sx), ys = st.nodes.map(d => d.sy);
     const [x0, x1, y0, y1] = [Math.min(...xs) - W, Math.max(...xs) + W, Math.min(...ys) - H, Math.max(...ys) + H];
-    const k = Math.max(0.3, Math.min(1.1, 0.95 * Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
+    const k = Math.max(0.15, Math.min(1.1, 0.95 * Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
     select(svgRef.current).transition().duration(instant === true ? 0 : 750).call(st.zoom.transform,
       zoomIdentity.translate(r.width / 2 - ((x0 + x1) / 2) * k, r.height / 2 - ((y0 + y1) / 2) * k).scale(k));
   }
+
+  // whole open tree (not only the visible part); living persons stay anonymous as on screen
+  const exportImage = format => {
+    const safe = s => String(s || "").replace(/[^\w-]+/g, "_");
+    const root = t.roots[0], name = safe(family?.nameLat || family?.slug || "arbre");
+    const base = root && t.roots.length === 1 ? `${name}-${safe(root.nameLat)}` : name;
+    exportView(svgRef.current, `${base}.${format}`, format);
+  };
 
   return (
     <div className="viz-wrap">
@@ -206,6 +221,8 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
         <button className="btn btn-ghost btn-sm" onClick={collapse}>{tt("Replier")}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => fit()}>{tt("Tout voir")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => center(selected)}>{tt("Centrer la sélection")}</button>}
+        <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")} title={tt("Image de toutes les branches ouvertes")}>{tt("Exporter PNG")}</button>
+        <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>
       </div>
       <svg ref={svgRef} className="viz graph" role="img" aria-label={tt("Arbre généalogique interactif")}>
         <g data-zoom=""><g className="links" /><g className="nodes" /></g>

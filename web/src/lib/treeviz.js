@@ -153,6 +153,44 @@ export function downloadPng(svg, filename, scale = 2) {
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(serialize(svg));
 }
+/**
+ * Export of an interactive view (styled by CSS, zoomed): the WHOLE drawn content (not only the visible part),
+ * with the computed styles inlined so the image looks like the screen. format: "png" | "svg".
+ */
+const STYLE_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "direction", "display", "visibility"];
+export function exportView(svg, filename, format = "png", background = SURFACE) {
+  const g = svg.querySelector("g[data-zoom]") || svg;
+  const box = g.getBBox();
+  const pad = 24, w = Math.ceil(box.width + 2 * pad), h = Math.ceil(box.height + 2 * pad);
+  const clone = svg.cloneNode(true);
+  const src = [svg, ...svg.querySelectorAll("*")], dst = [clone, ...clone.querySelectorAll("*")];
+  src.forEach((el, i) => {
+    const cs = getComputedStyle(el);
+    dst[i].setAttribute("style", STYLE_PROPS.map(p => `${p}:${cs.getPropertyValue(p)}`).join(";") + ";filter:none;transition:none");
+  });
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("viewBox", `${box.x - pad} ${box.y - pad} ${w} ${h}`);
+  clone.setAttribute("width", w); clone.setAttribute("height", h);
+  clone.removeAttribute("class");
+  clone.querySelector("g[data-zoom]")?.removeAttribute("transform");
+  const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  Object.entries({ x: box.x - pad, y: box.y - pad, width: w, height: h, fill: background }).forEach(([k, v]) => bg.setAttribute(k, v));
+  clone.insertBefore(bg, clone.firstChild);
+  const text = new XMLSerializer().serializeToString(clone);
+  if (format === "svg") return trigger(URL.createObjectURL(new Blob([text], { type: "image/svg+xml;charset=utf-8" })), filename);
+  // browsers cap canvas size (~16k px a side, ~250 M pixels): scale down very large trees
+  const scale = Math.min(2, 16000 / Math.max(w, h), Math.sqrt(2.4e8 / (w * h)));
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => trigger(URL.createObjectURL(b), filename), "image/png");
+  };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+}
+
 function serialize(svg) {
   const clone = svg.cloneNode(true);
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
@@ -12,10 +12,12 @@ const SunburstView = lazy(() => import("../components/tree/SunburstView.jsx"));
 const LineageView = lazy(() => import("../components/tree/LineageView.jsx"));
 const PosterView = lazy(() => import("../components/tree/PosterView.jsx"));
 const GalaxyView = lazy(() => import("../components/tree/GalaxyView.jsx"));
+const PublicView = lazy(() => import("../components/tree/PublicView.jsx"));
 
 const SCRIPTS = [{ id: "ar", label: "عربي" }, { id: "lat", label: "Latin" }, { id: "both", label: "عربي + Latin" }];
 const VIEWS = [
   { id: "graph", label: "Arbre" },
+  { id: "public", label: "Site public" },
   { id: "sunburst", label: "Éventail" },
   { id: "lineage", label: "Ma lignée" },
   { id: "poster", label: "Poster" },
@@ -37,6 +39,9 @@ export default function Tree() {
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === localStorage.getItem("tree.view")) ? localStorage.getItem("tree.view") : "graph"));
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
+  const [scope, setScope] = useState(null);       // { mode: "from" | "to", id }: show from / up to a person
+  const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
+  const stageRef = useRef(null);
   const slug = params.get("f") || families?.[0]?.slug;
   useEffect(() => { localStorage.setItem("tree.view", view); }, [view]);
 
@@ -44,7 +49,7 @@ export default function Tree() {
 
   useEffect(() => {
     if (!slug) return;
-    setData(null); setSelected(null); setError("");
+    setData(null); setSelected(null); setError(""); setScope(null);
     api(`/api/tree/families/${encodeURIComponent(slug)}`)
       .then(d => {
         setData(d);
@@ -61,6 +66,38 @@ export default function Tree() {
   useEffect(() => { localStorage.setItem("tree.script", script); }, [script]);
 
   const t = useMemo(() => (data ? buildTree(data.persons) : null), [data]);
+  // Tree actually displayed: whole family, or the descendants of a person ("from"), or his line of ancestors ("to")
+  const scopePerson = scope && t?.byId.get(scope.id);
+  const tv = useMemo(() => {
+    if (!t || !scopePerson) return t;
+    const keep = new Set([scopePerson.id]);
+    if (scope.mode === "from") {
+      const stack = [scopePerson];
+      while (stack.length) for (const c of t.children.get(stack.pop().id) || []) { keep.add(c.id); stack.push(c); }
+    } else for (const a of ancestors(t.byId, scopePerson)) keep.add(a.id);
+    return buildTree(data.persons.filter(p => keep.has(p.id)));
+  }, [t, scopePerson, scope?.mode, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const viewKey = scopePerson ? `${scope.mode}-${scope.id}` : "all";
+
+  // list view: open the partial tree (whole line of ancestors, or the first generations below the person)
+  useEffect(() => {
+    if (!scopePerson || !tv) return;
+    setExpanded(e => { const n = new Set(e); for (const id of tv.children.keys()) if (scope.mode === "to" || id === scopePerson.id) n.add(id); return n; });
+  }, [viewKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!full) return;
+    const onKey = e => { if (e.key === "Escape") setFull(false); };
+    const onFs = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("keydown", onKey); document.addEventListener("fullscreenchange", onFs);
+    document.body.classList.add("no-scroll");
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); document.body.classList.remove("no-scroll"); };
+  }, [full]);
+  const toggleFull = () => {
+    if (full) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false); return; }
+    setFull(true);
+    stageRef.current?.requestFullscreen?.().catch(() => {});   // iPhone: no element full screen → CSS overlay only
+  };
 
   const results = useMemo(() => {
     const q = searchKey(query.trim());
@@ -69,6 +106,7 @@ export default function Tree() {
   }, [query, t, data]);
 
   const focus = p => {
+    if (tv && !tv.byId.has(p.id)) setScope(null);     // person outside the partial view: back to the whole tree
     const open = new Set(expanded);
     for (const a of ancestors(t.byId, p)) open.add(a.id);
     setExpanded(open);
@@ -117,6 +155,14 @@ export default function Tree() {
   }
 
   const sel = selected && t?.byId.get(selected);
+  const scopeBtns = sel && (
+    <div className="scope-actions">
+      <button className="btn btn-ghost btn-sm" onClick={() => setScope({ mode: "from", id: sel.id })} disabled={!t.children.has(sel.id)}
+        title={tt("Afficher cette personne et toute sa descendance")}>↧ {tt("À partir de cette personne")}</button>
+      <button className="btn btn-ghost btn-sm" onClick={() => setScope({ mode: "to", id: sel.id })} disabled={!ancestors(t.byId, sel).length}
+        title={tt("Afficher la lignée des ancêtres jusqu’à cette personne")}>↥ {tt("Jusqu’à cette personne")}</button>
+    </div>
+  );
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
@@ -145,6 +191,7 @@ export default function Tree() {
         ))}
       </div>
 
+      <div ref={stageRef} className={full ? "tree-stage full" : "tree-stage"}>
       <div className="tree-toolbar card">
         <div className="seg" role="group" aria-label={tt("Écriture des noms")}>
           {SCRIPTS.map(s => <button key={s.id} className={script === s.id ? "seg-btn active" : "seg-btn"} onClick={() => setScript(s.id)}>{s.label}</button>)}
@@ -162,6 +209,8 @@ export default function Tree() {
             </ul>
           )}
         </div>
+        <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
+          {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         {view === "list" && (
           <div className="actions">
             <button className="btn btn-ghost btn-sm" onClick={collapse} disabled={!t}>{tt("Replier")}</button>
@@ -170,29 +219,37 @@ export default function Tree() {
         )}
       </div>
 
+      {scopePerson && (
+        <div className="scope-bar" role="status">
+          <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? tt("Descendance de") : tt("Lignée jusqu’à")} <bdi dir={script === "ar" ? "rtl" : "auto"}><b>{lineage(t.byId, scopePerson, script === "ar" ? "ar" : "lat", 3)}</b></bdi>
+            {" · "}{tt("{{n}} personnes", { n: tv.byId.size })}</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => setScope(null)}>{tt("Arbre complet")}</button>
+        </div>
+      )}
       {notice && <p className="success small" role="status">{notice}</p>}
 
       {!t ? <p className="muted">{tt("Chargement de l’arbre…")}</p> : view !== "list" ? (
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
-              {view === "sunburst" && <SunburstView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView key={viewKey} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "sunburst" && <SunburstView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "poster" && <PosterView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "galaxy" && <GalaxyView t={t} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "poster" && <PosterView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "public" && <PublicView key={viewKey} openAll={scope?.mode === "to"} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "galaxy" && <GalaxyView key={viewKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
             </Suspense></ViewBoundary>
           </div>
-          <aside className="tree-side">{card}</aside>
+          <aside className="tree-side">{scopeBtns}{card}</aside>
         </div>
       ) : (
         <div className="tree-layout">
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
             <p className="muted small">{tt("{{n}} personnes · {{m}} masquées (personnes vivantes sans consentement)", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
-              {t.roots.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
+              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
             </ul>
-            {t.loose.length > 0 && (
+            {!scopePerson && t.loose.length > 0 && (
               <details className="tree-loose">
                 <summary>{tt("{{n}} personnes non rattachées (père absent des données)", { n: t.loose.length })}</summary>
                 <ul className="tree-list">
@@ -201,9 +258,10 @@ export default function Tree() {
               </details>
             )}
           </div>
-          <aside className="tree-side">{card}</aside>
+          <aside className="tree-side">{scopeBtns}{card}</aside>
         </div>
       )}
+      </div>
     </section>
   );
 }

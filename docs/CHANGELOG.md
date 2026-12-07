@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.2] — 2026-12-07
+
+### Ajouté
+- Onglet **« Site public »** de la page Arbre : affichage **identique** à `msaken_tree.html` du site public — même bibliothèque (copie exacte de Treant.js 1.0 utilisée par le site, `web/src/vendor/treant/`), mêmes réglages, mêmes cases bleu/rose, cases jaunes pour les personnes repliées, boutons **+ / −** (au départ seuls la racine et ses enfants sont visibles, état mémorisé), même fenêtre au clic (nom, ID, رجل/امرأة, الأب, الجدّ, commentaire, photo). En plus : le clic ouvre la fiche (édition pour l'admin), la recherche déplie et centre la personne, **Replier** / **Tout déplier**. Les photos pointent vers le dossier `msaken/img/` (sur le site public, le lien `/img/…` ne les trouve pas).
+- **À partir de cette personne** / **Jusqu'à cette personne** (boutons au-dessus de la fiche) : afficher seulement la descendance d'une personne, ou la lignée de ses ancêtres jusqu'à elle, dans toutes les vues ; bandeau avec le nombre de personnes et **Arbre complet** pour revenir.
+- **Plein écran** (bouton dans la barre de l'arbre ; Échap pour sortir ; sur iPhone, l'arbre occupe toute la page).
+- **Export de la vue Arbre** en **PNG** et **SVG** : toutes les branches ouvertes (pas seulement la partie visible), couleurs de l'écran, personnes vivantes anonymes comme à l'écran.
+
+### Modifié
+- Vue **Arbre** plus **compacte** sur ordinateur (cases et espaces entre lignes et générations réduits).
+- **Mobile** : en-tête de la page arbre resserré, onglets défilants, recherche sur toute la largeur, bouton plein écran en icône, mini-carte et aide masquées, boutons + / − plus grands au toucher, arbre en **vertical** par défaut sur téléphone.
+- API de l'arbre : la fiche transmet aussi la photo et l'identifiant d'origine (affichés dans la fenêtre « Site public »). Aucune donnée d'arbre n'est insérée ni modifiée par cette version.
+
 ## [0.5.1] — 2026-12-07
 
 ### Corrigé

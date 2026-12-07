@@ -7,6 +7,7 @@ import { getGmailConfig } from "./settings.js";
 import { sendMail, describeMailError } from "./mailer.js";
 import { signupAdminEmail, signupDecisionEmail } from "./emails.js";
 import { clientIp } from "./client-ip.js";
+import { setPhyloRoles } from "./phylo/routes.js";
 
 // V0.6.0 — Open sign-up with a lineage form, validated by an admin.
 //   1. Anyone fills the form (name, e-mail, password, language, family, father, grandfather… as far as known).
@@ -330,6 +331,11 @@ async function decide(req, res, fn) {
 
 signupAdmin.post("/signups/:id/approve", (req, res) => decide(req, res, async (db, r) => {
   const mode = req.body?.mode;
+  // V0.6.10: haplogroup (Y-SNP) trees chosen at validation, for a guest as for a linked member: reader or contributor
+  if (req.body?.phylo != null) {
+    const err = await setPhyloRoles(db, r.user_id, req.body.phylo, req.user.email);
+    if (err) return err;
+  }
   if (mode === "guest") {
     await db.query(`UPDATE signup_request SET status = 'approved', decision = 'guest', decided_by = $1, decided_at = now() WHERE id = $2`, [req.user.email, r.id]);
     await db.query(`UPDATE "user" SET status = 'approved', "updatedAt" = now() WHERE id = $1`, [r.user_id]);

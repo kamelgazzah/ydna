@@ -91,6 +91,9 @@ export async function migratePhylo() {
     ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS manual_parent BOOLEAN NOT NULL DEFAULT false;
     ALTER TABLE phylo.snp ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT false;
 
+    -- V0.6.10: role of a member in a haplogroup tree: reader (read only) or contributor (edits branches, SNPs, notes)
+    ALTER TABLE phylo.member_access ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'reader';
+
     -- V0.6.9 (lot Y3 early): persons attached to a branch. GENETIC DATA (GDPR art. 9): the routes are locked in
     -- production until the compliance lot (V0.11); fictitious persons only in development.
     CREATE TABLE IF NOT EXISTS phylo.sample (

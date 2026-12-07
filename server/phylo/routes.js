@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { requireUser, requireAdmin } from "../roles.js";
 import { parseExtract, analyse, commitImport } from "./importer.js";
 import { config } from "../config.js";
+import { YFULL_RAW, extractSubtree } from "./yfull-extract.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -10,7 +11,8 @@ async function treesFor(user) {
   const r = await pool.query(`
     SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.title, t.source, t.source_version AS version, t.license,
            t.license_url AS "licenseUrl", t.source_url AS "sourceUrl", t.repo_url AS "repoUrl", t.imported_at AS "importedAt",
-           (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes
+           (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes,
+           CASE WHEN $1 THEN 'admin' ELSE (SELECT m.role FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2) END AS role
       FROM phylo.tree t
      WHERE $1 OR EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2)
      ORDER BY t.root_name`, [isAdmin(user), user.id]);
@@ -59,7 +61,8 @@ phylo.get("/phylo/trees/:slug", async (req, res) => {
     }
     for (const n of r.rows) n.samples = byNode.get(n.id) || [];
   }
-  res.json({ tree, admin, nodes: r.rows, ...(admin ? { samplesEnabled: config.phyloSamples } : {}) });
+  // V0.6.10: canEdit = admin or contributor of this tree (reader: read only)
+  res.json({ tree, admin, canEdit: admin || tree.role === "contributor", nodes: r.rows, ...(admin ? { samplesEnabled: config.phyloSamples } : {}) });
 });
 
 const SAMPLE_SELECT = `
@@ -97,7 +100,7 @@ phyloAdmin.get("/admin/phylo/overview", async (_req, res) => {
              (SELECT count(*)::int FROM phylo.sample s WHERE s.tree_id = t.id) AS samples
         FROM phylo.tree t LEFT JOIN phylo.node n ON n.tree_id = t.id GROUP BY t.id ORDER BY t.root_name`),
     pool.query(`
-      SELECT m.user_id AS "userId", u.email, u.name, m.tree_id AS "treeId", t.root_name AS root,
+      SELECT m.user_id AS "userId", u.email, u.name, m.tree_id AS "treeId", t.root_name AS root, m.role,
              m.granted_by AS "grantedBy", m.granted_at AS "grantedAt"
         FROM phylo.member_access m JOIN "user" u ON u.id = m.user_id JOIN phylo.tree t ON t.id = m.tree_id
        ORDER BY m.granted_at DESC`),
@@ -114,26 +117,29 @@ phyloAdmin.post("/admin/phylo/access", async (req, res) => {
   const ok = await pool.query(`SELECT (SELECT 1 FROM "user" WHERE id = $1) AS u, (SELECT 1 FROM phylo.tree WHERE id = $2) AS t`,
                               [String(userId || ""), Number(treeId) || 0]);
   if (!ok.rows[0].u || !ok.rows[0].t) return res.status(400).json({ error: "Compte ou arbre introuvable" });
-  await pool.query(`INSERT INTO phylo.member_access (user_id, tree_id, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-                   [userId, Number(treeId), req.user.email]);
+  await setPhyloRoles(pool, userId, [{ treeId: Number(treeId), role: ROLES.includes(req.body?.role) ? req.body.role : "reader" }], req.user.email);
   res.status(201).json({ ok: true });
+});
+
+// V0.6.10 — haplogroup trees and the role of one account in each (validation of a sign-up request, member access)
+phyloAdmin.get("/admin/phylo/users/:userId/roles", async (req, res) => {
+  const r = await pool.query(`
+    SELECT t.id AS "treeId", t.root_name AS root, t.slug, (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes,
+           coalesce((SELECT m.role FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $1), 'none') AS role
+      FROM phylo.tree t ORDER BY t.root_name`, [req.params.userId]);
+  res.json({ trees: r.rows });
+});
+
+phyloAdmin.put("/admin/phylo/users/:userId/roles", async (req, res) => {
+  if (!(await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [req.params.userId])).rowCount) return res.status(404).json({ error: "Compte introuvable" });
+  const out = await setPhyloRoles(pool, req.params.userId, req.body?.roles, req.user.email);
+  if (out?.error) return res.status(400).json(out);
+  res.json({ ok: true });
 });
 
 phyloAdmin.delete("/admin/phylo/access/:userId/:treeId", async (req, res) => {
   await pool.query(`DELETE FROM phylo.member_access WHERE user_id = $1 AND tree_id = $2`, [req.params.userId, Number(req.params.treeId) || 0]);
   res.json({ ok: true });
-});
-
-phyloAdmin.put("/admin/phylo/nodes/:id/notes", async (req, res) => {
-  const notes = String(req.body?.notes ?? "").trim();
-  if (notes.length > 5000) return res.status(400).json({ error: "Notes trop longues (5 000 caractères maximum)" });
-  const r = await pool.query(`
-    UPDATE phylo.node n SET notes = $2, updated_at = now(), updated_by = $3 FROM phylo.node old
-     WHERE n.id = $1 AND old.id = n.id RETURNING n.id, n.tree_id, old.notes AS before`, [Number(req.params.id) || 0, notes || null, req.user.email]);
-  if (!r.rowCount) return res.status(404).json({ error: "Nœud introuvable" });
-  await pool.query(`INSERT INTO phylo.change_log (tree_id, node_id, action, changes, user_email) VALUES ($1, $2, 'notes', $3, $4)`,
-                   [r.rows[0].tree_id, r.rows[0].id, { before: r.rows[0].before, after: notes || null }, req.user.email]);
-  res.json({ ok: true, notes: notes || null });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -142,6 +148,22 @@ phyloAdmin.put("/admin/phylo/nodes/:id/notes", async (req, res) => {
 // wins), and a source branch moved by hand stays under the parent the admin chose (manual_parent).
 // ---------------------------------------------------------------------------------------------------------------
 const NODE_PHRASE = "supprimer cette branche";
+const ROLES = ["reader", "contributor"];
+
+/** V0.6.10 — sets the role of an account in haplogroup trees: roles = [{ treeId, role: reader | contributor | none }] */
+export async function setPhyloRoles(db, userId, roles, by) {
+  if (!Array.isArray(roles)) return { error: "Liste des arbres invalide" };
+  for (const x of roles) {
+    const treeId = Number(x?.treeId) || 0, role = x?.role;
+    if (role !== "none" && !ROLES.includes(role)) return { error: "Rôle invalide" };
+    if (!(await db.query(`SELECT 1 FROM phylo.tree WHERE id = $1`, [treeId])).rowCount) return { error: "Arbre introuvable" };
+    if (role === "none") await db.query(`DELETE FROM phylo.member_access WHERE user_id = $1 AND tree_id = $2`, [userId, treeId]);
+    else await db.query(`INSERT INTO phylo.member_access (user_id, tree_id, granted_by, role) VALUES ($1, $2, $3, $4)
+                          ON CONFLICT (user_id, tree_id) DO UPDATE SET role = EXCLUDED.role, granted_by = EXCLUDED.granted_by, granted_at = now()`,
+                         [userId, treeId, by, role]);
+  }
+  return null;
+}
 const phrase = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}*._\-]{0,59}$/u;
 const SNP_RE = /^[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}$/u;
@@ -208,6 +230,13 @@ async function getNode(db, id) {
   return n;
 }
 
+/** V0.6.10: the admin, or a contributor of this tree */
+async function mayEdit(db, user, treeId) {
+  if (isAdmin(user)) return;
+  const r = await db.query(`SELECT 1 FROM phylo.member_access WHERE user_id = $1 AND tree_id = $2 AND role = 'contributor'`, [user.id, treeId]);
+  if (!r.rowCount) throw new Bad(403, "Vous n’êtes pas contributeur de cet arbre");
+}
+
 /** SNP names already used in the tree (a SNP belongs to one branch only) */
 async function snpClash(db, treeId, snps) {
   if (!snps.length) return;
@@ -225,8 +254,9 @@ const insertSnps = (db, treeId, nodeId, snps) => Promise.all(snps.map(s =>
   db.query(`INSERT INTO phylo.snp (tree_id, node_id, name, aliases, manual) VALUES ($1, $2, $3, $4, true)`, [treeId, nodeId, s.name, s.aliases])));
 
 /** POST /api/admin/phylo/nodes/:id/children — new branch (manual) under :id */
-phyloAdmin.post("/admin/phylo/nodes/:id/children", tx(async (db, req, res) => {
+phylo.post("/phylo/nodes/:id/children", tx(async (db, req, res) => {
   const parent = await getNode(db, req.params.id), b = req.body || {};
+  await mayEdit(db, req.user, parent.tree_id);
   const name = cleanName(b.name), snps = parseSnps(b.snps), ages = parseAges(b);
   const notes = String(b.notes ?? "").trim().slice(0, 5000) || null;
   await nameClash(db, parent.tree_id, name);
@@ -242,8 +272,9 @@ phyloAdmin.post("/admin/phylo/nodes/:id/children", tx(async (db, req, res) => {
 }));
 
 /** PATCH /api/admin/phylo/nodes/:id — name and ages (manual branches only), parent (any branch, no loop) */
-phyloAdmin.patch("/admin/phylo/nodes/:id", tx(async (db, req) => {
+phylo.patch("/phylo/nodes/:id", tx(async (db, req) => {
   const n = await getNode(db, req.params.id), b = req.body || {};
+  await mayEdit(db, req.user, n.tree_id);
   const set = {}, before = {}, after = {};
   if ("name" in b || AGES.some(k => k in b)) {
     if (!n.manual) throw new Bad(400, "Le nom et les âges d’une branche de la source ne se modifient pas (ils viennent de l’import) ; seules les notes et la position le peuvent");
@@ -282,8 +313,10 @@ phyloAdmin.patch("/admin/phylo/nodes/:id", tx(async (db, req) => {
 }));
 
 /** POST /api/admin/phylo/nodes/:id/snps — add SNPs by hand ("A/alias, B") */
-phyloAdmin.post("/admin/phylo/nodes/:id/snps", tx(async (db, req, res) => {
-  const n = await getNode(db, req.params.id), snps = parseSnps(req.body?.snps);
+phylo.post("/phylo/nodes/:id/snps", tx(async (db, req, res) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const snps = parseSnps(req.body?.snps);
   if (!snps.length) throw new Bad(400, "Aucun SNP indiqué");
   await snpClash(db, n.tree_id, snps);
   await insertSnps(db, n.tree_id, n.id, snps);
@@ -293,9 +326,10 @@ phyloAdmin.post("/admin/phylo/nodes/:id/snps", tx(async (db, req, res) => {
 }));
 
 /** DELETE /api/admin/phylo/snps/:id — only a SNP added by hand */
-phyloAdmin.delete("/admin/phylo/snps/:id", tx(async (db, req) => {
+phylo.delete("/phylo/snps/:id", tx(async (db, req) => {
   const s = (await db.query(`SELECT s.*, n.name AS node FROM phylo.snp s JOIN phylo.node n ON n.id = s.node_id WHERE s.id = $1`, [Number(req.params.id) || 0])).rows[0];
   if (!s) throw new Bad(404, "SNP introuvable");
+  await mayEdit(db, req.user, s.tree_id);
   if (!s.manual) throw new Bad(400, "Seuls les SNP ajoutés à la main se retirent (ceux de la source reviennent à chaque import)");
   await db.query(`DELETE FROM phylo.snp WHERE id = $1`, [s.id]);
   await log(db, s.tree_id, s.node_id, "snp-remove", { name: s.node, snp: s.name, aliases: s.aliases }, req.user.email);
@@ -320,12 +354,25 @@ phyloAdmin.delete("/admin/phylo/nodes/:id", tx(async (db, req) => {
   return { ok: true, parentId: n.parent_id, comesBack: !n.manual };
 }));
 
-/** GET /api/admin/phylo/nodes/:id/history */
-phyloAdmin.get("/admin/phylo/nodes/:id/history", async (req, res) => {
-  const r = await pool.query(`SELECT id, action, changes, user_email AS "user", at FROM phylo.change_log WHERE node_id = $1 ORDER BY at DESC, id DESC LIMIT 100`,
-                             [Number(req.params.id) || 0]);
-  res.json({ history: r.rows });
-});
+/** PUT /api/phylo/nodes/:id/notes (admin or contributor) */
+phylo.put("/phylo/nodes/:id/notes", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const notes = String(req.body?.notes ?? "").trim();
+  if (notes.length > 5000) throw new Bad(400, "Notes trop longues (5 000 caractères maximum)");
+  await db.query(`UPDATE phylo.node SET notes = $2, updated_at = now(), updated_by = $3 WHERE id = $1`, [n.id, notes || null, req.user.email]);
+  await log(db, n.tree_id, n.id, "notes", { before: n.notes, after: notes || null }, req.user.email);
+  return { ok: true, notes: notes || null };
+}));
+
+/** GET /api/phylo/nodes/:id/history (admin or contributor) */
+phylo.get("/phylo/nodes/:id/history", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const r = await db.query(`SELECT id, action, changes, user_email AS "user", at FROM phylo.change_log WHERE node_id = $1 ORDER BY at DESC, id DESC LIMIT 100`,
+                             [n.id]);
+  return { history: r.rows };
+}));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Persons attached to a branch ("samples"). GENETIC DATA (GDPR art. 9): locked unless config.phyloSamples
@@ -398,3 +445,60 @@ phyloAdmin.delete("/admin/phylo/trees/:id", tx(async (db, req) => {
   await db.query(`DELETE FROM phylo.tree WHERE id = $1`, [t.id]);
   return { ok: true, deleted: c };
 }));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.6.11 — import directly from YFull: the server downloads the current YFull YTree from GitHub (CC BY 4.0,
+// about 15 MB), keeps the requested haplogroup subtree (names, SNPs, ages only: server/phylo/yfull-extract.js),
+// then analyses / imports it like an uploaded extract. The extract (small) is kept in memory 30 minutes, so that
+// « 2. Importer » imports exactly what « 1. Analyser » showed without downloading again.
+// ---------------------------------------------------------------------------------------------------------------
+const yfullCache = new Map();          // ROOT → { version, extract, at }
+let yfullDownload = null;              // one download at a time
+const YFULL_MAX = 80 * 1024 * 1024;
+
+async function yfullGet(path, asJson) {
+  const r = await fetch(`${YFULL_RAW}/${path}`, { signal: AbortSignal.timeout(120_000), headers: { "user-agent": "ydna-app" } });
+  if (!r.ok) throw new Bad(502, `YFull (GitHub) a répondu ${r.status} pour ${path}`);
+  const len = Number(r.headers.get("content-length") || 0);
+  if (len > YFULL_MAX) throw new Bad(502, "Fichier YFull trop volumineux");
+  const text = await r.text();
+  if (text.length > YFULL_MAX) throw new Bad(502, "Fichier YFull trop volumineux");
+  if (!asJson) return text.trim();
+  try { return JSON.parse(text); } catch { throw new Bad(502, "Fichier YFull illisible"); }
+}
+
+async function yfullExtract(rootId, reuse) {
+  const key = rootId.toUpperCase(), hit = yfullCache.get(key);
+  if (reuse && hit && Date.now() - hit.at < 30 * 60_000) return hit;
+  const version = (await yfullGet("current_version.txt", false)).slice(0, 40);
+  if (hit && hit.version === version && Date.now() - hit.at < 6 * 3600_000) { hit.at = Date.now(); return hit; }
+  if (!yfullDownload) yfullDownload = yfullGet("current_tree.json", true).finally(() => { yfullDownload = null; });
+  const tree = await yfullDownload;
+  let out;
+  try { out = extractSubtree(tree, rootId, version); } catch (e) { throw new Bad(404, e.message); }
+  const entry = { version, extract: out.extract, dropped: out.dropped, at: Date.now() };
+  yfullCache.set(out.extract.root.toUpperCase(), entry);
+  if (out.extract.root.toUpperCase() !== key) yfullCache.set(key, entry);
+  return entry;
+}
+
+/** POST /api/admin/phylo/import-yfull { root: "J-SK1382", commit } — commit=false → preview only */
+phyloAdmin.post("/admin/phylo/import-yfull", async (req, res) => {
+  const rootId = String(req.body?.root || "").trim();
+  if (!/^[A-Za-z0-9][\w\-*~.+/]{0,79}$/.test(rootId)) return res.status(400).json({ error: "Nom d’haplogroupe invalide (ex. J-SK1382)" });
+  try {
+    const { extract, version, dropped } = await yfullExtract(rootId, Boolean(req.body?.commit));
+    const parsed = parseExtract(extract);
+    if (parsed.errors.length) return res.status(400).json({ error: "Extrait refusé", errors: parsed.errors.slice(0, 30) });
+    const preview = { ...(await analyse(parsed)), dropped };
+    if (!req.body?.commit) return res.json({ preview, version });
+    const result = await commitImport(parsed, { filename: `YFull direct : ${extract.root}`, stats: preview, userEmail: req.user.email });
+    yfullCache.delete(extract.root.toUpperCase()); yfullCache.delete(rootId.toUpperCase());
+    res.json({ preview, version, ...result });
+  } catch (e) {
+    if (e instanceof Bad) return res.status(e.status).json({ error: e.message });
+    if (e?.name === "TimeoutError" || e?.name === "AbortError") return res.status(504).json({ error: "YFull (GitHub) ne répond pas : réessayez plus tard" });
+    if (e?.cause || e?.name === "TypeError") return res.status(502).json({ error: "Téléchargement depuis YFull (GitHub) impossible" });
+    throw e;
+  }
+});

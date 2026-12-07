@@ -7,6 +7,24 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.11] — 2026-12-07
+
+### Ajouté
+- **Import YFull depuis l'application** (Administration → Phylogénie → « Importer un arbre YFull ») — deux onglets :
+  - **Depuis YFull (direct)** : taper l'haplogroupe (ex. « J-SK1382 », majuscules indifférentes) → **1. Analyser** : le serveur télécharge la version actuelle de l'arbre YFull sur GitHub (YFullTeam/YTree, CC BY 4.0, ~15 Mo, quelques secondes), garde la sous-branche (branches, SNP, âges ; aucun échantillon) et affiche l'analyse habituelle → **2. Importer** (exactement ce qui a été analysé, gardé 30 min en mémoire). Haplogroupe introuvable, YFull injoignable : message clair.
+  - **Fichier JSON** : un extrait (`npm run yfull:extract`) comme avant, **ou le fichier YFull complet `current_tree.json`** (jusqu'à 80 Mo) : l'haplogroupe à garder et la version se saisissent, la sous-branche est extraite **dans le navigateur** et seul l'extrait est envoyé.
+  - L'extraction est la même partout (`server/phylo/yfull-extract.js`, utilisé aussi par le script `npm run yfull:extract`).
+
+## [0.6.10] — 2026-12-07
+
+### Ajouté
+- **Rôles dans les arbres Y-SNP : Lecteur ou Contributeur.** À la validation d'une demande d'inscription (invité comme membre rattaché), la fiche affiche la liste des arbres Y-SNP avec, devant chacun, **Aucun accès** (par défaut) / **Lecteur** / **Contributeur** ; le choix est enregistré avec l'approbation (même transaction). Pour une demande déjà approuvée, le même bloc a un bouton « Enregistrer ».
+- **Contributeur** : sur ses arbres seulement, bloc « Édition (contributeur) » de la fiche d'une branche — + Sous-branche, Modifier (branches ajoutées à la main), Déplacer, SNP ajoutés à la main, notes, historique ; ses changements sont journalisés à son nom. **La suppression d'une branche, l'import, la zone danger, les accès et les personnes rattachées restent à l'administrateur.**
+- Administration → Phylogénie → **Accès des membres** : choix du rôle en donnant l'accès et colonne **Rôle** modifiable ; les accès existants deviennent « Lecteur ».
+
+### Modifié
+- Routes d'édition d'un arbre Y-SNP déplacées de `/api/admin/phylo/…` vers `/api/phylo/…` (`nodes/:id` PATCH, `nodes/:id/children`, `nodes/:id/snps`, `snps/:id`, `nodes/:id/notes`, `nodes/:id/history`), ouvertes à l'admin et aux contributeurs de l'arbre ; `DELETE /api/admin/phylo/nodes/:id` reste réservée à l'admin.
+
 ## [0.6.9] — 2026-12-07
 
 ### Ajouté

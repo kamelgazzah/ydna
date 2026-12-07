@@ -185,7 +185,7 @@ function PhyloTree({ slug }) {
             </div>
           ))}
         </div>}
-        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
+        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} canEdit={data.canEdit} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
       </div>
@@ -208,7 +208,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, tree, info, admin, focus, onNotes, onReload, samplesEnabled }) {
+function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
@@ -220,8 +220,8 @@ function NodeCard({ node, tree, info, admin, focus, onNotes, onReload, samplesEn
   return (
     <div className="card ph-card">
       <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <span className="site-tag">{t("Paragroupe")}</span>}
-        {admin && node.manual && <span className="ph-badge">{t("ajout manuel")}</span>}
-        {admin && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
+        {canEdit && node.manual && <span className="ph-badge">{t("ajout manuel")}</span>}
+        {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
         {path.map((p, i) => <span key={p.id}>{i > 0 && " › "}{p.id === node.id ? <bdi dir="ltr">{p.name}</bdi> : <button className="link-btn" onClick={() => focus(p.id)}><bdi dir="ltr">{p.name}</bdi></button>}</span>)}
@@ -238,11 +238,11 @@ function NodeCard({ node, tree, info, admin, focus, onNotes, onReload, samplesEn
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
         <>
           <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
-            {admin && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}</li>)}</ul>
+            {canEdit && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}</li>)}</ul>
           {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
         </>
       )}
-      {admin && <SnpAdd node={node} onReload={onReload} />}
+      {canEdit && <SnpAdd node={node} onReload={onReload} />}
 
       {node.children.length > 0 && <>
         <h3>{t("Sous-branches")} <small className="muted">{node.children.length}</small></h3>
@@ -255,9 +255,9 @@ function NodeCard({ node, tree, info, admin, focus, onNotes, onReload, samplesEn
         {yfull && <li>YFull YTree <bdi dir="ltr">v{yfull.version}</bdi> — <a className="link" href={yfull.url} target="_blank" rel="noopener noreferrer">{t("voir la branche sur YFull")} ↗</a></li>}
       </ul>
 
-      <Notes node={node} admin={admin} onNotes={onNotes} />
+      <Notes node={node} admin={canEdit} onNotes={onNotes} />
       {admin && <Samples node={node} enabled={samplesEnabled} onReload={onReload} />}
-      {admin && <NodeAdminActions node={node} tree={tree} onReload={onReload} />}
+      {canEdit && <NodeAdminActions node={node} tree={tree} onReload={onReload} admin={admin} />}
     </div>
   );
 }
@@ -270,7 +270,7 @@ function Notes({ node, admin, onNotes }) {
   useEffect(() => { setEdit(false); setText(node.notes || ""); setMsg(null); }, [node.id, node.notes]);
   const save = async () => {
     try {
-      const d = await api(`/api/admin/phylo/nodes/${node.id}/notes`, { method: "PUT", body: { notes: text } });
+      const d = await api(`/api/phylo/nodes/${node.id}/notes`, { method: "PUT", body: { notes: text } });
       onNotes(d.notes); setEdit(false); setMsg({ type: "ok", text: t("Notes enregistrées.") });
     } catch (e) { setMsg({ type: "error", text: e.message }); }
   };

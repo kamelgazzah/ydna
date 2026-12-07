@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { resetModules } from "../../lib/modules.js";
+import { PHYLO_ROLES } from "./PhyloRoles.jsx";
+import { isFullYTree, extractSubtree } from "../../../../server/phylo/yfull-extract.js";
 
 // V0.6.3 (lot Y1) — Administration → Phylogénie: haplogroup trees, import of a YFull extract (dry run, then commit),
 // member access, last imports.
@@ -96,47 +98,86 @@ function DangerZone({ trees, onDone }) {
   );
 }
 
+// V0.6.11 — two ways to import: directly from YFull (the server downloads the current YFull YTree from GitHub and
+// keeps the haplogroup subtree), or a JSON file: an extract (npm run yfull:extract) or the full current_tree.json,
+// whose subtree is extracted in the browser (only the extract is sent). Same analysis, then import.
+const MAX_EXTRACT = 7 * 1024 * 1024, MAX_FULL = 80 * 1024 * 1024;
+
 function Importer({ onDone }) {
   const { t } = useTranslation();
-  const [file, setFile] = useState(null);
+  const [mode, setMode] = useState("yfull");      // yfull | file
+  const [root, setRoot] = useState("");
+  const [file, setFile] = useState(null);         // { name, content } (extract) or { name, full } (whole YFull tree)
+  const [fileRoot, setFileRoot] = useState("");
+  const [fileVersion, setFileVersion] = useState("");
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const reset = () => { setPreview(null); setError(""); };
 
   const choose = e => {
     const f = e.target.files?.[0];
-    setPreview(null); setError("");
-    if (!f) return setFile(null);
-    if (f.size > 7 * 1024 * 1024) return setError(t("Fichier trop volumineux (7 Mo maximum)."));
+    reset(); setFile(null);
+    if (!f) return;
+    if (f.size > MAX_FULL) return setError(t("Fichier trop volumineux (80 Mo maximum)."));
     const reader = new FileReader();
-    reader.onload = () => setFile({ name: f.name, content: String(reader.result) });
+    reader.onload = () => {
+      let d;
+      try { d = JSON.parse(String(reader.result)); } catch { return setError(t("Fichier JSON illisible")); }
+      if (isFullYTree(d)) return setFile({ name: f.name, full: d });
+      if (f.size > MAX_EXTRACT) return setError(t("Fichier trop volumineux (7 Mo maximum)."));
+      setFile({ name: f.name, content: String(reader.result) });
+    };
     reader.readAsText(f, "utf-8");
   };
+
+  // the body sent to the server: an extract (file mode); the full tree is reduced to the subtree first, here
+  const fileBody = () => {
+    if (!file.full) return { filename: file.name, content: file.content };
+    const { extract } = extractSubtree(file.full, fileRoot, fileVersion.trim() || "local");
+    return { filename: `${file.name} : ${extract.root}`, content: JSON.stringify(extract) };
+  };
+
   const send = async commit => {
     setBusy(commit ? "commit" : "preview"); setError("");
     try {
-      const d = await api("/api/admin/phylo/import", { method: "POST", body: { filename: file.name, content: file.content, commit } });
+      const d = mode === "yfull"
+        ? await api("/api/admin/phylo/import-yfull", { method: "POST", body: { root: root.trim(), commit } })
+        : await api("/api/admin/phylo/import", { method: "POST", body: { ...fileBody(), commit } });
       setPreview(d.preview);
       if (commit) {
         onDone(t("Import terminé : {{n}} branches dans l’arbre {{root}}.", { n: d.preview.nodes, root: d.preview.root }));
-        setFile(null); setPreview(null);
+        setFile(null); setPreview(null); setRoot(""); setFileRoot("");
       }
     } catch (e) {
       setError(e.message + (e.data?.errors?.length ? " — " + e.data.errors.slice(0, 5).join(" ; ") : ""));
     }
     setBusy("");
   };
+  const ready = mode === "yfull" ? root.trim().length >= 2 : file && (!file.full || fileRoot.trim().length >= 2);
 
   return (
     <div className="card form">
       <h2>{t("Importer un arbre YFull")}</h2>
-      <p className="muted small">{t("Fichier produit par l’outil d’extraction, sur votre ordinateur, dans le dossier de l’application :")}</p>
-      <pre className="ph-cmd" dir="ltr">npm run yfull:extract -- J-SK1382</pre>
-      <p className="muted small">{t("L’outil télécharge l’arbre YFull (licence CC BY 4.0) et ne garde que les branches, les SNP et les âges : aucun échantillon. Réimporter une nouvelle version met à jour les branches sans effacer vos notes ; une branche absente de la nouvelle version est signalée, pas supprimée.")}</p>
-      <label>{t("Fichier")}<input type="file" accept=".json,application/json" onChange={choose} /></label>
+      <p className="muted small">{t("Source : arbre YFull YTree publié sur GitHub (licence CC BY 4.0). Seuls les branches, les SNP et les âges sont gardés : aucun échantillon. Réimporter une nouvelle version met à jour les branches sans effacer vos notes ni vos ajouts manuels ; une branche absente de la nouvelle version est signalée, pas supprimée.")}</p>
+      <div className="tree-views" role="tablist" aria-label={t("Importer un arbre YFull")}>
+        {[["yfull", "Depuis YFull (direct)"], ["file", "Fichier JSON"]].map(([v, label]) =>
+          <button key={v} type="button" role="tab" aria-selected={mode === v} className={mode === v ? "tab active" : "tab"} onClick={() => { setMode(v); reset(); }}>{t(label)}</button>)}
+      </div>
+      {mode === "yfull" ? <>
+        <label>{t("Haplogroupe (nom YFull)")}<input dir="ltr" value={root} onChange={e => { setRoot(e.target.value); reset(); }} placeholder="J-SK1382" autoComplete="off" spellCheck={false} /></label>
+        <p className="muted small">{t("Le serveur télécharge la version actuelle de l’arbre YFull (environ 15 Mo, quelques secondes) et garde la sous-branche de cet haplogroupe.")}</p>
+      </> : <>
+        <label>{t("Fichier")}<input type="file" accept=".json,application/json" onChange={choose} /></label>
+        <p className="muted small">{t("Extrait produit par l’outil (npm run yfull:extract -- J-SK1382) ou fichier YFull complet current_tree.json téléchargé depuis GitHub : dans ce cas, indiquez l’haplogroupe à garder.")}</p>
+        {file?.full && <div className="row3">
+          <label>{t("Haplogroupe (nom YFull)")}<input dir="ltr" value={fileRoot} onChange={e => { setFileRoot(e.target.value); reset(); }} placeholder="J-SK1382" autoComplete="off" spellCheck={false} /></label>
+          <label>{t("Version YFull (facultatif)")}<input dir="ltr" value={fileVersion} onChange={e => { setFileVersion(e.target.value); reset(); }} placeholder="14.06.0" /></label>
+        </div>}
+      </>}
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button className="btn btn-ghost" disabled={!file || !!busy} onClick={() => send(false)}>{busy === "preview" ? t("Analyse…") : t("1. Analyser")}</button>
+        <button className="btn btn-ghost" disabled={!ready || !!busy} onClick={() => send(false)}>{busy === "preview" ? (mode === "yfull" ? t("Téléchargement et analyse…") : t("Analyse…")) : t("1. Analyser")}</button>
         <button className="btn btn-primary" disabled={!preview || !!busy} onClick={() => send(true)}>{busy === "commit" ? t("Import…") : t("2. Importer")}</button>
       </div>
       {preview && (
@@ -155,6 +196,7 @@ function Importer({ onDone }) {
             <li>{t("{{p}} paragroupes (*), {{d}} niveaux ; {{s}} branche(s) dont la liste de SNP change.", { p: preview.paragroups, d: preview.depth + 1, s: preview.snpChanged })}</li>
             {preview.newSamples.length > 0 && preview.exists && <li>{t("Nouvelles")} : <bdi dir="ltr">{preview.newSamples.join(", ")}</bdi></li>}
             {preview.movedSamples.length > 0 && <li>{t("Déplacées")} : <bdi dir="ltr">{preview.movedSamples.join(" ; ")}</bdi></li>}
+            {preview.dropped > 0 && <li>{t("{{n}} nœud(s) écarté(s) (identifiants d’échantillon).", { n: preview.dropped })}</li>}
             {preview.absentSamples.length > 0 && <li>{t("Absentes")} : <bdi dir="ltr">{preview.absentSamples.join(", ")}</bdi></li>}
             {(preview.keptManualNodes > 0 || preview.keptMoved > 0 || preview.keptManualSnps > 0) &&
               <li>{t("Conservé : {{n}} branche(s) ajoutée(s) à la main, {{m}} branche(s) déplacée(s) à la main, {{s}} SNP ajouté(s) à la main.", { n: preview.keptManualNodes, m: preview.keptMoved, s: preview.keptManualSnps })}</li>}
@@ -170,13 +212,13 @@ function Importer({ onDone }) {
 
 function Access({ ov, users, onChange, setMsg }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ userId: "", treeId: "" });
+  const [form, setForm] = useState({ userId: "", treeId: "", role: "reader" });
   const trees = ov?.trees || [];
   const grant = async e => {
     e.preventDefault();
     try {
-      await api("/api/admin/phylo/access", { method: "POST", body: { userId: form.userId, treeId: Number(form.treeId || trees[0]?.id) } });
-      setMsg({ type: "ok", text: t("Accès accordé.") }); setForm({ userId: "", treeId: "" }); onChange();
+      await api("/api/admin/phylo/access", { method: "POST", body: { userId: form.userId, treeId: Number(form.treeId || trees[0]?.id), role: form.role } });
+      setMsg({ type: "ok", text: t("Accès accordé.") }); setForm({ userId: "", treeId: "", role: "reader" }); onChange();
     } catch (err) { setMsg({ type: "error", text: err.message }); }
   };
   const revoke = async g => {
@@ -184,13 +226,19 @@ function Access({ ov, users, onChange, setMsg }) {
     try { await api(`/api/admin/phylo/access/${encodeURIComponent(g.userId)}/${g.treeId}`, { method: "DELETE" }); onChange(); }
     catch (err) { setMsg({ type: "error", text: err.message }); }
   };
+  // V0.6.10: change the role of an existing access (reader ↔ contributor)
+  const changeRole = async (g, role) => {
+    try { await api("/api/admin/phylo/access", { method: "POST", body: { userId: g.userId, treeId: g.treeId, role } }); onChange(); }
+    catch (err) { setMsg({ type: "error", text: err.message }); }
+  };
   const members = users.filter(u => u.role !== "admin");
   return (
     <div className="card form">
       <h2>{t("Accès des membres")}</h2>
+      <p className="muted small">{t("Lecteur : consulte l’arbre. Contributeur : peut aussi ajouter, modifier et déplacer des branches, des SNP et des notes (la suppression reste à l’administrateur).")}</p>
       <p className="muted small">{t("Un membre ne voit que les arbres d’haplogroupes auxquels vous lui avez donné accès (l’administrateur voit tout). À la connexion, un membre qui a accès à l’espace Msaken et à un arbre d’haplogroupe choisit son espace.")}</p>
       {trees.length === 0 ? <p className="muted">{t("Importez d’abord un arbre.")}</p> : (
-        <form className="row3" onSubmit={grant}>
+        <form className="row4" onSubmit={grant}>
           <label>{t("Membre")}<select required value={form.userId} onChange={e => setForm({ ...form, userId: e.target.value })}>
             <option value="">{t("— choisir —")}</option>
             {members.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
@@ -198,16 +246,22 @@ function Access({ ov, users, onChange, setMsg }) {
           <label>{t("Haplogroupe")}<select value={form.treeId || trees[0]?.id} onChange={e => setForm({ ...form, treeId: e.target.value })}>
             {trees.map(x => <option key={x.id} value={x.id}>{x.root}</option>)}
           </select></label>
+          <label>{t("Rôle")}<select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
+            {PHYLO_ROLES.filter(([v]) => v !== "none").map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
+          </select></label>
           <div className="actions" style={{ alignSelf: "end" }}><button className="btn btn-primary">{t("Donner l’accès")}</button></div>
         </form>
       )}
       {ov?.grants?.length > 0 && (
         <div className="table-scroll"><table className="table">
-          <thead><tr><th>{t("Membre")}</th><th>{t("Haplogroupe")}</th><th>{t("Accordé")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Membre")}</th><th>{t("Haplogroupe")}</th><th>{t("Rôle")}</th><th>{t("Accordé")}</th><th></th></tr></thead>
           <tbody>{ov.grants.map(g => (
             <tr key={`${g.userId}-${g.treeId}`}>
               <td><strong>{g.name}</strong><br /><bdi className="muted small">{g.email}</bdi></td>
               <td><bdi dir="ltr">{g.root}</bdi></td>
+              <td><select value={g.role} onChange={e => changeRole(g, e.target.value)} aria-label={t("Rôle")}>
+                {PHYLO_ROLES.filter(([v]) => v !== "none").map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
+              </select></td>
               <td className="small">{fmt(g.grantedAt)} · <bdi>{g.grantedBy}</bdi></td>
               <td><button className="link-btn danger" onClick={() => revoke(g)}>{t("Retirer")}</button></td>
             </tr>

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { buildTree, lineage as lineageOf, searchKey } from "../../lib/tree.js";
 import { LANGS, locale } from "../../i18n/index.js";
+import PhyloRoles from "./PhyloRoles.jsx";
 
 // V0.6.0 — Administration → Demandes d'inscription: review each request, then
 //   approve + link to a person of the tree (suggestions by lineage, or manual search), approve as guest, or reject.
@@ -71,6 +72,7 @@ function Review({ r, onDone }) {
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [phylo, setPhylo] = useState(null);      // V0.6.10: Y-SNP trees and roles chosen for this account
   const pending = r.status === "pending";
   const canLink = pending || r.status === "approved";   // V0.6.6: an approved guest (or linked member) can be (re)linked
   useEffect(() => { if (canLink) api(`/api/admin/signups/${r.id}/suggestions`).then(setSug).catch(e => setError(e.message)); }, [r.id, canLink]);
@@ -125,6 +127,7 @@ function Review({ r, onDone }) {
           </div>
         )}
       </div>
+      {r.status !== "rejected" && r.userId && <PhyloRoles userId={r.userId} onChange={pending ? setPhylo : undefined} />}
       {error && <p className="error">{error}</p>}
       {!pending && canLink && (
         <div className="actions wrap">
@@ -133,8 +136,8 @@ function Review({ r, onDone }) {
       )}
       {pending && (
         <div className="actions wrap">
-          <button className="btn btn-primary btn-sm" disabled={busy || !pick} onClick={() => act("approve", { mode: "link", personId: pick })}>✓ {t("Approuver et rattacher")}</button>
-          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act("approve", { mode: "guest" })}>✓ {t("Approuver comme invité")}</button>
+          <button className="btn btn-primary btn-sm" disabled={busy || !pick} onClick={() => act("approve", { mode: "link", personId: pick, ...(phylo ? { phylo } : {}) })}>✓ {t("Approuver et rattacher")}</button>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act("approve", { mode: "guest", ...(phylo ? { phylo } : {}) })}>✓ {t("Approuver comme invité")}</button>
           {!rejecting
             ? <button className="btn btn-ghost btn-sm danger" disabled={busy} onClick={() => setRejecting(true)}>✕ {t("Refuser")}</button>
             : (

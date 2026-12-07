@@ -798,3 +798,15 @@ button.ph-tog:hover { color: var(--text); }
 .ph-hist { font-size: .8rem; max-height: 14rem; overflow: auto; }
 .ph-hist li { margin: .2rem 0; }
 .ph-search-results { display: grid; gap: .2rem; max-height: 12rem; overflow: auto; }
+
+/* V0.6.10 — roles in haplogroup trees */
+.row4 { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: .9rem; }
+@media (max-width: 700px) { .row4 { grid-template-columns: 1fr; } }
+.phylo-roles { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.phylo-roles h4 { margin: 0 0 .3rem; }
+.phylo-role-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.phylo-role-row .seg { margin-inline-start: auto; }
+.phylo-role-row .seg label { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .75rem; cursor: pointer; font-size: .85rem; color: var(--muted); }
+.phylo-role-row .seg label.on { background: var(--teal); color: #fff; }
+.phylo-role-row .seg input { position: absolute; opacity: 0; pointer-events: none; }
+.phylo-role-row .seg label:focus-within { outline: 2px solid var(--teal); outline-offset: -2px; }

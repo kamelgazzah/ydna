@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 
-// V0.6.9 — manual editing of a Y-SNP tree by the admin, in the card of a branch: sub-branch, edit, move, delete
+// V0.6.9 — manual editing of a Y-SNP tree by the admin (V0.6.10: also by a contributor of the tree; deleting a branch stays admin only), in the card of a branch: sub-branch, edit, move, delete
 // (typed confirmation, checked by the server), SNPs added by hand, history; persons attached to the branch (genetic
 // data, locked in production until V0.11). Re-imports keep these changes (see server/phylo/importer.js).
 const NODE_PHRASE = "supprimer cette branche";
@@ -27,7 +27,7 @@ const agesOf = n => Object.fromEntries(AGES.map(([k]) => [k, n?.[k] ?? ""]));
 const agesBody = v => Object.fromEntries(AGES.map(([k]) => [k, v[k] === "" || v[k] == null ? null : Number(v[k])]));
 
 /** Buttons and forms of the admin under the branch card */
-export function NodeAdminActions({ node, tree, onReload }) {
+export function NodeAdminActions({ node, tree, onReload, admin }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState(null);   // add | edit | move | delete | history
   const [msg, setMsg] = useState(null);
@@ -39,13 +39,13 @@ export function NodeAdminActions({ node, tree, onReload }) {
     <button className={cls} aria-pressed={mode === m} onClick={() => { setMode(mode === m ? null : m); setMsg(null); }}>{label}</button>;
   return (
     <>
-      <h3>{t("Édition (administrateur)")}</h3>
+      <h3>{admin ? t("Édition (administrateur)") : t("Édition (contributeur)")}</h3>
       {msg && <p className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</p>}
       <div className="ph-admin-actions">
         {btn("add", t("+ Sous-branche"))}
         {node.manual && btn("edit", t("Modifier"))}
         {!isRoot && btn("move", t("Déplacer"))}
-        {!isRoot && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
+        {!isRoot && admin && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
         {btn("history", t("Historique"))}
       </div>
       {!node.manual && <p className="muted small">{t("Branche de la source : son nom, ses âges et ses SNP d’origine reviennent à chaque import ; vous pouvez ajouter des notes, des SNP et la déplacer.")}</p>}
@@ -70,10 +70,10 @@ function BranchForm({ parent, node, onCancel, onDone }) {
     e.preventDefault(); setBusy(true); setError("");
     try {
       if (node) {
-        await api(`/api/admin/phylo/nodes/${node.id}`, { method: "PATCH", body: { name: name.trim(), ...agesBody(ages) } });
+        await api(`/api/phylo/nodes/${node.id}`, { method: "PATCH", body: { name: name.trim(), ...agesBody(ages) } });
         onDone(t("Branche modifiée."), node.id);
       } else {
-        const d = await api(`/api/admin/phylo/nodes/${parent.id}/children`, { method: "POST", body: { name: name.trim(), snps, notes, ...agesBody(ages) } });
+        const d = await api(`/api/phylo/nodes/${parent.id}/children`, { method: "POST", body: { name: name.trim(), snps, notes, ...agesBody(ages) } });
         onDone(t("Sous-branche {{name}} ajoutée.", { name: name.trim() }), d.id);
       }
     } catch (err) { setError(err.message); }
@@ -116,7 +116,7 @@ function MoveForm({ node, tree, onCancel, onDone }) {
   const move = async body => {
     setError("");
     try {
-      await api(`/api/admin/phylo/nodes/${node.id}`, { method: "PATCH", body });
+      await api(`/api/phylo/nodes/${node.id}`, { method: "PATCH", body });
       onDone(body.resetParent ? t("Position d’origine rétablie au prochain import.") : t("Branche déplacée."), node.id);
     } catch (err) { setError(err.message); }
   };
@@ -179,7 +179,7 @@ function History({ node }) {
   const { t } = useTranslation();
   const [h, setH] = useState(null);
   const [error, setError] = useState("");
-  useEffect(() => { api(`/api/admin/phylo/nodes/${node.id}/history`).then(d => setH(d.history)).catch(e => setError(e.message)); }, [node.id]);
+  useEffect(() => { api(`/api/phylo/nodes/${node.id}/history`).then(d => setH(d.history)).catch(e => setError(e.message)); }, [node.id]);
   if (error) return <p className="error">{error}</p>;
   if (!h) return <p className="muted small">{t("Chargement…")}</p>;
   if (!h.length) return <p className="muted small">{t("Aucune modification manuelle enregistrée.")}</p>;
@@ -202,7 +202,7 @@ export function SnpAdd({ node, onReload }) {
   useEffect(() => { setOpen(false); setText(""); setError(""); }, [node.id]);
   const add = async e => {
     e.preventDefault(); setError("");
-    try { await api(`/api/admin/phylo/nodes/${node.id}/snps`, { method: "POST", body: { snps: text } }); setOpen(false); setText(""); onReload(node.id); }
+    try { await api(`/api/phylo/nodes/${node.id}/snps`, { method: "POST", body: { snps: text } }); setOpen(false); setText(""); onReload(node.id); }
     catch (err) { setError(err.message); }
   };
   if (!open) return <button className="link-btn" onClick={() => setOpen(true)}>{t("+ Ajouter des SNP")}</button>;
@@ -218,7 +218,7 @@ export function SnpAdd({ node, onReload }) {
 
 export async function removeSnp(snp, t, onReload, nodeId) {
   if (!confirm(t("Retirer le SNP {{name}} ajouté à la main ?", { name: snp.name }))) return;
-  try { await api(`/api/admin/phylo/snps/${snp.id}`, { method: "DELETE" }); onReload(nodeId); }
+  try { await api(`/api/phylo/snps/${snp.id}`, { method: "DELETE" }); onReload(nodeId); }
   catch (e) { alert(e.message); }
 }
 

@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.1] — 2026-12-07
+
+### Ajouté
+- **Statistiques : visites de l'espace ydna** (application protégée) à côté de celles du site public. Chaque écran ouvert par un membre connecté est enregistré (date, écran, langue, compte ; pas d'adresse IP) ; les comptes admin ne sont pas comptés. Sélecteur **Tout / Site public / Espace ydna**, étiquette du site sur chaque page et chaque visite, indicateur « Membres actifs (7 jours) ».
+- **Pays des visiteurs** : bouton 🔍 à côté de chaque IP, qui ouvre ipinfo.io dans un nouvel onglet (rien n'est envoyé avant le clic) ; liste des pays pour **attribuer un pays à une IP** (valable pour toutes ses visites, passées et futures ; modifiable ou effaçable) ; bloc **Visites par pays** (30 jours, IP sans pays dans « Non renseigné »).
+- **Purger le journal des visites** : toutes les visites ou celles antérieures à une date, des deux sites ou d'un seul ; le nombre de visites concernées est affiché et confirmé avant la suppression. La purge automatique après 365 jours reste en place.
+
+### Modifié
+- Les visites faites depuis une copie locale (localhost, 127.0.0.1, fichier ouvert directement) ne sont plus enregistrées, ni par le site public ni par l'application ; celles déjà enregistrées (provenance localhost) sont supprimées au démarrage.
+- Pages de confidentialité du site public (5 langues) : paragraphe « Espace membre » (écrans consultés enregistrés avec le compte ; données d'inscription).
+
+### Corrigé
+- Tableau de bord sur téléphone : le tableau des dernières visites ne fait plus déborder la page (il défile seul).
+
 ## [0.6.0] — 2026-12-07
 
 ### Ajouté

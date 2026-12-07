@@ -1,4 +1,5 @@
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authClient } from "./lib/auth-client.js";
 import { LANGS, staticSite } from "./i18n/index.js";
@@ -78,10 +79,30 @@ function Protected({ role, children }) {
   return children;
 }
 
+// V0.6.1: visits of the protected app — one record per screen for signed-in members (admins and local
+// copies are not counted; the server checks both again).
+const LOCAL = /^(localhost|127.d+.d+.d+|0.0.0.0|[::1])$/;
+function TrackScreens() {
+  const loc = useLocation();
+  const { i18n } = useTranslation();
+  const { data: session } = authClient.useSession();
+  const last = useRef("");
+  const user = session?.user;
+  useEffect(() => {
+    if (!user || user.role === "admin" || (LOCAL.test(location.hostname) && !import.meta.env.VITE_TRACK_LOCAL)) return;
+    if (last.current === loc.pathname) return;
+    last.current = loc.pathname;
+    fetch("/api/visits/app", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: loc.pathname, lang: i18n.language }), keepalive: true }).catch(() => {});
+  }, [loc.pathname, user?.id]);
+  return null;
+}
+
 export default function App() {
   const { t } = useTranslation();
   return (
     <>
+      <TrackScreens />
       <Header />
       <main>
         <Routes>

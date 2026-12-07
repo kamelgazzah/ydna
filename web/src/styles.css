@@ -601,3 +601,20 @@ body.no-scroll { overflow: hidden; }
 .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
 @media (max-width: 760px) { .my-grid { grid-template-columns: 1fr; } }
 .signup-review .kv { align-content: start; align-self: start; }
+
+/* V0.6.1: visit statistics (site filter, countries, purge) */
+.dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.nowrap { white-space: nowrap; }
+.site-tag { display: inline-block; margin-inline-start: .5rem; padding: .05rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 600; vertical-align: 1px; }
+.site-public { background: rgba(63, 209, 189, .12); color: var(--teal-2); }
+.site-ydna { background: rgba(243, 208, 138, .15); color: var(--gold); }
+td > .site-tag:first-child { margin-inline-start: 0; }
+.ip-lookup { text-decoration: none; margin-inline-start: .2rem; opacity: .75; }
+.ip-lookup:hover { opacity: 1; }
+.country-pick, .purge-row select, .purge-row input { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .82rem var(--font); padding: .3rem .4rem; max-width: 12rem; }
+.country-pick option, .purge-row option { background: var(--ink-2); }
+.purge-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.purge-row input[type="date"] { color-scheme: dark; }
+.purge-card h2 { margin-top: 0; }
+.dash > *, .dash .grid2 > * { min-width: 0; }
+.dash .table-scroll { overflow-x: auto; }

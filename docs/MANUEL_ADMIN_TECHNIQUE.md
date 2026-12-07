@@ -78,6 +78,7 @@ Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md
 | `CORS_ORIGINS` | `https://kamelgazzah.github.io` | Sites autorisés à envoyer des visites |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides | Remplir pour activer « Continuer avec Google » |
 | `VISIT_RETENTION_DAYS` | facultatif (365) | Durée de conservation des visites |
+| `VISITS_ALLOW_LOCAL` | **jamais en production** | `1` = enregistrer quand même les visites de l'application lancée sur localhost (tests locaux uniquement) |
 
 Modifier une variable : **Environment** → éditer → **Save** (choisir *Save, rebuild and deploy* ou *Save and deploy*). Le service redémarre.
 
@@ -352,6 +353,12 @@ Onglet **Administration → Base de données et application**, réservé aux adm
 
 ⚠️ L'export contient des **données personnelles** (comptes, visites, arbres) : le conserver en lieu sûr, ne pas le partager, le supprimer quand il ne sert plus. Ce n'est **pas une sauvegarde restaurable** (secrets masqués, pas de schéma) : pour une sauvegarde, utiliser `pg_dump` (§2.5).
 
+### 4.3 quinquies Statistiques de visites (menu Statistiques, V0.6.1)
+- **Sources** : le site public envoie une visite par page vue (`dna/js/track.js`) ; l'application enregistre chaque écran ouvert par un **membre** connecté (les admins ne sont pas comptés). Sélecteur **Tout / Site public / Espace ydna**.
+- **Copies locales ignorées** : une page ouverte depuis localhost, 127.0.0.1, 0.0.0.0, ::1 ou un fichier n'est jamais enregistrée (contrôle dans `track.js` et côté serveur sur l'en-tête Origin) ; l'application lancée sur localhost n'enregistre rien (sauf `VISITS_ALLOW_LOCAL=1`, réservé aux tests).
+- **Pays** : 🔍 ouvre ipinfo.io pour l'IP (l'IP n'est transmise à ce site qu'au clic de l'admin) ; choisir le pays dans la liste l'attribue à l'IP pour toutes ses visites (table `ip_country`) ; « — Pays — » l'efface.
+- **Purge** : bloc en bas de page ; le nombre de visites concernées est affiché avant la confirmation ; l'action est journalisée dans les logs Render (`[visits] purge par …`). Irréversible : faire un export (§4.3 quater) avant si besoin.
+
 ### 4.4 Versions et mise en production
 1. Noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`.
 2. `npm run release` (correction, `z`) · `npm run release -- minor` (fonctionnalité, `y`) · `npm run release -- major` (refonte, `x`).
@@ -364,7 +371,9 @@ La version est visible dans le panneau du badge utilisateur et dans Administrati
 | Donnée | Lieu | Conservation |
 |---|---|---|
 | Comptes, sessions | Neon (`user`, `session`, `account`) | Jusqu'à suppression du compte ; sessions 7 jours |
-| Visites (date, IP, page, langue, provenance) | Neon (`visits`) + Google Sheets (transition) | 365 jours, purge automatique quotidienne (Neon) ; purge manuelle côté Sheets |
+| Visites du site public (date, IP, page, langue, provenance) | Neon (`visits`, `site = 'public'`) + Google Sheets (transition) | 365 jours, purge automatique quotidienne (Neon) ; purge manuelle depuis Statistiques ; purge manuelle côté Sheets |
+| Visites de l'espace ydna (date, écran, langue, compte ; pas d'IP) | Neon (`visits`, `site = 'ydna'`, `user_id`) | 365 jours, mêmes purges |
+| Pays attribués aux IP | Neon (`ip_country` : IP, code pays, auteur, date) | Tant que l'admin ne l'efface pas |
 | Paramètres (e-mail Gmail) | Neon (`app_settings`) | Tant que configuré |
 | Demandes d'inscription (fiche, filiation, consentement), notifications | Neon (`signup_request`, `notification`) | Demandes approuvées : tant que le compte existe ; refusées : 30 jours puis purge automatique (compte compris) |
 | Liens d'invitation / réinitialisation | Neon (`verification`) | 24 h, usage unique |

@@ -24,4 +24,19 @@ export async function migrateApp() {
     );
     CREATE INDEX IF NOT EXISTS visits_created_at_idx ON visits (created_at DESC);
   `);
+  // V0.6.1: visits of the protected app (site 'ydna', signed-in user) next to the public site ('public');
+  // country assigned by the admin to an IP; visits made from local pages removed (never recorded again).
+  await pool.query(`
+    ALTER TABLE visits ADD COLUMN IF NOT EXISTS site TEXT NOT NULL DEFAULT 'public';
+    ALTER TABLE visits ADD COLUMN IF NOT EXISTS user_id TEXT;
+    CREATE INDEX IF NOT EXISTS visits_site_created_idx ON visits (site, created_at DESC);
+    CREATE TABLE IF NOT EXISTS ip_country (
+      ip      TEXT PRIMARY KEY,
+      country TEXT NOT NULL CHECK (country ~ '^[A-Z]{2}$'),
+      set_by  TEXT,
+      set_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  const local = await pool.query(String.raw`DELETE FROM visits WHERE referrer ~* '^https?://(localhost|127\.|0\.0\.0\.0|\[::1\])([:/]|$)'`);
+  if (local.rowCount) console.log(`[visits] ${local.rowCount} visite(s) faite(s) depuis localhost supprimée(s)`);
 }

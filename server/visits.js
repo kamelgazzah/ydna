@@ -2,13 +2,25 @@ import express, { Router } from "express";
 import cors from "cors";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { clientIp } from "./client-ip.js";
-import { requireAdmin } from "./roles.js";
+import { requireAdmin, requireUser } from "./roles.js";
 import { pool } from "./db.js";
 import { config } from "./config.js";
 
 export const visits = Router();
 
 const clip = (v, n) => String(v ?? "").slice(0, n);
+
+// V0.6.1: pages opened from a local copy (localhost, 127.x, 0.0.0.0, ::1, file://) are never recorded.
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|::1)$/i;
+export function isLocalUrl(u) {
+  if (!u) return false;
+  if (u === "null" || /^file:/i.test(u)) return true;
+  try { const h = new URL(u).hostname; return LOCAL_HOST.test(h) || h.endsWith(".localhost"); } catch { return false; }
+}
+// Origin (always sent by the browser with a POST, even "no-cors"); Referer as a fallback
+const fromLocalPage = req => isLocalUrl(req.headers.origin) || (!req.headers.origin && isLocalUrl(req.headers.referer));
+// The app itself running on a developer machine (http://localhost:3001…); VISITS_ALLOW_LOCAL=1 for tests only
+const appIsLocal = req => process.env.VISITS_ALLOW_LOCAL !== "1" && LOCAL_HOST.test(String(req.headers.host || "").replace(/:\d+$/, ""));
 
 // ---- Public: record one page view (called by the static site) ----
 const recordCors = cors({ origin: config.corsOrigins, methods: ["POST"] });
@@ -25,29 +37,92 @@ visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => 
   const d = req.body || {};
   const page = clip(d.page, 120);
   if (!/^[\w-]+\.html$/.test(page)) return res.status(400).json({ error: "invalid page" });
+  if (fromLocalPage(req) || isLocalUrl(d.ref)) return res.status(204).end();   // local copy: ignored
   await pool.query(
-    "INSERT INTO visits (ip, page, title, lang, referrer) VALUES ($1, $2, $3, $4, $5)",
+    "INSERT INTO visits (site, ip, page, title, lang, referrer) VALUES ('public', $1, $2, $3, $4, $5)",
     [clip(clientIp(req), 45), page, clip(d.title, 200), clip(d.lang, 10), clip(d.ref, 300)]
   );
   res.status(204).end();
 });
 
+// ---- Signed-in members: one screen of the protected app (route change). Admin accounts are not counted. ----
+const appLimit = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false,
+  keyGenerator: req => ipKeyGenerator(clientIp(req)) });
+visits.post("/visits/app", appLimit, requireUser, express.json({ limit: "2kb" }), async (req, res) => {
+  if (req.user.role === "admin" || appIsLocal(req)) return res.status(204).end();
+  const page = clip(req.body?.page, 120);
+  if (!/^\/[\w\-/]*$/.test(page)) return res.status(400).json({ error: "invalid page" });
+  await pool.query("INSERT INTO visits (site, ip, page, lang, user_id) VALUES ('ydna', NULL, $1, $2, $3)",
+    [page, clip(req.body?.lang, 10), req.user.id]);
+  res.status(204).end();
+});
+
 // ---- Private: statistics for the admin ----
-visits.get("/visits/stats", requireAdmin, async (_req, res) => {
-  const [totals, byPage, byDay, recent] = await Promise.all([
+const SITES = ["public", "ydna"];
+const siteOf = q => (SITES.includes(q) ? q : null);   // null = all
+
+visits.get("/visits/stats", requireAdmin, async (req, res) => {
+  const site = siteOf(req.query.site);
+  const w = "($1::text IS NULL OR v.site = $1)";
+  const [totals, byPage, byDay, byCountry, recent] = await Promise.all([
     pool.query(`SELECT
         count(*)::int AS total,
         count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS last7,
         count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS last24h,
-        count(DISTINCT ip)::int AS unique_ips
-      FROM visits`),
-    pool.query(`SELECT page, count(*)::int AS views FROM visits
-      WHERE created_at > now() - interval '30 days' GROUP BY page ORDER BY views DESC LIMIT 15`),
+        count(DISTINCT ip)::int AS unique_ips,
+        count(DISTINCT user_id) FILTER (WHERE created_at > now() - interval '7 days')::int AS active_users7
+      FROM visits v WHERE ${w}`, [site]),
+    pool.query(`SELECT site, page, count(*)::int AS views FROM visits v
+      WHERE ${w} AND created_at > now() - interval '30 days' GROUP BY site, page ORDER BY views DESC LIMIT 15`, [site]),
     pool.query(`SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, count(*)::int AS views
-      FROM visits WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1`),
-    pool.query(`SELECT created_at, ip, page, lang, referrer FROM visits ORDER BY created_at DESC LIMIT 50`),
+      FROM visits v WHERE ${w} AND created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1`, [site]),
+    pool.query(`SELECT c.country, count(*)::int AS views, count(DISTINCT v.ip)::int AS ips FROM visits v
+      LEFT JOIN ip_country c ON c.ip = v.ip
+      WHERE ${w} AND v.created_at > now() - interval '30 days' AND v.ip IS NOT NULL
+      GROUP BY c.country ORDER BY views DESC`, [site]),
+    pool.query(`SELECT v.id, v.created_at, v.site, v.ip, v.page, v.lang, v.referrer, c.country,
+        u.email AS user_email, u.name AS user_name
+      FROM visits v LEFT JOIN ip_country c ON c.ip = v.ip LEFT JOIN "user" u ON u.id = v.user_id
+      WHERE ${w} ORDER BY v.created_at DESC LIMIT 50`, [site]),
   ]);
-  res.json({ totals: totals.rows[0], byPage: byPage.rows, byDay: byDay.rows, recent: recent.rows });
+  res.json({ site: site || "all", totals: totals.rows[0], byPage: byPage.rows, byDay: byDay.rows,
+    byCountry: byCountry.rows, recent: recent.rows, retentionDays: config.visitRetentionDays });
+});
+
+// Purge the visit log. confirm=false → only counts; confirm=true → deletes.
+// scope: "all" | "before" (with before=YYYY-MM-DD) ; site: "public" | "ydna" | "all"
+visits.post("/visits/purge", requireAdmin, express.json(), async (req, res) => {
+  const { scope = "all", before, site: s, confirm } = req.body || {};
+  const site = siteOf(s);
+  if (!["all", "before"].includes(scope)) return res.status(400).json({ error: "Portée de purge invalide" });
+  let date = null;
+  if (scope === "before") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(before || "")) || Number.isNaN(Date.parse(before))) return res.status(400).json({ error: "Date invalide" });
+    date = before;
+  }
+  const where = "($1::text IS NULL OR site = $1) AND ($2::date IS NULL OR created_at < $2::date)";
+  if (!confirm) {
+    const n = (await pool.query(`SELECT count(*)::int AS n FROM visits WHERE ${where}`, [site, date])).rows[0].n;
+    return res.json({ count: n });
+  }
+  const r = await pool.query(`DELETE FROM visits WHERE ${where}`, [site, date]);
+  console.log(`[visits] purge par ${req.user.email} : ${r.rowCount} visite(s) (site=${site || "tous"}, avant=${date || "—"})`);
+  res.json({ deleted: r.rowCount });
+});
+
+// Assign a country (ISO 3166-1 alpha-2) to an IP; empty country removes the assignment.
+visits.put("/visits/ip-country", requireAdmin, express.json(), async (req, res) => {
+  const ip = clip(req.body?.ip, 45).trim();
+  const country = String(req.body?.country || "").trim().toUpperCase();
+  if (!ip) return res.status(400).json({ error: "Adresse IP manquante" });
+  if (!country) {
+    await pool.query("DELETE FROM ip_country WHERE ip = $1", [ip]);
+    return res.json({ ip, country: null });
+  }
+  if (!/^[A-Z]{2}$/.test(country)) return res.status(400).json({ error: "Code pays invalide" });
+  await pool.query(`INSERT INTO ip_country (ip, country, set_by) VALUES ($1, $2, $3)
+    ON CONFLICT (ip) DO UPDATE SET country = EXCLUDED.country, set_by = EXCLUDED.set_by, set_at = now()`, [ip, country, req.user.email]);
+  res.json({ ip, country });
 });
 
 // Delete visits older than the retention period (announced on the privacy page)

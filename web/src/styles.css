@@ -667,3 +667,20 @@ button.ph-tog:hover { color: var(--text); }
 }
 @media (max-width: 560px) { .ph-ages { grid-template-columns: 1fr; } }
 .ph-card > .link-btn { justify-self: start; }
+
+/* V0.6.4 — spouses */
+/* spouse cards: same size as a person card, tinted by gender (blue man, rose woman), gold "∞" between them */
+.g-node .sp-card .sp-bg { fill: #1a2a3c; stroke: rgba(255,255,255,.18); stroke-width: 1; transition: fill .2s, stroke .2s; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+.g-node .sp-card.g-m .sp-bg { fill: #11294a; stroke: rgba(51, 140, 237, .55); }
+.g-node .sp-card.g-f .sp-bg { fill: #3a1a2c; stroke: rgba(226, 77, 139, .55); }
+.g-node .sp-card:hover .sp-bg { stroke: rgba(255,255,255,.5); }
+.g-node .sp-card.sel .sp-bg { stroke: var(--gold); stroke-width: 2.2; }
+.g-node .sp-card.masked .sp-bg { fill: #142231; }   /* outline always solid (no dashes, even masked or after a divorce) */
+.g-node .sp-card.masked text { fill: var(--muted); font-style: italic; }
+.g-node .sp-inf { fill: var(--gold); font-size: 15px; font-weight: 700; pointer-events: none; }
+.tree-spouses { color: var(--gold); font-size: .8rem; margin-inline-start: .5rem; }
+.tree-spouses .link-btn { color: var(--gold); padding: 0; }
+.person-card .spouses { display: grid; gap: .25rem; }
+.person-card .spouse .link-btn.small { margin-inline-start: .4rem; font-size: .78rem; }
+.person-card .kid-groups { display: grid; gap: .35rem; }
+.person-card .kid-groups .link-btn { margin-inline-end: .5rem; }

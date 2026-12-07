@@ -33,6 +33,7 @@ tree.get("/tree/families/:slug", async (req, res) => {
     SELECT p.id, p.father_id, p.first_name_ar, p.first_name_lat, p.name_lat_auto, p.family_name_ar, p.family_name_lat,
            p.gender, p.mother_name_ar, p.mother_name_lat, p.birth_year, p.death_year, p.living, p.living_source,
            p.consent, p.notes, p.photo_url, p.legacy_id, p.updated_at, p.updated_by, p.sibling_order,
+           p.mother_id, p.father_name_ar, p.father_name_lat,
            CASE WHEN $2 THEN (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                                WHERE x.person_id = p.id) END AS families
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
@@ -46,13 +47,29 @@ tree.get("/tree/families/:slug", async (req, res) => {
       UNION ALL
       SELECT f.id, f.father_id, up.depth + 1 FROM tree.person f JOIN up ON f.id = up.father_id WHERE up.depth < 200)
     SELECT id FROM up`, [req.user.id])).rows.map(x => x.id));
-  res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin, own)) });
+  // V0.6.4: the linked member also sees the mothers of his line (his mother, his father's mother…)
+  if (own.size) for (const x of (await pool.query(`SELECT mother_id FROM tree.person WHERE id = ANY($1::int[]) AND mother_id IS NOT NULL`, [[...own]])).rows) own.add(x.mother_id);
+  // V0.6.4: marriages of the persons of this tree, and spouses who are not in it (other tree, or created for the marriage)
+  const ids = r.rows.map(p => p.id);
+  const marriages = (await pool.query(`
+    SELECT m.id, m.husband_id AS "husbandId", m.wife_id AS "wifeId", m.sort_order AS "order", m.marriage_year AS year,
+           m.end_reason AS "endReason", m.notes
+      FROM tree.marriage m WHERE m.husband_id = ANY($1::int[]) OR m.wife_id = ANY($1::int[])
+     ORDER BY m.sort_order NULLS LAST, m.marriage_year NULLS LAST, m.id`, [ids])).rows;
+  const inTree = new Set(ids);
+  const outside = [...new Set(marriages.flatMap(m => [m.husbandId, m.wifeId]).filter(id => !inTree.has(id)))];
+  const spouses = outside.length ? (await pool.query(`
+    SELECT p.*, (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
+                  WHERE x.person_id = p.id) AS families
+      FROM tree.person p WHERE p.id = ANY($1::int[])`, [outside])).rows : [];
+  res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin, own)), marriages,
+             spouses: spouses.map(p => ({ ...personOut(p, admin, own), outside: true, families: p.families || [] })) });
 });
 
 export function personOut(p, admin, own = null) {
   const mine = Boolean(own?.has(p.id));
   const visible = admin || p.living === "deceased" || p.consent || mine;
-  const base = { id: p.id, fatherId: p.father_id, gender: p.gender, order: p.sibling_order ?? null, masked: !visible };
+  const base = { id: p.id, fatherId: p.father_id, motherId: p.mother_id ?? null, gender: p.gender, order: p.sibling_order ?? null, masked: !visible };
   if (mine) base.mine = true;
   if (!visible) return base;
   const out = {
@@ -61,6 +78,7 @@ export function personOut(p, admin, own = null) {
     familyAr: p.family_name_ar, familyLat: p.family_name_lat,
     motherAr: p.mother_name_ar, motherLat: p.mother_name_lat,
     birthYear: p.birth_year, deathYear: p.death_year, notes: p.notes,
+    fatherNameAr: p.father_name_ar || null, fatherNameLat: p.father_name_lat || null,
     photoUrl: p.photo_url || null, sourceId: p.legacy_id === null || p.legacy_id === undefined ? null : Number(p.legacy_id),
   };
   if (admin) Object.assign(out, {
@@ -174,12 +192,30 @@ async function checkFather(id, fatherId, db = pool) {
   return { fatherId: fid, legacyFatherId: f.legacy_id };
 }
 
+/**
+ * V0.6.4 — mother of a child: a woman, and (when the child has a father) one of the father's wives.
+ * Returns { motherId } or { error }.
+ */
+async function checkMother(childId, fatherId, motherId, db = pool) {
+  if (motherId === null || motherId === "" || motherId === undefined) return { motherId: null };
+  const mid = Number(motherId);
+  if (!Number.isInteger(mid) || mid <= 0) return { error: "Mère invalide" };
+  if (childId && mid === childId) return { error: "Une personne ne peut pas être sa propre mère" };
+  const m = (await db.query(`SELECT id, gender FROM tree.person WHERE id = $1`, [mid])).rows[0];
+  if (!m) return { error: "Mère introuvable" };
+  if (m.gender !== "F") return { error: "La mère doit être une femme" };
+  if (fatherId != null && !(await db.query(`SELECT 1 FROM tree.marriage WHERE husband_id = $1 AND wife_id = $2`, [fatherId, mid])).rowCount)
+    return { error: "La mère doit être une épouse du père" };
+  return { motherId: mid };
+}
+
 /** Reads the editable fields of a person from a request body. `cur` = current row (undefined when creating). */
 function readFields(b, cur = {}) {
   const set = {};
   const str = (k, col, max = 200) => { if (b[k] !== undefined) set[col] = cleanArabic(b[k]).slice(0, max) || null; };
   str("nameAr", "first_name_ar"); str("familyAr", "family_name_ar"); str("familyLat", "family_name_lat");
   str("motherAr", "mother_name_ar"); str("motherLat", "mother_name_lat"); str("notes", "notes", 2000);
+  str("fatherNameAr", "father_name_ar"); str("fatherNameLat", "father_name_lat");
   if (b.nameLat !== undefined) {
     const lat = String(b.nameLat || "").trim().slice(0, 200);
     set.first_name_lat = lat || transliterate(set.first_name_ar ?? cur.first_name_ar, b.gender ?? cur.gender);
@@ -220,6 +256,14 @@ treeAdmin.patch("/admin/tree/persons/:id", async (req, res) => {
     set.legacy_father_id = f.legacyFatherId;      // keeps the origin link coherent (a manual edit is never re-imported anyway)
     if (f.fatherId !== cur.father_id) set.sibling_order = null;   // new father: placed after his new brothers and sisters
   }
+  const fatherAfter = set.father_id !== undefined ? set.father_id : cur.father_id;
+  if (b.motherId !== undefined) {
+    const m = await checkMother(id, fatherAfter, b.motherId);
+    if (m.error) return res.status(400).json({ error: m.error });
+    set.mother_id = m.motherId;
+  } else if (set.father_id !== undefined && cur.mother_id && (await checkMother(id, fatherAfter, cur.mother_id)).error) {
+    set.mother_id = null;       // the mother is not a wife of the new father
+  }
   const cols = Object.keys(set);
   if (!cols.length) return res.status(400).json({ error: "Rien à modifier" });
 
@@ -248,6 +292,9 @@ treeAdmin.post("/admin/tree/families/:slug/persons", async (req, res) => {
   const f = await checkFather(null, b.fatherId);
   if (f.error) return res.status(400).json({ error: f.error });
   Object.assign(set, { father_id: f.fatherId, legacy_father_id: f.legacyFatherId, living_source: "admin" });
+  const m = await checkMother(null, f.fatherId, b.motherId);
+  if (m.error) return res.status(400).json({ error: m.error });
+  if (m.motherId) set.mother_id = m.motherId;
 
   const client = await pool.connect();
   try {
@@ -276,8 +323,8 @@ treeAdmin.delete("/admin/tree/persons/:id", async (req, res) => {
   const id = Number(req.params.id) || 0;
   const cur = await loadPerson(id);
   if (!cur) return res.status(404).json({ error: "Personne introuvable" });
-  const kids = (await pool.query(`SELECT count(*)::int AS n FROM tree.person WHERE father_id = $1`, [id])).rows[0].n;
-  if (kids) return res.status(409).json({ error: "Cette personne a des enfants : rattachez-les d’abord à un autre père" });
+  const kids = (await pool.query(`SELECT count(*)::int AS n FROM tree.person WHERE father_id = $1 OR mother_id = $1`, [id])).rows[0].n;
+  if (kids) return res.status(409).json({ error: "Cette personne a des enfants : rattachez-les d’abord à un autre père ou retirez la mère" });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -354,4 +401,155 @@ treeAdmin.get("/admin/tree/persons/:id/history", async (req, res) => {
   const r = await pool.query(`SELECT action, changes, user_email AS "userEmail", at FROM tree.change_log
                                WHERE person_id = $1 ORDER BY at DESC LIMIT 50`, [Number(req.params.id) || 0]);
   res.json({ history: r.rows });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.6.4 — spouses (admin). A husband (M) and a wife (F); the spouse is an existing person (any tree) or a new
+// person created for the marriage (in no family). Direct ancestors / descendants and duplicates are refused.
+// ---------------------------------------------------------------------------------------------------------------
+const marriageOut = m => ({ id: m.id, husbandId: m.husband_id, wifeId: m.wife_id, order: m.sort_order, year: m.marriage_year, endReason: m.end_reason, notes: m.notes });
+const END = [null, "divorce", "widowhood"];
+
+/** true when a is an ancestor of b (through fathers and mothers) */
+async function isAncestor(a, b, db = pool) {
+  const r = await db.query(`
+    WITH RECURSIVE up AS (
+      SELECT father_id, mother_id, 0 AS depth FROM tree.person WHERE id = $2
+      UNION ALL
+      SELECT p.father_id, p.mother_id, up.depth + 1 FROM tree.person p JOIN up ON p.id IN (up.father_id, up.mother_id) WHERE up.depth < 500
+    ) SELECT 1 FROM up WHERE father_id = $1 OR mother_id = $1 LIMIT 1`, [a, b]);
+  return r.rowCount > 0;
+}
+
+// Search persons of every tree (admin), to choose an existing spouse: names in Arabic (letters unified) or Latin
+treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 60);
+  if (q.length < 2) return res.json({ persons: [] });
+  const gender = ["M", "F"].includes(req.query.gender) ? req.query.gender : null;
+  const norm = "translate(coalesce(%s, ''), 'أإآٱةى', 'ااااهي')";
+  const r = await pool.query(`
+    SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.gender, p.living, p.birth_year AS "birthYear",
+           f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat", g.first_name_ar AS "grandAr", g.first_name_lat AS "grandLat",
+           p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+           (SELECT array_agg(fa.slug ORDER BY fa.slug) FROM tree.family_person x JOIN tree.family fa ON fa.id = x.family_id WHERE x.person_id = p.id) AS families
+      FROM tree.person p LEFT JOIN tree.person f ON f.id = p.father_id LEFT JOIN tree.person g ON g.id = f.father_id
+     WHERE ($2::char IS NULL OR p.gender = $2)
+       AND (${norm.replace("%s", "p.first_name_ar")} LIKE '%' || ${norm.replace("%s", "$1")} || '%' OR p.first_name_lat ILIKE '%' || $1 || '%')
+     ORDER BY p.first_name_lat NULLS LAST, p.id LIMIT 30`, [q, gender]);
+  res.json({ persons: r.rows });
+});
+
+treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const b = req.body || {};
+  const me = (await pool.query(`SELECT id, gender, father_id, mother_id FROM tree.person WHERE id = $1`, [id])).rows[0];
+  if (!me) return res.status(404).json({ error: "Personne introuvable" });
+  if (!["M", "F"].includes(me.gender)) return res.status(400).json({ error: "Indiquez d’abord le genre de cette personne (Modifier)" });
+  const year = yearOrNull(b.year);
+  if (Number.isNaN(year)) return res.status(400).json({ error: "Année invalide" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    let spouseId, created = false;
+    if (b.spouseId != null) {
+      spouseId = Number(b.spouseId) || 0;
+      const sp = (await client.query(`SELECT id, gender, father_id, mother_id FROM tree.person WHERE id = $1`, [spouseId])).rows[0];
+      if (!sp) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Conjoint introuvable" }); }
+      if (sp.id === id) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Une personne ne peut pas être son propre conjoint" }); }
+      if (sp.gender !== (me.gender === "M" ? "F" : "M")) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Un mariage unit un homme et une femme : vérifiez le genre des deux personnes" }); }
+      // brother and sister (same father or same mother, half-siblings included)
+      if ((sp.father_id != null && sp.father_id === me.father_id) || (sp.mother_id != null && sp.mother_id === me.mother_id)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Impossible : frère et sœur" }); }
+      if (await isAncestor(id, spouseId, client) || await isAncestor(spouseId, id, client)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Impossible : l’un est l’ancêtre de l’autre" }); }
+    } else {
+      // new person created for the marriage (in no family)
+      const nb = b.spouse || {};
+      if (!cleanArabic(nb.nameAr)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Le prénom en arabe est obligatoire" }); }
+      const { set, error } = readFields({ living: "unknown", ...nb, gender: me.gender === "M" ? "F" : "M", nameLat: nb.nameLat ?? "" });
+      if (error) { await client.query("ROLLBACK"); return res.status(400).json({ error }); }
+      set.living_source = "admin";
+      const cols = Object.keys(set);
+      spouseId = (await client.query(
+        `INSERT INTO tree.person (${cols.join(", ")}, manual_edit, updated_by) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}, true, $${cols.length + 1}) RETURNING id`,
+        [...cols.map(c => set[c]), req.user.email])).rows[0].id;
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'create', $2, $3)`,
+                         [spouseId, { spouseOf: id, ...set }, req.user.email]);
+      created = true;
+    }
+    const [husband, wife] = me.gender === "M" ? [id, spouseId] : [spouseId, id];
+    if ((await client.query(`SELECT 1 FROM tree.marriage WHERE husband_id = $1 AND wife_id = $2`, [husband, wife])).rowCount) {
+      await client.query("ROLLBACK"); return res.status(409).json({ error: "Ce mariage existe déjà" });
+    }
+    const m = (await client.query(`
+      INSERT INTO tree.marriage (husband_id, wife_id, sort_order, marriage_year, notes, created_by)
+      VALUES ($1, $2, (SELECT count(*) + 1 FROM tree.marriage WHERE husband_id = $1), $3, $4, $5) RETURNING *`,
+      [husband, wife, year, String(b.notes || "").trim().slice(0, 1000) || null, req.user.email])).rows[0];
+    for (const pid of [husband, wife]) {
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'marriage-add', $2, $3)`,
+                         [pid, { marriage: m.id, husband, wife, created }, req.user.email]);
+    }
+    await client.query("COMMIT");
+    res.status(201).json({ marriage: marriageOut(m), spouse: personOut(await loadPerson(spouseId), true), created });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
+treeAdmin.patch("/admin/tree/marriages/:id", async (req, res) => {
+  const id = Number(req.params.id) || 0, b = req.body || {};
+  const cur = (await pool.query(`SELECT * FROM tree.marriage WHERE id = $1`, [id])).rows[0];
+  if (!cur) return res.status(404).json({ error: "Mariage introuvable" });
+  const set = {};
+  if (b.year !== undefined) { const y = yearOrNull(b.year); if (Number.isNaN(y)) return res.status(400).json({ error: "Année invalide" }); set.marriage_year = y; }
+  if (b.order !== undefined) { const o = b.order === null || b.order === "" ? null : Number(b.order); if (o !== null && !(Number.isInteger(o) && o > 0 && o < 100)) return res.status(400).json({ error: "Rang invalide" }); set.sort_order = o; }
+  if (b.endReason !== undefined) { if (!END.includes(b.endReason || null)) return res.status(400).json({ error: "Fin de mariage invalide" }); set.end_reason = b.endReason || null; }
+  if (b.notes !== undefined) set.notes = String(b.notes || "").trim().slice(0, 1000) || null;
+  const cols = Object.keys(set);
+  if (!cols.length) return res.status(400).json({ error: "Rien à modifier" });
+  const m = (await pool.query(`UPDATE tree.marriage SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(", ")}, updated_at = now() WHERE id = $${cols.length + 1} RETURNING *`,
+                              [...cols.map(c => set[c]), id])).rows[0];
+  await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'marriage-update', $2, $3)`,
+                   [cur.husband_id, { marriage: id, ...set }, req.user.email]);
+  res.json({ marriage: marriageOut(m) });
+});
+
+// Removing a marriage clears the "mother" link of the couple's children. A spouse created for this marriage
+// (in no family, no other marriage, no children) is removed with it; the change log keeps both.
+treeAdmin.delete("/admin/tree/marriages/:id", async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const m = (await client.query(`SELECT * FROM tree.marriage WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!m) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Mariage introuvable" }); }
+    const kids = (await client.query(`UPDATE tree.person SET mother_id = NULL, updated_at = now(), updated_by = $3 WHERE father_id = $1 AND mother_id = $2 RETURNING id`,
+                                     [m.husband_id, m.wife_id, req.user.email])).rows.map(x => x.id);
+    await client.query(`DELETE FROM tree.marriage WHERE id = $1`, [id]);
+    const removed = [];
+    for (const pid of [m.husband_id, m.wife_id]) {
+      const lone = (await client.query(`
+        SELECT 1 FROM tree.person p WHERE p.id = $1
+           AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
+           AND NOT EXISTS (SELECT 1 FROM tree.marriage x WHERE x.husband_id = p.id OR x.wife_id = p.id)
+           AND NOT EXISTS (SELECT 1 FROM tree.person c WHERE c.father_id = p.id OR c.mother_id = p.id)`, [pid])).rowCount;
+      if (lone) {
+        const row = (await client.query(`DELETE FROM tree.person WHERE id = $1 RETURNING *`, [pid])).rows[0];
+        await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'delete', $2, $3)`, [pid, row, req.user.email]);
+        removed.push(pid);
+      }
+    }
+    for (const pid of [m.husband_id, m.wife_id]) {
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'marriage-remove', $2, $3)`,
+                         [pid, { marriage: m, childrenUnlinked: kids, removed }, req.user.email]);
+    }
+    await client.query("COMMIT");
+    res.json({ ok: true, childrenUnlinked: kids, removed });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 });

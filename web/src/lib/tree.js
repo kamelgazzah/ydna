@@ -1,9 +1,25 @@
 // Helpers for the family-tree page (pure functions, no React).
 import { tr } from "../i18n/index.js";
 
-/** Build lookup structures from the flat list of persons returned by the API. */
-export function buildTree(persons) {
+/**
+ * Build lookup structures from the flat list of persons returned by the API.
+ * V0.6.4: `marriages` and `extra` (persons usable as spouses / mothers but not part of this tree: spouses from
+ * elsewhere, or the whole family when the tree is partial) give `spouses` (id → [{ marriage, person }]) and `all`.
+ */
+export function buildTree(persons, { marriages = [], extra = [] } = {}) {
   const byId = new Map(persons.map(p => [p.id, p]));
+  const all = new Map([...extra.map(p => [p.id, p]), ...byId]);
+  const spouses = new Map();
+  const rankM = m => [m.order ?? 99, m.year ?? 9999, m.id];
+  const sorted = [...marriages].sort((a, b) => { const x = rankM(a), y = rankM(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  for (const m of sorted) {
+    const h = all.get(m.husbandId), w = all.get(m.wifeId);
+    if (!h || !w) continue;
+    (spouses.get(h.id) || spouses.set(h.id, []).get(h.id)).push({ marriage: m, person: w });
+    (spouses.get(w.id) || spouses.set(w.id, []).get(w.id)).push({ marriage: m, person: h });
+  }
+  // a spouse without a father in this tree is shown next to her / his spouse, not as an extra root
+  const attached = p => (p.fatherId == null || !byId.has(p.fatherId)) && (spouses.get(p.id) || []).some(s => byId.has(s.person.id) && s.person.fatherId != null && byId.has(s.person.fatherId));
   const children = new Map();
   for (const p of persons) {
     if (p.fatherId != null && byId.has(p.fatherId)) {
@@ -14,7 +30,7 @@ export function buildTree(persons) {
   // brothers and sisters: order chosen by the admin (V0.5.5), otherwise import order (id)
   const rank = p => (p.order == null ? Infinity : p.order);
   for (const list of children.values()) list.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
-  const roots = persons.filter(p => p.fatherId == null || !byId.has(p.fatherId));
+  const roots = persons.filter(p => (p.fatherId == null || !byId.has(p.fatherId)) && !attached(p));
   // Descendant counts (iterative post-order: depth can reach ~25+, no recursion limits involved anyway)
   const desc = new Map();
   const order = [];
@@ -27,8 +43,13 @@ export function buildTree(persons) {
   roots.sort((a, b) => (desc.get(b.id) || 0) - (desc.get(a.id) || 0));
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
-  return { byId, children, roots: main, loose, desc };
+  return { byId, all, spouses, children, roots: main, loose, desc };
 }
+
+/** V0.6.4: spouses of a person, in order (rank, then year) — [{ marriage, person }] */
+export const spousesOf = (t, id) => t.spouses?.get(id) || [];
+/** V0.6.4: the mother of a person when known (linked person), else null */
+export const motherOf = (t, p) => (p.motherId != null ? t.all?.get(p.motherId) || null : null);
 
 export function ancestors(byId, p) {
   const out = [];
@@ -56,6 +77,10 @@ export function lineage(byId, p, script, depth = 6) {
     const link = script === "ar" ? (prev.gender === "F" ? "بنت" : "بن") : (prev.gender === "F" ? "bent" : "ben");
     return `${link} ${n}`;
   });
+  // V0.6.4: father not in the trees but his name is known (spouse from elsewhere): "bent Ali"
+  const last = chain[chain.length - 1];
+  const free = chain.length === shown.length && !last.masked && (script === "ar" ? last.fatherNameAr || last.fatherNameLat : last.fatherNameLat || last.fatherNameAr);
+  if (free) parts.push(`${script === "ar" ? (last.gender === "F" ? "بنت" : "بن") : (last.gender === "F" ? "bent" : "ben")} ${free}`);
   return parts.join(" ") + (chain.length > shown.length ? " …" : "");
 }
 

@@ -72,6 +72,30 @@ export async function migrateTree() {
       PRIMARY KEY (user_id, family_id)
     );
 
+    -- V0.6.4: spouses. A marriage links a husband and a wife (several wives, remarriages); the spouse can be a
+    -- person of any tree or a person created for the marriage (then in no family: shown next to the spouse).
+    -- mother_id: mother of a child (one of the father's wives). father_name_*: filiation ("bent …") of a person
+    -- whose father is not in the trees. Additive only: no existing row is changed.
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS mother_id INT REFERENCES tree.person(id) ON DELETE SET NULL;
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS father_name_ar TEXT;
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS father_name_lat TEXT;
+    CREATE INDEX IF NOT EXISTS person_mother_idx ON tree.person (mother_id);
+    CREATE TABLE IF NOT EXISTS tree.marriage (
+      id            SERIAL PRIMARY KEY,
+      husband_id    INT NOT NULL REFERENCES tree.person(id) ON DELETE CASCADE,
+      wife_id       INT NOT NULL REFERENCES tree.person(id) ON DELETE CASCADE,
+      sort_order    INT,                                -- 1st, 2nd wife… (NULL = by year, then creation)
+      marriage_year INT,
+      end_reason    TEXT CHECK (end_reason IN ('divorce', 'widowhood')),
+      notes         TEXT,
+      created_by    TEXT,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (husband_id, wife_id),
+      CHECK (husband_id <> wife_id)
+    );
+    CREATE INDEX IF NOT EXISTS marriage_wife_idx ON tree.marriage (wife_id);
+
     -- Audit trail of changes (kept even if the person is deleted)
     CREATE TABLE IF NOT EXISTS tree.change_log (
       id         BIGSERIAL PRIMARY KEY,

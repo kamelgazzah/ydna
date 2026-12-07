@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
-import { buildTree, ancestors, nameOf, lineage, searchKey } from "../lib/tree.js";
+import { buildTree, ancestors, nameOf, lineage, searchKey, spousesOf } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState } from "../lib/viewstate.js";
@@ -41,6 +41,8 @@ export default function Tree() {
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
   const [scope, setScope] = useState(null);       // { mode: "from" | "to", id }: show from / up to a person
+  const [showSpouses, setShowSpouses] = useState(() => localStorage.getItem("tree.spouses") === "1");   // V0.6.4
+  useEffect(() => { localStorage.setItem("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
   const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
   const stageRef = useRef(null);
   // Enlarging the tree window (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
@@ -91,7 +93,7 @@ export default function Tree() {
     api(`/api/tree/families/${encodeURIComponent(slug)}`)
       .then(d => {
         setData(d);
-        const t = buildTree(d.persons);
+        const t = buildTree(d.persons, { marriages: d.marriages, extra: d.spouses });
         const saved = loadJson(`tree.state.${slug}`) || {};
         setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
@@ -116,7 +118,7 @@ export default function Tree() {
 
   useEffect(() => { localStorage.setItem("tree.script", script); }, [script]);
 
-  const t = useMemo(() => (data ? buildTree(data.persons) : null), [data]);
+  const t = useMemo(() => (data ? buildTree(data.persons, { marriages: data.marriages, extra: data.spouses }) : null), [data]);
   // Tree actually displayed: whole family, or the descendants of a person ("from"), or his line of ancestors ("to")
   const scopePerson = scope && t?.byId.get(scope.id);
   const tv = useMemo(() => {
@@ -126,7 +128,7 @@ export default function Tree() {
       const stack = [scopePerson];
       while (stack.length) for (const c of t.children.get(stack.pop().id) || []) { keep.add(c.id); stack.push(c); }
     } else for (const a of ancestors(t.byId, scopePerson)) keep.add(a.id);
-    return buildTree(data.persons.filter(p => keep.has(p.id)));
+    return buildTree(data.persons.filter(p => keep.has(p.id)), { marriages: data.marriages, extra: [...data.persons, ...(data.spouses || [])] });
   }, [t, scopePerson, scope?.mode, data]);   // eslint-disable-line react-hooks/exhaustive-deps
   const viewKey = scopePerson ? `${scope.mode}-${scope.id}` : "all";
   const mountKey = `${viewKey}#${resetN}`;
@@ -154,10 +156,21 @@ export default function Tree() {
   const results = useMemo(() => {
     const q = searchKey(query.trim());
     if (!t || q.length < 2) return [];
-    return data.persons.filter(p => !p.masked && (searchKey(p.nameAr).includes(q) || searchKey(p.nameLat).includes(q))).slice(0, 40);
+    return [...data.persons, ...(data.spouses || [])].filter(p => !p.masked && (searchKey(p.nameAr).includes(q) || searchKey(p.nameLat).includes(q))).slice(0, 40);
   }, [query, t, data]);
 
   const focus = p => {
+    if (!t.byId.has(p.id)) {
+      const anchor = spousesOf(t, p.id).map(x => x.person).find(x => t.byId.has(x.id));
+      setSelected(p.id); setQuery("");
+      if (!anchor) return;
+      if (tv && !tv.byId.has(anchor.id)) setScope(null);
+      const open = new Set(expanded);
+      for (const a of ancestors(t.byId, anchor)) open.add(a.id);
+      setExpanded(open);
+      setFocusReq(r => ({ id: anchor.id, n: (r?.n || 0) + 1 }));
+      return;
+    }
     if (tv && !tv.byId.has(p.id)) setScope(null);     // person outside the partial view: back to the whole tree
     const open = new Set(expanded);
     for (const a of ancestors(t.byId, p)) open.add(a.id);
@@ -178,7 +191,8 @@ export default function Tree() {
 
   // Admin edits: update the local list (the tree and every view are rebuilt from it)
   const onSaved = (person, moved) => {
-    setData(d => ({ ...d, persons: d.persons.map(p => (p.id === person.id ? { ...p, ...person } : p)) }));
+    setData(d => ({ ...d, persons: d.persons.map(p => (p.id === person.id ? { ...p, ...person } : p)),
+                    spouses: (d.spouses || []).map(p => (p.id === person.id ? { ...p, ...person } : p)) }));
     if (moved) { setPendingFocus(person.id); setNotice(tt("Personne déplacée avec sa descendance.")); }
   };
   const onReordered = order => {
@@ -195,6 +209,15 @@ export default function Tree() {
     setSelected(person.fatherId ?? null);
     setNotice(tt("{{name}} a été supprimé(e) de l’arbre.", { name: person.nameLat || person.nameAr }));
   };
+  // V0.6.4: marriages added / changed / removed from the card
+  const onMarriage = {
+    added: ({ marriage, spouse }) => setData(d => ({ ...d, marriages: [...(d.marriages || []), marriage],
+      spouses: d.persons.some(p => p.id === spouse.id) || (d.spouses || []).some(p => p.id === spouse.id) ? d.spouses : [...(d.spouses || []), { ...spouse, outside: true }] })),
+    updated: m => setData(d => ({ ...d, marriages: d.marriages.map(x => (x.id === m.id ? m : x)) })),
+    removed: (id, r) => setData(d => ({ ...d, marriages: d.marriages.filter(x => x.id !== id),
+      persons: d.persons.map(p => (r.childrenUnlinked.includes(p.id) ? { ...p, motherId: null } : p)),
+      spouses: (d.spouses || []).filter(p => !r.removed.includes(p.id)) })),
+  };
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(id); }, [notice]);
 
   if (error) return <section className="container page"><h1>{tt("Arbre généalogique")}</h1><p className="error">{error}</p></section>;
@@ -210,7 +233,7 @@ export default function Tree() {
     );
   }
 
-  const sel = selected && t?.byId.get(selected);
+  const sel = selected && (t?.byId.get(selected) || t?.all.get(selected));
   const scopeBtns = sel && (
     <div className="scope-actions">
       <button className="btn btn-ghost btn-sm" onClick={() => setScope({ mode: "from", id: sel.id })} disabled={!t.children.has(sel.id)}
@@ -233,7 +256,7 @@ export default function Tree() {
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} />
+    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} families={families} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
@@ -277,6 +300,12 @@ export default function Tree() {
             </ul>
           )}
         </div>
+        {(view === "graph" || view === "list") && (
+          <div className="seg spouse-seg" role="group" aria-label={tt("Afficher les épouses et les époux à côté de chaque personne")}>
+            <button className={showSpouses ? "seg-btn" : "seg-btn active"} aria-pressed={!showSpouses} onClick={() => setShowSpouses(false)}>{tt("Sans épouses")}</button>
+            <button className={showSpouses ? "seg-btn active" : "seg-btn"} aria-pressed={showSpouses} onClick={() => setShowSpouses(true)}>∞ {tt("Avec épouses")}</button>
+          </div>
+        )}
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
@@ -307,7 +336,7 @@ export default function Tree() {
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView showSpouses={showSpouses} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "sunburst" && <SunburstView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
               {view === "poster" && <PosterView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
@@ -324,13 +353,13 @@ export default function Tree() {
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
             <p className="muted small">{tt("{{n}} personnes · {{m}} masquées (personnes vivantes sans consentement)", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
-              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
+              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} showSpouses={showSpouses} />)}
             </ul>
             {!scopePerson && t.loose.length > 0 && (
               <details className="tree-loose">
                 <summary>{tt("{{n}} personnes non rattachées (père absent des données)", { n: t.loose.length })}</summary>
                 <ul className="tree-list">
-                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} />)}
+                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} showSpouses={showSpouses} />)}
                 </ul>
               </details>
             )}
@@ -352,7 +381,7 @@ function Label({ p, script }) {
   return <bdi dir={script === "ar" ? "rtl" : "auto"} className={script === "ar" ? "n-ar" : "n-lat"}>{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>;
 }
 
-function Node({ p, t, script, expanded, toggle, selected, select }) {
+function Node({ p, t, script, expanded, toggle, selected, select, showSpouses }) {
   const { t: tt } = useTranslation();
   const kids = t.children.get(p.id) || [];
   const open = expanded.has(p.id);
@@ -368,10 +397,13 @@ function Node({ p, t, script, expanded, toggle, selected, select }) {
           <Label p={p} script={script} />
         </button>
         {count > 0 && <span className="tree-count" title={tt("Descendants")}>{count}</span>}
+        {showSpouses && spousesOf(t, p.id).length > 0 && (
+          <span className="tree-spouses">∞ {spousesOf(t, p.id).map((x, i) => <span key={x.marriage.id}>{i > 0 && " · "}<button className="link-btn" onClick={() => select(x.person.id)}><bdi dir="auto">{nameOf(x.person, script === "ar" ? "ar" : "lat")}</bdi></button></span>)}</span>
+        )}
       </div>
       {open && kids.length > 0 && (
         <ul className="tree-list">
-          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} />)}
+          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} showSpouses={showSpouses} />)}
         </ul>
       )}
     </li>

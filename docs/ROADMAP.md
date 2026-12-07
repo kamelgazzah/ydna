@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.6.3**
+**Version actuelle : V0.6.4**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -30,7 +30,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.6.1 | Statistiques de visites : espace ydna, pays, purge | ✅ | Visites de l'application protégée (membres connectés, comptes admin exclus) à côté du site public, sélecteur Tout / Site public / Espace ydna ; visites locales (localhost) ignorées et supprimées ; bouton 🔍 vers ipinfo.io et attribution manuelle d'un pays à une IP, visites par pays ; purge du journal (tout / avant une date, par site) | V0.6.0 |
 | V0.6.2 | Bouton « Créer un compte » sur l'accueil + feuille de route du module Y-SNP | ✅ | Bouton doré « Créer un compte » vers l'inscription pour les visiteurs non connectés ; module Y-SNP (phylogénie J-SK1382, lots Y0 → Y7) inscrit dans la roadmap | V0.6.1 |
 | V0.6.3 | Module Y-SNP — lot Y1 : arbre J-SK1382 | ✅ | Schéma `phylo` ; import admin d'un extrait YFull (outil `npm run yfull:extract`, analyse à blanc, réimport sans perte des notes) ; page `/ysnp` : arbre dépliable, recherche par branche ou SNP, fiche de branche (SNP, âges, chemin, source, notes) ; accès par arbre ; choix de l'espace à la connexion | V0.6.2 |
-| V0.6.4 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
+| V0.6.4 | Arbre — épouses, époux et mères | ✅ | Mariages (`tree.marriage`) : conjoint existant (recherche dans tous les arbres) ou nouvelle personne hors arbre, plusieurs épouses, rang / année / fin ; mère d'un enfant (`mother_id`) parmi les épouses du père ; fiche Père + Mère, enfants groupés par mère ; option « Sans épouses | Avec épouses » (cases des conjoints à côté de la personne, couleur selon le genre) ; contrôles serveur (genres, ancêtres, doublons) | V0.6.3 |
+| V0.6.5 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
 | V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
 | V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |
 | V0.9.0 | Interface et langues (suite) | ⬜ | Français, anglais, arabe : **faits en V0.5.0**. Reste : chinois et turc (langues du site public) ; e-mails dans la langue du destinataire ; sélecteur d'espace Msaken / YDNA General | V0.5 |
@@ -49,7 +50,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 
 | Lot | Statut | Contenu | Dépend de |
 |---|---|---|---|
-| Arbre 5 — Généalogie complète | ⬜ | Unions (épouses multiples, lignées maternelles), import/export **GEDCOM**, plusieurs arbres (par famille, tribu, localité) reliés entre eux | V0.8 |
+| Arbre 5 — Généalogie complète | 🟦 | Unions (épouses multiples, lignées maternelles) — **commencé en V0.6.4** (mariages, mère des enfants) ; reste : lignées maternelles dans les vues graphiques, import/export **GEDCOM**, plusieurs arbres (par famille, tribu, localité) reliés entre eux | V0.8 |
 | mtDNA | ⬜ | Kits mtDNA, haplogroupes mt, matching mt | V1.0 |
 | Rôle dataadmin | ⬜ | Périmètre à définir (curation, validation des données, dont la file de validation de l'arbre) | spécification |
 | Noms de familles | ⬜ | Tunisie puis international : variantes latin/arabe, répartition, statistiques, sources ; alimenté par les noms de l'arbre | V0.12 |

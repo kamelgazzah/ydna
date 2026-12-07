@@ -325,6 +325,13 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Ordre des frères et sœurs (V0.5.5)** : sur la fiche d'une personne qui a un père, « Position i sur n enfants de … » avec **↑ Avant / ↓ Après** (échange avec le voisin). Stocké dans `tree.person.sibling_order` (NULL = ordre d'import, par `id`) ; au premier déplacement, les enfants de ce père sont numérotés 1..n. Historique : action `reorder`. Contrôle : `SELECT father_id, id, first_name_ar, sibling_order FROM tree.person WHERE sibling_order IS NOT NULL ORDER BY father_id, sibling_order;`
 - **Contrôles** : la page `/tree` affiche le nombre de personnes et de fiches masquées ; l'historique d'une fiche est dans `tree.change_log`.
 
+### 4.3 bis C Épouses, époux et mères (fiche d'une personne, V0.6.4)
+- **Ajouter** : fiche → « + Épouse » (ou « + Époux » pour une femme) → *Personne existante* (recherche dans tous les arbres) ou *Nouvelle personne* (n'entre dans aucun arbre ; s'affiche à côté de son conjoint). Le genre de la personne doit être renseigné.
+- **Modifier / retirer** : lien « Modifier » à côté du conjoint (année, rang, fin : divorce / veuvage, notes, « Retirer ce mariage »). Retirer efface la mère des enfants du couple ; un conjoint créé pour ce mariage, sans arbre ni enfant, est supprimé avec lui (journal conservé).
+- **Mère d'un enfant** : fiche de l'enfant → « Choisir la mère » (parmi les épouses du père), ou champ « Mère » à la création d'un enfant. Les anciens champs texte « Mère (arabe / latin) » restent affichés tant qu'aucune mère n'est liée ; aucune épouse n'est créée automatiquement à partir d'eux.
+- **Affichage** : sélecteur « Sans épouses | Avec épouses » des vues Arbre et Liste (mémorisé dans le navigateur). Avec : cases des conjoints à côté de la personne, même taille, bleu = homme, rose = femme ; la vue « Site public » ne change pas.
+- **Vie privée** : une épouse vivante est masquée sans consentement, comme toute personne ; le membre rattaché voit sa mère et les mères de sa lignée.
+
 ### 4.3 bis B Phylogénie Y-SNP (Administration → Phylogénie, V0.6.3)
 - **Source** : arbre YFull YTree publié sur GitHub (https://github.com/YFullTeam/YTree) sous licence **CC BY 4.0** : citer YFull, la licence, signaler les modifications (mention affichée en bas de la page /ysnp). TheYtree et FamilyTreeDNA : **pas de copie** sans accord écrit (étude Y0 dans la roadmap).
 - **Extraire** (sur le PC, dans le dossier de l'application) : `npm run yfull:extract -- J-SK1382` → fichier `j-sk1382_yfull_<version>.json` (branches, SNP, âges ; aucun échantillon ; ignoré par git). Variante hors ligne : `--file current_tree.json --version 14.06.0`.
@@ -387,7 +394,7 @@ La version est visible dans le panneau du badge utilisateur et dans Administrati
 | Demandes d'inscription (fiche, filiation, consentement), notifications | Neon (`signup_request`, `notification`) | Demandes approuvées : tant que le compte existe ; refusées : 30 jours puis purge automatique (compte compris) |
 | Liens d'invitation / réinitialisation | Neon (`verification`) | 24 h, usage unique |
 | Arbres d'haplogroupes (structure : branches, SNP, âges, notes ; aucune donnée personnelle) | Neon (schéma `phylo`) | Permanente ; source YFull CC BY 4.0 |
-| Arbres généalogiques | Neon (schéma `tree` : `family`, `person`, `family_person`, `member_access`, `import_batch`, `change_log`) | Permanente ; vivants masqués côté serveur sans consentement ; rectification / retrait sur demande |
+| Arbres généalogiques | Neon (schéma `tree` : `family`, `person`, `family_person`, `marriage`, `member_access`, `import_batch`, `change_log`) | Permanente ; vivants masqués côté serveur sans consentement ; rectification / retrait sur demande |
 
 Demande d'accès / suppression d'un visiteur ou membre : adresse de contact de la page de confidentialité ; traiter sous un mois ; tracer la demande.
 **Développement : jamais de données ADN réelles** (données sensibles, RGPD art. 9).

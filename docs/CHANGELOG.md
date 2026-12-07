@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.4] — 2026-12-07
+
+### Ajouté
+- **Arbre généalogique : épouses, époux et mères.** Sur la fiche d'une personne, l'admin ajoute **une épouse ou un époux** : une **personne existante** (recherche dans tous les arbres, lettres arabes unifiées) ou une **nouvelle personne** (prénom, nom du père, nom de famille, statut ; elle n'entre dans aucun arbre et s'affiche à côté de son conjoint). Plusieurs épouses et remariages : rang, année, fin (divorce, veuvage), notes ; modification et retrait depuis la fiche.
+- **Mère d'un enfant** : choisie parmi les épouses du père (« Choisir la mère », ou à la création d'un enfant). La fiche montre **Père et Mère** ; la fiche du père regroupe ses **enfants par mère** ; celle d'une épouse montre ses enfants.
+- **Option « Sans épouses | Avec épouses »** (vues Arbre et Liste, mémorisée) : dans la vue Arbre, « Avec épouses » place chaque conjoint dans **une case de même taille à côté de la personne** (côte à côte en vertical, empilées en horizontal, « ∞ » entre elles), **bleue pour un homme, rose pour une femme**, contour continu ; un enfant dont la mère est connue part du milieu du couple ; clic sur la case → fiche du conjoint ; les couples sont espacés selon leur taille (aucun chevauchement), cadrage, mini-carte et export compris. Vue Liste : « ∞ prénoms » à côté du nom. « Sans épouses » : affichage inchangé. La recherche trouve aussi les conjoints venus d’ailleurs.
+- Filiation libre (« bent … ») pour une personne dont le père n'est pas dans les arbres.
+- Contrôles serveur : un homme et une femme, pas d’union avec un ancêtre, un descendant, un frère ou une sœur (même père ou même mère), pas de doublon ; la mère doit être une épouse du père. Retirer un mariage efface la mère des enfants du couple ; un conjoint créé pour ce mariage (sans arbre, sans enfant) est retiré avec lui. Tout est inscrit au journal.
+- Le membre rattaché à l'arbre voit aussi les mères de sa lignée (mêmes règles de masquage que les ascendants).
+- Base : table `tree.marriage`, colonnes `tree.person.mother_id`, `father_name_ar`, `father_name_lat` (ajouts seulement ; aucune donnée existante modifiée, aucune épouse créée automatiquement).
+
 ## [0.6.3] — 2026-12-07
 
 ### Ajouté

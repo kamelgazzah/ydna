@@ -18,7 +18,10 @@ export default function Home() {
         <div className="cta">
           {session
             ? <Link to="/tree" className="btn btn-primary">{t("Ouvrir l’arbre généalogique")} {arrow}</Link>
-            : <Link to="/login" className="btn btn-primary">{t("Se connecter")} {arrow}</Link>}
+            : <>
+                <Link to="/login" className="btn btn-primary">{t("Se connecter")} {arrow}</Link>
+                <Link to="/signup" className="btn btn-gold">{t("Créer un compte")}</Link>
+              </>}
           <a href={staticSite()} className="btn btn-ghost">{t("Voir le site public")}</a>
         </div>
       </div>

@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.2] — 2026-12-07
+
+### Ajouté
+- Page d'accueil : bouton doré **« Créer un compte »** (vers le formulaire d'inscription) à côté de « Se connecter », pour les visiteurs non connectés.
+- Roadmap : **module Y-SNP** (phylogénie de l'haplogroupe J-SK1382 : arbre par SNP, échantillons, carte, récit des branches, routes migratoires), lots Y0 → Y7 ; « Contributions » devient V0.6.3.
+
 ## [0.6.1] — 2026-12-07
 
 ### Ajouté

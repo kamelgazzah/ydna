@@ -57,6 +57,8 @@ h1, h2 { font-family: var(--serif); font-weight: 700; line-height: 1.15; margin:
 .btn-primary { background: linear-gradient(135deg, var(--teal), #0f8a7c); color: #fff; box-shadow: 0 8px 24px rgba(18, 165, 148, .3); }
 .btn-ghost { background: transparent; border-color: var(--line); }
 .btn-ghost:hover { background: rgba(255, 255, 255, .05); }
+.btn-gold { background: rgba(243, 208, 138, .08); border-color: rgba(243, 208, 138, .55); color: var(--gold); }
+.btn-gold:hover { background: rgba(243, 208, 138, .16); border-color: var(--gold); box-shadow: 0 6px 22px rgba(243, 208, 138, .18); }
 .btn-google { width: 100%; background: #fff; color: #1f1f1f; }
 .btn-google svg { width: 20px; height: 20px; }
 .link { background: none; border: 0; color: var(--teal-2); cursor: pointer; font: inherit; margin-top: 1rem; padding: 0; }

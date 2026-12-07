@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.6.1**
+**Version actuelle : V0.6.2**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -28,7 +28,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.5.6 | Correctif vue Arbre horizontale | ✅ | En vue Arbre, le survol d'une case remettait l'orientation verticale après un clic sur « Horizontal » : survol, clic et zoom utilisent désormais l'orientation en cours | V0.5.5 |
 | V0.6.0 | Arbre 2 — Inscription et validation par l'admin | ✅ | Inscription libre avec fiche de filiation (père, grand-père… aussi loin que connu) et langue du compte (fr/en/ar) ; compte en attente jusqu'à validation ; onglet admin « Demandes d'inscription » avec suggestions de personnes de l'arbre : rattacher (accès à l'arbre de la famille) / invité / refuser (purge à 30 jours) ; notifications dans l'application (e-mails prêts, envoyés seulement si l'envoi est configuré) ; « Mon espace » ; le membre rattaché voit sa fiche et ses ascendants directs ; nom « Espace Msaken » | V0.5 |
 | V0.6.1 | Statistiques de visites : espace ydna, pays, purge | ✅ | Visites de l'application protégée (membres connectés, comptes admin exclus) à côté du site public, sélecteur Tout / Site public / Espace ydna ; visites locales (localhost) ignorées et supprimées ; bouton 🔍 vers ipinfo.io et attribution manuelle d'un pays à une IP, visites par pays ; purge du journal (tout / avant une date, par site) | V0.6.0 |
-| V0.6.2 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
+| V0.6.2 | Bouton « Créer un compte » sur l'accueil + feuille de route du module Y-SNP | ✅ | Bouton doré « Créer un compte » vers l'inscription pour les visiteurs non connectés ; module Y-SNP (phylogénie J-SK1382, lots Y0 → Y7) inscrit dans la roadmap | V0.6.1 |
+| V0.6.3 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
 | V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
 | V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |
 | V0.9.0 | Interface et langues (suite) | ⬜ | Français, anglais, arabe : **faits en V0.5.0**. Reste : chinois et turc (langues du site public) ; e-mails dans la langue du destinataire ; sélecteur d'espace Msaken / YDNA General | V0.5 |
@@ -39,7 +40,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 |---|---|---|---|---|
 | V0.10.0 | Migration Msaken | ⬜ | Façade publique pré-rendue, contenus Markdown 5 langues, redirections depuis GitHub Pages | V0.9 |
 | V0.11.0 | Conformité | ⬜ | Analyse d'impact (AIPD), consentement explicite, export/suppression des données, chiffrement, sauvegardes | **Préalable à toute donnée ADN réelle** |
-| V0.12.0 | Référentiels | ⬜ | Lieux (Tunisie d'abord) ; arbre des haplogroupes (source sous licence compatible) | V0.2 |
+| V0.12.0 | Référentiels | ⬜ | Lieux (Tunisie d'abord) ; arbre des haplogroupes (source sous licence compatible) — **commencé par le module Y-SNP J-SK1382**, voir la section dédiée | V0.2 |
 | V0.13.0 | Profils et kits | ⬜ | Profil généalogique, confidentialité par champ ; kits Y-SNP / Y-STR ; niveaux de preuve ; statut « membre actif » ; lien kit ↔ personne de l'arbre | V0.11, V0.12, V0.6 |
 | V1.0.0 | Matching v1 | ⬜ | Distance STR, haplogroupe/SNP partagés ; rapprochements géographiques séparés ; ouverture publique | V0.13 |
 
@@ -51,8 +52,37 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | mtDNA | ⬜ | Kits mtDNA, haplogroupes mt, matching mt | V1.0 |
 | Rôle dataadmin | ⬜ | Périmètre à définir (curation, validation des données, dont la file de validation de l'arbre) | spécification |
 | Noms de familles | ⬜ | Tunisie puis international : variantes latin/arabe, répartition, statistiques, sources ; alimenté par les noms de l'arbre | V0.12 |
-| Phylogénie et migrations | ⬜ | Explorateur d'arbre phylogénétique, cartes, TMRCA | V1.0 |
+| Phylogénie et migrations | 🟦 | Explorateur d'arbre phylogénétique, cartes, TMRCA — **avancé dans le module Y-SNP** (lots Y0 → Y7, section dédiée), en commençant par J-SK1382 | — |
 | Notifications | ⬜ | Alertes (soumission validée/refusée, nouvelles correspondances), messagerie consentie | V0.3, V1.0 |
+
+---
+
+## Module Y-SNP — Phylogénie J-SK1382 (décidé le 2026-12-07)
+
+Deuxième module de l'application, à côté de l'espace Msaken : l'arbre phylogénétique d'un haplogroupe Y par SNP, puis les échantillons rattachés à ses nœuds, leur carte, le récit de chaque branche et les routes migratoires. On commence par **J-SK1382**, de façon minimale, et on ajoute les fonctions par étapes. Les lots **Y** reçoivent un numéro de version au moment de leur livraison ; ordre prévu : **Y0 puis Y1 avant « Contributions »**.
+
+| Lot | Contenu | Statut | Dépend de |
+|---|---|---|---|
+| **Y0** | Cadrage : conditions d'utilisation de **YFull** (yfull.com/tree/J-SK1382), **TheYtree** (theytree.com/fr/tree/J-SK1382) et **FamilyTreeDNA** ; choix de la source de référence (YFull pour les âges ?) ; méthode d'extraction autorisée (export, copie manuelle ou semi-manuelle du sous-arbre, script seulement si permis) | ⬜ | — |
+| **Y1** (minimal) | Schéma `phylo` ; **import admin** (fichier, analyse à blanc, confirmation) ; arbre J-SK1382 dépliable : nœuds, SNP équivalents, âges (formation, TMRCA) ; recherche par SNP ; fiche de nœud avec liens vers les sources. **Accès par module** (Msaken / J-SK1382) et **redirection à la connexion** : écran de choix si le membre a accès aux deux, sinon redirection directe ; sélecteur de module dans l'en-tête | ⬜ | Y0 |
+| **Y2** | Rapprochement des 3 sources : correspondance des noms de nœuds, vue comparée, divergences signalées | ⬜ | Y1 |
+| **Y3** | Échantillons (**fictifs** en développement) : saisie admin, rattachement à un nœud, géographie (pays, région, lieu, coordonnées), tribu, détails, source, visibilité | ⬜ | Y1 ; **V0.11 avant toute donnée réelle** |
+| **Y4** | Carte des échantillons (Leaflet + OpenStreetMap) : filtre par branche, regroupement par lieu ; vue publique **agrégée** uniquement | ⬜ | Y3 |
+| **Y5** | Récit de l'haplogroupe et histoire de chaque branche (fr / en / ar), frise chronologique d'après les âges | ⬜ | Y1 |
+| **Y6** | Routes migratoires : tracés datés sur la carte, animation dans le temps | ⬜ | Y4, Y5 |
+| **Y7** | Lien échantillon ↔ personne de l'arbre Msaken ; autres haplogroupes ; contributions des membres | ⬜ | Y3, Contributions |
+
+### Principes
+- **Arbre ≠ personnes.** La structure de l'arbre (SNP, branches, âges) n'est pas une donnée personnelle. Un échantillon (personne rattachée à un haplogroupe, avec lieu et tribu) est une **donnée génétique (RGPD art. 9)** : développement et tests avec des échantillons fictifs uniquement ; données réelles saisies par l'admin dans l'application après la conformité (V0.11 : consentement, codes anonymes plutôt que noms, carte publique agrégée). Les listes d'échantillons affichées par les sites sources (identifiants de kit, pays) **ne sont pas importées**.
+- **Sources citées.** Chaque nœud garde le lien vers sa ou ses sources et la date de relevé ; extraction conforme aux conditions d'utilisation vérifiées en Y0.
+- **Import par l'admin, jamais par migration.** Analyse à blanc puis confirmation ; un réimport complète sans écraser les corrections manuelles (même règle que l'arbre familial).
+
+### Modèle de données (schéma `phylo`, séparé du schéma `tree`)
+- `node` : id, parent, nom de référence (ex. `J-SK1382`), âge de formation et TMRCA (années avant le présent, intervalle de confiance), notes.
+- `snp` : nom, nœud, alias, position (GRCh38), allèles ancestral / dérivé — **un ou plusieurs SNP par nœud** (SNP de même niveau).
+- `node_source` : nœud, source (`yfull` / `theytree` / `ftdna`), nom chez la source, URL, date de relevé.
+- `sample` (Y3) : nœud, code anonyme, pays, région, lieu, latitude / longitude, tribu, détails, source, consentement, visibilité, personne de l'arbre (facultatif).
+- `node_story` (Y5) et `route` (Y6) : textes multilingues par nœud ; tracés migratoires datés.
 
 ---
 

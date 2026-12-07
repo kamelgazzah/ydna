@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.7] — 2026-12-07
+
+### Ajouté
+- **Module Y-SNP : trois vues du même arbre** — onglets **Liste | Arbre | Frise** sur la page `/ysnp/<arbre>` (vue mémorisée dans le navigateur). La sélection, les branches ouvertes, la recherche et « Masquer les paragroupes * » valent pour les trois vues ; la fiche de la branche reste à côté.
+- **Vue Arbre** : une case par branche (nom, nombre de SNP, âge ≈ TMRCA), horizontale ou verticale, zoom et déplacement à la souris, « + / − » pour ouvrir une branche, « Tout voir », « Centrer la sélection », export PNG / SVG ; paragroupe en pointillé, branche absente de la dernière version YFull estompée ; chemin de la branche sélectionnée jusqu'à la racine en doré ; la recherche centre l'arbre sur la branche trouvée.
+- **Vue Frise chronologique** : axe en années du calendrier (av. J.-C. / apr. J.-C.), une ligne par branche dans l'ordre de l'arbre ; trait de la formation à l'ancêtre commun (TMRCA), intervalles de confiance à 95 % en pâle, trait fin vers la branche parente ; bulle au survol avec les âges ; chemin de la branche sélectionnée en doré ; « âge inconnu » si YFull n'en donne pas.
+
 ## [0.6.6] — 2026-12-07
 
 ### Modifié

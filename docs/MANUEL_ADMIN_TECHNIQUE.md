@@ -350,6 +350,7 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Importer** : Administration → Phylogénie → choisir le fichier → **1. Analyser** (nouvelles branches, âges modifiés, branches déplacées, absentes) → **2. Importer** (une transaction). Le premier import en production se fait ainsi, à la main : aucune donnée n'est insérée au déploiement.
 - **Mettre à jour** (nouvelle version YFull) : refaire l'extraction et l'import. Les notes de l'admin sont conservées ; une branche absente de la nouvelle version est **signalée** (barrée), jamais supprimée.
 - **Accès** : bloc « Accès des membres » de l'onglet, par arbre ; l'admin voit tout. À la connexion, la page `/start` envoie vers le seul espace accessible ou propose le choix (Espace Msaken / J-SK1382).
+- **Vues (V0.6.7)** : onglets **Liste**, **Arbre** (graphique : horizontal / vertical, zoom, « + / − », « Tout voir », « Centrer la sélection », export PNG / SVG) et **Frise** (axe en années du calendrier ; trait formation → TMRCA, intervalles de confiance à 95 % en pâle, bulle au survol). Ces vues sont en lecture seule, calculées dans le navigateur à partir des mêmes données (aucune route ni table nouvelle) ; code `web/src/components/ysnp/PhyloGraph.jsx` et `PhyloTimeline.jsx`. Mémorisé dans le navigateur : `ysnp.view`, `ysnp.orient`.
 - **Notes** : sur la fiche d'une branche (page /ysnp), bouton « Ajouter / Modifier les notes » (admin), historisé dans `phylo.change_log`.
 - **Échantillons** : pas avant la conformité (V0.11) — données génétiques (RGPD art. 9).
 

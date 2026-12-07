@@ -703,3 +703,46 @@ button.ph-tog:hover { color: var(--text); }
 .g-node .sp-ring rect { fill: var(--ink); stroke: var(--gold); stroke-width: 1.2; }
 .g-node .sp-ring text { fill: var(--gold); font-size: 13px; font-weight: 700; }
 .person-card .attach-kids { display: block; margin: .25rem 0 .1rem; white-space: normal; text-align: start; }
+
+/* V0.6.7 — Y-SNP views: graphical tree and timeline */
+.ph-viz { min-width: 0; }
+.ph-node .ph-n { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; font-weight: 600; }
+.ph-node.para .card { stroke-dasharray: 4 3; fill: #142231; }
+.ph-node.para .ph-n { fill: var(--muted); font-style: italic; }
+.ph-node.gone { opacity: .5; }
+.ph-node.sel .ph-n { fill: var(--gold); }
+.ph-tl .ph-axis { display: block; background: rgba(11,26,42,.55); border-bottom: 1px solid var(--line); }
+.ph-axis line { stroke: var(--muted); }
+.ph-axis text { fill: var(--muted); font-size: 11px; }
+.ph-axis .ph-axis-cap { fill: var(--text); font-size: 11.5px; }
+.ph-tl-scroll { max-height: 68vh; overflow-y: auto; overflow-x: hidden; background: #0b1a2a; }
+.ph-tl-scroll svg { display: block; }
+.ph-grid line { stroke: rgba(255,255,255,.06); }
+.ph-sep { stroke: var(--line); }
+.ph-tr { cursor: pointer; }
+.ph-band { fill: transparent; }
+.ph-tr:hover .ph-band { fill: rgba(255,255,255,.04); }
+.ph-tr.hl .ph-band { fill: rgba(243,208,138,.06); }
+.ph-tr.sel .ph-band { fill: rgba(243,208,138,.14); }
+.ph-ci { fill: rgba(18,165,148,.22); }
+.ph-stem { stroke: #4fd1c0; stroke-width: 2.5; stroke-linecap: round; }
+.ph-up { stroke: rgba(159,178,196,.35); stroke-width: 1; }
+.ph-f { fill: #0b1a2a; stroke: #4fd1c0; stroke-width: 1.5; }
+.ph-t { fill: #4fd1c0; stroke: #0b1a2a; stroke-width: 1.5; }
+.ph-tr.hl .ph-stem, .ph-tr.sel .ph-stem { stroke: var(--gold); }
+.ph-tr.hl .ph-t, .ph-tr.sel .ph-t { fill: var(--gold); }
+.ph-tr.hl .ph-f, .ph-tr.sel .ph-f { stroke: var(--gold); }
+.ph-tr.hl .ph-up, .ph-tr.sel .ph-up { stroke: rgba(243,208,138,.7); stroke-width: 1.5; }
+.ph-lbl { fill: var(--text); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.ph-tr.sel .ph-lbl { fill: var(--gold); font-weight: 700; }
+.ph-tr.para .ph-lbl { fill: var(--muted); font-style: italic; }
+.ph-tr.gone .ph-lbl { text-decoration: line-through; opacity: .7; }
+.ph-tg { fill: var(--muted); font-size: 12px; cursor: pointer; }
+.ph-tg:hover { fill: var(--text); }
+.ph-tg.dim { cursor: default; }
+.ph-unk { fill: var(--muted); font-size: 11px; font-style: italic; }
+.ph-tip { display: grid; gap: .15rem; font-size: .82rem; min-width: 220px; }
+.ph-lg { display: inline-block; width: 22px; height: 10px; margin-inline-end: .4rem; vertical-align: -1px; border-radius: 3px; }
+.ph-lg.stem { height: 3px; vertical-align: 2px; background: #4fd1c0; }
+.ph-lg.ci { background: rgba(18,165,148,.3); }
+.ph-lg.up { width: 2px; height: 12px; background: rgba(159,178,196,.6); }

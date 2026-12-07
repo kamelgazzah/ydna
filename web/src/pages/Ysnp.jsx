@@ -3,9 +3,13 @@ import { Navigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
+import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
+import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
 // Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
+// V0.6.7: three views of the same tree — List, Tree (graphical) and Timeline — sharing selection, opening and filters.
+const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"]];
 
 export default function Ysnp() {
   const { slug } = useParams();
@@ -58,6 +62,9 @@ function PhyloTree({ slug }) {
   const [sel, setSel] = useState(null);
   const [hidePara, setHidePara] = useState(false);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === localStorage.getItem("ysnp.view")) ? localStorage.getItem("ysnp.view") : "list"));
+  const [focusN, setFocusN] = useState(0);        // bumped by a search / a link: the graphical views centre on the selection
+  useEffect(() => { localStorage.setItem("ysnp.view", view); }, [view]);
   const cardRef = useRef(null);
 
   useEffect(() => {
@@ -92,7 +99,7 @@ function PhyloTree({ slug }) {
   const focus = id => {
     const next = new Set(open);
     for (let p = tree.byId.get(tree.byId.get(id).parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
-    setOpen(next); setSel(id); setQuery("");
+    setOpen(next); setSel(id); setQuery(""); setFocusN(n => n + 1);
     setTimeout(() => {
       document.getElementById(`ph-${id}`)?.scrollIntoView({ block: "nearest" });
       if (window.matchMedia("(max-width: 900px)").matches) cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -123,6 +130,10 @@ function PhyloTree({ slug }) {
         </div>
       </div>
 
+      <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
+        {VIEWS.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
+      </div>
+
       <div className="tree-toolbar card">
         <div className="tree-search">
           <input className="search" dir="ltr" placeholder={t("Rechercher une branche ou un SNP (ex. L192, FGC30642)…")} value={query}
@@ -146,7 +157,9 @@ function PhyloTree({ slug }) {
       </div>
 
       <div className="tree-layout ysnp-layout">
-        <div className="card ph-tree" role="tree" aria-label={info.root}>
+        {view === "graph" && <PhyloGraph tree={tree} open={open} toggle={toggle} sel={sel} onSelect={setSel} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "timeline" && <PhyloTimeline tree={tree} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={setSel} focusN={focusN} />}
+        {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (
             <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
                  className={["ph-row", sel === n.id && "sel", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ")}
@@ -161,7 +174,7 @@ function PhyloTree({ slug }) {
               </button>
             </div>
           ))}
-        </div>
+        </div>}
         <div ref={cardRef}>{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>

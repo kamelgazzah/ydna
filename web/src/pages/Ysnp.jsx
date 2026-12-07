@@ -7,6 +7,7 @@ import { locale } from "../i18n/index.js";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
+import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
 import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp/NodeAdmin.jsx";
 
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
@@ -14,7 +15,8 @@ import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp
 // V0.6.7: three views of the same tree — List, Tree (graphical) and Timeline — sharing selection, opening and filters.
 // V0.6.12: as in the family tree, « From this branch » (the branch and all its sub-branches, + n branches above) and
 // « Up to this branch » (the path from the root): every view shows only that part.
-const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"]];
+// V0.6.13: four phylogenetic views — Chronogram, SNP phylogram, Circular tree, Lineage path (components/ysnp/PhyloViews.jsx)
+const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"], ["chrono", "Chronogramme"], ["phylo", "Phylogramme SNP"], ["radial", "Circulaire"], ["path", "Chemin de lignée"]];
 
 export default function Ysnp() {
   const { slug } = useParams();
@@ -180,6 +182,7 @@ function PhyloTree({ slug }) {
 
       <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
         {VIEWS.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
+        <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
       </div>
 
       <div className="tree-toolbar card">
@@ -219,6 +222,9 @@ function PhyloTree({ slug }) {
 
       <div className="tree-layout ysnp-layout">
         {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (

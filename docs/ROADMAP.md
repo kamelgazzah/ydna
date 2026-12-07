@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.6.12**
+**Version actuelle : V0.6.13**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -39,7 +39,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.6.10 | Module Y-SNP — rôles Lecteur / Contributeur | ✅ | À la validation d'une demande d'inscription (invité ou rattaché) : liste des arbres Y-SNP avec Aucun accès / Lecteur / Contributeur ; rôle modifiable dans « Accès des membres » ; le contributeur édite branches, SNP et notes de ses arbres (suppression, import, zone danger, accès et personnes rattachées : admin seul) | V0.6.9 |
 | V0.6.11 | Module Y-SNP — import YFull depuis l'application | ✅ | Onglet « Depuis YFull (direct) » : le serveur télécharge l'arbre YFull (GitHub, CC BY 4.0) et garde la sous-branche de l'haplogroupe tapé ; onglet « Fichier JSON » : extrait ou `current_tree.json` complet, extrait dans le navigateur ; analyse puis import ; extraction partagée avec `npm run yfull:extract` | V0.6.10 |
 | V0.6.12 | Aide intégrée, SmartDNA, portée des arbres Y-SNP | ✅ | Bouton **?** et recherche intelligente sans IA dans l'aide (fr/en/ar, `docs/help/`, mise à jour à chaque version, contrôlée par `npm run release`), **?** contextuels ; nom **SmartDNA** et logo ; « À partir de / Jusqu'à cette branche » dans les arbres Y-SNP ; doc `YFULL_EXTRACT.md` ; mémoire Claude dans le dépôt | V0.6.11 |
-| V0.6.13 | Module Y-SNP — vues phylogénétiques | ⬜ | Nouveaux onglets en plus de Liste / Arbre / Frise : **Chronogramme** (arbre à angles droits sur l'axe du temps, formation → TMRCA, intervalles de confiance), **Phylogramme SNP** (longueur de branche = nombre de SNP, feuilles alignées), **Arbre circulaire** (radial, vue d'ensemble), **Chemin de lignée** (échelle racine → branche sélectionnée avec SNP et âges, adaptée au téléphone) ; sélection, recherche, zoom, export et panneau mobile partagés | V0.6.10 |
+| V0.6.13 | Module Y-SNP — vues phylogénétiques | ✅ | Nouveaux onglets en plus de Liste / Arbre / Frise : **Chronogramme** (arbre à angles droits sur l'axe du temps, formation → TMRCA, intervalles de confiance), **Phylogramme SNP** (longueur de branche = nombre de SNP, feuilles alignées), **Arbre circulaire** (radial, vue d'ensemble), **Chemin de lignée** (échelle racine → branche sélectionnée avec SNP et âges, adaptée au téléphone) ; sélection, recherche, zoom, export et panneau mobile partagés | V0.6.10 |
 | V0.6.14 | Module Y-SNP — lot Y3 (suite) : échantillons (fictifs) | ⬜ | Saisie de base livrée en V0.6.9 (verrouillée) ; reste : code anonyme, coordonnées (latitude / longitude), visibilité, consentement, liste et filtres — voir lot Y3 ci-dessous | V0.6.9 |
 | V0.6.15 | Module Y-SNP — lot Y4 : carte | ⬜ | Voir lot Y4 ci-dessous | V0.6.14 |
 | V0.6.16 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |

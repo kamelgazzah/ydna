@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.13] — 2026-12-07
+
+### Ajouté
+- **Quatre vues phylogénétiques** dans les arbres Y-SNP, en plus de Liste / Arbre / Frise :
+  - **Chronogramme** : arbre à angles droits sur l'axe du temps (années du calendrier), chaque ramification placée à l'ancêtre commun (TMRCA), intervalle de confiance à 95 %, lignées prolongées jusqu'à aujourd'hui ;
+  - **Phylogramme SNP** : longueur d'une branche = nombre de ses SNP (distance depuis la racine) ;
+  - **Arbre circulaire** : racine au centre, extrémités sur le cercle extérieur ;
+  - **Chemin de lignée** : échelle de la racine à la branche sélectionnée, âges, dates, SNP et temps écoulé entre deux étapes, sous-branches suivantes.
+- Les nouvelles vues partagent la sélection, les branches ouvertes, le filtre des paragroupes et la portée (à partir de / jusqu'à une branche) ; zoom, « Tout voir », « Centrer la sélection », export PNG / SVG.
+- Aide : rubrique « vues » complétée (fr / en / ar) et petit **?** à côté des onglets, qui ouvre l'explication de la vue affichée.
+
 ## [0.6.12] — 2026-12-07
 
 ### Ajouté

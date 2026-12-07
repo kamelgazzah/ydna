@@ -4,12 +4,12 @@ title: Y-SNP phylogeny — views and search
 audience: member
 page: ysnp
 order: 21
-keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree
-questions: How do I find a SNP? | How do I see the branches over time? | How do I export the SNP tree?
+keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram
+questions: How do I find a SNP? | How do I see the branches over time? | How do I export the SNP tree? | What does the SNP phylogram show? | How do I see the path from the root to a branch?
 ---
 
-## Three views
-Tabs **List | Tree | Timeline**. The selected branch, the open branches, the search and « Hide paragroups * » apply to all three views; the branch card stays beside them.
+## The views
+Tabs **List | Tree | Timeline | Chronogram | SNP phylogram | Circular | Lineage path**. The selected branch, the open branches, the search, « Hide paragroups * » and the part shown (from / up to a branch) apply to every view; the branch card stays beside them.
 
 ## List
 The expandable tree: ▸ opens a branch, **Expand all** / **Collapse all**. Each line shows the number of SNPs and the approximate age.
@@ -32,3 +32,15 @@ On the card of a branch:
 - **Up to this branch** shows only the path from the root of the tree to it.
 
 The three views (List, Tree, Timeline) then show only that part; a banner reminds you. **Whole tree** goes back to the full tree. The choice is kept for your next visit.
+
+## Chronogram
+The right-angle tree on a time axis (calendar years). Each branch point is placed at the **common ancestor (TMRCA)** of its branch, so the horizontal length of a branch is a duration. The pale band is the 95 % confidence interval; the dotted line carries the lines on to today. **+ / −** opens a branch, as in the list.
+
+## SNP phylogram: branch length in SNPs
+The same tree, but the horizontal length of a branch is its **number of SNPs** (axis: SNPs from the root). A very long branch has accumulated many mutations: often a long period without any known split (bottleneck). Paragroups (*) have no SNP of their own.
+
+## Circular tree
+The root in the centre, one branch per ray, all tips on the outer circle: handy to see a very branched tree at a glance. Names are shown for the tips and the selected branch; the path of the selection is in gold.
+
+## Lineage path: from the root to a branch
+The ladder from the root to the selected branch: for each step, the formation and common-ancestor ages (with the date), its SNPs, and the time elapsed since the previous step. At the bottom, the next sub-branches; a click on a step selects it.

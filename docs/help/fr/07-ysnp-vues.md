@@ -4,12 +4,12 @@ title: Phylogénie Y-SNP — vues et recherche
 audience: member
 page: ysnp
 order: 21
-keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre
-questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ?
+keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme
+questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ?
 ---
 
-## Trois vues
-Onglets **Liste | Arbre | Frise**. La branche sélectionnée, les branches ouvertes, la recherche et « Masquer les paragroupes * » valent pour les trois vues ; la fiche de la branche reste à côté.
+## Les vues
+Onglets **Liste | Arbre | Frise | Chronogramme | Phylogramme SNP | Circulaire | Chemin de lignée**. La branche sélectionnée, les branches ouvertes, la recherche, « Masquer les paragroupes * » et la partie affichée (à partir de / jusqu’à une branche) valent pour toutes les vues ; la fiche de la branche reste à côté.
 
 ## Liste
 L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier**. Chaque ligne montre le nombre de SNP et l’âge approximatif.
@@ -32,3 +32,15 @@ Sur la fiche d’une branche :
 - **Jusqu’à cette branche** n’affiche que le chemin depuis la racine de l’arbre jusqu’à elle.
 
 Les trois vues (Liste, Arbre, Frise) montrent alors seulement cette partie ; un bandeau la rappelle. **Arbre complet** revient à tout l’arbre. Le choix est gardé pour votre prochaine visite.
+
+## Chronogramme
+L’arbre à angles droits sur l’axe du temps (années du calendrier). Chaque point de ramification est placé à l’**ancêtre commun (TMRCA)** de sa branche : la longueur horizontale d’une branche est donc une durée. La bande pâle est l’intervalle de confiance à 95 % ; le pointillé prolonge les lignées jusqu’à aujourd’hui. **+ / −** déplie une branche, comme dans la liste.
+
+## Phylogramme SNP : longueur des branches en SNP
+Le même arbre, mais la longueur horizontale d’une branche est son **nombre de SNP** (axe : SNP depuis la racine). Une branche très longue a accumulé beaucoup de mutations : souvent une longue période sans ramification connue (goulot d’étranglement). Les paragroupes (*) n’ont pas de SNP propre.
+
+## Arbre circulaire
+La racine au centre, une branche par rayon, toutes les extrémités sur le cercle extérieur : pratique pour voir d’un coup d’œil un arbre très ramifié. Les noms s’affichent pour les extrémités et la branche sélectionnée ; le chemin de la sélection est en doré.
+
+## Chemin de lignée : de la racine à une branche
+L’échelle depuis la racine jusqu’à la branche sélectionnée : pour chaque étape, les âges de formation et d’ancêtre commun (avec la date), ses SNP, et le temps écoulé depuis l’étape précédente. En bas, les sous-branches suivantes ; un clic sur une étape la sélectionne.

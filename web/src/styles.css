@@ -891,3 +891,50 @@ button.ph-tog:hover { color: var(--text); }
 }
 @media print { .help-fab, .help-panel, .help-backdrop { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .help-fab, .help-panel, .help-backdrop, .help-sec.flash { animation: none !important; transition: none !important; } }
+
+/* V0.6.13 — Y-SNP phylogenetic views: chronogram, SNP phylogram, circular tree, lineage path */
+.ph-eaxis line { stroke: rgba(159,178,196,.12); }
+.ph-eaxis text { fill: var(--muted); font-size: 11px; }
+.ph-eaxis .ph-eaxis-cap { fill: var(--muted); font-size: 11.5px; font-style: italic; }
+.ph-ev, .ph-eh { stroke: rgba(159,178,196,.55); stroke-width: 1.6; stroke-linecap: round; }
+.ph-etip { stroke: rgba(159,178,196,.3); stroke-width: 1.2; stroke-dasharray: 3 4; }
+.ph-eci { fill: rgba(18,165,148,.22); }
+.ph-elinks .hl .ph-eh, .ph-elinks .hl .ph-ev { stroke: var(--gold); stroke-width: 2.6; }
+.ph-elinks .hl .ph-etip { stroke: rgba(243,208,138,.55); }
+.ph-en, .ph-rn { cursor: pointer; }
+.ph-ehit { fill: transparent; }
+.ph-en:hover .ph-ehit { fill: rgba(255,255,255,.04); }
+.ph-edot { fill: #4fd1c0; stroke: #0b1a2a; stroke-width: 1.5; }
+.ph-en.hl .ph-edot, .ph-rn.hl .ph-edot { fill: var(--gold); }
+.ph-en.sel .ph-edot, .ph-rn.sel .ph-edot { fill: var(--gold); stroke: #fff; stroke-width: 2; }
+.ph-en.noage .ph-edot { fill: #0b1a2a; stroke: rgba(159,178,196,.7); }
+.ph-elbl { fill: var(--text); font-size: 12.5px; }
+.ph-emeta { fill: var(--muted); font-size: 10.5px; }
+.ph-en.sel .ph-elbl, .ph-rn.sel .ph-elbl { fill: var(--gold); font-weight: 700; }
+.ph-en.para .ph-elbl, .ph-rn.para .ph-elbl { font-style: italic; fill: var(--muted); }
+.ph-etog circle { fill: var(--ink); stroke: var(--teal-2); stroke-width: 1.3; }
+.ph-etog text { fill: var(--teal-2); font-size: 12px; font-weight: 700; }
+.ph-etog:hover circle { fill: var(--teal); }
+.ph-etog:hover text { fill: #fff; }
+.ph-rring { fill: none; stroke: rgba(159,178,196,.08); stroke-dasharray: 2 6; }
+.ph-lg.dash { height: 0; border-top: 2px dashed rgba(159,178,196,.5); background: none; vertical-align: 3px; }
+.ph-ladder-title { font-size: 1.3rem; margin-bottom: .2rem; }
+.ph-steps { list-style: none; margin: 1rem 0 0; padding: 0; position: relative; }
+.ph-steps::before { content: ""; position: absolute; inset-block: .8rem; inset-inline-start: .55rem; width: 2px; background: linear-gradient(var(--teal-2), var(--gold)); opacity: .5; }
+.ph-step { position: relative; padding-inline-start: 1.8rem; margin-bottom: .55rem; }
+.ph-step::before { content: ""; position: absolute; inset-inline-start: .22rem; top: 1.05rem; width: .8rem; height: .8rem; border-radius: 50%; background: #0b1a2a; border: 2px solid var(--teal-2); }
+.ph-step.sel::before { background: var(--gold); border-color: #fff; }
+.ph-gap { display: block; font-size: .75rem; color: var(--muted); margin: 0 0 .25rem; font-style: italic; }
+.ph-step-card { width: 100%; text-align: start; display: grid; gap: .25rem; padding: .55rem .75rem; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(255,255,255,.035); color: var(--text); font: inherit; cursor: pointer; }
+.ph-step-card:hover { border-color: rgba(63,209,189,.4); background: rgba(255,255,255,.06); }
+.ph-step.sel .ph-step-card { border-color: var(--gold); background: rgba(243,208,138,.07); }
+.ph-step-name { font-weight: 700; display: flex; gap: .5rem; align-items: center; }
+.ph-step-ages { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; font-size: .85rem; }
+.ph-step-snps { display: flex; flex-wrap: wrap; gap: .3rem; margin: .35rem 0 0; }
+.ph-step-snps code { font-size: .72rem; padding: .1rem .4rem; border-radius: 6px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.ph-more { background: none; border: 0; color: var(--teal-2); cursor: pointer; font: inherit; font-size: .78rem; padding: 0 .2rem; }
+.ph-next { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.ph-chip { border: 1px solid rgba(63,209,189,.35); background: rgba(18,165,148,.1); color: var(--text); border-radius: 999px; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
+.ph-chip:hover { background: rgba(18,165,148,.25); }
+.tree-views .help-link { align-self: center; flex: none; }

@@ -783,3 +783,18 @@ button.ph-tog:hover { color: var(--text); }
   .tree-layout:has(.sheet-min), .ysnp-layout:has(.sheet-min) { padding-bottom: 3.5rem; }
   .tree-stage.full .tree-side.sheet { top: auto; }
 }
+
+/* V0.6.9 — Y-SNP manual editing, danger zone */
+.danger-zone { border: 1px solid rgba(255,110,110,.55); background: rgba(255,80,80,.05); }
+.danger-zone h2 { color: #ff8a80; }
+.ph-badge { display: inline-block; font-size: .7rem; padding: .05rem .4rem; border-radius: 999px; border: 1px solid rgba(255,200,90,.6); color: #ffd27a; margin-inline-start: .35rem; vertical-align: middle; }
+.ph-edit { display: grid; gap: .5rem; margin-top: .6rem; padding: .7rem .8rem; border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 12px; }
+.ph-edit .ages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.ph-edit .ages input { width: 100%; }
+.ph-admin-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.ph-snp-x { margin-inline-start: .2rem; font-size: .75rem; }
+.ph-lock { font-size: .85rem; opacity: .85; }
+.ph-samples li { margin: .3rem 0; }
+.ph-hist { font-size: .8rem; max-height: 14rem; overflow: auto; }
+.ph-hist li { margin: .2rem 0; }
+.ph-search-results { display: grid; gap: .2rem; max-height: 12rem; overflow: auto; }

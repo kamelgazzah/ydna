@@ -25,12 +25,13 @@ export default function PhyloAdmin() {
         <h2>{t("Arbres d’haplogroupes")} {ov && <small>{ov.trees.length}</small>}</h2>
         {!ov ? <p className="muted">{t("Chargement…")}</p> : ov.trees.length === 0 ? <p className="muted">{t("Aucun arbre : importez le premier ci-dessous.")}</p> : (
           <div className="table-scroll"><table className="table">
-            <thead><tr><th>{t("Haplogroupe")}</th><th>{t("Source")}</th><th className="num">{t("Branches")}</th><th className="num">{t("SNP")}</th><th className="num">{t("Paragroupes")}</th><th className="num">{t("Absentes de la source")}</th><th>{t("Importé")}</th><th></th></tr></thead>
+            <thead><tr><th>{t("Haplogroupe")}</th><th>{t("Source")}</th><th className="num">{t("Branches")}</th><th className="num">{t("SNP")}</th><th className="num">{t("Paragroupes")}</th><th className="num">{t("Absentes de la source")}</th><th className="num">{t("Ajouts manuels")}</th><th>{t("Importé")}</th><th></th></tr></thead>
             <tbody>{ov.trees.map(x => (
               <tr key={x.id}>
                 <td><strong><bdi dir="ltr">{x.root}</bdi></strong>{x.upstream && <><br /><span className="muted small">{t("sous")} <bdi dir="ltr">{x.upstream}</bdi></span></>}</td>
                 <td className="small">{x.source} <bdi dir="ltr">v{x.version}</bdi></td>
                 <td className="num">{x.nodes}</td><td className="num">{x.snps}</td><td className="num">{x.paragroups}</td><td className="num">{x.absent}</td>
+                <td className="num small" title={t("branches ajoutées · branches déplacées · SNP ajoutés")}>{x.manual} · {x.moved} · {x.manualSnps}</td>
                 <td className="small">{fmt(x.importedAt)}</td>
                 <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link></td>
               </tr>
@@ -40,6 +41,7 @@ export default function PhyloAdmin() {
       </div>
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
+      {ov && !ov.samplesEnabled && <p className="muted small">🔒 {t("Personnes rattachées aux branches : fonction verrouillée jusqu’à la conformité (V0.11).")}</p>}
       {ov?.batches?.length > 0 && (
         <div className="card">
           <h2>{t("Derniers imports")}</h2>
@@ -49,6 +51,47 @@ export default function PhyloAdmin() {
           </table></div>
         </div>
       )}
+      {ov?.trees?.length > 0 && <DangerZone trees={ov.trees} onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />}
+    </div>
+  );
+}
+
+// V0.6.9 — delete a whole tree: the exact root name must be typed (checked again by the server)
+function DangerZone({ trees, onDone }) {
+  const { t } = useTranslation();
+  const [id, setId] = useState("");
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tree = trees.find(x => String(x.id) === String(id));
+  const ok = tree && typed.trim() === tree.root;
+  const del = async e => {
+    e.preventDefault();
+    if (!ok) return;
+    setBusy(true); setError("");
+    try {
+      const d = await api(`/api/admin/phylo/trees/${tree.id}`, { method: "DELETE", body: { confirm: typed.trim() } });
+      onDone(t("Arbre {{root}} supprimé ({{n}} branches). Il peut être réimporté.", { root: tree.root, n: d.deleted.nodes }));
+      setId(""); setTyped("");
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card form danger-zone">
+      <h2>{t("Zone danger")}</h2>
+      <p className="small">{t("Supprimer un arbre d’haplogroupe efface définitivement ses branches, ses SNP, vos notes, vos ajouts manuels, les accès des membres et les personnes rattachées. L’historique des modifications et la liste des imports sont conservés ; l’arbre pourra être réimporté.")}</p>
+      <form className="stack" onSubmit={del}>
+        <label>{t("Arbre")}<select value={id} onChange={e => { setId(e.target.value); setTyped(""); setError(""); }}>
+          <option value="">{t("— choisir —")}</option>
+          {trees.map(x => <option key={x.id} value={x.id}>{x.root} ({x.nodes} {t("branches")})</option>)}
+        </select></label>
+        {tree && <>
+          <label>{t("Pour confirmer, écrivez le nom de la racine : {{root}}", { root: tree.root })}
+            <input dir="ltr" value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" spellCheck={false} placeholder={tree.root} /></label>
+          {error && <p className="error">{error}</p>}
+          <div className="actions"><button className="btn danger-solid" disabled={!ok || busy}>{busy ? t("Suppression…") : t("Supprimer définitivement cet arbre")}</button></div>
+        </>}
+      </form>
     </div>
   );
 }
@@ -113,6 +156,10 @@ function Importer({ onDone }) {
             {preview.newSamples.length > 0 && preview.exists && <li>{t("Nouvelles")} : <bdi dir="ltr">{preview.newSamples.join(", ")}</bdi></li>}
             {preview.movedSamples.length > 0 && <li>{t("Déplacées")} : <bdi dir="ltr">{preview.movedSamples.join(" ; ")}</bdi></li>}
             {preview.absentSamples.length > 0 && <li>{t("Absentes")} : <bdi dir="ltr">{preview.absentSamples.join(", ")}</bdi></li>}
+            {(preview.keptManualNodes > 0 || preview.keptMoved > 0 || preview.keptManualSnps > 0) &&
+              <li>{t("Conservé : {{n}} branche(s) ajoutée(s) à la main, {{m}} branche(s) déplacée(s) à la main, {{s}} SNP ajouté(s) à la main.", { n: preview.keptManualNodes, m: preview.keptMoved, s: preview.keptManualSnps })}</li>}
+            {(preview.manualNowInSource > 0 || preview.manualSnpsReplaced > 0) &&
+              <li>{t("La source contient désormais {{n}} branche(s) et {{s}} SNP ajoutés à la main : la version de la source les remplace.", { n: preview.manualNowInSource, s: preview.manualSnpsReplaced })}</li>}
           </ul>
           {preview.warningCount > 0 && <div className="warn">{t("{{n}} avertissement(s) :", { n: preview.warningCount })}<ul className="small">{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
         </div>

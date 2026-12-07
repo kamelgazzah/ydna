@@ -76,25 +76,39 @@ export async function analyse(p, db = pool) {
   const existing = new Map();
   if (tree) {
     const r = await db.query(`
-      SELECT n.id, n.name, n.in_source, pn.name AS parent, n.formed, n.formed_low, n.formed_high, n.tmrca, n.tmrca_low, n.tmrca_high,
-             coalesce((SELECT array_agg(s.name ORDER BY s.name) FROM phylo.snp s WHERE s.node_id = n.id), '{}') AS snps
+      SELECT n.id, n.name, n.in_source, n.manual, n.manual_parent, pn.name AS parent, n.formed, n.formed_low, n.formed_high, n.tmrca, n.tmrca_low, n.tmrca_high,
+             coalesce((SELECT array_agg(s.name ORDER BY s.name) FROM phylo.snp s WHERE s.node_id = n.id AND NOT s.manual), '{}') AS snps
         FROM phylo.node n LEFT JOIN phylo.node pn ON pn.id = n.parent_id WHERE n.tree_id = $1`, [tree.id]);
     for (const x of r.rows) existing.set(x.name, x);
   }
   const s = { root: p.meta.root, upstream: p.meta.upstream, slug: p.meta.slug, version: p.meta.version, exists: Boolean(tree),
     nodes: p.nodes.length, snps: p.nodes.reduce((a, n) => a + n.snps.length, 0), paragroups: p.nodes.filter(n => n.paragroup).length,
-    depth: p.depth, newNodes: 0, agesChanged: 0, moved: 0, snpChanged: 0, absent: 0, back: 0, newSamples: [], movedSamples: [], absentSamples: [] };
+    depth: p.depth, newNodes: 0, agesChanged: 0, moved: 0, snpChanged: 0, absent: 0, back: 0, newSamples: [], movedSamples: [], absentSamples: [],
+    keptManualNodes: 0, manualNowInSource: 0, keptMoved: 0, keptManualSnps: 0, manualSnpsReplaced: 0 };
   const inFile = new Set();
   for (const n of p.nodes) {
     inFile.add(n.name);
     const e = existing.get(n.name);
     if (!e) { s.newNodes++; if (s.newSamples.length < 8) s.newSamples.push(n.name); continue; }
     if (!e.in_source) s.back++;
-    if ((e.parent || null) !== (n.parent || null)) { s.moved++; if (s.movedSamples.length < 8) s.movedSamples.push(`${n.name} : ${e.parent || "—"} → ${n.parent || "—"}`); }
+    if (e.manual) s.manualNowInSource++;   // V0.6.9: a branch added by hand that the source now has: the source wins
+    if (e.manual_parent) { if ((e.parent || null) !== (n.parent || null)) s.keptMoved++; }   // V0.6.9: moved by hand, left there
+    else if ((e.parent || null) !== (n.parent || null)) { s.moved++; if (s.movedSamples.length < 8) s.movedSamples.push(`${n.name} : ${e.parent || "—"} → ${n.parent || "—"}`); }
     if ([e.formed, e.formed_low, e.formed_high, e.tmrca, e.tmrca_low, e.tmrca_high].join() !== [n.formed, n.formedLow, n.formedHigh, n.tmrca, n.tmrcaLow, n.tmrcaHigh].join()) s.agesChanged++;
     if (e.snps.join() !== n.snps.map(x => x.name).sort().join()) s.snpChanged++;
   }
-  for (const [name, e] of existing) if (!inFile.has(name) && e.in_source) { s.absent++; if (s.absentSamples.length < 8) s.absentSamples.push(name); }
+  for (const [name, e] of existing) {
+    if (inFile.has(name)) continue;
+    if (e.manual) s.keptManualNodes++;
+    else if (e.in_source) { s.absent++; if (s.absentSamples.length < 8) s.absentSamples.push(name); }
+  }
+  if (tree) {
+    // V0.6.9: SNPs added by hand are kept, unless the source now has a SNP of the same name (the source wins)
+    const fileSnps = p.nodes.flatMap(n => n.snps.map(x => x.name));
+    const r = (await db.query(`SELECT count(*) FILTER (WHERE name = ANY($2::text[]))::int AS replaced, count(*)::int AS total
+                                 FROM phylo.snp WHERE tree_id = $1 AND manual`, [tree.id, fileSnps])).rows[0];
+    s.manualSnpsReplaced = r.replaced; s.keptManualSnps = r.total - r.replaced;
+  }
   s.warnings = p.warnings.slice(0, 30); s.warningCount = p.warnings.length;
   return s;
 }
@@ -122,17 +136,18 @@ export async function commitImport(p, { filename, stats, userEmail }) {
         FROM unnest($4::text[], $5::bool[], $6::int[], $7::int[], $8::int[], $9::int[], $10::int[], $11::int[]) AS x(name, para, f, fl, fh, t, tl, th)
       ON CONFLICT (tree_id, name) DO UPDATE SET is_paragroup = EXCLUDED.is_paragroup, formed = EXCLUDED.formed, formed_low = EXCLUDED.formed_low,
         formed_high = EXCLUDED.formed_high, tmrca = EXCLUDED.tmrca, tmrca_low = EXCLUDED.tmrca_low, tmrca_high = EXCLUDED.tmrca_high,
-        in_source = true, import_batch_id = EXCLUDED.import_batch_id, updated_at = now(), updated_by = EXCLUDED.updated_by
+        in_source = true, manual = false, import_batch_id = EXCLUDED.import_batch_id, updated_at = now(), updated_by = EXCLUDED.updated_by
       RETURNING id, name`,
       [tree.id, batch.id, userEmail, col("name"), col("paragroup"), col("formed"), col("formedLow"), col("formedHigh"), col("tmrca"), col("tmrcaLow"), col("tmrcaHigh")])).rows.map(r => [r.name, r.id]));
     await client.query(`
       UPDATE phylo.node n SET parent_id = x.pid FROM unnest($1::int[], $2::int[]) AS x(id, pid)
-       WHERE n.id = x.id AND n.parent_id IS DISTINCT FROM x.pid`,
+       WHERE n.id = x.id AND n.parent_id IS DISTINCT FROM x.pid AND NOT n.manual_parent`,
       [p.nodes.map(n => ids.get(n.name)), p.nodes.map(n => (n.parent ? ids.get(n.parent) : null))]);
-    const absent = await client.query(`UPDATE phylo.node SET in_source = false, updated_at = now() WHERE tree_id = $1 AND in_source AND NOT (id = ANY($2::int[]))`,
+    const absent = await client.query(`UPDATE phylo.node SET in_source = false, updated_at = now() WHERE tree_id = $1 AND in_source AND NOT manual AND NOT (id = ANY($2::int[]))`,
       [tree.id, [...ids.values()]]);
-    await client.query(`DELETE FROM phylo.snp WHERE tree_id = $1`, [tree.id]);
     const snps = p.nodes.flatMap(n => n.snps.map(s => [ids.get(n.name), s.name, JSON.stringify(s.aliases)]));
+    // V0.6.9: source SNPs are replaced; SNPs added by hand stay, unless the source now has one of the same name
+    await client.query(`DELETE FROM phylo.snp WHERE tree_id = $1 AND (NOT manual OR name = ANY($2::text[]))`, [tree.id, snps.map(x => x[1])]);
     for (let i = 0; i < snps.length; i += 5000) {
       const part = snps.slice(i, i + 5000);
       await client.query(`

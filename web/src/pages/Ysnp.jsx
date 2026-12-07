@@ -6,6 +6,7 @@ import { locale } from "../i18n/index.js";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
+import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp/NodeAdmin.jsx";
 
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
 // Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
@@ -106,6 +107,14 @@ function PhyloTree({ slug }) {
       document.getElementById(`ph-${id}`)?.scrollIntoView({ block: "nearest" });
     }, 50);
   };
+  // V0.6.9: after an admin change, reload the tree and keep the opened branches; select (and reveal) a branch
+  const reload = selectId => api(`/api/phylo/trees/${encodeURIComponent(slug)}`).then(d => {
+    setData(d);
+    const b = buildTree(d.nodes, d.tree.root), next = new Set(open);
+    const target = selectId != null && b.byId.get(selectId) ? selectId : sel != null && b.byId.get(sel) ? sel : b.root?.id ?? null;
+    for (let p = target != null ? b.byId.get(b.byId.get(target).parentId) : null; p; p = b.byId.get(p.parentId)) next.add(p.id);
+    setOpen(next); setSel(target);
+  }).catch(e => setError(e.message));
   const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
   const all = on => setOpen(on ? new Set([...tree.byId.values()].filter(n => n.children.length).map(n => n.id)) : new Set([tree.root.id]));
   const stats = { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
@@ -176,7 +185,7 @@ function PhyloTree({ slug }) {
             </div>
           ))}
         </div>}
-        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus}
+        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
       </div>
@@ -199,7 +208,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, tree, info, admin, focus, onNotes }) {
+function NodeCard({ node, tree, info, admin, focus, onNotes, onReload, samplesEnabled }) {
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
@@ -210,13 +219,15 @@ function NodeCard({ node, tree, info, admin, focus, onNotes }) {
   const yfull = node.sources.find(s => s.source === "yfull");
   return (
     <div className="card ph-card">
-      <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <span className="site-tag">{t("Paragroupe")}</span>}</h2>
+      <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <span className="site-tag">{t("Paragroupe")}</span>}
+        {admin && node.manual && <span className="ph-badge">{t("ajout manuel")}</span>}
+        {admin && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
         {path.map((p, i) => <span key={p.id}>{i > 0 && " › "}{p.id === node.id ? <bdi dir="ltr">{p.name}</bdi> : <button className="link-btn" onClick={() => focus(p.id)}><bdi dir="ltr">{p.name}</bdi></button>}</span>)}
       </p>
       {node.paragroup && parent && <p className="muted small">{t("Paragroupe : lignées rattachées à {{parent}} mais à aucune de ses sous-branches connues.", { parent: parent.name })}</p>}
-      {!node.inSource && <p className="warn">{t("Cette branche n’est plus dans la dernière version importée de la source (conservée ici).")}</p>}
+      {!node.inSource && !node.manual && <p className="warn">{t("Cette branche n’est plus dans la dernière version importée de la source (conservée ici).")}</p>}
 
       <div className="ph-ages" title={t("Années avant le présent (1950), estimation YFull avec intervalle de confiance à 95 %")}>
         <Age label={t("Formation")} v={node.formed} low={node.formedLow} high={node.formedHigh} />
@@ -226,10 +237,12 @@ function NodeCard({ node, tree, info, admin, focus, onNotes }) {
       <h3>{t("SNP")} <small className="muted">{node.snps.length}</small></h3>
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
         <>
-          <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</li>)}</ul>
+          <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
+            {admin && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}</li>)}</ul>
           {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
         </>
       )}
+      {admin && <SnpAdd node={node} onReload={onReload} />}
 
       {node.children.length > 0 && <>
         <h3>{t("Sous-branches")} <small className="muted">{node.children.length}</small></h3>
@@ -238,10 +251,13 @@ function NodeCard({ node, tree, info, admin, focus, onNotes }) {
 
       <h3>{t("Sources")}</h3>
       <ul className="plain small">
+        {node.manual && <li>{t("Ajoutée à la main par l’administrateur")}</li>}
         {yfull && <li>YFull YTree <bdi dir="ltr">v{yfull.version}</bdi> — <a className="link" href={yfull.url} target="_blank" rel="noopener noreferrer">{t("voir la branche sur YFull")} ↗</a></li>}
       </ul>
 
       <Notes node={node} admin={admin} onNotes={onNotes} />
+      {admin && <Samples node={node} enabled={samplesEnabled} onReload={onReload} />}
+      {admin && <NodeAdminActions node={node} tree={tree} onReload={onReload} />}
     </div>
   );
 }

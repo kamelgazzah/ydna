@@ -85,6 +85,30 @@ export async function migratePhylo() {
       PRIMARY KEY (user_id, tree_id)
     );
 
+    -- V0.6.9: manual editing by the admin. manual = node / SNP added by hand (kept by re-imports);
+    -- manual_parent = YFull node moved by hand (a re-import leaves it where the admin put it)
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS manual_parent BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE phylo.snp ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT false;
+
+    -- V0.6.9 (lot Y3 early): persons attached to a branch. GENETIC DATA (GDPR art. 9): the routes are locked in
+    -- production until the compliance lot (V0.11); fictitious persons only in development.
+    CREATE TABLE IF NOT EXISTS phylo.sample (
+      id          SERIAL PRIMARY KEY,
+      tree_id     INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      node_id     INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      person_id   INT REFERENCES tree.person(id) ON DELETE SET NULL,   -- person of the family tree, or…
+      label       TEXT,                                                 -- …a free name
+      country     TEXT, region TEXT, place TEXT, tribe TEXT,
+      source      TEXT,
+      notes       TEXT,
+      created_by  TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_by  TEXT
+    );
+    CREATE INDEX IF NOT EXISTS phylo_sample_node_idx ON phylo.sample (node_id);
+
     CREATE TABLE IF NOT EXISTS phylo.change_log (
       id         BIGSERIAL PRIMARY KEY,
       tree_id    INT,

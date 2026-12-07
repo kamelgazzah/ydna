@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.9] — 2026-12-07
+
+### Ajouté
+- **Module Y-SNP : édition manuelle de l'arbre par l'admin** (fiche d'une branche, bloc « Édition (administrateur) ») :
+  - **+ Sous-branche** : nom, SNP (séparés par des virgules, alias après « / »), âges facultatifs, notes ; la branche est marquée « ajout manuel ». Un nom ou un SNP déjà présent dans l'arbre est refusé.
+  - **Modifier** (branches ajoutées à la main) : nom et âges. Une branche de la source (YFull) garde son nom et ses âges ; ses notes restent modifiables.
+  - **Déplacer** : choisir la nouvelle branche parente par recherche ; une boucle (sous elle-même ou sous une de ses sous-branches) et le déplacement de la racine sont refusés. Une branche de la source déplacée est marquée « déplacée à la main » ; « Rendre sa position à la source » la remet à sa place au prochain import.
+  - **SNP** : « + Ajouter des SNP » sur toute branche ; un SNP ajouté à la main porte la marque « main » et se retire par « ✕ ». Les SNP de la source ne se retirent pas.
+  - **Supprimer** : seulement une branche **sans sous-branche ni personne rattachée**, après avoir tapé **« supprimer cette branche »** (vérifié par le serveur). Une branche de la source supprimée revient au prochain import (avertissement).
+  - **Historique** de la branche (ajouts, modifications, déplacements, SNP, notes) ; tout est écrit dans `phylo.change_log`.
+- **Réimport YFull qui garde les changements manuels** : branches et SNP ajoutés à la main conservés (et jamais signalés « absents »), branche déplacée à la main laissée sous la parente choisie. Si la source contient désormais une branche ou un SNP du même nom, **la source l'emporte**. L'analyse avant import indique ce qui est conservé et ce qui est remplacé ; le tableau des arbres compte les ajouts manuels.
+- **Personnes rattachées à une branche** (début du lot Y3) : personne de l'arbre familial ou nom libre, pays, région, lieu, tribu, source, notes ; visibles par l'admin seul. **Données génétiques (RGPD art. 9) : fonction verrouillée en production jusqu'à la conformité (V0.11)** — les routes répondent 403 ; seul un serveur de développement lancé avec `PHYLO_SAMPLES=on` (hors `NODE_ENV=production` et hors Render) l'ouvre, pour des tests avec des personnes fictives. Le journal ne garde que l'identifiant, jamais le contenu.
+- **Zone danger** (Administration → Phylogénie) : supprimer un arbre d'haplogroupe entier en tapant **exactement le nom de sa racine** (ex. « J-SK1382 », vérifié par le serveur). Branches, SNP, notes, ajouts manuels, accès des membres et personnes rattachées sont effacés ; l'historique et la liste des imports restent ; l'arbre peut être réimporté.
+
 ## [0.6.8] — 2026-12-07
 
 ### Ajouté

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 
 // V0.6.10 — haplogroup (Y-SNP) trees an account may open, and its role in each: none, reader (read only) or
@@ -30,7 +31,7 @@ export default function PhyloRoles({ userId, onChange }) {
   const dirty = trees.some(x => roles[x.treeId] !== saved[x.treeId]);
   return (
     <div className="phylo-roles">
-      <h4>{t("Arbres Y-SNP")}</h4>
+      <h4>{t("Arbres Y-SNP")}<HelpLink topic="admin-inscriptions" section={2} /></h4>
       <p className="muted small">{t("Lecteur : consulte l’arbre. Contributeur : peut aussi ajouter, modifier et déplacer des branches, des SNP et des notes (la suppression reste à l’administrateur).")}</p>
       <ul className="plain">{trees.map(x => (
         <li key={x.treeId} className="phylo-role-row">

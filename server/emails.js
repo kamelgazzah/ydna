@@ -12,7 +12,7 @@ function layout({ title, intro, button, url, outro, lang = "fr" }) {
   const html = `<!DOCTYPE html><html lang="${lang}" dir="${dir}"><body style="margin:0;background:#0b1a2a;font-family:Arial,Helvetica,sans-serif;color:#e8eef4;direction:${dir}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1a2a;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#12263b;border-radius:16px;padding:32px">
-<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#3fd1bd;padding-bottom:8px">Espace Msaken</td></tr>
+<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#3fd1bd;padding-bottom:8px">SmartDNA</td></tr>
 <tr><td style="font-size:24px;font-weight:bold;color:#ffffff;padding-bottom:16px">${esc(title)}</td></tr>
 <tr><td style="font-size:15px;line-height:1.6;color:#c9d6e2;padding-bottom:24px">${intro}</td></tr>
 <tr><td align="center" style="padding-bottom:24px"><a href="${esc(url)}" style="display:inline-block;background:#12a594;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:999px">${esc(button)}</a></td></tr>
@@ -26,10 +26,10 @@ export function invitationEmail({ name, url, invitedBy }) {
   const hello = name ? `Bonjour ${esc(name)},` : "Bonjour,";
   return {
     subject: "Votre compte YDNA — définissez votre mot de passe",
-    text: `${name ? `Bonjour ${name},` : "Bonjour,"}\n\nUn compte a été créé pour vous sur l'espace Msaken${invitedBy ? ` par ${invitedBy}` : ""}.\nPour l'activer, définissez votre mot de passe (lien valable 24 heures, utilisable une seule fois) :\n${url}\n\nSi vous n'attendiez pas ce message, ignorez-le.`,
+    text: `${name ? `Bonjour ${name},` : "Bonjour,"}\n\nUn compte a été créé pour vous sur SmartDNA${invitedBy ? ` par ${invitedBy}` : ""}.\nPour l'activer, définissez votre mot de passe (lien valable 24 heures, utilisable une seule fois) :\n${url}\n\nSi vous n'attendiez pas ce message, ignorez-le.`,
     html: layout({
       title: "Bienvenue sur YDNA",
-      intro: `${hello}<br><br>Un compte a été créé pour vous sur l’espace Msaken. Pour l’activer, choisissez votre mot de passe.`,
+      intro: `${hello}<br><br>Un compte a été créé pour vous sur SmartDNA. Pour l’activer, choisissez votre mot de passe.`,
       button: "Définir mon mot de passe", url,
       outro: "Ce lien est valable 24 heures et ne peut servir qu’une fois. Si vous n’attendiez pas ce message, ignorez-le.",
     }),

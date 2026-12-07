@@ -1,0 +1,34 @@
+---
+id: arbre-editer
+title: Arbre généalogique — modifier (administrateur)
+audience: admin
+page: tree
+order: 13
+keywords: modifier | ajouter | enfant | frère | sœur | père | mère | épouse | époux | mariage | conjoint | supprimer | effacer | déplacer | changer le père | ordre | avant | après | décédé | masquer | historique | journal | personne existante | supprimer cette personne
+questions: Comment ajouter un enfant ? | Comment supprimer une personne ? | Comment changer le père d’une personne ?
+---
+
+## Où se trouvent les boutons
+Tous les boutons d’édition sont sur la **fiche** de la personne sélectionnée : **Modifier**, **+ Enfant**, **+ Frère / sœur**, **+ Père**, **+ Mère**, **+ Épouse** / **+ Époux**, **Changer le père**, **Supprimer**, **Historique**.
+
+## Ajouter une personne
+**+ Enfant** et **+ Frère / sœur** créent une fiche dans l’arbre. Pour une épouse, un époux ou un parent : **Nouvelle personne** crée une fiche, **Personne existante** reprend une personne déjà connue (recherche dans tous les arbres). Un conjoint ou un parent venu d’une autre famille n’entre dans aucun arbre : il s’affiche à côté de son conjoint.
+
+Sur la fiche d’un époux venu d’ailleurs, **+ Enfant** crée un enfant commun avec son épouse de l’arbre : l’enfant s’affiche sous sa mère.
+
+## Modifier une fiche
+**Modifier** : prénoms, noms, genre, années, notes. Laissez « Prénom (latin) » vide pour la translittération automatique. Une fiche modifiée à la main n’est plus écrasée par les imports.
+
+## Changer le père
+**Changer le père** déplace la personne **avec toute sa descendance** sous un autre père. Ses descendants ne peuvent pas être choisis (pas de boucle).
+
+## Ordre des frères et sœurs
+**↑ Avant / ↓ Après** sur la fiche d’un enfant change sa place parmi ses frères et sœurs (aussi pour les enfants affichés sous leur mère).
+
+## Supprimer une personne
+Seulement une personne **sans enfants**. **Supprimer** ouvre un encadré : le bouton **Supprimer définitivement** ne s’active qu’après avoir tapé **supprimer cette personne**. Le contenu de la fiche reste dans le journal. Retirer un mariage ou un parent garde la personne restée seule, sauf si vous tapez la même phrase.
+
+## Décès, masquage, historique
+- **Décédé + ascendants** marque la personne et tous ses ascendants comme décédés.
+- **Masquer cette personne aux membres** : pour une personne qui s’oppose à apparaître (RGPD).
+- **Historique** : toutes les modifications de la fiche, avec leur auteur et leur date.

@@ -12,10 +12,10 @@ export default function Home() {
   return (
     <section className="hero">
       <div className="container hero-inner">
-        <p className="eyebrow"><span className="dot" />{t("Espace privé · Msaken")}</p>
-        <h1>{t("Le laboratoire de")} <span className="accent">{t("Msaken")}</span></h1>
+        <p className="eyebrow"><span className="dot" />{t("Espace privé · Kamel El Gazzah")}</p>
+        <h1 dir="ltr" className="smart-dna">Smart<span className="accent">DNA</span></h1>
         <p className="lead">
-          {t("La partie dynamique du site de recherche sur les origines génétiques de Msaken : arbres généalogiques des familles, statistiques de visites, outils et données.")}
+          {t("Plateforme de recherche sur les origines génétiques : arbres généalogiques des familles, phylogénie Y-SNP des haplogroupes, outils et données. Msaken en est un des espaces.")}
         </p>
         <div className="cta">
           {session

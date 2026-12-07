@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { resetModules } from "../../lib/modules.js";
@@ -80,7 +81,7 @@ function DangerZone({ trees, onDone }) {
   };
   return (
     <div className="card form danger-zone">
-      <h2>{t("Zone danger")}</h2>
+      <h2>{t("Zone danger")}<HelpLink topic="admin-phylogenie" section={4} /></h2>
       <p className="small">{t("Supprimer un arbre d’haplogroupe efface définitivement ses branches, ses SNP, vos notes, vos ajouts manuels, les accès des membres et les personnes rattachées. L’historique des modifications et la liste des imports sont conservés ; l’arbre pourra être réimporté.")}</p>
       <form className="stack" onSubmit={del}>
         <label>{t("Arbre")}<select value={id} onChange={e => { setId(e.target.value); setTyped(""); setError(""); }}>
@@ -158,7 +159,7 @@ function Importer({ onDone }) {
 
   return (
     <div className="card form">
-      <h2>{t("Importer un arbre YFull")}</h2>
+      <h2>{t("Importer un arbre YFull")}<HelpLink topic="admin-phylogenie" section={0} /></h2>
       <p className="muted small">{t("Source : arbre YFull YTree publié sur GitHub (licence CC BY 4.0). Seuls les branches, les SNP et les âges sont gardés : aucun échantillon. Réimporter une nouvelle version met à jour les branches sans effacer vos notes ni vos ajouts manuels ; une branche absente de la nouvelle version est signalée, pas supprimée.")}</p>
       <div className="tree-views" role="tablist" aria-label={t("Importer un arbre YFull")}>
         {[["yfull", "Depuis YFull (direct)"], ["file", "Fichier JSON"]].map(([v, label]) =>
@@ -234,9 +235,9 @@ function Access({ ov, users, onChange, setMsg }) {
   const members = users.filter(u => u.role !== "admin");
   return (
     <div className="card form">
-      <h2>{t("Accès des membres")}</h2>
+      <h2>{t("Accès des membres")}<HelpLink topic="admin-phylogenie" section={2} /></h2>
       <p className="muted small">{t("Lecteur : consulte l’arbre. Contributeur : peut aussi ajouter, modifier et déplacer des branches, des SNP et des notes (la suppression reste à l’administrateur).")}</p>
-      <p className="muted small">{t("Un membre ne voit que les arbres d’haplogroupes auxquels vous lui avez donné accès (l’administrateur voit tout). À la connexion, un membre qui a accès à l’espace Msaken et à un arbre d’haplogroupe choisit son espace.")}</p>
+      <p className="muted small">{t("Un membre ne voit que les arbres d’haplogroupes auxquels vous lui avez donné accès (l’administrateur voit tout). À la connexion, un membre qui a accès à l’espace Généalogie et à un arbre d’haplogroupe choisit son espace.")}</p>
       {trees.length === 0 ? <p className="muted">{t("Importez d’abord un arbre.")}</p> : (
         <form className="row4" onSubmit={grant}>
           <label>{t("Membre")}<select required value={form.userId} onChange={e => setForm({ ...form, userId: e.target.value })}>

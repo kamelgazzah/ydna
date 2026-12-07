@@ -1,0 +1,28 @@
+---
+id: ysnp-contribuer
+title: Phylogénie Y-SNP — contribuer (contributeur)
+audience: contributor
+page: ysnp
+order: 22
+keywords: contributeur | lecteur | rôle | modifier | éditer | ajouter | sous-branche | branche | nouvelle branche | déplacer | snp | ajouter un snp | retirer | notes | historique | import | réimport | manuel | supprimer
+questions: Comment ajouter une sous-branche ? | Comment ajouter un SNP à une branche ? | Pourquoi je ne peux pas supprimer une branche ?
+---
+
+## Lecteur ou contributeur
+L’administrateur donne à chaque compte un rôle par arbre Y-SNP : **Lecteur** consulte, **Contributeur** peut aussi modifier. Le contributeur voit le bloc **Édition (contributeur)** en bas de la fiche d’une branche. Toutes ses modifications sont enregistrées à son nom dans l’**Historique**.
+
+## Ajouter une sous-branche
+**+ Sous-branche** : nom (ex. J-FT123456), SNP séparés par des virgules (alias après « / », ex. FT123456/Y98765), âges facultatifs en années avant le présent, notes. Un nom ou un SNP déjà présent dans l’arbre est refusé. La branche porte la marque « ajout manuel ».
+
+## Modifier ou déplacer
+- **Modifier** : nom et âges d’une branche ajoutée à la main. Une branche venue de YFull garde son nom et ses âges.
+- **Déplacer** : cherchez la nouvelle branche parente. Une branche ne peut pas aller sous elle-même ni sous une de ses sous-branches ; la racine ne se déplace pas. Une branche YFull déplacée reste à sa nouvelle place aux imports suivants (« Rendre sa position à la source » annule).
+
+## Ajouter ou retirer des SNP
+**+ Ajouter des SNP** sur n’importe quelle branche. Les SNP ajoutés à la main portent la marque « main » et se retirent par ✕ ; ceux de YFull ne se retirent pas.
+
+## Notes
+**Ajouter des notes** / **Modifier les notes** sur la fiche : sources, remarques, histoire de la branche.
+
+## Ce qui reste à l’administrateur
+La **suppression** d’une branche, l’import YFull, la suppression d’un arbre et la gestion des accès. Lors d’un réimport YFull, vos ajouts sont gardés ; si YFull publie ensuite une branche ou un SNP du même nom, la version YFull les remplace.

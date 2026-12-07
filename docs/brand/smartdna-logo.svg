@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140" role="img" aria-labelledby="t">
+  <title id="t">SmartDNA</title>
+  <defs>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12a594"/>
+      <stop offset="1" stop-color="#0d6f86"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f3d08a"/>
+      <stop offset="1" stop-color="#e3b25c"/>
+    </linearGradient>
+  </defs>
+  <!-- Badge: a double helix whose two strands are joined by base pairs; three of them are « nodes » of a tree -->
+  <rect x="10" y="10" width="120" height="120" rx="32" fill="url(#badge)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M48 26c0 22 44 22 44 44S48 92 48 114" stroke="#fff" stroke-width="7"/>
+    <path d="M92 26c0 22-44 22-44 44s44 22 44 44" stroke="#fff" stroke-width="7" opacity=".55"/>
+    <path d="M56 36h28M60 54h20M60 86h20M56 104h28" stroke="url(#gold)" stroke-width="5"/>
+  </g>
+  <circle cx="70" cy="70" r="7" fill="#f3d08a" stroke="#0d6f86" stroke-width="3"/>
+  <circle cx="104" cy="44" r="5" fill="#fff"/>
+  <circle cx="104" cy="96" r="5" fill="#fff"/>
+  <path d="M77 70h14q6 0 8-6l3-14M91 70q6 0 8 6l3 14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <!-- Wordmark -->
+  <text x="156" y="88" font-family="Fraunces, Georgia, serif" font-size="62" font-weight="700" fill="#e8eef4" letter-spacing="-1">Smart<tspan fill="url(#gold)">DNA</tspan></text>
+  <text x="159" y="118" font-family="Inter, system-ui, sans-serif" font-size="15" fill="#9fb2c4" letter-spacing="3.5">GÉNÉALOGIE · Y-SNP · MSAKEN</text>
+</svg>

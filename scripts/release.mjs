@@ -4,8 +4,10 @@
 //   npm run release -- minor     -> minor (0.2.1 -> 0.3.0)  new features
 //   npm run release -- major     -> major (0.3.0 -> 1.0.0)  major platform change
 //   npm run release -- patch -m "Correction de …"   adds a line if "Non publié" is empty
+//   npm run release -- --aide-inchangee   the in-app help (docs/help) needs no change for this version
 // Then: git add -A && git commit -m "release: vX.Y.Z" && git push
 import { readFileSync, writeFileSync } from "node:fs";
+import { checkHelp, helpRevision } from "./help-check.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = p => readFileSync(new URL(p, root), "utf8");
@@ -19,6 +21,16 @@ const pkg = JSON.parse(read("package.json"));
 const [x, y, z] = pkg.version.split(".").map(Number);
 const next = level === "major" ? `${x + 1}.0.0` : level === "minor" ? `${x}.${y + 1}.0` : `${x}.${y}.${z + 1}`;
 const today = new Date().toISOString().slice(0, 10);
+
+// ---- In-app help (V0.6.12): same structure in fr/en/ar, and reviewed for this version ----
+const helpErrors = checkHelp(root);
+if (helpErrors.length) { console.error(`Aide (docs/help) : ${helpErrors.length} erreur(s)\n- ${helpErrors.join("\n- ")}`); process.exit(1); }
+if (helpRevision(root) !== next && !args.includes("--aide-inchangee")) {
+  console.error(`L’aide intégrée (docs/help/fr|en|ar) a été revue pour la version ${helpRevision(root) || "?"}, pas pour ${next}.\n` +
+    `Mettez-la à jour pour les changements de cette version puis écrivez ${next} dans docs/help/revision.txt,\n` +
+    `ou relancez avec --aide-inchangee si rien ne change pour les utilisateurs.`);
+  process.exit(1);
+}
 
 // ---- CHANGELOG ----
 let log = read("docs/CHANGELOG.md").replace(/\r\n/g, "\n");
@@ -35,6 +47,9 @@ if (!body) {
 }
 log = `${log.slice(0, start)}${HEAD}\n\n## [${next}] — ${today}\n\n${body}\n${nextSection < 0 ? "" : log.slice(nextSection)}`;
 write("docs/CHANGELOG.md", log);
+
+// ---- help revision (only once every check has passed) ----
+if (helpRevision(root) !== next) write("docs/help/revision.txt", next + "\n");
 
 // ---- package.json (+ lock) ----
 pkg.version = next;

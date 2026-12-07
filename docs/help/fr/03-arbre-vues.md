@@ -1,0 +1,39 @@
+---
+id: arbre-vues
+title: Arbre généalogique — les vues
+audience: member
+page: tree
+order: 11
+keywords: vue | affichage | arbre | site public | éventail | ma lignée | lien de parenté | parenté | cousin | poster | imprimer | galaxie | 3d | liste | épouses | conjoints | à partir de | jusqu’à | descendance | ascendants | exporter | png | svg | écriture | arabe | latin
+questions: Comment savoir quel lien de parenté j’ai avec quelqu’un ? | Comment imprimer l’arbre ? | Comment afficher les épouses ?
+---
+
+## Choisir une vue
+Les onglets en haut de l’arbre changent la présentation des mêmes données : **Arbre**, **Site public**, **Éventail**, **Ma lignée**, **Poster**, **Galaxie 3D**, **Liste**. La personne sélectionnée reste la même d’une vue à l’autre.
+
+## Arbre
+Cases reliées, horizontales ou verticales (**Orientation**). Survoler une case montre sa lignée en doré. **Exporter PNG** ou **Exporter SVG (impression)** enregistre l’image des branches ouvertes.
+
+## Site public
+La même présentation que l’arbre du site public msaken.
+
+## Éventail
+Cercles concentriques : le centre est l’ancêtre, chaque anneau une génération. Cliquez sur un secteur pour zoomer sur cette branche.
+
+## Ma lignée et lien de parenté
+**Ma lignée** affiche la lignée de la personne choisie, de l’ancêtre fondateur jusqu’à elle, génération par génération. Choisissez une **deuxième personne** : l’application trace le chemin par leur ancêtre commun le plus proche et nomme le lien de parenté (par exemple cousin germain).
+
+## Poster et Galaxie 3D
+**Poster** : arbre circulaire à imprimer, exportable en PNG ou SVG. **Galaxie 3D** : toute la famille en nuage de points en trois dimensions, à faire tourner à la souris.
+
+## Liste
+L’arbre sous forme de liste dépliable, pratique sur petit écran.
+
+## Avec ou sans épouses
+**Sans épouses | Avec épouses** : avec, chaque personne a ses épouses ou époux à côté de sa case (homme en bleu, femme en rose). **Parents des conjoints** affiche aussi le père et la mère d’un conjoint venu d’une autre famille.
+
+## À partir de / jusqu’à une personne
+Sur la fiche d’une personne : **À partir de cette personne** n’affiche qu’elle et sa descendance ; **Jusqu’à cette personne** n’affiche que la lignée de ses ancêtres jusqu’à elle. **Arbre complet** revient à tout l’arbre.
+
+## Écriture des noms
+**Écriture des noms** : arabe, latin ou les deux. Les noms latins sont translittérés automatiquement (signe ≈) quand ils n’ont pas été saisis.

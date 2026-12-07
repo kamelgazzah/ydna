@@ -25,7 +25,7 @@ async function treesFor(user) {
 export const phylo = Router();
 phylo.use("/phylo", requireUser);
 
-/** GET /api/me/modules (mounted under /api/me, signed in): Msaken space (family trees) and Y-SNP trees. */
+/** GET /api/me/modules (mounted under /api/me, signed in): SmartDNA · Généalogie (family trees) and Y-SNP trees. */
 phylo.get("/me/modules", async (req, res) => {
   const admin = isAdmin(req.user);
   const msaken = admin || (await pool.query(`SELECT 1 FROM tree.member_access WHERE user_id = $1 LIMIT 1`, [req.user.id])).rowCount > 0;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
@@ -11,6 +12,8 @@ import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
 // Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
 // V0.6.7: three views of the same tree — List, Tree (graphical) and Timeline — sharing selection, opening and filters.
+// V0.6.12: as in the family tree, « From this branch » (the branch and all its sub-branches, + n branches above) and
+// « Up to this branch » (the path from the root): every view shows only that part.
 const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"]];
 
 export default function Ysnp() {
@@ -56,6 +59,22 @@ function buildTree(nodes, rootName) {
   return { byId, root };
 }
 
+/** The part of the tree to show: { mode: "from" | "to", id, up } (null = whole tree) */
+function scoped(tree, nodes, scope) {
+  const at = scope && tree.byId.get(scope.id);
+  if (!at) return tree;
+  const chain = [];
+  for (let p = tree.byId.get(at.parentId); p; p = tree.byId.get(p.parentId)) chain.push(p);
+  const keep = new Set([at.id]);
+  if (scope.mode === "from") {
+    chain.slice(0, scope.up || 0).forEach(a => keep.add(a.id));
+    const stack = [at];
+    while (stack.length) { const n = stack.pop(); n.children.forEach(c => { keep.add(c.id); stack.push(c); }); }
+  } else chain.forEach(a => keep.add(a.id));
+  const top = scope.mode === "from" ? (chain[(scope.up || 0) - 1] || at) : (chain[chain.length - 1] || at);
+  return buildTree(nodes.filter(n => keep.has(n.id)), top.name);
+}
+
 function PhyloTree({ slug }) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState(null);
@@ -66,6 +85,8 @@ function PhyloTree({ slug }) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(([v]) => v === localStorage.getItem("ysnp.view")) ? localStorage.getItem("ysnp.view") : "list"));
   const [focusN, setFocusN] = useState(0);
+  const [scope, setScopeRaw] = useState(null);
+  const setScope = s => { setScopeRaw(s); try { s ? localStorage.setItem(`ysnp.scope.${slug}`, JSON.stringify(s)) : localStorage.removeItem(`ysnp.scope.${slug}`); } catch { /* private mode */ } };
   const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
   useEffect(() => { localStorage.setItem("ysnp.view", view); }, [view]);
   const cardRef = useRef(null);
@@ -77,10 +98,14 @@ function PhyloTree({ slug }) {
       const { byId, root } = buildTree(d.nodes, d.tree.root);
       setOpen(new Set([...byId.values()].filter(n => n.depth < 3).map(n => n.id)));
       setSel(root?.id ?? null);
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
+      if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); } else setScopeRaw(null);
     }).catch(e => setError(e.message));
   }, [slug]);
 
   const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
+  const tv = useMemo(() => (tree ? scoped(tree, data.nodes, scope) : null), [tree, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!tree || q.length < 2) return [];
@@ -100,6 +125,7 @@ function PhyloTree({ slug }) {
   const rtl = i18n.dir() === "rtl";
 
   const focus = id => {
+    if (scope && !tv.byId.has(id)) setScope(null);           // a branch outside the part shown: back to the whole tree
     const next = new Set(open);
     for (let p = tree.byId.get(tree.byId.get(id).parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
     setOpen(next); setSel(id); setQuery(""); setFocusN(n => n + 1); setSheet("half"); revealAboveSheet(".ysnp-layout");
@@ -116,7 +142,19 @@ function PhyloTree({ slug }) {
     setOpen(next); setSel(target);
   }).catch(e => setError(e.message));
   const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
-  const all = on => setOpen(on ? new Set([...tree.byId.values()].filter(n => n.children.length).map(n => n.id)) : new Set([tree.root.id]));
+  const all = on => setOpen(on ? new Set([...tv.byId.values()].filter(n => n.children.length).map(n => n.id)) : new Set([tv.root.id]));
+  const scopeAt = scope && tree.byId.get(scope.id);
+  const chainOf = n => { const c = []; for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) c.push(p); return c; };
+  const upMax = scopeAt && scope.mode === "from" ? chainOf(scopeAt).length : 0;
+  const applyScope = s => {
+    setScope(s);
+    if (!s) return;
+    const at = tree.byId.get(s.id), next = new Set(open);
+    chainOf(at).forEach(a => next.add(a.id));
+    next.add(at.id);
+    if (s.mode === "from") { const walk = (n, d) => { if (d > 1) return; next.add(n.id); n.children.forEach(c => walk(c, d + 1)); }; walk(at, 0); }
+    setOpen(next); setSel(s.id); setFocusN(n => n + 1);
+  };
   const stats = { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
 
   const rows = [];
@@ -125,7 +163,7 @@ function PhyloTree({ slug }) {
     rows.push(n);
     if (open.has(n.id)) n.children.forEach(walk);
   };
-  if (tree.root) walk(tree.root);
+  if (tv.root) walk(tv.root);
 
   return (
     <section className="container page ysnp">
@@ -166,9 +204,22 @@ function PhyloTree({ slug }) {
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
       </div>
 
+      {scopeAt && (
+        <div className="scope-bar" role="status">
+          <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? t("Sous-branches de") : t("Chemin jusqu’à")} <bdi dir="ltr"><b>{scopeAt.name}</b></bdi>
+            {" · "}{t("{{n}} branches", { n: nf(tv.byId.size) })}{scope.up > 0 && <> · {t("{{n}} niveau(x) au-dessus", { n: scope.up })}</>}</span>
+          {scope.mode === "from" && <>
+            <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ ...scope, up: (scope.up || 0) + 1 })} disabled={(scope.up || 0) >= upMax}
+                    title={t("Afficher la branche parente de la branche du haut")}>↥ {t("+1 niveau au-dessus")}</button>
+            {scope.up > 0 && <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ ...scope, up: scope.up - 1 })} title={t("Retirer le niveau du haut")}>↧ {t("Retirer")}</button>}
+          </>}
+          <button className="btn btn-ghost btn-sm" onClick={() => setScope(null)}>{t("Arbre complet")}</button>
+        </div>
+      )}
+
       <div className="tree-layout ysnp-layout">
-        {view === "graph" && <PhyloGraph tree={tree} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
-        {view === "timeline" && <PhyloTimeline tree={tree} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
+        {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (
             <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
@@ -185,7 +236,15 @@ function PhyloTree({ slug }) {
             </div>
           ))}
         </div>}
-        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} canEdit={data.canEdit} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
+        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}
+          {node && <div className="scope-actions">
+            <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ mode: "from", id: node.id })} disabled={!node.children.length}
+                    title={t("Afficher cette branche et toutes ses sous-branches")}>↧ {t("À partir de cette branche")}</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ mode: "to", id: node.id })} disabled={node.parentId == null || !tree.byId.get(node.parentId)}
+                    title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
+            <HelpLink topic="ysnp-vues" section={6} />
+          </div>}
+          {node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} canEdit={data.canEdit} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
       </div>
@@ -219,7 +278,7 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
   const yfull = node.sources.find(s => s.source === "yfull");
   return (
     <div className="card ph-card">
-      <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <span className="site-tag">{t("Paragroupe")}</span>}
+      <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <><span className="site-tag">{t("Paragroupe")}</span><HelpLink topic="ysnp-comprendre" section={2} /></>}
         {canEdit && node.manual && <span className="ph-badge">{t("ajout manuel")}</span>}
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       <p className="ph-path small">
@@ -234,7 +293,7 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
         <Age label={t("Ancêtre commun (TMRCA)")} v={node.tmrca} low={node.tmrcaLow} high={node.tmrcaHigh} />
       </div>
 
-      <h3>{t("SNP")} <small className="muted">{node.snps.length}</small></h3>
+      <h3>{t("SNP")} <small className="muted">{node.snps.length}</small><HelpLink topic="ysnp-comprendre" section={1} /></h3>
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
         <>
           <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "./auth-client.js";
 import { api } from "./api.js";
 
-// V0.6.3 — modules the signed-in user can open: the Msaken space (family trees) and the Y-SNP trees (J-SK1382…).
+// V0.6.3 — modules the signed-in user can open: SmartDNA · Généalogie (family trees) and the Y-SNP trees (J-SK1382…).
 // One request per account, shared by the header, the home page and the page shown after sign-in.
 let cache = { userId: null, promise: null };
 export function loadModules(userId) {

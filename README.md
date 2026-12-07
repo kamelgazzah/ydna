@@ -50,6 +50,13 @@ git push -u origin main
    - *Authorized redirect URIs* : `https://ydna.onrender.com/api/auth/callback/google`
 3. Copier l'ID et le secret dans Render (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) → le service redémarre et le bouton « Continuer avec Google » apparaît.
 
+## Documentation
+
+- [docs/MANUEL_ADMIN_TECHNIQUE.md](docs/MANUEL_ADMIN_TECHNIQUE.md) — manuel d'administration technique (Render, Neon, comptes, arbres, phylogénie…)
+- [docs/YFULL_EXTRACT.md](docs/YFULL_EXTRACT.md) — outil d'extraction d'un arbre YFull (`npm run yfull:extract`)
+- [docs/ROADMAP.md](docs/ROADMAP.md), [docs/CHANGELOG.md](docs/CHANGELOG.md) — feuille de route et historique des versions
+- [docs/claude/](docs/claude/) — reprise du projet avec Claude Code (mémoire, infrastructure)
+
 ## API
 
 | Route | Accès | Rôle |

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
 import { lineage, nameOf, searchKey, spousesOf, motherOf, fatherOf } from "../../lib/tree.js";
@@ -192,7 +193,7 @@ function DeletePerson({ p, kids, onDeleted }) {
   );
   return (
     <div className="confirm-box">
-      <p><strong>{t("Supprimer définitivement {{name}} ?", { name: p.nameLat || p.nameAr })}</strong><br />
+      <p><strong>{t("Supprimer définitivement {{name}} ?", { name: p.nameLat || p.nameAr })}</strong><HelpLink topic="arbre-editer" section={5} /><br />
         <span className="small muted">{t("La fiche disparaît de tous les arbres ; son contenu reste consultable dans le journal des modifications.")}</span></p>
       <PhraseInput value={text} onChange={setText} />
       {msg && <p className="error">{msg}</p>}
@@ -300,7 +301,7 @@ function FatherPicker({ p, t: tree, script, onCancel, onSubmit }) {
 
   return (
     <div className="form person-edit">
-      <h3>{t("Changer le père")}</h3>
+      <h3>{t("Changer le père")}<HelpLink topic="arbre-editer" section={3} /></h3>
       <p className="muted small">{t("La personne est déplacée avec toute sa descendance. Ses descendants ne peuvent pas être choisis (pas de boucle).")}</p>
       <div className="tree-search">
         <input className="search" autoFocus placeholder={t("Rechercher le nouveau père (arabe ou latin)…")} value={q} onChange={e => setQ(e.target.value)} />

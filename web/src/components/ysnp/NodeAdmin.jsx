@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 
@@ -39,7 +40,7 @@ export function NodeAdminActions({ node, tree, onReload, admin }) {
     <button className={cls} aria-pressed={mode === m} onClick={() => { setMode(mode === m ? null : m); setMsg(null); }}>{label}</button>;
   return (
     <>
-      <h3>{admin ? t("Édition (administrateur)") : t("Édition (contributeur)")}</h3>
+      <h3>{admin ? t("Édition (administrateur)") : t("Édition (contributeur)")}<HelpLink topic="ysnp-contribuer" section={0} /></h3>
       {msg && <p className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</p>}
       <div className="ph-admin-actions">
         {btn("add", t("+ Sous-branche"))}
@@ -239,7 +240,7 @@ export function Samples({ node, enabled, onReload }) {
   useEffect(() => setEdit(null), [node.id]);
   return (
     <>
-      <h3>{t("Personnes rattachées")} {enabled && <small className="muted">{node.samples?.length || 0}</small>}</h3>
+      <h3>{t("Personnes rattachées")} {enabled && <small className="muted">{node.samples?.length || 0}</small>}<HelpLink topic="admin-phylogenie" section={5} /></h3>
       {!enabled ? <p className="ph-lock muted">🔒 {t("Fonction verrouillée jusqu’à la conformité (V0.11) : rattacher des personnes à une branche revient à enregistrer des données génétiques.")}</p> : <>
         <p className="warn small">{t("Données génétiques (RGPD art. 9) : visibles par l’administrateur seul. En développement, personnes fictives uniquement.")}</p>
         {node.samples?.length > 0 && <ul className="plain ph-samples">{node.samples.map(s => (

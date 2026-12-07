@@ -8,7 +8,7 @@ export default function Start() {
   const mods = useModules();
   if (!mods) return <div className="center muted">{t("Chargement…")}</div>;
   const choices = [
-    ...(mods.msaken ? [{ to: msakenHome(mods.admin), title: t("Espace Msaken"), text: t("Arbres généalogiques des familles de Msaken, votre espace et vos demandes."), cls: "msaken" }] : []),
+    ...(mods.msaken ? [{ to: msakenHome(mods.admin), title: t("SmartDNA · Généalogie"), text: t("Arbres généalogiques des familles de Msaken, votre espace et vos demandes."), cls: "msaken" }] : []),
     ...mods.phylo.map(p => ({ to: phyloHome(p.slug), title: p.root, text: t("Phylogénie Y-SNP de l’haplogroupe {{root}} : branches, SNP et âges estimés.", { root: p.root }), cls: "ysnp" })),
   ];
   if (choices.length === 0) return <Navigate to="/me" replace />;

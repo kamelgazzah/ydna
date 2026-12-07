@@ -349,8 +349,9 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Vie privée** : mêmes règles que le reste de l'arbre (V0.6.6 : visibles des membres rattachés, sauf personne masquée aux membres). Un membre voit la lignée des conjoints venus d'autres arbres (ascendants directs uniquement).
 
 ### 4.3 bis B Phylogénie Y-SNP (Administration → Phylogénie, V0.6.3)
+- **Portée (V0.6.12)** : sur la fiche d'une branche, « À partir de cette branche » (+1 niveau au-dessus) et « Jusqu'à cette branche » limitent les trois vues à cette partie ; mémorisé dans le navigateur (`ysnp.scope.<slug>`).
 - **Source** : arbre YFull YTree publié sur GitHub (https://github.com/YFullTeam/YTree) sous licence **CC BY 4.0** : citer YFull, la licence, signaler les modifications (mention affichée en bas de la page /ysnp). TheYtree et FamilyTreeDNA : **pas de copie** sans accord écrit (étude Y0 dans la roadmap).
-- **Extraire** (sur le PC, dans le dossier de l'application) : `npm run yfull:extract -- J-SK1382` → fichier `j-sk1382_yfull_<version>.json` (branches, SNP, âges ; aucun échantillon ; ignoré par git). Variante hors ligne : `--file current_tree.json --version 14.06.0`.
+- **Extraire** (sur le PC, dans le dossier de l'application ; mode d'emploi complet : [YFULL_EXTRACT.md](YFULL_EXTRACT.md)) : `npm run yfull:extract -- J-SK1382` → fichier `j-sk1382_yfull_<version>.json` (branches, SNP, âges ; aucun échantillon ; ignoré par git). Variante hors ligne : `--file current_tree.json --version 14.06.0`.
 - **Importer depuis l'application (V0.6.11)** : Administration → Phylogénie → « Importer un arbre YFull » → onglet **Depuis YFull (direct)** : taper l'haplogroupe (« J-SK1382 ») → 1. Analyser (le serveur Render télécharge `current_tree.json` et `current_version.txt` depuis https://raw.githubusercontent.com/YFullTeam/YTree, ~15 Mo, délai 2 min) → 2. Importer. Onglet **Fichier JSON** : un extrait, ou `current_tree.json` complet téléchargé depuis GitHub (haplogroupe et version à saisir ; extraction dans le navigateur). Route `POST /api/admin/phylo/import-yfull` (`root`, `commit`), extrait gardé 30 min en mémoire du serveur ; lot d'import nommé « YFull direct : <racine> ». Extraction commune : `server/phylo/yfull-extract.js`.
 - **Importer un fichier** : Administration → Phylogénie → onglet Fichier JSON → choisir le fichier → **1. Analyser** (nouvelles branches, âges modifiés, branches déplacées, absentes) → **2. Importer** (une transaction). Le premier import en production se fait ainsi, à la main : aucune donnée n'est insérée au déploiement.
 - **Mettre à jour** (nouvelle version YFull) : refaire l'extraction et l'import. Les notes de l'admin sont conservées ; une branche absente de la nouvelle version est **signalée** (barrée), jamais supprimée.
@@ -363,6 +364,7 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Zone danger (V0.6.9)** : Administration → Phylogénie, encadré rouge en bas : choisir l'arbre, taper **exactement** le nom de sa racine (« J-SK1382 », majuscules comprises) → « Supprimer définitivement cet arbre » (route `DELETE /api/admin/phylo/trees/:id`, champ `confirm`). Supprime branches, SNP, sources, notes, accès des membres et personnes rattachées ; garde `phylo.change_log` (action `tree-delete` avec les comptes) et `phylo.import_batch`. Réimporter ensuite le fichier YFull recrée l'arbre (sans les notes ni les ajouts manuels). Faire un export de la base avant (Administration → Base de données).
 
 ### 4.3 ter Langues de l'interface
+- Nom de l'application : **SmartDNA** (V0.6.12) ; logo dans `docs/brand/` (`smartdna-logo.svg` complet, `smartdna-mark.svg` = `web/public/favicon.svg`, utilisé aussi dans l'en-tête). Le site public (dépôt dna) garde son nom.
 - Français (référence), anglais, arabe (de droite à gauche). Choix par l'utilisateur (en-tête FR · EN · ع, ou profil), mémorisé dans le navigateur.
 - Les textes sont dans `web/src/i18n/en.js` et `ar.js` ; la clé est le **texte français** lui-même (un texte non traduit s'affiche en français, jamais une clé brute). Les messages d'erreur du serveur sont écrits en français et traduits dans le navigateur.
 - **Avant chaque version** : `npm run i18n:check` liste les textes sans traduction (code de sortie 1 s'il en manque). Après tout nouveau texte dans l'interface, ajouter sa traduction dans les deux fichiers.
@@ -397,12 +399,30 @@ Onglet **Administration → Base de données et application**, réservé aux adm
 - **Purge** : bloc en bas de page ; le nombre de visites concernées est affiché avant la confirmation ; l'action est journalisée dans les logs Render (`[visits] purge par …`). Irréversible : faire un export (§4.3 quater) avant si besoin.
 
 ### 4.4 Versions et mise en production
-1. Noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`.
+1. Noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`, et **mettre à jour l'aide intégrée** (voir 4.4 bis).
 2. `npm run release` (correction, `z`) · `npm run release -- minor` (fonctionnalité, `y`) · `npm run release -- major` (refonte, `x`).
 3. Mettre à jour les statuts de `docs/ROADMAP.md`.
 4. `git add -A`, commit `release: vX.Y.Z`, `git push` → Render déploie.
 5. Contrôler `/api/health` (version) et une connexion admin.
 La version est visible dans le panneau du badge utilisateur et dans Administration.
+
+### 4.4 bis Aide intégrée (V0.6.12)
+- Bouton **?** en bas de l'écran (ou touche « ? ») : panneau d'aide dans la langue de l'interface ; petits **?** à côté de certains blocs (`HelpLink` dans `web/src/components/help/Help.jsx`, qui pointe une rubrique et un numéro de section).
+- **Contenu** : `docs/help/fr|en|ar/NN-<id>.md`, une rubrique par fichier, mêmes fichiers et **même nombre de sections `## `** dans les trois langues (les liens contextuels désignent une section par son rang). En-tête :
+  ```
+  ---
+  id: arbre-editer              (identique dans les trois langues)
+  title: Arbre généalogique — modifier (administrateur)
+  audience: admin               (all | member | contributor | admin : qui voit la rubrique)
+  page: tree                    (any | account | tree | ysnp | admin, plusieurs séparées par des espaces)
+  order: 13
+  keywords: modifier | ajouter | …      (aident la recherche)
+  questions: Comment ajouter un enfant ? | …   (questions fréquentes proposées)
+  ---
+  ```
+  Texte : paragraphes, listes `- `, `**gras**`, `` `code` ``, liens http. Les phrases de confirmation restent en français dans les trois langues (le serveur vérifie la phrase française).
+- **Recherche sans IA** (`web/src/lib/help.js`, MiniSearch) : minuscules, accents et formes de lettres arabes unifiés, mots vides retirés, racines simples (fr/en/ar), synonymes, tolérance aux fautes ; le titre de section, les mots-clés et les questions pèsent plus que le texte ; la page courante est favorisée. Pour corriger une réponse : ajouter des mots-clés ou un synonyme (`SYNONYMS`), ou mettre le mot dans le titre de la section.
+- **À chaque version** : relire les rubriques touchées dans les trois langues, `npm run help:check`, puis écrire le numéro de la future version dans `docs/help/revision.txt`. `npm run release` refuse sinon ; `npm run release -- --aide-inchangee` si la version ne change rien pour les utilisateurs.
 
 ### 4.5 Données et conservation
 | Donnée | Lieu | Conservation |

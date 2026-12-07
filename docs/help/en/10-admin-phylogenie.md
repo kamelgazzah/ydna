@@ -1,0 +1,31 @@
+---
+id: admin-phylogenie
+title: Administration — Y-SNP phylogeny
+audience: admin
+page: admin ysnp
+order: 31
+keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche
+questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree?
+---
+
+## Import from YFull
+Administration → **Phylogeny** → « Import a YFull tree »:
+- tab **From YFull (direct)**: type the haplogroup (e.g. J-SK1382) → **1. Analyse**: the server downloads the current YFull tree (a few seconds) and shows what will change → **2. Import**;
+- tab **JSON file**: an extract made with the tool `npm run yfull:extract`, or the full YFull file `current_tree.json` (then give the haplogroup to keep).
+
+Only branches, SNPs and ages are kept, never samples.
+
+## Update
+Import again when YFull publishes a new version. The analysis shows new, moved and missing branches and changed ages. Your notes and manual additions are kept; a branch missing from the new version is flagged, not deleted.
+
+## Member access
+**Member access** block: choose the member, the tree and the role (**Reader** or **Contributor**), then **Grant access**. The **Role** column changes the role later; **Remove** deletes the access. The role can also be chosen when validating a sign-up request.
+
+## Delete a branch
+On the branch card (tree page): **Delete**, only without sub-branches or attached persons, after typing **supprimer cette branche** (the French phrase, exactly). A branch from YFull comes back at the next import.
+
+## Danger zone: delete a tree
+At the bottom of the tab: choose the tree and type **exactly** the name of its root (e.g. J-SK1382) to enable **Delete this tree permanently**. Branches, SNPs, notes, manual additions and access are erased; the history is kept and the tree can be imported again. Export the database first.
+
+## Persons attached to branches
+Attaching persons to a branch means recording **genetic data** (GDPR art. 9): the feature is **locked** in production until compliance (V0.11).

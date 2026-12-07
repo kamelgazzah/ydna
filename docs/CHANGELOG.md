@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.12] — 2026-12-07
+
+### Ajouté
+- **Aide intégrée** dans la langue de l'interface (fr / en / ar) : bouton **?** flottant (ou touche « ? »), panneau latéral (panneau bas sur téléphone). On pose sa question avec ses mots : la recherche, sans IA, trouve la bonne rubrique (mots normalisés, accents et formes de lettres arabes, racines simples, synonymes, fautes de frappe, page et rôle). Questions fréquentes de la page, liste des rubriques, extraits surlignés, ouverture à la bonne section.
+- Petits **?** contextuels à côté des blocs complexes (Édition, Import YFull, Zone danger, Accès des membres, rôles à la validation, Changer le père, suppression d'une personne, paragroupe, SNP).
+- Rubriques d'aide en Markdown dans `docs/help/fr|en|ar/`, filtrées selon le rôle (visiteur, membre, contributeur, administrateur). `npm run help:check` contrôle que les trois langues ont la même structure ; **`npm run release` refuse** une version si l'aide n'a pas été revue pour elle (`docs/help/revision.txt`, ou `--aide-inchangee`).
+- **Arbres Y-SNP : « À partir de cette branche » / « Jusqu'à cette branche »**, comme dans l'arbre généalogique : la branche et toutes ses sous-branches (+1 niveau au-dessus à la demande), ou le chemin depuis la racine. Les trois vues (Liste, Arbre, Frise) montrent seulement cette partie ; le choix est gardé dans le navigateur.
+- Documentation de l'outil d'extraction YFull : `docs/YFULL_EXTRACT.md` ; copie (nettoyée) de la mémoire de travail de Claude dans `docs/claude/memory/`.
+
+### Modifié
+- L'application s'appelle désormais **SmartDNA** (nouveau logo, `docs/brand/`) : accueil, en-tête (« Kamel El Gazzah » en petit, avec l'espace : Généalogie ou Y-SNP), choix de l'espace, titre de l'onglet, e-mails. L'accueil présente une plateforme de recherche sur les origines génétiques dont Msaken est un des espaces. Le site public ne change pas.
+
 ## [0.6.11] — 2026-12-07
 
 ### Ajouté

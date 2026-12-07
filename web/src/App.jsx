@@ -18,6 +18,7 @@ import Notifications from "./components/Notifications.jsx";
 import Start from "./pages/Start.jsx";
 import Ysnp from "./pages/Ysnp.jsx";
 import { useModules, phyloHome } from "./lib/modules.js";
+import { HelpProvider } from "./components/help/Help.jsx";
 
 function LangSwitch() {
   const { t, i18n } = useTranslation();
@@ -48,16 +49,10 @@ function Header() {
     <header className="topbar">
       <div className="container topbar-inner">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M7 2c0 5 10 5 10 10S7 17 7 22" />
-              <path d="M17 2c0 5-10 5-10 10s10 5 10 10" />
-              <path d="M8.5 5h7M10 8.5h4M10 15.5h4M8.5 19h7" stroke="#f3d08a" />
-            </svg>
-          </span>
+          <img className="brand-logo" src="/favicon.svg" alt="" width="38" height="38" />
           <span className="brand-text">
-            <span className="brand-title">{t("Kamel El Gazzah")}</span>
-            <span className="brand-sub">{inYsnp ? t("Phylogénie Y-SNP") : t("Espace Msaken")}</span>
+            <span className="brand-title" dir="ltr">Smart<span className="brand-dna">DNA</span></span>
+            <span className="brand-sub">{t("Kamel El Gazzah")} · {inYsnp ? t("Y-SNP") : t("Généalogie")}</span>
           </span>
         </Link>
         <nav className="topnav">
@@ -110,7 +105,7 @@ function TrackScreens() {
 export default function App() {
   const { t } = useTranslation();
   return (
-    <>
+    <HelpProvider>
       <TrackScreens />
       <Header />
       <main>
@@ -132,6 +127,6 @@ export default function App() {
         </Routes>
       </main>
       <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>
-    </>
+    </HelpProvider>
   );
 }

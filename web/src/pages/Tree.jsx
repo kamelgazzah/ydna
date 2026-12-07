@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
 import { buildTree, ancestors, nameOf, lineage, searchKey, anchorOf, spousesOf } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
@@ -289,7 +290,7 @@ export default function Tree() {
     return (
       <section className="container page">
         <p className="kicker">{tt("Arbre généalogique")}</p>
-        <h1>{tt(linked ? "Accès en attente" : "En attente de rattachement")}</h1>
+        <h1>{tt(linked ? "Accès en attente" : "En attente de rattachement")}<HelpLink topic="demarrer" section={2} /></h1>
         <div className="card"><p>{linked ? tt("Votre accès à l’arbre de votre famille n’a pas encore été validé par l’administrateur.")
                                          : tt("Votre compte n’est pas encore rattaché à votre fiche dans l’arbre généalogique : l’administrateur doit vous rattacher à une personne de l’arbre.")}</p>
           <p className="muted small">{tt("Dès qu’il sera accordé, l’arbre apparaîtra sur cette page.")}</p></div>

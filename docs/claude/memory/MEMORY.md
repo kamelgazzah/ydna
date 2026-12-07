@@ -6,3 +6,5 @@
 - [Charter: genetic data](charter-genetic-data.md) — no real DNA data; ask before risky sources
 - [Versioning & release](versioning-release.md) — every ydna push: npm run release, pre-push guard
 - [No tree data insertion](no-tree-data-insertion.md) — after V0.5.1 never ship seeds/re-imports of tree data
+- [Y-SNP module plan](ysnp-module-plan.md) — J-SK1382 phylogeny, lots Y0..Y7, fictitious samples only, Y0+Y1 before Contributions
+- [SmartDNA name](user-smartdna.md) — app = SmartDNA, Msaken is just one space; app only, not public site

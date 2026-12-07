@@ -5,6 +5,7 @@ import { APP_VERSION } from "../lib/version.js";
 import EmailSettings from "../components/admin/EmailSettings.jsx";
 import UsersAdmin from "../components/admin/UsersAdmin.jsx";
 import TreeAdmin from "../components/admin/TreeAdmin.jsx";
+import PhyloAdmin from "../components/admin/PhyloAdmin.jsx";
 import SystemAdmin from "../components/admin/SystemAdmin.jsx";
 import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
 import { api } from "../lib/api.js";
@@ -13,6 +14,7 @@ const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
+  { id: "phylo", label: "Phylogénie" },
   { id: "system", label: "Base de données et application" },
   { id: "email", label: "E-mail (en pause)" },
   { id: "roadmap", label: "Roadmap" },
@@ -47,7 +49,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

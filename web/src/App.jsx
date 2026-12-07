@@ -15,6 +15,9 @@ import Tree from "./pages/Tree.jsx";
 import Signup from "./pages/Signup.jsx";
 import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
+import Start from "./pages/Start.jsx";
+import Ysnp from "./pages/Ysnp.jsx";
+import { useModules, phyloHome } from "./lib/modules.js";
 
 function LangSwitch() {
   const { t, i18n } = useTranslation();
@@ -37,6 +40,10 @@ function Header() {
   const { t } = useTranslation();
   const { data: session } = authClient.useSession();
   const user = session?.user;
+  const mods = useModules();
+  const loc = useLocation();
+  const inYsnp = loc.pathname.startsWith("/ysnp");
+  const phylo = mods?.phylo || [];
   return (
     <header className="topbar">
       <div className="container topbar-inner">
@@ -50,13 +57,15 @@ function Header() {
           </span>
           <span className="brand-text">
             <span className="brand-title">{t("Kamel El Gazzah")}</span>
-            <span className="brand-sub">{t("Espace Msaken")}</span>
+            <span className="brand-sub">{inYsnp ? t("Phylogénie Y-SNP") : t("Espace Msaken")}</span>
           </span>
         </Link>
         <nav className="topnav">
           <a href={staticSite()}>{t("Site public")} ↗</a>
           {user && <Link to="/me">{t("Mon espace")}</Link>}
           {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
+          {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"} className={inYsnp ? "nav-ysnp active" : "nav-ysnp"}>
+            <bdi dir="ltr">{phylo.length === 1 ? phylo[0].root : t("Phylogénie Y-SNP")}</bdi></Link>}
           {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
           {user?.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
           <LangSwitch />
@@ -114,6 +123,9 @@ export default function App() {
           <Route path="/me" element={<Protected><MySpace /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/tree" element={<Protected><Tree /></Protected>} />
+          <Route path="/start" element={<Protected><Start /></Protected>} />
+          <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
+          <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />
           <Route path="/dashboard" element={<Protected role="admin"><Dashboard /></Protected>} />
           <Route path="/admin" element={<Protected role="admin"><Admin /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />

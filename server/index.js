@@ -15,6 +15,8 @@ import { tree, treeAdmin, importHandler } from "./tree/routes.js";
 import { runSeeds } from "./tree/seeds/index.js";
 import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, purgeRejected } from "./signup.js";
 import { requireUser } from "./roles.js";
+import { migratePhylo } from "./phylo/schema.js";
+import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 
 checkConfig();
 
@@ -27,6 +29,8 @@ app.all("/api/auth/{*any}", toNodeHandler(auth));
 
 // Tree import: large body (whole file), admin checked BEFORE the body is read
 app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }), importHandler);
+// V0.6.3 Y-SNP tree import (extract of the YFull YTree, structure only)
+app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" }), phyloImportHandler);
 
 // V0.6.0 public sign-up form: its own body size (lineage in Arabic can exceed 10 kB) and a rate limit per visitor
 app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
@@ -39,8 +43,10 @@ app.use("/api", signupPublic);                                  // GET /api/sign
 app.use("/api/me", requireUser); app.use("/api/notifications", requireUser);
 app.use("/api", signupUser);                                    // "Mon espace", notifications (signed in)
 app.use("/api", treeAdmin);
+app.use("/api", phyloAdmin);
 app.use("/api", admin);
 app.use("/api", tree);
+app.use("/api", phylo);                                         // /api/me/modules, /api/phylo/* (signed in)
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
 // React app (built by Vite into /dist)
@@ -61,6 +67,7 @@ await migrateSettings();
 await migrateTree();
 await runSeeds();                     // one-time data imports (guarded: never inserted twice)
 await migrateSignup();
+await migratePhylo();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

@@ -32,7 +32,8 @@ export default function Login() {
     if (e) setError("Connexion Google refusée : cette adresse n’est pas autorisée.");
   }, []);
 
-  if (session) return <Navigate to={session.user?.role === "admin" ? "/" : "/me"} replace />;
+  // V0.6.3: /start sends to the only module the user can open, or lets him choose (Msaken / haplogroup tree)
+  if (session) return <Navigate to="/start" replace />;
 
   const set = k => e => setForm({ ...form, [k]: e.target.value });
 
@@ -46,11 +47,11 @@ export default function Login() {
     if (error) return setError(msg(error));
     // V0.6.0: interface in the language of the account
     if (data?.user?.lang && data.user.lang !== i18n.language) i18n.changeLanguage(data.user.lang);
-    navigate(data?.user?.role === "admin" ? "/" : "/me");
+    navigate("/start");
   };
 
   const withGoogle = () =>
-    authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" });
+    authClient.signIn.social({ provider: "google", callbackURL: "/start", errorCallbackURL: "/login" });
 
   return (
     <section className="auth-wrap">

@@ -620,3 +620,50 @@ td > .site-tag:first-child { margin-inline-start: 0; }
 .purge-card h2 { margin-top: 0; }
 .dash > *, .dash .grid2 > * { min-width: 0; }
 .dash .table-scroll { overflow-x: auto; }
+
+/* V0.6.3 — modules (choice after sign-in) and Y-SNP phylogeny */
+.module-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.2rem; }
+.module-card { display: grid; gap: .5rem; text-decoration: none; color: var(--text); position: relative; transition: border-color .15s, transform .15s; }
+.module-card:hover { transform: translateY(-2px); border-color: rgba(63, 209, 189, .5); }
+.module-card.ysnp:hover { border-color: rgba(243, 208, 138, .6); }
+.module-title { font: 700 1.5rem var(--serif); color: var(--teal-2); }
+.module-card.ysnp .module-title { color: var(--gold); }
+.module-go { position: absolute; inset-inline-end: 1.2rem; top: 1.2rem; color: var(--muted); }
+[dir="rtl"] .module-go { transform: scaleX(-1); }
+.topnav a.nav-ysnp { color: var(--gold); }
+.topnav a.nav-ysnp.active { text-decoration: underline; text-underline-offset: .3em; }
+.ysnp-head h1 { margin: 0; }
+.ysnp-layout { grid-template-columns: minmax(0, 1fr) 400px; }
+.ph-tree { padding: .6rem; max-height: 75vh; overflow: auto; }
+.ph-row { display: flex; align-items: center; gap: .2rem; border-radius: 8px; }
+.ph-row:hover { background: rgba(255, 255, 255, .04); }
+.ph-row.sel { background: rgba(243, 208, 138, .1); box-shadow: inset 3px 0 0 var(--gold); }
+[dir="rtl"] .ph-row.sel { box-shadow: inset -3px 0 0 var(--gold); }
+.ph-tog { flex: none; width: 1.6rem; height: 1.6rem; display: inline-grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; }
+button.ph-tog:hover { color: var(--text); }
+.ph-name { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; background: none; border: 0; color: var(--text); cursor: pointer; padding: .3rem .2rem; font: inherit; text-align: start; }
+.ph-row.sel .ph-name > bdi { color: var(--gold); font-weight: 600; }
+.ph-meta { color: var(--muted); font-size: .78rem; }
+.ph-row.para .ph-name > bdi { color: var(--muted); font-style: italic; }
+.ph-row.gone .ph-name > bdi { text-decoration: line-through; opacity: .7; }
+.ph-noresult { position: absolute; margin: .3rem .6rem; }
+.ph-card { position: sticky; top: 1rem; display: grid; gap: .5rem; max-height: calc(100vh - 2rem); overflow: auto; }
+.ph-card h2 { margin: 0; font-size: 1.5rem; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.ph-card h3 { font-family: var(--font); font-size: .9rem; margin: .8rem 0 .2rem; color: var(--muted); }
+.ph-path { margin: 0; line-height: 1.8; }
+.ph-path .link-btn { padding: 0; }
+.ph-ages { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .4rem; }
+.ph-age { display: grid; gap: .15rem; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; background: rgba(243, 208, 138, .04); }
+.ph-snps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.ph-snps li { font: .8rem ui-monospace, SFMono-Regular, Consolas, monospace; border: 1px solid var(--line); border-radius: 999px; padding: .2rem .6rem; background: rgba(0, 0, 0, .2); }
+.ph-kids { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+.ph-notes { white-space: pre-wrap; margin: 0; }
+.ph-attrib { margin: 0; }
+.ph-cmd { background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; margin: 0; font-size: .85rem; overflow-x: auto; }
+@media (max-width: 900px) {
+  .ysnp-layout { grid-template-columns: 1fr; }
+  .ph-tree { max-height: 60vh; }
+  .ph-card { position: static; max-height: none; }
+}
+@media (max-width: 560px) { .ph-ages { grid-template-columns: 1fr; } }
+.ph-card > .link-btn { justify-self: start; }

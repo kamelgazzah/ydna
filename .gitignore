@@ -5,3 +5,5 @@ dist/
 !.env.example
 *.log
 .neon
+# YFull extracts (scripts/yfull-extract.mjs): imported through the admin, not kept in the repository
+*_yfull_*.json

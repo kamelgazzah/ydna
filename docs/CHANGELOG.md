@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.3] — 2026-12-07
+
+### Ajouté
+- **Module Y-SNP — phylogénie J-SK1382 (lot Y1)** : page **/ysnp** avec l'arbre de l'haplogroupe J-SK1382 (91 branches, 600 SNP, d'après YFull YTree v14.06, licence CC BY 4.0) : arbre dépliable (tout déplier / replier, paragroupes `*` grisés ou masqués), **recherche par branche ou SNP, alias compris** (ex. FGC30642), **fiche de branche** : SNP équivalents avec alias, âge de formation et TMRCA avec intervalle (années avant le présent et date approchée), chemin depuis J-SK1382, sous-branches, lien vers la page YFull, notes de l'admin (modifiables depuis la fiche, conservées aux réimports). Mention de la source et de la licence en bas de page. Français, anglais, arabe ; téléphone.
+- **Administration → Phylogénie** : import d'un extrait YFull (analyse à blanc : nouvelles branches, âges modifiés, branches déplacées ou absentes, puis import en une transaction), accès des membres par arbre, derniers imports. Une branche absente d'une nouvelle version est signalée, jamais supprimée.
+- **Outil d'extraction** `npm run yfull:extract -- J-SK1382` : télécharge l'arbre YFull depuis GitHub et écrit l'extrait d'un haplogroupe (branches, SNP, âges ; aucun échantillon).
+- **Choix de l'espace à la connexion** (page `/start`) : un membre qui a accès à l'espace Msaken et à un arbre d'haplogroupe choisit ; avec un seul accès, il y va directement ; sans accès, « Mon espace ». Lien « J-SK1382 » dans l'en-tête et le menu du compte, bouton sur l'accueil.
+- Schéma PostgreSQL `phylo` (`tree`, `node`, `snp`, `node_source`, `member_access`, `import_batch`, `change_log`), créé au démarrage ; aucune donnée insérée automatiquement.
+
 ## [0.6.2] — 2026-12-07
 
 ### Ajouté

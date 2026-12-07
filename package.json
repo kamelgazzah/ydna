@@ -1,6 +1,6 @@
 {
   "name": "dna-app",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "description": "Msaken DNA — espace dynamique (React + Node/Express + PostgreSQL, authentification Better Auth)",
   "type": "module",
@@ -15,7 +15,8 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "release": "node scripts/release.mjs",
     "prepare": "node scripts/setup-hooks.mjs",
-    "i18n:check": "node scripts/i18n-check.mjs"
+    "i18n:check": "node scripts/i18n-check.mjs",
+    "yfull:extract": "node scripts/yfull-extract.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.3.1",

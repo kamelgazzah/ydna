@@ -1,0 +1,277 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useParams, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { api } from "../lib/api.js";
+import { locale } from "../i18n/index.js";
+
+// V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
+// Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
+
+export default function Ysnp() {
+  const { slug } = useParams();
+  return slug ? <PhyloTree slug={slug} /> : <TreeList />;
+}
+
+function TreeList() {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/phylo/trees").then(setD).catch(e => setError(e.message)); }, []);
+  if (error) return <section className="container page"><p className="error">{error}</p></section>;
+  if (!d) return <div className="center muted">{t("Chargement…")}</div>;
+  const trees = d.trees.filter(x => x.nodes > 0);
+  if (trees.length === 1) return <Navigate to={`/ysnp/${trees[0].slug}`} replace />;
+  return (
+    <section className="container page">
+      <div><p className="kicker">{t("Phylogénie Y-SNP")}</p><h1>{t("Arbres d’haplogroupes")}</h1></div>
+      {trees.length === 0
+        ? <div className="card muted">{d.admin ? t("Aucun arbre importé : utilisez Administration → Phylogénie.") : t("Votre accès à un arbre d’haplogroupe n’a pas encore été donné par l’administrateur.")}</div>
+        : <div className="module-grid">{trees.map(x => (
+            <Link key={x.slug} to={`/ysnp/${x.slug}`} className="card module-card ysnp">
+              <span className="module-title"><bdi dir="ltr">{x.root}</bdi></span>
+              <span className="muted">{t("{{n}} branches", { n: x.nodes })}</span>
+            </Link>))}</div>}
+    </section>
+  );
+}
+
+const nf = n => new Intl.NumberFormat(locale()).format(n);
+const ROUND = n => Math.round(n / 100) * 100;
+
+function buildTree(nodes, rootName) {
+  const byId = new Map(nodes.map(n => [n.id, { ...n, children: [] }]));
+  let root = null;
+  for (const n of byId.values()) {
+    const p = n.parentId != null ? byId.get(n.parentId) : null;
+    if (p) p.children.push(n); else if (!root || n.name === rootName) root = n;
+  }
+  const depth = (n, d) => { n.depth = d; n.children.forEach(c => depth(c, d + 1)); };
+  if (root) depth(root, 0);
+  return { byId, root };
+}
+
+function PhyloTree({ slug }) {
+  const { t, i18n } = useTranslation();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState(() => new Set());
+  const [sel, setSel] = useState(null);
+  const [hidePara, setHidePara] = useState(false);
+  const [query, setQuery] = useState("");
+  const cardRef = useRef(null);
+
+  useEffect(() => {
+    setData(null); setError("");
+    api(`/api/phylo/trees/${encodeURIComponent(slug)}`).then(d => {
+      setData(d);
+      const { byId, root } = buildTree(d.nodes, d.tree.root);
+      setOpen(new Set([...byId.values()].filter(n => n.depth < 3).map(n => n.id)));
+      setSel(root?.id ?? null);
+    }).catch(e => setError(e.message));
+  }, [slug]);
+
+  const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!tree || q.length < 2) return [];
+    const out = [];
+    for (const n of tree.byId.values()) {
+      if (n.name.toLowerCase().includes(q)) { out.push({ n, via: null }); continue; }
+      const s = n.snps.find(x => x.name.toLowerCase().includes(q) || x.aliases.some(a => a.toLowerCase().includes(q)));
+      if (s) out.push({ n, via: [s.name, ...s.aliases].join(" / ") });
+      if (out.length >= 30) break;
+    }
+    return out;
+  }, [tree, query]);
+
+  if (error) return <section className="container page"><p className="kicker">{t("Phylogénie Y-SNP")}</p><p className="error">{error}</p></section>;
+  if (!data || !tree) return <div className="center muted">{t("Chargement…")}</div>;
+  const info = data.tree, node = sel != null ? tree.byId.get(sel) : null;
+  const rtl = i18n.dir() === "rtl";
+
+  const focus = id => {
+    const next = new Set(open);
+    for (let p = tree.byId.get(tree.byId.get(id).parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
+    setOpen(next); setSel(id); setQuery("");
+    setTimeout(() => {
+      document.getElementById(`ph-${id}`)?.scrollIntoView({ block: "nearest" });
+      if (window.matchMedia("(max-width: 900px)").matches) cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+  const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
+  const all = on => setOpen(on ? new Set([...tree.byId.values()].filter(n => n.children.length).map(n => n.id)) : new Set([tree.root.id]));
+  const stats = { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
+
+  const rows = [];
+  const walk = n => {
+    if (hidePara && n.paragroup) return;
+    rows.push(n);
+    if (open.has(n.id)) n.children.forEach(walk);
+  };
+  if (tree.root) walk(tree.root);
+
+  return (
+    <section className="container page ysnp">
+      <div className="ysnp-head">
+        <div>
+          <p className="kicker">{t("Phylogénie Y-SNP")}</p>
+          <h1><bdi dir="ltr">{info.root}</bdi></h1>
+          <p className="muted small">
+            {info.upstream && <>{t("Sous-branche de")} <bdi dir="ltr">{info.upstream}</bdi> · </>}
+            {t("{{nodes}} branches · {{snps}} SNP", { nodes: nf(stats.nodes), snps: nf(stats.snps) })}
+          </p>
+        </div>
+      </div>
+
+      <div className="tree-toolbar card">
+        <div className="tree-search">
+          <input className="search" dir="ltr" placeholder={t("Rechercher une branche ou un SNP (ex. L192, FGC30642)…")} value={query}
+                 onChange={e => setQuery(e.target.value)} aria-label={t("Rechercher une branche ou un SNP")} />
+          {results.length > 0 && (
+            <ul className="tree-results">
+              {results.map(({ n, via }) => (
+                <li key={n.id}><button onClick={() => focus(n.id)}>
+                  <bdi dir="ltr">{n.name}</bdi>{via && <span className="muted small"> · SNP <bdi dir="ltr">{via}</bdi></span>}
+                </button></li>
+              ))}
+            </ul>
+          )}
+          {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
+        </div>
+        <div className="actions">
+          <button className="btn btn-ghost btn-sm" onClick={() => all(true)}>{t("Tout déplier")}</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => all(false)}>{t("Tout replier")}</button>
+        </div>
+        <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
+      </div>
+
+      <div className="tree-layout ysnp-layout">
+        <div className="card ph-tree" role="tree" aria-label={info.root}>
+          {rows.map(n => (
+            <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
+                 className={["ph-row", sel === n.id && "sel", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ")}
+                 style={{ paddingInlineStart: `${0.4 + n.depth * 1.1}rem` }}>
+              {n.children.length > 0
+                ? <button className="ph-tog" onClick={() => toggle(n.id)} aria-label={open.has(n.id) ? t("Replier") : t("Déplier")}>{open.has(n.id) ? "▾" : rtl ? "◂" : "▸"}</button>
+                : <span className="ph-tog" aria-hidden="true">·</span>}
+              <button className="ph-name" onClick={() => focus(n.id)}>
+                <bdi dir="ltr">{n.name}</bdi>
+                <span className="ph-meta">{[n.snps.length > 0 && t("{{n}} SNP", { n: n.snps.length }), n.tmrca > 0 && t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })]
+                  .filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}<bdi>{x}</bdi></span>)}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+        <div ref={cardRef}>{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus}
+                                              onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
+                                  : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
+      </div>
+
+      <Attribution info={info} />
+    </section>
+  );
+}
+
+function Age({ label, v, low, high }) {
+  const { t } = useTranslation();
+  if (!(v > 0)) return <div className="ph-age"><span className="muted small">{label}</span><span>—</span></div>;
+  const year = 1950 - v, y = Math.abs(ROUND(year));
+  return (
+    <div className="ph-age">
+      <span className="muted small">{label}</span>
+      <span><strong>{t("≈ {{n}} ans", { n: nf(v) })}</strong>{low > 0 && high > 0 && <span className="muted small"> ({nf(low)} – {nf(high)})</span>}</span>
+      <span className="muted small">{year < 0 ? t("vers {{y}} av. J.-C.", { y: nf(y) }) : t("vers {{y}} apr. J.-C.", { y: nf(y) })}</span>
+    </div>
+  );
+}
+
+function NodeCard({ node, tree, info, admin, focus, onNotes }) {
+  const { t } = useTranslation();
+  const [allSnps, setAllSnps] = useState(false);
+  useEffect(() => setAllSnps(false), [node.id]);
+  const path = [];
+  for (let p = node; p; p = tree.byId.get(p.parentId)) path.unshift(p);
+  const parent = tree.byId.get(node.parentId);
+  const snps = allSnps ? node.snps : node.snps.slice(0, 40);
+  const yfull = node.sources.find(s => s.source === "yfull");
+  return (
+    <div className="card ph-card">
+      <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <span className="site-tag">{t("Paragroupe")}</span>}</h2>
+      <p className="ph-path small">
+        {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
+        {path.map((p, i) => <span key={p.id}>{i > 0 && " › "}{p.id === node.id ? <bdi dir="ltr">{p.name}</bdi> : <button className="link-btn" onClick={() => focus(p.id)}><bdi dir="ltr">{p.name}</bdi></button>}</span>)}
+      </p>
+      {node.paragroup && parent && <p className="muted small">{t("Paragroupe : lignées rattachées à {{parent}} mais à aucune de ses sous-branches connues.", { parent: parent.name })}</p>}
+      {!node.inSource && <p className="warn">{t("Cette branche n’est plus dans la dernière version importée de la source (conservée ici).")}</p>}
+
+      <div className="ph-ages" title={t("Années avant le présent (1950), estimation YFull avec intervalle de confiance à 95 %")}>
+        <Age label={t("Formation")} v={node.formed} low={node.formedLow} high={node.formedHigh} />
+        <Age label={t("Ancêtre commun (TMRCA)")} v={node.tmrca} low={node.tmrcaLow} high={node.tmrcaHigh} />
+      </div>
+
+      <h3>{t("SNP")} <small className="muted">{node.snps.length}</small></h3>
+      {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
+        <>
+          <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</li>)}</ul>
+          {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
+        </>
+      )}
+
+      {node.children.length > 0 && <>
+        <h3>{t("Sous-branches")} <small className="muted">{node.children.length}</small></h3>
+        <ul className="ph-kids">{node.children.map(c => <li key={c.id}><button className={c.paragroup ? "link-btn muted" : "link-btn"} onClick={() => focus(c.id)}><bdi dir="ltr">{c.name}</bdi></button></li>)}</ul>
+      </>}
+
+      <h3>{t("Sources")}</h3>
+      <ul className="plain small">
+        {yfull && <li>YFull YTree <bdi dir="ltr">v{yfull.version}</bdi> — <a className="link" href={yfull.url} target="_blank" rel="noopener noreferrer">{t("voir la branche sur YFull")} ↗</a></li>}
+      </ul>
+
+      <Notes node={node} admin={admin} onNotes={onNotes} />
+    </div>
+  );
+}
+
+function Notes({ node, admin, onNotes }) {
+  const { t } = useTranslation();
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState(node.notes || "");
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setEdit(false); setText(node.notes || ""); setMsg(null); }, [node.id, node.notes]);
+  const save = async () => {
+    try {
+      const d = await api(`/api/admin/phylo/nodes/${node.id}/notes`, { method: "PUT", body: { notes: text } });
+      onNotes(d.notes); setEdit(false); setMsg({ type: "ok", text: t("Notes enregistrées.") });
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+  };
+  if (!admin && !node.notes) return null;
+  return (
+    <>
+      <h3>{t("Notes")}</h3>
+      {msg && <p className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</p>}
+      {edit ? (
+        <div className="form">
+          <textarea rows={5} maxLength={5000} value={text} onChange={e => setText(e.target.value)} />
+          <div className="actions"><button className="btn btn-primary btn-sm" onClick={save}>{t("Enregistrer")}</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => { setEdit(false); setText(node.notes || ""); }}>{t("Annuler")}</button></div>
+        </div>
+      ) : (
+        <>
+          {node.notes ? <p className="ph-notes">{node.notes}</p> : <p className="muted small">{t("Aucune note.")}</p>}
+          {admin && <button className="link-btn" onClick={() => setEdit(true)}>{node.notes ? t("Modifier les notes") : t("Ajouter des notes")}</button>}
+        </>
+      )}
+    </>
+  );
+}
+
+function Attribution({ info }) {
+  const { t } = useTranslation();
+  return (
+    <p className="muted small ph-attrib">
+      {t("Données :")} <a className="link" href={info.sourceUrl} target="_blank" rel="noopener noreferrer">YFull YTree</a> <bdi dir="ltr">v{info.version}</bdi> (© YFull),{" "}
+      {t("licence")} <a className="link" href={info.licenseUrl} target="_blank" rel="noopener noreferrer">{info.license}</a> —{" "}
+      {t("extrait (sous-arbre {{root}}) et réorganisé pour ce site ; YFull n’est pas associé à ce site et ne l’approuve pas.", { root: info.root })}
+    </p>
+  );
+}

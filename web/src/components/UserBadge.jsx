@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { APP_VERSION, ROLE_LABELS } from "../lib/version.js";
 import { locale } from "../i18n/index.js";
+import { useModules, phyloHome } from "../lib/modules.js";
 
 export function initials(user) {
   const src = (user?.name || "").trim() || (user?.email || "").split("@")[0];
@@ -17,6 +18,7 @@ export default function UserBadge({ user }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const navigate = useNavigate();
+  const phylo = useModules()?.phylo || [];
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +66,7 @@ export default function UserBadge({ user }) {
             <Link to="/me">{t("Mon espace")}</Link>
             <Link to="/profile">{t("Mon profil et paramètres")}</Link>
             <Link to="/tree">{t("Arbre généalogique")}</Link>
+            {phylo.map(p => <Link key={p.slug} to={phyloHome(p.slug)}>{t("Phylogénie")} <bdi dir="ltr">{p.root}</bdi></Link>)}
             {user.role === "admin" && <Link to="/dashboard">{t("Statistiques de visites")}</Link>}
             {user.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
             <button type="button" onClick={signOut}>{t("Déconnexion")}</button>

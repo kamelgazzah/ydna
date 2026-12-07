@@ -4,10 +4,12 @@ import { APP_VERSION } from "../lib/version.js";
 import EmailSettings from "../components/admin/EmailSettings.jsx";
 import UsersAdmin from "../components/admin/UsersAdmin.jsx";
 import TreeAdmin from "../components/admin/TreeAdmin.jsx";
+import SystemAdmin from "../components/admin/SystemAdmin.jsx";
 
 const TABS = [
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
+  { id: "system", label: "Base de données et application" },
   { id: "email", label: "E-mail (en pause)" },
   { id: "roadmap", label: "Roadmap" },
   { id: "changelog", label: "Changelog" },
@@ -36,7 +38,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

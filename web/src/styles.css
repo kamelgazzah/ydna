@@ -443,3 +443,29 @@ body.no-scroll { overflow: hidden; }
   .tree-stage.full .viz { height: calc(100vh - 130px); min-height: 0; }
   .tree-stage.full .pub-scroll { max-height: calc(100vh - 120px); }
 }
+
+/* ---------- V0.5.3: Administration → Base de données et application ---------- */
+.sys { display: grid; gap: 1rem; }
+.sys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }
+.sys h2 { margin: 0 0 .7rem; font-size: 1.15rem; }
+.sys-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.sys-head h2 { margin: 0; }
+.sys-head .actions { margin: 0; }
+.sys-big { margin: .5rem 0 .3rem; font-size: 1.25rem; }
+.gauge { height: 12px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+.gauge-fill { height: 100%; border-radius: 999px 4px 4px 999px; }
+.gauge-fill.good { background: #0aac23; } .gauge-fill.warning { background: #d28e05; } .gauge-fill.critical { background: #eb6263; }
+.status-line { font-size: .9rem; margin: .4rem 0 .8rem; }
+.status-line > span { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; font-size: .75rem; font-weight: 700; color: #071422; margin-inline-end: .2rem; }
+.status-line.good > span { background: #0aac23; } .status-line.warning > span { background: #d28e05; } .status-line.critical > span { background: #eb6263; }
+.sys-official { margin: .8rem 0; border-top: 1px solid var(--line); padding-top: .6rem; }
+.sys-official summary { cursor: pointer; color: var(--muted); font-size: .9rem; margin-bottom: .5rem; }
+.sys-tables tr.sel td { background: rgba(18,165,148,.12); }
+.sys-tables .link-btn { font-size: .9rem; padding: 0; }
+.sys-data { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.sys-data .table { font-size: .8rem; }
+.sys-data th { position: sticky; top: 0; background: var(--ink-2, #0e2133); white-space: nowrap; }
+.sys-data td { white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+@media (max-width: 760px) { .sys-grid { grid-template-columns: 1fr; } .sys-head .btn { width: 100%; } }
+.sys > *, .sys-grid > * { min-width: 0; }
+.sys .table-scroll { max-width: 100%; }

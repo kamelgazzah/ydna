@@ -10,10 +10,12 @@ import { testEmail } from "./emails.js";
 import { config } from "./config.js";
 import { VERSION } from "./version.js";
 import { users } from "./users.js";
+import { system } from "./system.js";
 
 export const admin = Router();
 admin.use("/admin", requireAdmin);            // every /api/admin/* route: admin role, checked server-side
 admin.use("/admin", users);
+admin.use(system);                            // DB & app management (read only), routes /admin/system*
 
 // ---- Roadmap, changelog, manual (Markdown files in docs/, rendered for the admin only) ----
 const DOCS = { roadmap: "ROADMAP.md", changelog: "CHANGELOG.md", manuel: "MANUEL_ADMIN_TECHNIQUE.md" };

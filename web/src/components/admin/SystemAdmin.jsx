@@ -1,0 +1,167 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../lib/api.js";
+import { locale, lang } from "../../i18n/index.js";
+
+// Administration → "Base de données et application" (V0.5.3): read only.
+const fmtBytes = b => {
+  if (b == null) return "—";
+  const [k, m, g] = lang() === "fr" ? ["Ko", "Mo", "Go"] : ["KB", "MB", "GB"];
+  const n = (v, d) => v.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
+  return b >= 1073741824 ? `${n(b / 1073741824, 2)} ${g}` : b >= 1048576 ? `${n(b / 1048576, 1)} ${m}` : `${n(Math.max(1, Math.round(b / 1024)), 0)} ${k}`;
+};
+const PAGE = 50;
+
+export default function SystemAdmin() {
+  const { t } = useTranslation();
+  const [info, setInfo] = useState(null);
+  const [error, setError] = useState("");
+  const [table, setTable] = useState(null);      // selected table id
+  const load = () => { setError(""); api("/api/admin/system").then(setInfo).catch(e => setError(e.message)); };
+  useEffect(load, []);
+
+  if (error) return <p className="error">{error}</p>;
+  if (!info) return <p className="muted">{t("Chargement…")}</p>;
+  const fmtDate = d => (d ? new Date(d).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : "—");
+  const dur = s => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return d ? t("{{d}} j {{h}} h", { d, h }) : h ? t("{{h}} h {{m}} min", { h, m }) : t("{{m}} min", { m }); };
+  const used = info.db.bytes / info.db.limitBytes;
+  const level = used >= 0.9 ? "critical" : used >= 0.7 ? "warning" : "good";
+  const levelText = { good: t("Marge confortable"), warning: t("À surveiller"), critical: t("Presque plein") }[level];
+  const totalRows = info.tables.reduce((s, x) => s + x.rows, 0);
+
+  return (
+    <div className="sys">
+      <div className="sys-grid">
+        <div className="card">
+          <h2>{t("Base de données")} <span className="muted small">· {info.db.provider === "Neon" ? "Neon" : t("PostgreSQL local")}</span></h2>
+          <div className="gauge" role="meter" aria-valuemin={0} aria-valuemax={info.db.limitBytes} aria-valuenow={info.db.bytes}
+               aria-label={t("Espace utilisé")}>
+            <div className={`gauge-fill ${level}`} style={{ width: `${Math.min(100, Math.max(1, used * 100))}%` }} />
+          </div>
+          <p className="sys-big"><bdi dir="ltr"><b>{fmtBytes(info.db.bytes)}</b> <span className="muted">/ {fmtBytes(info.db.limitBytes)} · {(used * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %</span></bdi></p>
+          <p className={`status-line ${level}`}><span aria-hidden="true">{level === "good" ? "✓" : level === "warning" ? "!" : "✕"}</span> {levelText} —{" "}
+            {t("{{free}} disponibles sur l’offre gratuite Neon (limite {{limit}} par projet).", { free: fmtBytes(Math.max(0, info.db.limitBytes - info.db.bytes)), limit: fmtBytes(info.db.limitBytes) })}</p>
+          <dl className="kv">
+            <dt>{t("Base")}</dt><dd dir="ltr">{info.db.name} · PostgreSQL {info.db.postgres}</dd>
+            <dt>{t("Tables")}</dt><dd>{info.tables.length} · {t("{{n}} lignes", { n: totalRows.toLocaleString(locale()) })}</dd>
+          </dl>
+          <Official title={t("Chiffres officiels Neon")} data={info.neon} hint={t("Ajouter NEON_API_KEY et NEON_PROJECT_ID dans les variables de Render pour les afficher.")}>
+            {n => (<>
+              <dt>{t("Stockage facturé")}</dt><dd>{fmtBytes(n.storageBytes)}</dd>
+              <dt>{t("Calcul ce mois-ci")}</dt><dd>{n.computeSeconds != null ? dur(n.computeSeconds) : "—"}</dd>
+              <dt>{t("Transfert de données")}</dt><dd>{fmtBytes(n.transferBytes)}</dd>
+              <dt>{t("Période")}</dt><dd>{fmtDate(n.periodStart)} → {fmtDate(n.periodEnd)}</dd>
+            </>)}
+          </Official>
+        </div>
+
+        <div className="card">
+          <h2>{t("Application")} <span className="muted small">· {info.app.onRender ? "Render" : t("serveur local")}</span></h2>
+          <p className="status-line good"><span aria-hidden="true">✓</span> {t("En ligne")} — {t("version {{v}}", { v: info.app.version })}</p>
+          <dl className="kv">
+            <dt>{t("Démarrée")}</dt><dd>{fmtDate(info.app.startedAt)} ({t("depuis {{d}}", { d: dur(info.app.uptimeSeconds) })})</dd>
+            <dt>{t("Mémoire")}</dt><dd>{fmtBytes(info.app.memoryMb * 1048576)} {info.app.onRender && <span className="muted">/ {fmtBytes(512 * 1048576)}</span>}</dd>
+            <dt>Node.js</dt><dd dir="ltr">{info.app.node}</dd>
+            {info.app.service && <><dt>{t("Service")}</dt><dd dir="ltr">{info.app.service}{info.app.region ? ` · ${info.app.region}` : ""}</dd></>}
+            {info.app.commit && <><dt>{t("Commit déployé")}</dt><dd dir="ltr"><a href={`https://github.com/kamelgazzah/ydna/commit/${info.app.commit}`} target="_blank" rel="noreferrer">{info.app.commit}</a></dd></>}
+            <dt>{t("Environnement")}</dt><dd dir="ltr">{info.app.env}</dd>
+          </dl>
+          <p className="muted small">{t("Offre gratuite Render : mise en veille après 15 min sans visite (réveil en 30 à 60 s), 750 h d’exécution par mois, 512 Mo de mémoire.")}</p>
+          <Official title={t("Dernier déploiement (Render)")} data={info.render} hint={t("Ajouter RENDER_API_KEY dans les variables de Render pour l’afficher.")}>
+            {r => (<>
+              <dt>{t("État")}</dt><dd>{r.status === "live" ? "✓ " + t("en ligne") : r.status}</dd>
+              <dt>{t("Date")}</dt><dd>{fmtDate(r.finishedAt || r.createdAt)}</dd>
+              <dt>{t("Commit")}</dt><dd dir="ltr">{r.commit} {r.message && <span className="muted">· {r.message}</span>}</dd>
+            </>)}
+          </Official>
+          <button className="btn btn-ghost btn-sm" onClick={load}>{t("Actualiser")}</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="sys-head">
+          <h2>{t("Tables")}</h2>
+          <a className="btn btn-primary btn-sm" href="/api/admin/system/export" download>{t("Exporter toutes les tables (ZIP)")}</a>
+        </div>
+        <p className="muted small">{t("Lecture seule. Les colonnes secrètes (mots de passe, jetons, secrets) sont masquées ●●● à l’écran et dans l’export. Le ZIP contient un fichier CSV par table (séparateur « ; », s’ouvre dans Excel) et un fichier JSON. Ce n’est pas une sauvegarde restaurable : voir pg_dump dans le manuel technique.")}</p>
+        <div className="table-scroll">
+          <table className="table sys-tables">
+            <thead><tr><th>{t("Table")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Taille")}</th></tr></thead>
+            <tbody>
+              {info.tables.map(x => (
+                <tr key={x.id} className={table === x.id ? "sel" : ""}>
+                  <td><button className="link-btn" onClick={() => setTable(table === x.id ? null : x.id)} dir="ltr"><span className="muted">{x.schema}.</span>{x.name}</button></td>
+                  <td className="num">{x.rows.toLocaleString(locale())}</td>
+                  <td className="num">{fmtBytes(x.bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {table && <TableData id={table} onClose={() => setTable(null)} />}
+    </div>
+  );
+}
+
+function Official({ title, data, hint, children }) {
+  const { t } = useTranslation();
+  return (
+    <details className="sys-official">
+      <summary>{title}</summary>
+      {!data?.configured ? <p className="muted small">{t("Non configuré.")} {hint}</p>
+        : data.error ? <p className="error small">{data.error}</p>
+          : <dl className="kv">{children(data)}</dl>}
+    </details>
+  );
+}
+
+function TableData({ id, onClose }) {
+  const { t } = useTranslation();
+  const [offset, setOffset] = useState(0);
+  const [d, setD] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { setOffset(0); }, [id]);
+  useEffect(() => {
+    setD(null); setError("");
+    api(`/api/admin/system/tables/${encodeURIComponent(id)}?offset=${offset}&limit=${PAGE}`).then(setD).catch(e => setError(e.message));
+  }, [id, offset]);
+  const cell = v => {
+    if (v === null || v === undefined) return <span className="muted">∅</span>;
+    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    return <span title={s.length > 80 ? s : undefined}>{s.length > 80 ? s.slice(0, 79) + "…" : s}</span>;
+  };
+  const total = d?.table.rows || 0;
+  return (
+    <div className="card" id="sys-data">
+      <div className="sys-head">
+        <h2 dir="ltr">{id}</h2>
+        <div className="actions">
+          <a className="btn btn-ghost btn-sm" href={`/api/admin/system/export?table=${encodeURIComponent(id)}&format=csv`} download>{t("Exporter cette table (CSV)")}</a>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>{t("Fermer")}</button>
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!d ? !error && <p className="muted">{t("Chargement…")}</p> : (
+        <>
+          <p className="muted small">{t("Lignes {{a}} à {{b}} sur {{n}}", { a: total ? offset + 1 : 0, b: Math.min(offset + PAGE, total), n: total })}</p>
+          <div className="table-scroll sys-data" dir="ltr">
+            <table className="table">
+              <thead><tr>{d.columns.map(c => <th key={c.name} title={c.type}>{c.name}</th>)}</tr></thead>
+              <tbody>
+                {d.rows.map((r, i) => <tr key={i}>{d.columns.map(c => <td key={c.name}>{cell(r[c.name])}</td>)}</tr>)}
+                {!d.rows.length && <tr><td colSpan={d.columns.length} className="muted">{t("Table vide.")}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="actions">
+            <button className="btn btn-ghost btn-sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("‹ Précédent")}</button>
+            <button className="btn btn-ghost btn-sm" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("Suivant ›")}</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

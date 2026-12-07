@@ -320,6 +320,19 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
   SELECT changes FROM tree.change_log WHERE action = 'delete' ORDER BY at DESC;   -- fiches supprimées (contenu complet)
   ```
 
+### 4.3 quater Base de données et application (Administration, V0.5.3)
+
+Onglet **Administration → Base de données et application**, réservé aux administrateurs et **en lecture seule** (aucune écriture en base).
+
+- **Base de données** : taille actuelle, fournisseur (Neon ou PostgreSQL local), version de PostgreSQL et jauge de l'offre gratuite Neon. La limite vient de `NEON_STORAGE_LIMIT_MB` (512 Mo par défaut) ; la jauge passe en **alerte à 70 %** et en **critique à 90 %**.
+- **Application** : version, Node, durée de fonctionnement, mémoire, et sur Render le service, le commit déployé et l'URL publique (variables fournies par Render).
+- **Chiffres officiels (facultatif)** : avec `NEON_API_KEY` et `NEON_PROJECT_ID` (`cold-recipe-48144237`), les chiffres mesurés par Neon s'affichent ; avec `RENDER_API_KEY`, le dernier déploiement Render. Les clés se créent dans la console Neon (Account settings → API keys) et dans Render (Account settings → API Keys), puis s'ajoutent aux variables d'environnement du service Render. Sans clé, ces blocs sont absents.
+- **Tables** : liste des tables des schémas `public` et `tree` ; un clic affiche les données, 50 lignes par page.
+- **Export** : une table en CSV (séparateur `;`, UTF-8 avec BOM, ouvrable dans Excel) ou toutes les tables en ZIP (un CSV par table + `all-tables.json`).
+- **Masquage** : les colonnes de mot de passe, jeton et secret, les valeurs de la table `verification` et les secrets des paramètres (`app_settings`) sont remplacés par `●●●` à l'écran et dans les exports.
+
+⚠️ L'export contient des **données personnelles** (comptes, visites, arbres) : le conserver en lieu sûr, ne pas le partager, le supprimer quand il ne sert plus. Ce n'est **pas une sauvegarde restaurable** (secrets masqués, pas de schéma) : pour une sauvegarde, utiliser `pg_dump` (§2.5).
+
 ### 4.4 Versions et mise en production
 1. Noter chaque changement sous `## [Non publié]` dans `docs/CHANGELOG.md`.
 2. `npm run release` (correction, `z`) · `npm run release -- minor` (fonctionnalité, `y`) · `npm run release -- major` (refonte, `x`).

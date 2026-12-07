@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.5.3] — 2026-12-07
+
+### Ajouté
+- **Administration → Base de données et application** (lecture seule) : taille de la base et part restante de l'offre gratuite Neon (jauge, alerte à 70 % et 90 %, limite `NEON_STORAGE_LIMIT_MB`, 512 Mo par défaut) ; état de l'application (version, Node, durée de fonctionnement, mémoire, informations Render) ; chiffres officiels Neon et Render si les clés facultatives `NEON_API_KEY` / `NEON_PROJECT_ID` / `RENDER_API_KEY` sont définies ; liste des tables (schémas `public` et `tree`) avec affichage paginé des données ; export d'une table en CSV ou de toutes les tables en ZIP (CSV + JSON). Mots de passe, jetons et secrets masqués à l'écran et dans les exports.
+
 ## [0.5.2] — 2026-12-07
 
 ### Ajouté

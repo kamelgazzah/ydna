@@ -1,6 +1,6 @@
 # Infrastructure — référence complète (sans secrets)
 
-État au 7 décembre 2026 (V0.5.2 en local : vue « Site public » (copie exacte de Treant.js dans `web/src/vendor/treant/`), mobile, plein écran, export, à partir de / jusqu'à une personne ; V0.5.1 en ligne : réimport correctif d'El Gazzah ; **dernière version autorisée à insérer des données d'arbre** — ensuite les arbres ne changent que par l'admin dans l'application). Source des arbres : dépôt https://github.com/kamelgazzah/msaken, cloné en lecture seule dans `d:\kamel\msaken` (page `msaken_tree.html?tree=<famille>`, données `data/<famille>.json`, script `js/msaken_tree_js.js`). Envoi d'e-mails **en pause** (liens transmis par l'admin) ; arbres Msaken et El Gazzah importés une fois au déploiement depuis `server/tree/seeds/data/` (copie de https://github.com/kamelgazzah/msaken) ; édition admin de l'arbre ; interface fr/en/ar (`web/src/i18n/`, contrôle `npm run i18n:check`).
+État au 7 décembre 2026 (V0.5.3 : Administration → Base de données et application, lecture seule — taille de la base / offre gratuite Neon, état Render, tables, export ZIP/CSV avec secrets masqués ; V0.5.2 : vue « Site public » (copie exacte de Treant.js dans `web/src/vendor/treant/`), mobile, plein écran, export, à partir de / jusqu'à une personne ; V0.5.1 en ligne : réimport correctif d'El Gazzah ; **dernière version autorisée à insérer des données d'arbre** — ensuite les arbres ne changent que par l'admin dans l'application). Source des arbres : dépôt https://github.com/kamelgazzah/msaken, cloné en lecture seule dans `d:\kamel\msaken` (page `msaken_tree.html?tree=<famille>`, données `data/<famille>.json`, script `js/msaken_tree_js.js`). Envoi d'e-mails **en pause** (liens transmis par l'admin) ; arbres Msaken et El Gazzah importés une fois au déploiement depuis `server/tree/seeds/data/` (copie de https://github.com/kamelgazzah/msaken) ; édition admin de l'arbre ; interface fr/en/ar (`web/src/i18n/`, contrôle `npm run i18n:check`).
 
 ## GitHub
 | Dépôt | Contenu | Publication |
@@ -32,6 +32,9 @@ Variables d'environnement du service :
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides pour l'instant (Google non configuré) |
 | `ADMIN_EMAILS` | facultatif — par défaut `ALLOWED_EMAILS` (donc kamelgazzah@gmail.com = admin) |
 | `SETTINGS_ENCRYPTION_KEY` | 🔒 facultatif — sinon clé dérivée de `BETTER_AUTH_SECRET` (chiffre le secret client et le jeton Gmail en base) |
+| `NEON_STORAGE_LIMIT_MB` | facultatif — limite de la jauge Administration → Base de données et application (défaut 512) |
+| `NEON_API_KEY` / `NEON_PROJECT_ID` | 🔒 facultatifs (V0.5.3) — chiffres officiels Neon dans l'admin ; projet `cold-recipe-48144237` |
+| `RENDER_API_KEY` | 🔒 facultatif (V0.5.3) — dernier déploiement Render dans l'admin |
 
 **E-mail : API Gmail en HTTPS** (Render bloque le SMTP sortant). Paramètres stockés en base (table `app_settings`, clé `gmail`, modifiables dans **Administration → E-mail**) : nom d'expéditeur, ID client OAuth, secret client (chiffré), jeton de rafraîchissement (chiffré), adresse du compte Gmail d'envoi dédié (connecté par OAuth, scope `gmail.send`). Projet Google Cloud : Gmail API activée, écran de consentement **In production** (sinon expiration à 7 jours), client OAuth *Web* avec redirection `https://ydna.onrender.com/api/admin/email/callback` (+ `http://localhost:3000/api/admin/email/callback`). Procédure complète : [`MANUEL_ADMIN_TECHNIQUE.md` §4.2](../MANUEL_ADMIN_TECHNIQUE.md).
 

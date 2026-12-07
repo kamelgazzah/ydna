@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { authClient } from "../lib/auth-client.js";
+import { api } from "../lib/api.js";
+import { locale } from "../i18n/index.js";
+
+// V0.6.0 — "Mon espace": the user's dashboard. Result of the sign-up request: linked to a person of the tree
+// (with his line of ancestors and a link to his card) or guest; the lineage he entered; the trees he can open.
+const GEN_LABELS = ["Père", "Grand-père", "Arrière-grand-père"];
+
+export default function MySpace() {
+  const { t, i18n } = useTranslation();
+  const { data: session } = authClient.useSession();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/me/registration").then(setData).catch(e => setError(e.message)); }, []);
+
+  const user = session?.user;
+  const ar = i18n.language === "ar";
+  const famName = f => (ar ? f.nameAr || f.nameLat : f.nameLat || f.nameAr) || f.slug;
+  const genLabel = i => (i < GEN_LABELS.length ? t(GEN_LABELS[i]) : t("Ancêtre (génération {{n}})", { n: i + 1 }));
+  const date = d => (d ? new Date(d).toLocaleDateString(locale(), { dateStyle: "long" }) : "");
+
+  return (
+    <section className="container page my-space">
+      <div>
+        <p className="kicker">{t("Mon espace")}</p>
+        <h1>{t("Bonjour {{name}}", { name: user?.name?.split(" ")[0] || "" })}</h1>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!data && !error && <p className="muted">{t("Chargement…")}</p>}
+
+      {data && (
+        <div className="my-grid">
+          <div className="card">
+            <h2>{t("Arbre généalogique")}</h2>
+            {data.person ? (
+              <>
+                <p className="status-line good"><span aria-hidden="true">✓</span> {t("Vous êtes identifié(e) dans l’arbre généalogique.")}</p>
+                <p className="lineage" dir="ltr">{data.person.chain.map(c => c.nameLat || c.nameAr).join(" ben ")}</p>
+                <p className="lineage n-ar" dir="rtl" lang="ar">{data.person.chain.map(c => c.nameAr || c.nameLat).join(" بن ")}</p>
+                {data.person.families.map(slug => (
+                  <Link key={slug} className="btn btn-primary btn-sm" to={`/tree?f=${encodeURIComponent(slug)}&p=${data.person.id}`}>
+                    {t("Voir ma fiche dans l’arbre")} {data.person.families.length > 1 ? `(${slug})` : ""}</Link>
+                ))}
+              </>
+            ) : data.request?.decision === "guest" ? (
+              <>
+                <p className="status-line warning"><span aria-hidden="true">i</span> {t("Compte invité : vous n’êtes pas encore rattaché(e) à l’arbre généalogique.")}</p>
+                <p className="muted small">{t("L’administrateur pourra vous rattacher plus tard à une personne de l’arbre de votre famille.")}</p>
+              </>
+            ) : (
+              <p className="muted">{t("Votre compte a été créé par l’administrateur.")}</p>
+            )}
+            {data.access.length > 0 && (
+              <>
+                <h3>{t("Arbres auxquels vous avez accès")}</h3>
+                <ul className="plain">{data.access.map(f => <li key={f.slug}><Link to={`/tree?f=${encodeURIComponent(f.slug)}`}>{famName(f)}</Link></li>)}</ul>
+              </>
+            )}
+          </div>
+
+          {data.request && (
+            <div className="card">
+              <h2>{t("Ma demande d’inscription")}</h2>
+              <dl className="kv">
+                <dt>{t("Envoyée le")}</dt><dd>{date(data.request.createdAt)}</dd>
+                {data.request.decidedAt && <><dt>{t("Validée le")}</dt><dd>{date(data.request.decidedAt)}</dd></>}
+                <dt>{t("Nom")}</dt><dd>
+                  {data.request.firstNameLat && <bdi dir="ltr">{data.request.firstNameLat} {data.request.familyNameLat}</bdi>}{" "}
+                  {data.request.firstNameAr && <bdi dir="rtl" className="n-ar">{data.request.firstNameAr} {data.request.familyNameAr}</bdi>}</dd>
+                {data.request.lineage.map((g, i) => (
+                  <FragmentGen key={i} label={genLabel(i)} g={g} />
+                ))}
+              </dl>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FragmentGen({ label, g }) {
+  return (<><dt>{label}</dt><dd>{g.nameLat && <bdi dir="ltr">{g.nameLat}</bdi>} {g.nameAr && <bdi dir="rtl" className="n-ar">{g.nameAr}</bdi>}</dd></>);
+}

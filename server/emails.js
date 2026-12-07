@@ -1,16 +1,23 @@
 // E-mail templates (French for now; centralized translations come with V0.8).
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function layout({ title, intro, button, url, outro }) {
-  const html = `<!DOCTYPE html><html lang="fr"><body style="margin:0;background:#0b1a2a;font-family:Arial,Helvetica,sans-serif;color:#e8eef4">
+const FALLBACK = {
+  fr: "Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :",
+  en: "If the button does not work, copy this link into your browser:",
+  ar: "إذا لم يعمل الزر، انسخ هذا الرابط في متصفّحك:",
+};
+
+function layout({ title, intro, button, url, outro, lang = "fr" }) {
+  const dir = lang === "ar" ? "rtl" : "ltr";
+  const html = `<!DOCTYPE html><html lang="${lang}" dir="${dir}"><body style="margin:0;background:#0b1a2a;font-family:Arial,Helvetica,sans-serif;color:#e8eef4;direction:${dir}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1a2a;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#12263b;border-radius:16px;padding:32px">
-<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#3fd1bd;padding-bottom:8px">YDNA · Msaken DNA</td></tr>
+<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#3fd1bd;padding-bottom:8px">Espace Msaken</td></tr>
 <tr><td style="font-size:24px;font-weight:bold;color:#ffffff;padding-bottom:16px">${esc(title)}</td></tr>
 <tr><td style="font-size:15px;line-height:1.6;color:#c9d6e2;padding-bottom:24px">${intro}</td></tr>
 <tr><td align="center" style="padding-bottom:24px"><a href="${esc(url)}" style="display:inline-block;background:#12a594;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:999px">${esc(button)}</a></td></tr>
 <tr><td style="font-size:13px;line-height:1.6;color:#9fb2c4;padding-bottom:12px">${outro}</td></tr>
-<tr><td style="font-size:12px;color:#9fb2c4;word-break:break-all">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><a href="${esc(url)}" style="color:#3fd1bd">${esc(url)}</a></td></tr>
+<tr><td style="font-size:12px;color:#9fb2c4;word-break:break-all">${FALLBACK[lang] || FALLBACK.fr}<br><a href="${esc(url)}" style="color:#3fd1bd">${esc(url)}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return html;
 }
@@ -19,10 +26,10 @@ export function invitationEmail({ name, url, invitedBy }) {
   const hello = name ? `Bonjour ${esc(name)},` : "Bonjour,";
   return {
     subject: "Votre compte YDNA — définissez votre mot de passe",
-    text: `${name ? `Bonjour ${name},` : "Bonjour,"}\n\nUn compte a été créé pour vous sur YDNA (Msaken DNA)${invitedBy ? ` par ${invitedBy}` : ""}.\nPour l'activer, définissez votre mot de passe (lien valable 24 heures, utilisable une seule fois) :\n${url}\n\nSi vous n'attendiez pas ce message, ignorez-le.`,
+    text: `${name ? `Bonjour ${name},` : "Bonjour,"}\n\nUn compte a été créé pour vous sur l'espace Msaken${invitedBy ? ` par ${invitedBy}` : ""}.\nPour l'activer, définissez votre mot de passe (lien valable 24 heures, utilisable une seule fois) :\n${url}\n\nSi vous n'attendiez pas ce message, ignorez-le.`,
     html: layout({
       title: "Bienvenue sur YDNA",
-      intro: `${hello}<br><br>Un compte a été créé pour vous sur la plateforme YDNA (Msaken DNA). Pour l’activer, choisissez votre mot de passe.`,
+      intro: `${hello}<br><br>Un compte a été créé pour vous sur l’espace Msaken. Pour l’activer, choisissez votre mot de passe.`,
       button: "Définir mon mot de passe", url,
       outro: "Ce lien est valable 24 heures et ne peut servir qu’une fois. Si vous n’attendiez pas ce message, ignorez-le.",
     }),
@@ -55,3 +62,64 @@ export function testEmail({ by, version, appUrl }) {
     }),
   };
 }
+
+// ---- V0.6.0: sign-up workflow (sent only when e-mail sending is configured, see signup.js) ----
+// To the admins (French: administration language)
+export function signupAdminEmail({ name, email, lineage, url }) {
+  return {
+    subject: `YDNA — nouvelle demande d’inscription : ${name}`,
+    text: `Nouvelle demande d'inscription sur YDNA.
+
+Nom : ${name}
+E-mail : ${email}
+Filiation : ${lineage}
+
+À valider dans Administration → Demandes d'inscription :
+${url}`,
+    html: layout({
+      title: "Nouvelle demande d’inscription",
+      intro: `<b>${esc(name)}</b> (${esc(email)})<br>${esc(lineage)}`,
+      button: "Voir la demande", url,
+      outro: "Approuvez-la (rattachée à une personne de l’arbre ou comme invité) ou refusez-la dans Administration → Demandes d’inscription.",
+    }),
+  };
+}
+
+const DECISION = {
+  fr: {
+    approved: ["YDNA — votre compte est validé", "Compte validé", "Bonjour {name},", "Votre demande d’inscription sur YDNA a été acceptée. Vous pouvez maintenant vous connecter avec votre adresse e-mail et votre mot de passe.", "Me connecter", "Votre tableau de bord (Mon espace) indique si vous avez été rattaché(e) à l’arbre généalogique de votre famille."],
+    rejected: ["YDNA — votre demande d’inscription", "Demande non acceptée", "Bonjour {name},", "Votre demande d’inscription sur YDNA n’a pas été acceptée.{reason}", "Le site public", "Vos informations seront effacées dans 30 jours. Pour toute question, répondez à ce message."],
+    reason: " Motif : ",
+  },
+  en: {
+    approved: ["YDNA — your account is approved", "Account approved", "Hello {name},", "Your YDNA sign-up request has been accepted. You can now sign in with your e-mail address and password.", "Sign in", "Your dashboard (My space) shows whether you have been linked to your family tree."],
+    rejected: ["YDNA — your sign-up request", "Request not accepted", "Hello {name},", "Your YDNA sign-up request was not accepted.{reason}", "The public site", "Your information will be deleted within 30 days. For any question, reply to this message."],
+    reason: " Reason: ",
+  },
+  ar: {
+    approved: ["YDNA — تمّ قبول حسابك", "تمّ قبول الحساب", "مرحبًا {name}،", "تمّ قبول طلب تسجيلك في YDNA. يمكنك الآن تسجيل الدخول ببريدك الإلكتروني وكلمة المرور.", "تسجيل الدخول", "تُبيّن لوحتك (فضائي) إن تمّ ربطك بشجرة عائلتك."],
+    rejected: ["YDNA — طلب تسجيلك", "لم يُقبل الطلب", "مرحبًا {name}،", "لم يُقبل طلب تسجيلك في YDNA.{reason}", "الموقع العام", "ستُحذف معلوماتك خلال 30 يومًا. لأيّ سؤال، أجب على هذه الرسالة."],
+    reason: " السبب: ",
+  },
+};
+
+// To the user, in the language he chose at sign-up
+export function signupDecisionEmail({ lang, name, approved, reason, url }) {
+  const L = DECISION[lang] || DECISION.fr;
+  const [subject, title, hello, body, button, outro] = L[approved ? "approved" : "rejected"];
+  const why = !approved && reason ? L.reason + reason : "";
+  const h = hello.replace("{name}", name || "");
+  const b = body.replace("{reason}", why);
+  return {
+    subject,
+    text: `${h}
+
+${b}
+
+${url}
+
+${outro}`,
+    html: layout({ title, intro: `${esc(h)}<br><br>${esc(b)}`, button, url, outro: esc(outro), lang }),
+  };
+}
+

@@ -285,9 +285,23 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Désactiver** : bloque la connexion et ferme immédiatement toutes les sessions ; réversible. **Supprimer** : définitif (compte, sessions, identifiants).
 - Garde-fous : un admin ne peut ni se rétrograder, ni se désactiver, ni se supprimer.
 - **Mot de passe oublié** : lien sur `/login` → e-mail de réinitialisation (réponse identique que l'adresse existe ou non). Définir un mot de passe via un lien valide aussi l'adresse e-mail.
-- L'inscription libre est désactivée (prévue en V0.3.x) ; seul le compte admin initial peut s'inscrire via `/login?signup=1` (adresse de `ALLOWED_EMAILS`).
+- **Inscription libre (V0.6.0)** : voir §4.3 bis A. Le compte admin initial se crée toujours via `/login?signup=1` (adresse de `ALLOWED_EMAILS`).
+- **Statuts** supplémentaires : *En attente de validation* (demande d'inscription non traitée : connexion refusée), *Refusé* (connexion refusée ; compte supprimé 30 jours après le refus).
 
 > **Envoi d'e-mails en pause (V0.3.0)** : tant qu'aucun fournisseur n'est choisi, les liens d'invitation / de mot de passe s'affichent dans Utilisateurs : **Copier le lien** ou **Envoyer avec ma messagerie** (message pré-rempli dans votre messagerie). Options pour réactiver l'envoi : Brevo (API HTTPS ou SMTP port 2525), Gmail API (§4.2), ou Render payant (SMTP autorisé).
+
+### 4.3 bis A Demandes d'inscription (Administration → Demandes d'inscription, V0.6.0)
+- **Parcours** : le visiteur remplit `/signup` (langue, prénom/nom arabe ou latin, famille, filiation aussi loin qu'il la connaît, précisions, e-mail, mot de passe, consentement). Un compte est créé avec `status = 'pending'` : **aucune session n'est ouverte** et toute connexion est refusée avec le message « demande en attente ». Anti-abus : champ piège invisible, 5 demandes / heure / IP (les formulaires invalides ne comptent pas).
+- **Notification** : chaque admin reçoit une notification dans l'application (cloche) ; l'e-mail à l'admin ne part que si l'envoi Gmail est configuré (§4.2).
+- **Examen** : suggestions automatiques (personnes de l'arbre de même prénom, triées par nombre de générations qui correspondent ; pères possibles) + recherche manuelle ; lien « voir dans l'arbre ».
+- **Décisions** (une seule par demande) :
+  - *Approuver et rattacher* : le compte est lié à la personne choisie (`signup_request.person_id`) et reçoit l'accès (`tree.member_access`) aux familles de cette personne. Une personne déjà rattachée à un autre compte est refusée. Si la personne n'existe pas encore : la créer d'abord depuis la fiche de son père (onglet Arbre), puis rattacher.
+    Le membre rattaché voit, en clair, sa propre fiche et celle de ses ascendants directs, même vivants sans consentement (calculé côté serveur à chaque lecture) ; frères, cousins et autres vivants restent masqués.
+  - *Approuver comme invité* : connexion autorisée, aucun accès aux arbres ; rattachement possible plus tard.
+  - *Refuser* (motif facultatif, transmis à la personne) : sessions fermées ; la demande **et le compte** sont supprimés automatiquement **30 jours** après le refus.
+- **Une demande ne crée jamais de personne dans l'arbre.**
+- L'utilisateur voit le résultat dans **Mon espace** (`/me`) ; e-mail de décision dans sa langue seulement si l'envoi est configuré.
+- Tables : `signup_request` (fiche, filiation JSON, décision, personne rattachée, auteur et date de décision) et `notification` (destinataire, type, données, lu le) ; colonnes `user.status` (`approved` / `pending` / `rejected`) et `user.lang` (`fr` / `en` / `ar`).
 
 ### 4.3 bis Arbres généalogiques (Administration → Arbres)
 - **Importer** : identifiant de famille (`gazzah`), noms arabe et latin, fichier **JSON** (format `data/<famille>.json` du dépôt https://github.com/kamelgazzah/msaken : `id, nom, genre, id_pere, photourl, comments`) ou **CSV** exporté de SQL Server en **UTF-8** (colonnes `id`, `nom`/`prenom`, `id_pere` ; facultatif `genre`, `prenom_lat`, `mere`, `naissance`, `deces`, `comments`). **1. Analyser** (rien n'est écrit) → vérifier le rapport → **2. Importer** (transaction unique). Limite : 7 Mo par fichier.
@@ -352,6 +366,7 @@ La version est visible dans le panneau du badge utilisateur et dans Administrati
 | Comptes, sessions | Neon (`user`, `session`, `account`) | Jusqu'à suppression du compte ; sessions 7 jours |
 | Visites (date, IP, page, langue, provenance) | Neon (`visits`) + Google Sheets (transition) | 365 jours, purge automatique quotidienne (Neon) ; purge manuelle côté Sheets |
 | Paramètres (e-mail Gmail) | Neon (`app_settings`) | Tant que configuré |
+| Demandes d'inscription (fiche, filiation, consentement), notifications | Neon (`signup_request`, `notification`) | Demandes approuvées : tant que le compte existe ; refusées : 30 jours puis purge automatique (compte compris) |
 | Liens d'invitation / réinitialisation | Neon (`verification`) | 24 h, usage unique |
 | Arbres généalogiques | Neon (schéma `tree` : `family`, `person`, `family_person`, `member_access`, `import_batch`, `change_log`) | Permanente ; vivants masqués côté serveur sans consentement ; rectification / retrait sur demande |
 

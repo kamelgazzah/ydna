@@ -96,6 +96,9 @@ export default function Tree() {
         setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
         if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) setScope(saved.scope);
+        // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
+        const asked = Number(new URLSearchParams(location.search).get("p"));
+        if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
         restored.current = slug;
       })
       .catch(e => setError(e.message));

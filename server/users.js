@@ -10,13 +10,14 @@ const SET_PASSWORD_PAGE = "/set-password";
 
 async function listUsers(id) {
   const r = await pool.query(`
-    SELECT u.id, u.name, u.email, u.role, u.disabled, u."emailVerified" AS "emailVerified", u."createdAt" AS "createdAt",
+    SELECT u.id, u.name, u.email, u.role, u.disabled, u.status AS "signupStatus", u.lang, u."emailVerified" AS "emailVerified", u."createdAt" AS "createdAt",
            EXISTS (SELECT 1 FROM account a WHERE a."userId" = u.id AND a."providerId" = 'credential' AND a.password IS NOT NULL) AS "hasPassword",
            (SELECT max(s."createdAt") FROM session s WHERE s."userId" = u.id) AS "lastLogin"
       FROM "user" u
      ${id ? "WHERE u.id = $1" : ""}
      ORDER BY u."createdAt" DESC`, id ? [id] : []);
-  return r.rows.map(u => ({ ...u, status: u.disabled ? "disabled" : u.hasPassword ? "active" : "invited" }));
+  return r.rows.map(u => ({ ...u, status: u.disabled ? "disabled" : u.signupStatus === "pending" ? "pending"
+    : u.signupStatus === "rejected" ? "rejected" : u.hasPassword ? "active" : "invited" }));
 }
 
 /** Ask Better Auth for a "set / reset password" link and e-mail it; report what happened. */

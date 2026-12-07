@@ -10,7 +10,7 @@ export default function Home() {
   return (
     <section className="hero">
       <div className="container hero-inner">
-        <p className="eyebrow"><span className="dot" />{t("Espace privé · Msaken DNA")}</p>
+        <p className="eyebrow"><span className="dot" />{t("Espace privé · Msaken")}</p>
         <h1>{t("Le laboratoire de")} <span className="accent">{t("Msaken")}</span></h1>
         <p className="lead">
           {t("La partie dynamique du site de recherche sur les origines génétiques de Msaken : arbres généalogiques des familles, statistiques de visites, outils et données.")}

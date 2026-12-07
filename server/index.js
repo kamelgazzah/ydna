@@ -13,6 +13,8 @@ import { requireAdmin } from "./roles.js";
 import { migrateTree } from "./tree/schema.js";
 import { tree, treeAdmin, importHandler } from "./tree/routes.js";
 import { runSeeds } from "./tree/seeds/index.js";
+import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, purgeRejected } from "./signup.js";
+import { requireUser } from "./roles.js";
 
 checkConfig();
 
@@ -26,10 +28,16 @@ app.all("/api/auth/{*any}", toNodeHandler(auth));
 // Tree import: large body (whole file), admin checked BEFORE the body is read
 app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }), importHandler);
 
+// V0.6.0 public sign-up form: its own body size (lineage in Arabic can exceed 10 kB) and a rate limit per visitor
+app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
+
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
 app.use("/api", visits);
+app.use("/api", signupPublic);                                  // GET /api/signup/families (public)
+app.use("/api/me", requireUser); app.use("/api/notifications", requireUser);
+app.use("/api", signupUser);                                    // "Mon espace", notifications (signed in)
 app.use("/api", treeAdmin);
 app.use("/api", admin);
 app.use("/api", tree);
@@ -52,6 +60,9 @@ await migrateApp();
 await migrateSettings();
 await migrateTree();
 await runSeeds();                     // one-time data imports (guarded: never inserted twice)
+await migrateSignup();
+await purgeRejected().catch(console.error);
+setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();
 setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
 

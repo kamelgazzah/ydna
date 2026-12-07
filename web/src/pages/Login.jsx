@@ -9,10 +9,12 @@ const MESSAGES = {
   "This account is disabled.": "Ce compte est désactivé. Contactez l’administrateur.",
   "Invalid email or password": "E-mail ou mot de passe incorrect.",
   "User already exists. Use another email.": "Un compte existe déjà avec cette adresse : connectez-vous.",
+  "Your sign-up request is waiting for the administrator's approval.": "Votre demande d’inscription est en attente de validation par l’administrateur.",
+  "Your sign-up request was not accepted.": "Votre demande d’inscription n’a pas été acceptée.",
 };
 
 export default function Login() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const msg = err => (err?.message ? t(MESSAGES[err.message] || err.message) : t("Une erreur est survenue."));
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
@@ -30,19 +32,21 @@ export default function Login() {
     if (e) setError("Connexion Google refusée : cette adresse n’est pas autorisée.");
   }, []);
 
-  if (session) return <Navigate to="/" replace />;
+  if (session) return <Navigate to={session.user?.role === "admin" ? "/" : "/me"} replace />;
 
   const set = k => e => setForm({ ...form, [k]: e.target.value });
 
   const submit = async e => {
     e.preventDefault();
     setError(""); setBusy(true);
-    const { error } = mode === "signin"
+    const { data, error } = mode === "signin"
       ? await authClient.signIn.email({ email: form.email, password: form.password })
       : await authClient.signUp.email({ email: form.email, password: form.password, name: form.name || form.email });
     setBusy(false);
     if (error) return setError(msg(error));
-    navigate("/");
+    // V0.6.0: interface in the language of the account
+    if (data?.user?.lang && data.user.lang !== i18n.language) i18n.changeLanguage(data.user.lang);
+    navigate(data?.user?.role === "admin" ? "/" : "/me");
   };
 
   const withGoogle = () =>
@@ -82,7 +86,7 @@ export default function Login() {
         {mode === "signin"
           ? <Link to="/forgot-password" className="link">{t("Mot de passe oublié ?")}</Link>
           : <button type="button" className="link" onClick={() => setMode("signin")}>{t("J’ai déjà un compte : me connecter")}</button>}
-        {mode === "signin" && <p className="muted small" style={{ marginTop: "1rem" }}>{t("Pas encore de compte ? Les comptes sont créés par l’administrateur, qui vous envoie une invitation par e-mail.")}</p>}
+        {mode === "signin" && <p className="small" style={{ marginTop: "1rem" }}>{t("Pas encore de compte ?")} <Link to="/signup" className="link">{t("Créer un compte")}</Link></p>}
       </div>
     </section>
   );

@@ -11,10 +11,12 @@ import { config } from "./config.js";
 import { VERSION } from "./version.js";
 import { users } from "./users.js";
 import { system } from "./system.js";
+import { signupAdmin } from "./signup.js";
 
 export const admin = Router();
 admin.use("/admin", requireAdmin);            // every /api/admin/* route: admin role, checked server-side
 admin.use("/admin", users);
+admin.use("/admin", signupAdmin);           // V0.6.0 sign-up requests
 admin.use(system);                            // DB & app management (read only), routes /admin/system*
 
 // ---- Roadmap, changelog, manual (Markdown files in docs/, rendered for the admin only) ----

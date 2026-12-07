@@ -10,6 +10,8 @@ const STATUS = {
   active: { label: "Actif", cls: "st-active" },
   invited: { label: "Invité", cls: "st-invited" },
   disabled: { label: "Désactivé", cls: "st-disabled" },
+  pending: { label: "En attente de validation", cls: "st-invited" },
+  rejected: { label: "Refusé", cls: "st-disabled" },
 };
 const fmt = d => (d ? new Date(d).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
@@ -38,8 +40,8 @@ export default function UsersAdmin() {
     : setMsg({ type: "warn", text: t("Lien prêt pour {{who}} (envoi d’e-mails en pause). Transmettez-le (valable 24 h, usage unique) :", { who }), link: d.link, to: who, kind: d.kind });
 
   // Message written in the admin's interface language
-  const mailto = m => `mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(t("Votre accès à l’espace Msaken DNA"))}&body=${encodeURIComponent(
-    `${t("Bonjour,")}\n\n${m.kind === "reset" ? t("Voici le lien pour réinitialiser votre mot de passe") : t("Un compte a été créé pour vous sur l’espace Msaken DNA. Voici le lien pour définir votre mot de passe")} ${t("(valable 24 h, utilisable une seule fois) :")}\n\n${m.link}\n\n${t("Votre identifiant est votre adresse e-mail.")}\n\n${t("Kamel El Gazzah")}`)}`;
+  const mailto = m => `mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(t("Votre accès à l’espace Msaken"))}&body=${encodeURIComponent(
+    `${t("Bonjour,")}\n\n${m.kind === "reset" ? t("Voici le lien pour réinitialiser votre mot de passe") : t("Un compte a été créé pour vous sur l’espace Msaken. Voici le lien pour définir votre mot de passe")} ${t("(valable 24 h, utilisable une seule fois) :")}\n\n${m.link}\n\n${t("Votre identifiant est votre adresse e-mail.")}\n\n${t("Kamel El Gazzah")}`)}`;
 
   const create = e => {
     e.preventDefault();

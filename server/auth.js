@@ -10,6 +10,9 @@ export const ROLES = ["admin", "dataadmin", "user"];   // dataadmin: scope to be
 
 // Accounts being created by an admin (bypass the sign-up allow-list): email -> { role, invitedBy }
 export const pendingInvites = new Map();
+// Accounts being created by the public sign-up form (V0.6.0): email -> true. They start "pending" (no sign-in
+// until an admin approves the request, see signup.js)
+export const pendingSignups = new Set();
 // Last password-link delivery per e-mail, read by the admin "users" routes: email -> { url, sent, error, at }
 export const deliveries = new Map();
 
@@ -54,6 +57,10 @@ const options = {
       disabled: { type: "boolean", required: false, defaultValue: false, input: false },
       // Short "about" text shown in the account panel, editable by the user
       about: { type: "string", required: false, defaultValue: "", input: true },
+      // V0.6.0: "approved" (may sign in), "pending" (sign-up request waiting for the admin), "rejected"
+      status: { type: "string", required: false, defaultValue: "approved", input: false },
+      // V0.6.0: language chosen by the user (fr, en, ar): interface after sign-in, e-mails
+      lang: { type: "string", required: false, defaultValue: "fr", input: true },   // checked in the hooks
     },
   },
   databaseHooks: {
@@ -64,16 +71,20 @@ const options = {
         before: async user => {
           const email = String(user.email).toLowerCase();
           const invite = pendingInvites.get(email);
-          if (!invite && !isAllowed(email)) {
+          const signup = pendingSignups.has(email);
+          if (!invite && !signup && !isAllowed(email)) {
             throw new APIError("FORBIDDEN", { message: "This e-mail address is not allowed on this site." });
           }
           const role = isAdminEmail(email) ? "admin" : (invite?.role || "user");
-          return { data: { ...user, role, disabled: false } };
+          const status = signup && !isAdminEmail(email) ? "pending" : "approved";
+          const lang = ["fr", "en", "ar"].includes(user.lang) ? user.lang : "fr";
+          return { data: { ...user, role, disabled: false, status, lang } };
         },
       },
       update: {
         before: async data => {
-          const { role, disabled, ...rest } = data;    // never changeable through the auth API
+          const { role, disabled, status, ...rest } = data;    // never changeable through the auth API
+          if (rest.lang !== undefined && !["fr", "en", "ar"].includes(rest.lang)) delete rest.lang;
           if (typeof rest.about === "string") rest.about = rest.about.slice(0, 500);
           if (typeof rest.name === "string") rest.name = rest.name.slice(0, 100);
           return { data: rest };
@@ -83,8 +94,11 @@ const options = {
     session: {
       create: {
         before: async session => {
-          const r = await pool.query(`SELECT disabled FROM "user" WHERE id = $1`, [session.userId]);
+          const r = await pool.query(`SELECT disabled, status FROM "user" WHERE id = $1`, [session.userId]);
           if (r.rows[0]?.disabled) throw new APIError("FORBIDDEN", { message: "This account is disabled." });
+          // V0.6.0: a sign-up request must be approved by an admin before the first sign-in
+          if (r.rows[0]?.status === "pending") throw new APIError("FORBIDDEN", { message: "Your sign-up request is waiting for the administrator's approval." });
+          if (r.rows[0]?.status === "rejected") throw new APIError("FORBIDDEN", { message: "Your sign-up request was not accepted." });
           return { data: session };
         },
       },
@@ -111,4 +125,7 @@ export async function migrateAuth() {
   }
   await pool.query(`UPDATE "user" SET role = 'user' WHERE role IS NULL`);
   await pool.query(`UPDATE "user" SET disabled = false WHERE disabled IS NULL`);
+  // V0.6.0: accounts created before the sign-up workflow are approved; language defaults to French
+  await pool.query(`UPDATE "user" SET status = 'approved' WHERE status IS NULL`);
+  await pool.query(`UPDATE "user" SET lang = 'fr' WHERE lang IS NULL`);
 }

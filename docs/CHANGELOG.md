@@ -7,6 +7,23 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.0] — 2026-12-07
+
+### Ajouté
+- **Inscription libre avec fiche de filiation** (`/signup`) : langue du compte (français, anglais, arabe : interface et messages), prénom et nom en arabe et/ou en latin, famille (liste des arbres ou « autre famille / je ne sais pas »), **filiation** — père, grand-père… aussi loin que la personne connaît, avec aperçu « X ben Y ben Z » —, précisions facultatives, e-mail, mot de passe et consentement (lien vers la politique de confidentialité). Protection anti-robots (champ piège) et 5 demandes par heure et par adresse IP.
+- Le compte reste **en attente** : la connexion indique « demande en attente de validation » jusqu'à l'approbation de l'admin (« demande refusée » si elle est refusée).
+- **Administration → Demandes d'inscription** (onglet avec compteur) : filtres En attente / Approuvées / Refusées / Toutes ; pour chaque demande, la fiche et des **suggestions** de personnes de l'arbre (même prénom, score = générations de la filiation qui correspondent) et de pères possibles, plus une recherche manuelle. Trois décisions : **approuver et rattacher** à une personne de l'arbre (le compte reçoit l'accès à l'arbre de sa famille ; une personne déjà rattachée à un autre compte est refusée), **approuver comme invité** (aucun accès aux arbres), **refuser** avec un motif facultatif. Une demande ne crée jamais de personne dans l'arbre. Les demandes refusées sont supprimées après 30 jours.
+- **Notifications dans l'application** (cloche dans l'en-tête, vérifiée chaque minute) : nouvelles demandes pour les admins, décision pour l'utilisateur. Les e-mails correspondants (à l'admin, et à l'utilisateur dans sa langue) sont prêts mais ne partent que lorsque l'envoi d'e-mails est configuré.
+- **Mon espace** (`/me`) : résultat de la demande — rattaché(e) à l'arbre (lignée complète en latin et en arabe, bouton « Voir ma fiche dans l'arbre ») ou invité(e) —, arbres accessibles, rappel de la demande. Après connexion, un membre arrive sur Mon espace, dans la langue de son compte ; changer de langue dans l'en-tête met à jour la langue du compte.
+- Un membre **rattaché** voit sa propre fiche et celle de ses ascendants directs (père, grand-père…) même s’ils sont vivants sans consentement ; le reste de l’arbre suit la règle habituelle (vivants masqués).
+- Utilisateurs : nouveaux statuts « En attente de validation » et « Refusé ».
+
+### Modifié
+- Nom de l'espace : « Espace Msaken » (« Msaken space », « فضاء مساكن ») au lieu de « Espace Msaken DNA », dans l'en-tête, l'accueil, le titre de l'onglet et les e-mails.
+
+### Corrigé
+- Sur téléphone, les liens de la liste des notifications étaient masqués par la règle qui cache les liens du menu.
+
 ## [0.5.6] — 2026-12-07
 
 ### Corrigé

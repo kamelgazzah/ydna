@@ -11,14 +11,20 @@ import Admin from "./pages/Admin.jsx";
 import SetPassword from "./pages/SetPassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Tree from "./pages/Tree.jsx";
+import Signup from "./pages/Signup.jsx";
+import MySpace from "./pages/MySpace.jsx";
+import Notifications from "./components/Notifications.jsx";
 
 function LangSwitch() {
   const { t, i18n } = useTranslation();
+  const { data: session } = authClient.useSession();
+  // V0.6.0: the language is kept with the account (interface after sign-in, e-mails)
+  const choose = id => { i18n.changeLanguage(id); if (session?.user && session.user.lang !== id) authClient.updateUser({ lang: id }).catch(() => {}); };
   return (
     <div className="lang-switch" role="group" aria-label={t("Langue")}>
       {LANGS.map(l => (
         <button key={l.id} type="button" lang={l.id} title={l.label} aria-pressed={i18n.language === l.id}
-                className={i18n.language === l.id ? "active" : ""} onClick={() => i18n.changeLanguage(l.id)}>
+                className={i18n.language === l.id ? "active" : ""} onClick={() => choose(l.id)}>
           {l.short}
         </button>
       ))}
@@ -43,15 +49,17 @@ function Header() {
           </span>
           <span className="brand-text">
             <span className="brand-title">{t("Kamel El Gazzah")}</span>
-            <span className="brand-sub">{t("Espace Msaken DNA")}</span>
+            <span className="brand-sub">{t("Espace Msaken")}</span>
           </span>
         </Link>
         <nav className="topnav">
           <a href={staticSite()}>{t("Site public")} ↗</a>
+          {user && <Link to="/me">{t("Mon espace")}</Link>}
           {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
           {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
           {user?.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
           <LangSwitch />
+          {user && <Notifications />}
           {user
             ? <UserBadge user={user} />
             : <Link to="/login" className="btn btn-primary btn-sm">{t("Connexion")}</Link>}
@@ -81,6 +89,8 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/set-password" element={<SetPassword />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/me" element={<Protected><MySpace /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/tree" element={<Protected><Tree /></Protected>} />
           <Route path="/dashboard" element={<Protected role="admin"><Dashboard /></Protected>} />

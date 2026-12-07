@@ -61,6 +61,7 @@ export default function UserBadge({ user }) {
           </dl>
 
           <nav className="ub-links" onClick={() => setOpen(false)}>
+            <Link to="/me">{t("Mon espace")}</Link>
             <Link to="/profile">{t("Mon profil et paramètres")}</Link>
             <Link to="/tree">{t("Arbre généalogique")}</Link>
             {user.role === "admin" && <Link to="/dashboard">{t("Statistiques de visites")}</Link>}

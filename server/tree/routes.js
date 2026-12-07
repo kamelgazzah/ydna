@@ -37,12 +37,23 @@ tree.get("/tree/families/:slug", async (req, res) => {
                                WHERE x.person_id = p.id) END AS families
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
      ORDER BY p.sibling_order NULLS LAST, p.id`, [fam.id, admin]);
-  res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin)) });
+  // V0.6.0: a member linked to a person of the tree sees that person and his direct ancestors (father, grandfather…),
+  // even if they are living without consent; everyone else in the tree stays masked.
+  const own = admin ? new Set() : new Set((await pool.query(`
+    WITH RECURSIVE up AS (
+      SELECT p.id, p.father_id, 0 AS depth FROM tree.person p
+       WHERE p.id = (SELECT person_id FROM signup_request WHERE user_id = $1 AND status = 'approved' AND person_id IS NOT NULL)
+      UNION ALL
+      SELECT f.id, f.father_id, up.depth + 1 FROM tree.person f JOIN up ON f.id = up.father_id WHERE up.depth < 200)
+    SELECT id FROM up`, [req.user.id])).rows.map(x => x.id));
+  res.json({ family: fam, admin, persons: r.rows.map(p => personOut(p, admin, own)) });
 });
 
-export function personOut(p, admin) {
-  const visible = admin || p.living === "deceased" || p.consent;
+export function personOut(p, admin, own = null) {
+  const mine = Boolean(own?.has(p.id));
+  const visible = admin || p.living === "deceased" || p.consent || mine;
   const base = { id: p.id, fatherId: p.father_id, gender: p.gender, order: p.sibling_order ?? null, masked: !visible };
+  if (mine) base.mine = true;
   if (!visible) return base;
   const out = {
     ...base,

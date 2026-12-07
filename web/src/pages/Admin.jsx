@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { APP_VERSION } from "../lib/version.js";
 import EmailSettings from "../components/admin/EmailSettings.jsx";
 import UsersAdmin from "../components/admin/UsersAdmin.jsx";
 import TreeAdmin from "../components/admin/TreeAdmin.jsx";
 import SystemAdmin from "../components/admin/SystemAdmin.jsx";
+import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
+import { api } from "../lib/api.js";
 
 const TABS = [
+  { id: "signups", label: "Demandes d’inscription" },
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
   { id: "system", label: "Base de données et application" },
@@ -20,6 +24,11 @@ export default function Admin() {
   const { t } = useTranslation();
   const [tab, setTab] = useState(() => (TABS.some(x => x.id === location.hash.slice(1)) ? location.hash.slice(1) : "users"));
   const choose = id => { setTab(id); history.replaceState(null, "", `/admin#${id}`); };
+  // a link to /admin#signups (notification) while already on this page switches the tab
+  const loc = useLocation();
+  useEffect(() => { const h = loc.hash.slice(1); if (TABS.some(x => x.id === h)) setTab(h); }, [loc.hash, loc.key]);
+  const [pending, setPending] = useState(0);      // sign-up requests waiting (badge on the tab)
+  useEffect(() => { api("/api/admin/signups?status=pending").then(d => setPending(d.counts.pending)).catch(() => {}); }, []);
 
   return (
     <section className="container page">
@@ -34,11 +43,11 @@ export default function Admin() {
       <div className="tabs" role="tablist">
         {TABS.map(x => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab active" : "tab"}
-                  onClick={() => choose(x.id)}>{t(x.label)}</button>
+                  onClick={() => choose(x.id)}>{t(x.label)}{x.id === "signups" && pending > 0 && <span className="tab-count">{pending}</span>}</button>
         ))}
       </div>
 
-      {tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

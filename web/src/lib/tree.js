@@ -48,7 +48,8 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
     if (p.motherId == null || !byId.has(p.motherId) || byId.get(p.motherId).gender !== "F") continue;
     (mkids.get(p.motherId) || mkids.set(p.motherId, []).get(p.motherId)).push(p);
   }
-  for (const list of mkids.values()) list.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
+  // V0.6.8: order chosen by the admin (↑ Avant / ↓ Après), then year of birth, then creation
+  for (const list of mkids.values()) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
   return { byId, all, spouses, children, mkids, roots: main, loose, desc };

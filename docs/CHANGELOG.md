@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.8] — 2026-12-07
+
+### Ajouté
+- **Enfants d'un époux venu d'ailleurs** : sur la fiche d'un homme qui n'est dans aucun arbre (époux créé pour une femme de l'arbre), **« + Enfant »** crée un enfant commun au couple : père = lui, **mère = son épouse de l'arbre** (choisie d'office ; à choisir s'il a plusieurs épouses, obligatoire tant que le père n'est dans aucun arbre). L'enfant s'affiche **sous sa mère** (bouton « + » de sa case, liens pointillés dorés) et dans les fiches des deux parents ; l'arbre se centre sur lui après la création. Si le père entre plus tard dans un arbre, ses enfants y entrent avec lui.
+- **Ordre des enfants affichés sous leur mère** (père dans aucun arbre) : « Position i sur n enfants de {{mère}} » avec **↑ Avant / ↓ Après** sur la fiche de l'enfant, comme pour les enfants d'un homme. Le même ordre vaut sous la mère dans l'arbre et dans les fiches des parents (sinon : année de naissance, puis création). Journal : action `reorder` avec la mère.
+- **Téléphone et petite tablette (≤ 900 px) : fiche en panneau en bas de l'écran.** Toucher une personne (ou une branche Y-SNP) ouvre sa fiche dans un panneau par-dessus le bas de l'écran ; l'arbre remonte en haut et se centre sur la case touchée, au-dessus du panneau. Poignée : moitié → plein écran → réduit au nom ; « ✕ » ferme. Avant, la fiche était sous l'arbre, hors de l'écran. Ordinateur : inchangé.
+
+### Modifié
+- **Suppression d'une personne : confirmation explicite.** « Supprimer » ouvre un encadré dans la fiche ; le bouton **Supprimer définitivement** ne s'active que si l'admin tape **« supprimer cette personne »** (majuscules et espaces en trop tolérés). Le serveur vérifie la phrase à son tour (refus sinon) : un clic, un script ou une page ancienne ne peuvent rien supprimer.
+- **« Retirer ce mariage » et « Retirer le père / la mère »** ne suppriment plus d'office le conjoint ou le parent resté seul (dans aucun arbre, sans enfant) : il est **gardé** (retrouvable par « Personne existante »), sauf si l'admin tape la même phrase dans l'encadré de confirmation. Message de résultat dans la page.
+
 ## [0.6.7] — 2026-12-07
 
 ### Ajouté

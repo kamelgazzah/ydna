@@ -340,11 +340,59 @@ treeAdmin.post("/admin/tree/families/:slug/persons", async (req, res) => {
   }
 });
 
+// V0.6.8: a person is deleted only when the admin typed the sentence "supprimer cette personne" (sent as body.confirm)
+const DELETE_PHRASE = "supprimer cette personne";
+const deleteConfirmed = req => String(req.body?.confirm || "").trim().toLowerCase().replace(/\s+/g, " ") === DELETE_PHRASE;
+const DELETE_REFUSED = "Suppression refusée : tapez « supprimer cette personne » pour confirmer";
+
+// V0.6.8: child of a man who is in no tree (a husband created for a woman of a tree). The child joins the trees of
+// his father (none while the father is outside: then he is shown under his mother, in her tree)
+treeAdmin.post("/admin/tree/persons/:id/children", async (req, res) => {
+  const fid = Number(req.params.id) || 0;
+  const b = req.body || {};
+  const f = await checkFather(null, fid);
+  if (f.error) return res.status(400).json({ error: f.error });
+  if ((await pool.query("SELECT gender FROM tree.person WHERE id = $1", [fid])).rows[0]?.gender !== "M")
+    return res.status(400).json({ error: "Le genre du père doit être « Homme »" });
+  if (!cleanArabic(b.nameAr)) return res.status(400).json({ error: "Le prénom en arabe est obligatoire" });
+  const { set, error } = readFields({ living: "unknown", ...b, nameLat: b.nameLat ?? "" });
+  if (error) return res.status(400).json({ error });
+  const m = await checkMother(null, fid, b.motherId);
+  if (m.error) return res.status(400).json({ error: m.error });
+  // a father in no tree: without a mother the child would be shown nowhere
+  if (!m.motherId && !(await pool.query("SELECT 1 FROM tree.family_person WHERE person_id = $1", [fid])).rowCount)
+    return res.status(400).json({ error: "Choisissez la mère : le père n’est dans aucun arbre, l’enfant est affiché sous sa mère" });
+  Object.assign(set, { father_id: fid, legacy_father_id: f.legacyFatherId, living_source: "admin" });
+  if (m.motherId) set.mother_id = m.motherId;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const cols = Object.keys(set);
+    const id = (await client.query(
+      `INSERT INTO tree.person (${cols.join(", ")}, manual_edit, updated_by)
+       VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}, true, $${cols.length + 1}) RETURNING id`,
+      [...cols.map(c => set[c]), req.user.email])).rows[0].id;
+    const fams = (await client.query(`
+      INSERT INTO tree.family_person (family_id, person_id) SELECT family_id, $2 FROM tree.family_person WHERE person_id = $1
+      ON CONFLICT DO NOTHING RETURNING family_id`, [fid, id])).rows.map(r => r.family_id);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'create', $2, $3)`,
+                       [id, { families: fams, ...set }, req.user.email]);
+    await client.query("COMMIT");
+    res.status(201).json({ person: personOut(await loadPerson(id), true), families: fams });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
 // Delete a person without children (children must be re-attached first); the row is kept in the change log.
 treeAdmin.delete("/admin/tree/persons/:id", async (req, res) => {
   const id = Number(req.params.id) || 0;
   const cur = await loadPerson(id);
   if (!cur) return res.status(404).json({ error: "Personne introuvable" });
+  if (!deleteConfirmed(req)) return res.status(400).json({ error: DELETE_REFUSED });
   const kids = (await pool.query(`SELECT count(*)::int AS n FROM tree.person WHERE father_id = $1 OR mother_id = $1`, [id])).rows[0].n;
   if (kids) return res.status(409).json({ error: "Cette personne a des enfants : rattachez-les d’abord à un autre père ou retirez la mère" });
   const client = await pool.connect();
@@ -372,12 +420,19 @@ treeAdmin.post("/admin/tree/persons/:id/order", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const p = (await client.query("SELECT id, father_id FROM tree.person WHERE id = $1", [id])).rows[0];
+    const p = (await client.query("SELECT id, father_id, mother_id FROM tree.person WHERE id = $1", [id])).rows[0];
     if (!p) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Personne introuvable" }); }
-    if (p.father_id == null) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Une personne sans père n’a pas de frères et sœurs à ordonner" }); }
-    const sibs = (await client.query(
-      "SELECT id, sibling_order FROM tree.person WHERE father_id = $1 ORDER BY sibling_order NULLS LAST, id FOR UPDATE",
-      [p.father_id])).rows;
+    // V0.6.8: "by mother" — among the children of the mother whose father is in no tree (shown only under her)
+    const byMother = req.body?.by === "mother";
+    if (byMother && p.mother_id == null) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Cette personne n’a pas de mère indiquée" }); }
+    if (!byMother && p.father_id == null) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Une personne sans père n’a pas de frères et sœurs à ordonner" }); }
+    const sibs = (await client.query(byMother
+      ? `SELECT c.id, c.sibling_order FROM tree.person c WHERE c.mother_id = $1
+           AND (c.father_id IS NULL OR NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = c.father_id))
+         ORDER BY c.sibling_order NULLS LAST, c.birth_year NULLS LAST, c.id FOR UPDATE`
+      : "SELECT id, sibling_order FROM tree.person WHERE father_id = $1 ORDER BY sibling_order NULLS LAST, id FOR UPDATE",
+      [byMother ? p.mother_id : p.father_id])).rows;
+    if (sibs.findIndex(s => s.id === id) < 0) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Cette personne n’est pas parmi les enfants affichés sous sa mère" }); }
     const i = sibs.findIndex(s => s.id === id), j = i + dir;
     if (j < 0 || j >= sibs.length) {
       await client.query("ROLLBACK");
@@ -389,7 +444,7 @@ treeAdmin.post("/admin/tree/persons/:id/order", async (req, res) => {
     }
     await client.query("UPDATE tree.person SET updated_at = now(), updated_by = $1 WHERE id = $2", [req.user.email, id]);
     await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'reorder', $2, $3)`,
-      [id, { fatherId: p.father_id, from: i + 1, to: j + 1, of: sibs.length, swappedWith: sibs[i].id }, req.user.email]);
+      [id, { ...(byMother ? { motherId: p.mother_id } : { fatherId: p.father_id }), from: i + 1, to: j + 1, of: sibs.length, swappedWith: sibs[i].id }, req.user.email]);
     await client.query("COMMIT");
     res.json({ order: sibs.map((s, k) => ({ id: s.id, order: k + 1 })) });
   } catch (e) {
@@ -618,23 +673,24 @@ treeAdmin.delete("/admin/tree/persons/:id/parents/:role", async (req, res) => {
       const fams = (log?.changes?.joinedFamilies || []).map(Number).filter(Boolean);
       if (fams.length) left.push(...(await client.query(`DELETE FROM tree.family_person WHERE person_id = $1 AND family_id = ANY($2::int[]) RETURNING family_id`, [id, fams])).rows.map(r => r.family_id));
     }
-    const removed = [];
+    const removed = [], kept = [];
     const lone = (await client.query(`
       SELECT 1 FROM tree.person p WHERE p.id = $1
          AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
          AND NOT EXISTS (SELECT 1 FROM tree.person c WHERE c.father_id = p.id OR c.mother_id = p.id)
          AND NOT EXISTS (SELECT 1 FROM tree.marriage m WHERE (m.husband_id = p.id OR m.wife_id = p.id) AND m.husband_id <> coalesce($2, 0) AND m.wife_id <> coalesce($2, 0))`,
       [pid, role === "father" ? me.mother_id : me.father_id])).rowCount;
-    if (lone) {
+    if (lone && !deleteConfirmed(req)) kept.push(pid);    // V0.6.8: kept (in no tree) unless the admin typed the sentence
+    else if (lone) {
       await client.query(`DELETE FROM tree.marriage WHERE husband_id = $1 OR wife_id = $1`, [pid]);
       const row = (await client.query(`DELETE FROM tree.person WHERE id = $1 RETURNING *`, [pid])).rows[0];
       await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'delete', $2, $3)`, [pid, row, req.user.email]);
       removed.push(pid);
     }
     await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'parent-remove', $2, $3)`,
-                       [id, { role, parent: pid, removed, leftFamilies: left }, req.user.email]);
+                       [id, { role, parent: pid, removed, kept, leftFamilies: left }, req.user.email]);
     await client.query("COMMIT");
-    res.json({ ok: true, removed, leftFamilies: left });
+    res.json({ ok: true, removed, kept, leftFamilies: left });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
@@ -689,14 +745,15 @@ treeAdmin.delete("/admin/tree/marriages/:id", async (req, res) => {
     const kids = (await client.query(`UPDATE tree.person SET mother_id = NULL, updated_at = now(), updated_by = $3 WHERE father_id = $1 AND mother_id = $2 RETURNING id`,
                                      [m.husband_id, m.wife_id, req.user.email])).rows.map(x => x.id);
     await client.query(`DELETE FROM tree.marriage WHERE id = $1`, [id]);
-    const removed = [];
+    const removed = [], kept = [], confirmed = deleteConfirmed(req);
     for (const pid of [m.husband_id, m.wife_id]) {
       const lone = (await client.query(`
         SELECT 1 FROM tree.person p WHERE p.id = $1
            AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
            AND NOT EXISTS (SELECT 1 FROM tree.marriage x WHERE x.husband_id = p.id OR x.wife_id = p.id)
            AND NOT EXISTS (SELECT 1 FROM tree.person c WHERE c.father_id = p.id OR c.mother_id = p.id)`, [pid])).rowCount;
-      if (lone) {
+      if (lone && !confirmed) kept.push(pid);     // V0.6.8: kept (in no tree) unless the admin typed the sentence
+      else if (lone) {
         const row = (await client.query(`DELETE FROM tree.person WHERE id = $1 RETURNING *`, [pid])).rows[0];
         await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'delete', $2, $3)`, [pid, row, req.user.email]);
         removed.push(pid);
@@ -704,10 +761,10 @@ treeAdmin.delete("/admin/tree/marriages/:id", async (req, res) => {
     }
     for (const pid of [m.husband_id, m.wife_id]) {
       await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'marriage-remove', $2, $3)`,
-                         [pid, { marriage: m, childrenUnlinked: kids, removed }, req.user.email]);
+                         [pid, { marriage: m, childrenUnlinked: kids, removed, kept }, req.user.email]);
     }
     await client.query("COMMIT");
-    res.json({ ok: true, childrenUnlinked: kids, removed });
+    res.json({ ok: true, childrenUnlinked: kids, removed, kept });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.6.7**
+**Version actuelle : V0.6.8**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -34,10 +34,11 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.6.5 | Arbre — parents des conjoints | ✅ | « + Père » / « + Mère » sur la fiche d'un conjoint hors arbre (personne existante ou nouvelle), sans limite de générations ; parents mariés automatiquement ; un père d'un arbre y fait entrer son enfant ; option « Parents des conjoints » (bande au-dessus de la génération) ; Ma lignée pour les personnes hors arbre ; correctif message « Arbre introuvable » du module Y-SNP | V0.6.4 |
 | V0.6.6 | Arbre — accès des membres | ✅ | Membre accepté **et rattaché** à une personne : tout l'arbre en lecture seule, vivants non masqués ; invité ou compte non rattaché : aucun arbre ; première ouverture « À partir de » son arrière-arrière-grand-père, sa fiche sélectionnée et centrée ; case admin « Masquer cette personne aux membres » (`hidden_from_members`) ; rattachement d'une demande déjà approuvée | V0.6.5 |
 | V0.6.7 | Module Y-SNP — vues de l'arbre | ✅ | Onglets Liste / Arbre / Frise sur `/ysnp/<arbre>` ; vue Arbre (horizontal / vertical, zoom, « + / − », centrer la sélection, export PNG / SVG) ; frise chronologique (formation → TMRCA, intervalles de confiance, lien vers la branche parente, bulle au survol) ; sélection, ouverture, recherche et filtre paragroupes communs | V0.6.3 |
-| V0.6.8 | Module Y-SNP — édition manuelle des nœuds | ⬜ | Ajout / modification / déplacement / suppression d'une branche, ajout / retrait d'un SNP par l'admin (branches privées non publiées par YFull), journal ; un réimport YFull ne les écrase pas | V0.6.7 |
-| V0.6.9 | Module Y-SNP — lot Y3 : échantillons (fictifs) | ⬜ | Voir lot Y3 ci-dessous | V0.6.8 |
-| V0.6.10 | Module Y-SNP — lot Y4 : carte | ⬜ | Voir lot Y4 ci-dessous | V0.6.9 |
-| V0.6.11 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
+| V0.6.8 | Arbre — suppression confirmée, enfants d'un époux hors arbre, fiche mobile | ✅ | Suppression d'une personne seulement si l'admin tape « supprimer cette personne » (vérifié par le serveur) ; conjoint ou parent resté seul gardé au retrait d'un mariage / d'un parent, sauf phrase tapée ; « + Enfant » sur la fiche d'un époux hors arbre (mère = son épouse de l'arbre, enfant affiché sous sa mère), ordre ↑ / ↓ de ces enfants ; sur téléphone, fiche en panneau en bas de l'écran (arbre et Y-SNP) | V0.6.5 |
+| V0.6.9 | Module Y-SNP — édition manuelle des nœuds | ⬜ | Ajout / modification / déplacement / suppression d'une branche, ajout / retrait d'un SNP par l'admin (branches privées non publiées par YFull), journal ; un réimport YFull ne les écrase pas | V0.6.7 |
+| V0.6.10 | Module Y-SNP — lot Y3 : échantillons (fictifs) | ⬜ | Voir lot Y3 ci-dessous | V0.6.9 |
+| V0.6.11 | Module Y-SNP — lot Y4 : carte | ⬜ | Voir lot Y4 ci-dessous | V0.6.10 |
+| V0.6.12 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |
 | V0.7.0 | Arbre 3 — Édition ergonomique admin (suite) | ⬜ | Ajouter / modifier / déplacer / supprimer : **fait en V0.5.0** depuis la fiche. Reste : déplacer par glisser-déposer dans l'arbre, fusionner des doublons, annulation, photos (§C, §F) | V0.6 ; stockage d'objets pour les photos |
 | V0.8.0 | Arbre 4 — Options d'affichage et outils | 🟦 | **Déjà livré en V0.4.0** : arbre interactif (orientation, mini-carte), éventail zoomable, Ma lignée + chemin de parenté entre deux personnes, poster radial (export PNG/SVG), galaxie 3D, recherche avec centrage. Reste : vue ascendance (« mes ancêtres »), vue liste par générations, export PDF / impression, statistiques (§E, niveaux 2 et 3) | V0.4 |
 | V0.9.0 | Interface et langues (suite) | ⬜ | Français, anglais, arabe : **faits en V0.5.0**. Reste : chinois et turc (langues du site public) ; e-mails dans la langue du destinataire ; sélecteur d'espace Msaken / YDNA General | V0.5 |

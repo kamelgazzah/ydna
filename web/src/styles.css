@@ -746,3 +746,40 @@ button.ph-tog:hover { color: var(--text); }
 .ph-lg.stem { height: 3px; vertical-align: 2px; background: #4fd1c0; }
 .ph-lg.ci { background: rgba(18,165,148,.3); }
 .ph-lg.up { width: 2px; height: 12px; background: rgba(159,178,196,.6); }
+
+/* V0.6.8 — deletion confirmed by typing a sentence */
+.confirm-box { display: grid; gap: .5rem; margin-top: .6rem; padding: .8rem .9rem; border: 1px solid rgba(255,120,120,.45); border-radius: 12px; background: rgba(255,90,90,.06); }
+.confirm-box p { margin: 0; }
+.confirm-box .phrase { display: grid; gap: .3rem; font-size: .85rem; }
+.confirm-box .phrase input.bad { border-color: rgba(255,120,120,.7); }
+.btn.danger-solid { background: #b3261e; color: #fff; border: 1px solid #b3261e; }
+.btn.danger-solid:hover:not(:disabled) { background: #d0342b; }
+.btn.danger-solid:disabled { opacity: .4; cursor: not-allowed; }
+
+/* V0.6.8 — phones / small tablets: the card of the selection is a panel over the bottom of the screen */
+.sheet-bar { display: none; }
+@media (max-width: 900px) {
+  .tree-side.sheet, .ph-side.sheet {
+    position: fixed; inset: auto 0 0 0; z-index: 60; margin: 0; padding: 0 .6rem calc(.8rem + env(safe-area-inset-bottom));
+    max-height: 45vh; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--ink-2, #0f2236); border-top: 1px solid rgba(243, 208, 138, .35); border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 30px rgba(0, 0, 0, .5); transition: transform .25s ease, max-height .25s ease;
+    display: block;
+  }
+  .tree-side.sheet .card, .ph-side.sheet .card { border: 0; box-shadow: none; background: transparent; padding: .2rem .2rem .6rem; position: static; max-height: none; }
+  .sheet.sheet-full { max-height: 88vh; }
+  .sheet.sheet-min { max-height: calc(3.1rem + env(safe-area-inset-bottom)); overflow: hidden; }
+  .sheet.sheet-closed { transform: translateY(110%); pointer-events: none; }
+  .sheet-bar { display: flex; align-items: center; gap: .4rem; position: sticky; top: 0; z-index: 1; margin: 0 -.6rem .3rem; padding: .35rem .6rem;
+    background: var(--ink-2, #0f2236); border-bottom: 1px solid var(--line); }
+  .sheet-handle { flex: 1; display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; text-align: start; padding: 0; }
+  .sheet-handle .grip { flex: none; width: 34px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .3); }
+  .sheet-title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-arrow { color: var(--muted); }
+  .sheet-close { flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--text); font-size: 1rem; cursor: pointer; }
+  /* room below the page so its end is not hidden by the panel */
+  .tree-layout:has(.sheet-half), .ysnp-layout:has(.sheet-half) { padding-bottom: 45vh; }
+  .tree-layout:has(.sheet-full), .ysnp-layout:has(.sheet-full) { padding-bottom: 88vh; }
+  .tree-layout:has(.sheet-min), .ysnp-layout:has(.sheet-min) { padding-bottom: 3.5rem; }
+  .tree-stage.full .tree-side.sheet { top: auto; }
+}

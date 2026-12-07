@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { buildTree, ancestors, nameOf, lineage, searchKey, anchorOf, spousesOf } from "../lib/tree.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
+import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState } from "../lib/viewstate.js";
 
@@ -37,10 +38,12 @@ export default function Tree() {
   const [script, setScript] = useState(() => localStorage.getItem("tree.script") || "both");
   const [expanded, setExpanded] = useState(new Set());
   const [selected, setSelected] = useState(null);
+  const [sheet, setSheet] = useSheet(selected);   // V0.6.8: card as a bottom panel on phones
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === localStorage.getItem("tree.view")) ? localStorage.getItem("tree.view") : "graph"));
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
+  const [pendingOutside, setPendingOutside] = useState(null);   // V0.6.8: same, for a person outside the tree (child shown under his mother)
   const [scope, setScope] = useState(null);       // { mode: "from" | "to", id, up }: show from / up to a person (up: V0.6.5, ancestors shown above in "from")
   const [showSpouses, setShowSpouses] = useState(() => localStorage.getItem("tree.spouses") === "1");   // V0.6.4
   useEffect(() => { localStorage.setItem("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
@@ -181,6 +184,7 @@ export default function Tree() {
   }, [query, t, data]);
 
   const focus = p => {
+    setSheet("half"); revealAboveSheet(".viz-main");   // V0.6.8: phones — tree above, card in the bottom panel
     if (!t.byId.has(p.id)) {
       // V0.6.5: spouse from elsewhere, or parent of such a spouse: centre on the person of this tree next to whom she is drawn
       const anchor = anchorOf(t, p.id);
@@ -217,8 +221,15 @@ export default function Tree() {
   useEffect(() => {
     if (pendingFocus && t?.byId.has(pendingFocus)) { focus(t.byId.get(pendingFocus)); setPendingFocus(null); }
   }, [t, pendingFocus]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (pendingOutside && t?.all.has(pendingOutside)) { focus(t.all.get(pendingOutside)); setPendingOutside(null); }
+  }, [t, pendingOutside]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectPerson = p => setSelected(p.id);
+  const selectId = id => {
+    setSelected(id); setSheet("half");
+    if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".viz-main"); setFocusReq(r => ({ id, n: (r?.n || 0) + 1 })); }
+  };
+  const selectPerson = p => selectId(p.id);
   const toggle = id => setExpanded(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const expandAll = () => setExpanded(new Set(data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
   const collapse = () => setExpanded(new Set(t.roots.map(r => r.id)));
@@ -231,7 +242,8 @@ export default function Tree() {
   };
   const onReordered = order => {
     const m = new Map(order.map(o => [o.id, o.order]));
-    setData(d => ({ ...d, persons: d.persons.map(p => (m.has(p.id) ? { ...p, order: m.get(p.id) } : p)) }));
+    setData(d => ({ ...d, persons: d.persons.map(p => (m.has(p.id) ? { ...p, order: m.get(p.id) } : p)),
+                    spouses: (d.spouses || []).map(p => (m.has(p.id) ? { ...p, order: m.get(p.id) } : p)) }));
   };
   const onCreated = person => {
     setData(d => ({ ...d, persons: [...d.persons, person] }));
@@ -251,15 +263,21 @@ export default function Tree() {
     // V0.6.5: children attached to the couple (mother given)
     children: r => setData(d => ({ ...d, persons: d.persons.map(p => (r.ids.includes(p.id) ? { ...p, motherId: r.motherId } : p)),
       spouses: (d.spouses || []).map(p => (r.ids.includes(p.id) ? { ...p, motherId: r.motherId } : p)) })),
-    removed: (id, r) => setData(d => ({ ...d, marriages: d.marriages.filter(x => x.id !== id),
+    removed: (id, r) => { if (r.kept?.length) setNotice(tt("Le conjoint est gardé hors arbre (retrouvable par « Personne existante »)."));
+      else if (r.removed?.length) setNotice(tt("Le conjoint a été supprimé (journal conservé)."));
+      setData(d => ({ ...d, marriages: d.marriages.filter(x => x.id !== id),
       persons: d.persons.map(p => (r.childrenUnlinked.includes(p.id) ? { ...p, motherId: null } : p)),
-      spouses: (d.spouses || []).filter(p => !r.removed.includes(p.id)) })),
+      spouses: (d.spouses || []).filter(p => !r.removed.includes(p.id)) })); },
   };
   // V0.6.5: father / mother added or removed (persons, marriages and tree membership may change): reload the family
   const onParents = r => {
     api(`/api/tree/families/${encodeURIComponent(slug)}`).then(d => {
       setData(d);
       if (r?.parent && !r.removed) setNotice(tt("{{name}} a été ajouté(e).", { name: r.parent.nameLat || r.parent.nameAr }));
+      // V0.6.8: child of a husband who is in no tree (shown under his mother); parent kept (not deleted) when removed
+      if (r?.child) { setPendingOutside(r.child.id); setNotice(tt("{{name}} a été ajouté(e).", { name: r.child.nameLat || r.child.nameAr })); }
+      if (r?.kept?.length) setNotice(tt("Le parent retiré est gardé hors arbre (retrouvable par « Personne existante »)."));
+      if (r?.removed?.length) setNotice(tt("Le parent retiré a été supprimé (journal conservé)."));
     }).catch(e => setNotice(e.message));
   };
   const onLineage = p => { setSelected(p.id); setView("lineage"); };
@@ -401,7 +419,7 @@ export default function Tree() {
             </Suspense></ViewBoundary>
             {resizer}
           </div>
-          <aside className="tree-side">{scopeBtns}{card}</aside>
+          <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>
         </div>
       ) : (
         <div className="tree-layout">
@@ -409,20 +427,20 @@ export default function Tree() {
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
             <p className="muted small">{tt("{{n}} personnes · {{m}} masquées aux membres", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
-              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} showSpouses={showSpouses} />)}
+              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} />)}
             </ul>
             {!scopePerson && t.loose.length > 0 && (
               <details className="tree-loose">
                 <summary>{tt("{{n}} personnes non rattachées (père absent des données)", { n: t.loose.length })}</summary>
                 <ul className="tree-list">
-                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={setSelected} showSpouses={showSpouses} />)}
+                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} />)}
                 </ul>
               </details>
             )}
           </div>
           {resizer}
           </div>
-          <aside className="tree-side">{scopeBtns}{card}</aside>
+          <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>
         </div>
       )}
       </div>

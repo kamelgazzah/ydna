@@ -4,6 +4,7 @@ import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertica
 import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors, spousesOf, nameOf, fatherOf, motherOf } from "../../lib/tree.js";
 import { loadJson, saveJson } from "../../lib/viewstate.js";
+import { visibleCenter } from "../Sheet.jsx";
 
 // View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
 // Compact layout (V0.5.2): narrow gaps between lines and generations; touch screens get bigger +/− buttons
@@ -314,10 +315,10 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   function center(id, scale) {
     const p = state.current.pos.get(id);
     if (!p) return;
-    const r = svgRef.current.getBoundingClientRect();
+    const c = visibleCenter(svgRef.current);   // V0.6.8: phones — the visible part, above the card panel
     const k = scale || Math.max(state.current.zoomT.k, 0.8);
     select(svgRef.current).transition().duration(750)
-      .call(state.current.zoom.transform, zoomIdentity.translate(r.width / 2 - p.x * k, r.height / 2 - p.y * k).scale(k));
+      .call(state.current.zoom.transform, zoomIdentity.translate(c.x - p.x * k, c.y - p.y * k).scale(k));
   }
 
   // redraw on any change of inputs

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
 import { select, zoom, zoomIdentity, hierarchy, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { exportView } from "../../lib/treeviz.js";
+import { visibleCenter } from "../Sheet.jsx";
 
 // V0.6.7 — Y-SNP tree, graphical view: one card per branch (name, SNP count, TMRCA), curved links, pan / zoom,
 // "+ / −" to open a branch (same open set as the list), path of the selected branch to the root in gold.
@@ -49,8 +50,8 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
   const center = (id, dur = 600) => {
     const p = layout.pos.get(id), svg = svgRef.current;
     if (!p || !svg) return;
-    const r = svg.getBoundingClientRect(), k = Math.max(select(svg).property("__zoom")?.k || 1, 0.8);
-    select(svg).transition().duration(dur).call(zoomRef.current.transform, zoomIdentity.translate(r.width / 2 - p.x * k, r.height / 2 - p.y * k).scale(k));
+    const c = visibleCenter(svg), k = Math.max(select(svg).property("__zoom")?.k || 1, 0.8);
+    select(svg).transition().duration(dur).call(zoomRef.current.transform, zoomIdentity.translate(c.x - p.x * k, c.y - p.y * k).scale(k));
   };
   const zoomBy = f => select(svgRef.current).transition().duration(250).call(zoomRef.current.scaleBy, f);
 

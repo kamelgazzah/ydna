@@ -3,6 +3,7 @@ import { Navigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
+import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 
@@ -63,7 +64,8 @@ function PhyloTree({ slug }) {
   const [hidePara, setHidePara] = useState(false);
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(([v]) => v === localStorage.getItem("ysnp.view")) ? localStorage.getItem("ysnp.view") : "list"));
-  const [focusN, setFocusN] = useState(0);        // bumped by a search / a link: the graphical views centre on the selection
+  const [focusN, setFocusN] = useState(0);
+  const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
   useEffect(() => { localStorage.setItem("ysnp.view", view); }, [view]);
   const cardRef = useRef(null);
 
@@ -99,10 +101,9 @@ function PhyloTree({ slug }) {
   const focus = id => {
     const next = new Set(open);
     for (let p = tree.byId.get(tree.byId.get(id).parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
-    setOpen(next); setSel(id); setQuery(""); setFocusN(n => n + 1);
+    setOpen(next); setSel(id); setQuery(""); setFocusN(n => n + 1); setSheet("half"); revealAboveSheet(".ysnp-layout");
     setTimeout(() => {
       document.getElementById(`ph-${id}`)?.scrollIntoView({ block: "nearest" });
-      if (window.matchMedia("(max-width: 900px)").matches) cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
   const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
@@ -157,8 +158,8 @@ function PhyloTree({ slug }) {
       </div>
 
       <div className="tree-layout ysnp-layout">
-        {view === "graph" && <PhyloGraph tree={tree} open={open} toggle={toggle} sel={sel} onSelect={setSel} focusN={focusN} hidePara={hidePara} info={info} />}
-        {view === "timeline" && <PhyloTimeline tree={tree} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={setSel} focusN={focusN} />}
+        {view === "graph" && <PhyloGraph tree={tree} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "timeline" && <PhyloTimeline tree={tree} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (
             <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
@@ -175,7 +176,7 @@ function PhyloTree({ slug }) {
             </div>
           ))}
         </div>}
-        <div ref={cardRef}>{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus}
+        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}{node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} focus={focus}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
       </div>

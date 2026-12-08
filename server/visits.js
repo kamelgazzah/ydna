@@ -1,4 +1,5 @@
 import express, { Router } from "express";
+import { isIP } from "node:net";
 import cors from "cors";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { clientIp } from "./client-ip.js";
@@ -130,6 +131,65 @@ visits.put("/visits/ip-country", requireAdmin, express.json(), async (req, res) 
   await pool.query(`INSERT INTO ip_country (ip, country, set_by) VALUES ($1, $2, $3)
     ON CONFLICT (ip) DO UPDATE SET country = EXCLUDED.country, set_by = EXCLUDED.set_by, set_at = now()`, [ip, country, req.user.email]);
   res.json({ ip, country });
+});
+
+// ---- V0.7.4: country of an IP detected by ipinfo.io, only on the admin's click ----
+// The IP is sent to ipinfo.io (as the 🔍 link already did by hand); a country already set is never replaced.
+const PRIVATE_IP = /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1?$|f[cd][0-9a-f]{2}:|fe80:)/i;
+export const lookupable = ip => isIP(ip) !== 0 && !PRIVATE_IP.test(ip);
+
+/** ISO country code of a public IP, or null when unknown; throws { status: 429 } when ipinfo.io limits us */
+export async function lookupCountry(ip) {
+  const url = config.ipLookupUrl.replace("{ip}", encodeURIComponent(ip).replace(/%3A/gi, ":"));
+  const r = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { accept: "text/plain" }, redirect: "error" });
+  if (r.status === 429) throw Object.assign(new Error("ipinfo.io limite les demandes pour aujourd’hui : réessayez plus tard."), { status: 429 });
+  if (!r.ok) return null;
+  const c = (await r.text()).trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(c) ? c : null;
+}
+
+const saveDetected = (ip, country, email) => pool.query(
+  `INSERT INTO ip_country (ip, country, set_by) VALUES ($1, $2, $3) ON CONFLICT (ip) DO NOTHING`, [ip, country, `${email} · ipinfo.io`]);
+
+// One IP: { ip } → { ip, country } (country null: unknown to ipinfo.io)
+visits.post("/visits/ip-country/detect", requireAdmin, express.json(), async (req, res) => {
+  const ip = clip(req.body?.ip, 45).trim();
+  if (!lookupable(ip)) return res.status(400).json({ error: "Adresse IP privée ou invalide" });
+  const known = await pool.query("SELECT country FROM ip_country WHERE ip = $1", [ip]);
+  if (known.rowCount) return res.json({ ip, country: known.rows[0].country, already: true });
+  try {
+    const country = await lookupCountry(ip);
+    if (country) await saveDetected(ip, country, req.user.email);
+    res.json({ ip, country });
+  } catch (e) {
+    res.status(e.status === 429 ? 429 : 502).json({ error: e.status === 429 ? e.message : "ipinfo.io ne répond pas : réessayez plus tard." });
+  }
+});
+
+// Every IP without a country (most recent first, 50 per click) → { checked, found, unknown, remaining, limited }
+const DETECT_MAX = 50;
+const unknownIps = new Set();   // unknown to ipinfo.io: not asked again until the server restarts
+visits.post("/visits/ip-country/detect-missing", requireAdmin, async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT ip FROM (
+      SELECT ip, max(created_at) AS last FROM visits WHERE ip IS NOT NULL GROUP BY ip
+      UNION ALL SELECT ip, max(at) FROM app_share_view WHERE ip IS NOT NULL GROUP BY ip
+    ) x WHERE NOT EXISTS (SELECT 1 FROM ip_country c WHERE c.ip = x.ip)
+    GROUP BY ip ORDER BY max(last) DESC`);
+  const todo = rows.map(r => r.ip).filter(ip => lookupable(ip) && !unknownIps.has(ip));
+  const batch = todo.slice(0, DETECT_MAX);
+  let found = 0, unknown = 0, checked = 0, limited = false;
+  for (let i = 0; i < batch.length && !limited; i += 4) {   // 4 at a time
+    await Promise.all(batch.slice(i, i + 4).map(async ip => {
+      try {
+        const c = await lookupCountry(ip);
+        checked++;
+        if (c) { await saveDetected(ip, c, req.user.email); found++; } else { unknown++; unknownIps.add(ip); }
+      } catch (e) { if (e.status === 429) limited = true; else { checked++; unknown++; } }
+    }));
+  }
+  console.log(`[visits] pays détectés par ${req.user.email} : ${found} / ${checked} (ipinfo.io)`);
+  res.json({ checked, found, unknown, remaining: todo.length - checked, limited });
 });
 
 // Delete visits older than the retention period (announced on the privacy page)

@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.4] — 2026-12-08
+
+### Ajouté
+- **Statistiques de visites : détection du pays d’une adresse IP** — à côté de la liste des pays, **Détecter** demande le pays de l’IP à ipinfo.io et l’enregistre ; **Détecter les IP sans pays** le fait pour toutes les IP qui n’en ont pas (50 par clic, les plus récentes d’abord). Un pays déjà choisi n’est jamais remplacé ; les adresses privées sont ignorées ; si ipinfo.io limite les demandes, un message l’indique. L’IP n’est envoyée qu’au clic de l’admin ; la page Confidentialité du site public le mentionne (5 langues).
+- Aide : nouvelle rubrique **Statistiques de visites** (lire les statistiques, pays des adresses IP), en français, anglais et arabe.
+
+### Modifié
+- **Liste des pays** : le nom du pays est affiché avant son drapeau, pour que la frappe au clavier fonctionne dans la liste (« t » va au premier pays en T, « tu » à Tunisie ; en arabe « ت », « تون » pour تونس…).
+
 ## [0.7.3] — 2026-12-08
 
 ### Ajouté

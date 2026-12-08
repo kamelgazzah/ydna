@@ -23,6 +23,9 @@ export const config = {
   corsOrigins: list(process.env.CORS_ORIGINS),
   visitRetentionDays: Number(process.env.VISIT_RETENTION_DAYS) || 365,
   isProd: process.env.NODE_ENV === "production",
+  // V0.7.4 country of an IP, asked to ipinfo.io only when the admin clicks « Détecter » ({ip} is replaced).
+  // IP_LOOKUP_URL is for tests only (e.g. data:text/plain,TN: nothing leaves the machine).
+  ipLookupUrl: process.env.IP_LOOKUP_URL || "https://ipinfo.io/{ip}/country",
   // V0.7.0 public static site (repository dna on GitHub Pages) published from Administration → Site public.
   // GITHUB_DNA_TOKEN: fine-grained token limited to that repository, « Contents: read and write ». SITE_LOCAL_DIR:
   // publish into a local copy instead (tests only: ignored in production and on Render).

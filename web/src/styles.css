@@ -633,6 +633,10 @@ td > .site-tag:first-child { margin-inline-start: 0; }
 .ip-lookup:hover { opacity: 1; }
 .country-pick, .purge-row select, .purge-row input { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .82rem var(--font); padding: .3rem .4rem; max-width: 12rem; }
 .country-pick option, .purge-row option { background: var(--ink-2); }
+.country-cell { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.country-cell .btn { padding: .2rem .5rem; font-size: .75rem; }
+.detect-missing { margin: .1rem 0 .7rem; }
+.detect-missing p { margin: .4rem 0 0; }
 .purge-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .purge-row input[type="date"] { color-scheme: dark; }
 .purge-card h2 { margin-top: 0; }

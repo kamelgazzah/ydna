@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
@@ -97,6 +97,7 @@ export default function Dashboard() {
 
           <div className="card">
             <h2>{t("Dernières visites")}</h2>
+            <DetectMissing onDone={load} />
             <div className="table-scroll">
               <table className="table visits-table">
                 <thead><tr>
@@ -154,20 +155,81 @@ function Countries({ rows }) {
   );
 }
 
+// V0.7.4: the name comes first, so typing « t », « tu »… in the list goes to Tunisie (the flag first blocked it).
+// A closed list changes its value at every key typed: the choice is saved only once typing stops (or on leaving it).
 export function CountryPick({ ip, value, onSaved }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const save = async e => {
+  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState(null);     // chosen, not saved yet
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const save = async country => {
+    clearTimeout(timer.current);
+    if (country === (value || "")) { setDraft(null); return; }
     setBusy(true);
-    try { await api("/api/visits/ip-country", { method: "PUT", body: { ip, country: e.target.value } }); onSaved(); }
+    try { await api("/api/visits/ip-country", { method: "PUT", body: { ip, country } }); onSaved(); }
     catch (err) { alert(t(err.message)); }
+    setDraft(null); setBusy(false);
+  };
+  const change = e => {
+    const v = e.target.value;
+    setDraft(v);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => save(v), 1200);
+  };
+  const leave = () => { if (draft !== null) save(draft); };
+  const detect = async () => {
+    setBusy(true); setNote("");
+    try {
+      const r = await api("/api/visits/ip-country/detect", { method: "POST", body: { ip } });
+      if (r.country) onSaved(); else setNote(t("Pays inconnu"));
+    } catch (err) { setNote(t(err.message)); }
     setBusy(false);
   };
   return (
-    <select className="country-pick" value={value || ""} onChange={save} disabled={busy} aria-label={t("Pays de l’IP {{ip}}", { ip })}>
-      <option value="">{t("— Pays —")}</option>
-      {countryList(locale()).map(c => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
-    </select>
+    <span className="country-cell">
+      <select className="country-pick" value={draft ?? value ?? ""} onChange={change} onBlur={leave} aria-busy={busy} aria-label={t("Pays de l’IP {{ip}}", { ip })}>
+        <option value="">{t("— Pays —")}</option>
+        {countryList(locale()).map(c => <option key={c.code} value={c.code}>{c.name} {flag(c.code)}</option>)}
+      </select>
+      {!value && draft === null && lookupable(ip) && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={detect} disabled={busy}
+                title={t("Détecter le pays (ipinfo.io)")}>{busy ? "…" : t("Détecter")}</button>
+      )}
+      {note && <span className="muted small" role="status"> {note}</span>}
+    </span>
+  );
+}
+
+// Same rule as the server: public IPv4 / IPv6 only (a private address cannot be located)
+const lookupable = ip => /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ip)
+  && !/^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1?$|f[cd][0-9a-f]{2}:|fe80:)/i.test(ip);
+
+// V0.7.4: ask ipinfo.io the country of every IP that has none (50 per click)
+function DetectMissing({ onDone }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const run = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const r = await api("/api/visits/ip-country/detect-missing", { method: "POST" });
+      setMsg(r.checked === 0 && !r.limited ? t("Toutes les IP ont déjà un pays.")
+        : t("{{found}} pays trouvé(s) sur {{checked}} IP ; {{unknown}} inconnue(s), {{remaining}} restante(s).", r)
+          + (r.limited ? " " + t("ipinfo.io limite les demandes pour aujourd’hui : réessayez plus tard.") : ""));
+      onDone();
+    } catch (err) { setMsg(t(err.message)); }
+    setBusy(false);
+  };
+  return (
+    <div className="detect-missing">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={run} disabled={busy}>
+        {busy ? t("Détection…") : t("Détecter les IP sans pays")}
+      </button>
+      <span className="muted small"> {t("Les adresses IP sont envoyées à ipinfo.io, 50 au plus par clic ; un pays déjà choisi n’est jamais remplacé.")}</span>
+      {msg && <p className="success small" role="status">{msg}</p>}
+    </div>
   );
 }
 

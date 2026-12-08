@@ -33,7 +33,7 @@ L’arbre sous forme de liste dépliable, pratique sur petit écran.
 **Sans épouses | Avec épouses** : avec, chaque personne a ses épouses ou époux à côté de sa case (homme en bleu, femme en rose). **Parents des conjoints** affiche aussi le père et la mère d’un conjoint venu d’une autre famille.
 
 ## À partir de / jusqu’à une personne
-Sur la fiche d’une personne : **À partir de cette personne** n’affiche qu’elle et sa descendance ; **Jusqu’à cette personne** n’affiche que la lignée de ses ancêtres jusqu’à elle. **Arbre complet** revient à tout l’arbre.
+Sur la fiche d’une personne : **À partir de cette personne** n’affiche qu’elle et sa descendance ; **Jusqu’à cette personne** n’affiche que la lignée de ses ancêtres jusqu’à elle. Le bandeau propose alors **Sélection** (l’affichage limité), **Branches voisines** (ajoute les frères, oncles et cousins le long de la lignée) et **Tout l’arbre** (la personne reste sélectionnée, sa lignée en doré) ; **✕** enlève la limite.
 
 ## Écriture des noms
 **Écriture des noms** : arabe, latin ou les deux. Les noms latins sont translittérés automatiquement (signe ≈) quand ils n’ont pas été saisis.

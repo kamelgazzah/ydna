@@ -3,6 +3,7 @@ import { Navigate, useParams, Link, useNavigate } from "react-router-dom";
 import { store, snapshot } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SharedBar from "../components/SharedBar.jsx";
+import ScopeWiden from "../components/ScopeWiden.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
@@ -65,10 +66,11 @@ function buildTree(nodes, rootName) {
   return { byId, root };
 }
 
-/** The part of the tree to show: { mode: "from" | "to", id, up } (null = whole tree) */
+/** The part of the tree to show: { mode: "from" | "to", id, up, wide } (null = whole tree);
+ *  wide (V0.6.16): "near" adds the sister branches along the path (and their sub-branches, one level), "all" = whole tree */
 function scoped(tree, nodes, scope) {
   const at = scope && tree.byId.get(scope.id);
-  if (!at) return tree;
+  if (!at || scope.wide === "all") return tree;
   const chain = [];
   for (let p = tree.byId.get(at.parentId); p; p = tree.byId.get(p.parentId)) chain.push(p);
   const keep = new Set([at.id]);
@@ -77,12 +79,15 @@ function scoped(tree, nodes, scope) {
     const stack = [at];
     while (stack.length) { const n = stack.pop(); n.children.forEach(c => { keep.add(c.id); stack.push(c); }); }
   } else chain.forEach(a => keep.add(a.id));
-  const top = scope.mode === "from" ? (chain[(scope.up || 0) - 1] || at) : (chain[chain.length - 1] || at);
+  if (scope.wide === "near") chain.forEach(a => { keep.add(a.id); a.children.forEach(c => { keep.add(c.id); c.children.forEach(g => keep.add(g.id)); }); });
+  const top = scope.wide === "near" ? (chain[chain.length - 1] || at) : scope.mode === "from" ? (chain[(scope.up || 0) - 1] || at) : (chain[chain.length - 1] || at);
   return buildTree(nodes.filter(n => keep.has(n.id)), top.name);
 }
 
 // V0.6.14: « Partager » saves the view, the scope, the orientation and the live state (selection, open branches, filter)
 const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`];
+
+const SHARED_VIEWS = ["list", "graph", "chrono", "path"];
 
 export function PhyloTree({ slug, shared = null }) {
   const navigate = useNavigate();
@@ -94,8 +99,12 @@ export function PhyloTree({ slug, shared = null }) {
   const [hidePara, setHidePara] = useState(false);
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) ? store.get("ysnp.view") : "list"));
+  // V0.6.15: a shared page offers only Liste, Arbre, Chronogramme and Chemin de lignée (plus the view of the link)
+  const sharedFirstView = useRef(view);
+  const shownViews = shared ? VIEWS.filter(([v]) => SHARED_VIEWS.includes(v) || v === sharedFirstView.current) : VIEWS;
   const [focusN, setFocusN] = useState(0);
   const [scope, setScopeRaw] = useState(null);
+  const sharedWide = useRef(null);       // V0.6.16: on a shared link, the display never widens beyond this
   const setScope = s => { setScopeRaw(s); try { s ? store.set(`ysnp.scope.${slug}`, JSON.stringify(s)) : store.remove(`ysnp.scope.${slug}`); } catch { /* private mode */ } };
   const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
   useEffect(() => { store.set("ysnp.view", view); }, [view]);
@@ -110,7 +119,7 @@ export function PhyloTree({ slug, shared = null }) {
       setSel(root?.id ?? null);
       let saved = null;
       try { saved = JSON.parse(store.get(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
-      if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); } else setScopeRaw(null);
+      if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); sharedWide.current = saved.wide || null; } else setScopeRaw(null);
       // a shared link: selection, open branches and filter as they were shared; the graphical views centre on the selection
       let live = null;
       try { live = JSON.parse(store.get(`ysnp.live.${slug}`) || "null"); } catch { /* ignore */ }
@@ -172,6 +181,7 @@ export function PhyloTree({ slug, shared = null }) {
     chainOf(at).forEach(a => next.add(a.id));
     next.add(at.id);
     if (s.mode === "from") { const walk = (n, d) => { if (d > 1) return; next.add(n.id); n.children.forEach(c => walk(c, d + 1)); }; walk(at, 0); }
+    if (s.wide === "near") chainOf(at).forEach(a => a.children.forEach(c => next.add(c.id)));   // sister branches open (their sub-branches shown)
     setOpen(next); setSel(s.id); setFocusN(n => n + 1);
   };
   const stats = { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
@@ -207,7 +217,7 @@ export function PhyloTree({ slug, shared = null }) {
       }} />}
 
       <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
-        {VIEWS.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
+        {shownViews.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
         <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
       </div>
 
@@ -239,19 +249,21 @@ export function PhyloTree({ slug, shared = null }) {
         <div className="scope-bar" role="status">
           <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? t("Sous-branches de") : t("Chemin jusqu’à")} <bdi dir="ltr"><b>{scopeAt.name}</b></bdi>
             {" · "}{t("{{n}} branches", { n: nf(tv.byId.size) })}{scope.up > 0 && <> · {t("{{n}} niveau(x) au-dessus", { n: scope.up })}</>}</span>
-          {scope.mode === "from" && <>
+          <ScopeWiden value={scope.wide} onChange={w => applyScope({ ...scope, wide: w })} kind="phylo"
+                      shared={shared && { wide: sharedWide.current, signedIn: shared.signedIn }} appLink={shared && !shared.viaPublic ? `/ysnp/${encodeURIComponent(slug)}` : null} />
+          {scope.mode === "from" && !shared && !scope.wide && <>
             <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ ...scope, up: (scope.up || 0) + 1 })} disabled={(scope.up || 0) >= upMax}
                     title={t("Afficher la branche parente de la branche du haut")}>↥ {t("+1 niveau au-dessus")}</button>
             {scope.up > 0 && <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ ...scope, up: scope.up - 1 })} title={t("Retirer le niveau du haut")}>↧ {t("Retirer")}</button>}
           </>}
-          <button className="btn btn-ghost btn-sm" onClick={() => setScope(null)}>{t("Arbre complet")}</button>
+          {!shared && <button className="btn btn-ghost btn-sm scope-close" onClick={() => setScope(null)} title={t("Enlever la limite « À partir de / Jusqu’à »")} aria-label={t("Enlever la limite « À partir de / Jusqu’à »")}>✕</button>}
         </div>
       )}
 
       <div className="tree-layout ysnp-layout">
-        {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
-        {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
-        {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>

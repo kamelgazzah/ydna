@@ -10,6 +10,7 @@ import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState, store, snapshot } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SharedBar from "../components/SharedBar.jsx";
+import ScopeWiden from "../components/ScopeWiden.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 
 // V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family
@@ -35,6 +36,8 @@ const VIEWS = [
   { id: "list", label: "Liste" },
 ];
 
+const SHARED_VIEWS = ["graph", "lineage", "list"];
+
 export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared link opened (read-only display of that state)
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const [params, setParams] = useSearchParams();
@@ -50,10 +53,16 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
   const [sheet, setSheet] = useSheet(selected);   // V0.6.8: card as a bottom panel on phones
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === store.get("tree.view")) ? store.get("tree.view") : "graph"));
+  // V0.6.15: a shared page offers only Arbre, Ma lignée and Liste (plus the view the link was made in, to stay exact)
+  const sharedFirstView = useRef(view);
+  const shownViews = shared ? VIEWS.filter(v => SHARED_VIEWS.includes(v.id) || v.id === sharedFirstView.current) : VIEWS;
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
   const [pendingOutside, setPendingOutside] = useState(null);   // V0.6.8: same, for a person outside the tree (child shown under his mother)
-  const [scope, setScope] = useState(null);       // { mode: "from" | "to", id, up }: show from / up to a person (up: V0.6.5, ancestors shown above in "from")
+  // { mode: "from" | "to", id, up, wide }: show from / up to a person (up: V0.6.5, ancestors shown above in "from");
+  // wide (V0.6.16): null | "near" (brothers, uncles, cousins along the line) | "all" (whole tree, the person still selected)
+  const [scope, setScope] = useState(null);
+  const sharedWide = useRef(null);                 // V0.6.16: on a shared link, the display never widens beyond this
   const [showSpouses, setShowSpouses] = useState(() => store.get("tree.spouses") === "1");   // V0.6.4
   useEffect(() => { store.set("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
   // V0.6.5: parents of the spouses above their cards (with "Avec épouses" only)
@@ -119,7 +128,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         const saved = stored || {};
         setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
-        if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) setScope(saved.scope);
+        if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) { setScope(saved.scope); sharedWide.current = saved.scope.wide || null; }
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
         const asked = shared ? 0 : Number(new URLSearchParams(location.search).get("p"));
         if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
@@ -151,7 +160,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
   // Tree actually displayed: whole family, or the descendants of a person ("from"), or his line of ancestors ("to")
   const scopePerson = scope && t?.byId.get(scope.id);
   const tv = useMemo(() => {
-    if (!t || !scopePerson) return t;
+    if (!t || !scopePerson || scope.wide === "all") return t;
     const keep = new Set([scopePerson.id]);
     if (scope.mode === "from") {
       // V0.6.5: "up" generations of ancestors above the person, direct line only (no uncles, no cousins)
@@ -159,17 +168,31 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
       const stack = [scopePerson];
       while (stack.length) for (const c of t.children.get(stack.pop().id) || []) { keep.add(c.id); stack.push(c); }
     } else for (const a of ancestors(t.byId, scopePerson)) keep.add(a.id);
+    if (scope.wide === "near") {
+      // V0.6.16: the whole line of ancestors with, at each generation, the brothers / uncles and their children (cousins)
+      for (const a of ancestors(t.byId, scopePerson)) {
+        keep.add(a.id);
+        for (const c of t.children.get(a.id) || []) { keep.add(c.id); for (const g of t.children.get(c.id) || []) keep.add(g.id); }
+      }
+    }
     return buildTree(data.persons.filter(p => keep.has(p.id)), { marriages: data.marriages, extra: [...data.persons, ...(data.spouses || [])] });
-  }, [t, scopePerson, scope?.mode, scope?.up, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, scopePerson, scope?.mode, scope?.up, scope?.wide, data]);   // eslint-disable-line react-hooks/exhaustive-deps
   const upMax = scopePerson && scope.mode === "from" ? ancestors(t.byId, scopePerson).length : 0;
   const setUp = n => setScope(s => ({ ...s, up: Math.max(0, Math.min(upMax, n)) }));
-  const viewKey = scopePerson ? `${scope.mode}-${scope.id}` : "all";
+  const viewKey = scopePerson ? `${scope.mode}-${scope.id}${scope.wide ? `-${scope.wide}` : ""}` : "all";
+  const widen = w => { setScope(s => ({ ...s, wide: w })); setSelected(scope.id); setFocusReq(r => ({ id: scope.id, n: (r?.n || 0) + 1 })); };
+  const openLine = !!scopePerson && scope.mode === "to" && scope.wide !== "all";   // a line "up to a person" is shown open
   const mountKey = `${viewKey}#${resetN}`;
 
   // list view: open the partial tree (whole line of ancestors, or the first generations below the person)
   useEffect(() => {
     if (!scopePerson || !tv) return;
-    setExpanded(e => { const n = new Set(e); for (const id of tv.children.keys()) if (scope.mode === "to" || id === scopePerson.id) n.add(id); return n; });
+    setExpanded(e => {
+      const n = new Set(e);
+      if (scope.wide === "all") { ancestors(t.byId, scopePerson).forEach(a => n.add(a.id)); n.add(scopePerson.id); return n; }
+      for (const id of tv.children.keys()) if (scope.mode === "to" || scope.wide === "near" || id === scopePerson.id) n.add(id);
+      return n;
+    });
   }, [viewKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ancestors shown above the person: their line is open
   useEffect(() => {
@@ -363,7 +386,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
       {shared && <SharedBar share={shared} title={fam ? famName(fam) : slug} onExport={exportShared} />}
 
       <div className="tree-views" role="tablist" aria-label={tt("Affichage")}>
-        {VIEWS.map(v => (
+        {shownViews.map(v => (
           <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "tab active" : "tab"} onClick={() => setView(v.id)}>{tt(v.label)}</button>
         ))}
       </div>
@@ -420,12 +443,14 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         <div className="scope-bar" role="status">
           <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? tt("Descendance de") : tt("Lignée jusqu’à")} <bdi dir={script === "ar" ? "rtl" : "auto"}><b>{lineage(t.byId, scopePerson, script === "ar" ? "ar" : "lat", 3)}</b></bdi>
             {" · "}{tt("{{n}} personnes", { n: tv.byId.size })}{scope.up > 0 && <> · {tt("{{n}} génération(s) au-dessus", { n: scope.up })}</>}</span>
-          {scope.mode === "from" && <>
+          <ScopeWiden value={scope.wide} onChange={widen} kind="tree"
+                      shared={shared && { wide: sharedWide.current, signedIn: shared.signedIn }} appLink={shared && !pubData ? `/tree?f=${encodeURIComponent(slug)}` : null} />
+          {scope.mode === "from" && !shared && !scope.wide && <>
             <button className="btn btn-ghost btn-sm" onClick={() => setUp((scope.up || 0) + 1)} disabled={(scope.up || 0) >= upMax}
                     title={tt("Afficher le père de la personne du haut (lignée directe)")}>↥ {tt("+1 génération au-dessus")}</button>
             {scope.up > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setUp(scope.up - 1)} title={tt("Retirer la génération du haut")}>↧ {tt("Retirer")}</button>}
           </>}
-          <button className="btn btn-ghost btn-sm" onClick={() => setScope(null)}>{tt("Arbre complet")}</button>
+          {!shared && <button className="btn btn-ghost btn-sm scope-close" onClick={() => setScope(null)} title={tt("Enlever la limite « À partir de / Jusqu’à »")} aria-label={tt("Enlever la limite « À partir de / Jusqu’à »")}>✕</button>}
         </div>
       )}
       {notice && <p className="success small" role="status">{notice}</p>}
@@ -434,11 +459,11 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView upOne={scope?.mode === "from" && (scope.up || 0) < upMax ? () => setUp((scope.up || 0) + 1) : null} showSpouses={showSpouses} showInLaws={showSpouses && showInLaws} onLineage={onLineage} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={scope?.mode === "to"} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView upOne={!shared && !scope?.wide && scope?.mode === "from" && (scope.up || 0) < upMax ? () => setUp((scope.up || 0) + 1) : null} showSpouses={showSpouses} showInLaws={showSpouses && showInLaws} onLineage={onLineage} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={openLine} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "sunburst" && <SunburstView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
               {view === "poster" && <PosterView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "public" && <PublicView key={mountKey} openAll={scope?.mode === "to"} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "public" && <PublicView key={mountKey} openAll={openLine} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "galaxy" && <GalaxyView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
             </Suspense></ViewBoundary>
             {resizer}

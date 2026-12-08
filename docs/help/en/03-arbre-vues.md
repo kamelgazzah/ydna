@@ -33,7 +33,7 @@ The tree as an expandable list, handy on small screens.
 **Without spouses | With spouses**: with, each person has their wives or husbands beside their box (man in blue, woman in pink). **Spouses' parents** also shows the father and mother of a spouse from another family.
 
 ## From / down to a person
-On a person's card: **From this person** shows only them and their descendants; **Down to this person** shows only the line of their ancestors down to them. **Whole tree** goes back to the full tree.
+On a person's card: **From this person** shows only them and their descendants; **Down to this person** shows only the line of their ancestors down to them. The banner then offers **Selection** (the limited display), **Nearby branches** (adds the brothers, uncles and cousins along the lineage) and **Whole tree** (the person stays selected, their lineage in gold); **✕** removes the limit.
 
 ## Script of the names
 **Script of the names**: Arabic, Latin or both. Latin names are transliterated automatically (sign ≈) when they were not entered.

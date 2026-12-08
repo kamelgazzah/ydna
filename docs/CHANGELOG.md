@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.16] — 2026-12-08
+
+### Modifié
+- **Lien partagé : choix des vues** en onglets clairs juste au-dessus de l'arbre — arbres généalogiques : **Arbre**, **Ma lignée**, **Liste** (plus Éventail, Poster, Galaxie ni Site public) ; Y-SNP : **Liste**, **Arbre**, **Chronogramme**, **Chemin de lignée**. La vue dans laquelle le lien a été créé reste proposée si elle est autre.
+- **Export sur téléphone** : l'export PNG n'est plus silencieux — le menu de partage du téléphone s'ouvre (enregistrer dans les fichiers ou la galerie, WhatsApp…) ; si le navigateur ne le permet pas, un aperçu de l'image s'affiche avec « Ouvrir l'image » et « Télécharger » (appui long pour enregistrer). Le bouton SVG est masqué sur téléphone.
+- Nom du fichier exporté : les lettres accentuées sont gardées.
+- **Lien partagé : orientation** ⟷ Horizontal / ↕ Vertical à nouveau proposée dans la vue Arbre (généalogie et Y-SNP).
+- **Affichage limité (« À partir de » / « Jusqu'à ») : Sélection · Branches voisines · Tout l'arbre** dans le bandeau — Branches voisines ajoute frères, oncles et cousins le long de la lignée (Y-SNP : branches sœurs le long du chemin) ; Tout l'arbre garde la personne ou la branche sélectionnée, sa lignée en évidence ; **✕** enlève la limite (remplace « Arbre complet »).
+- Sur un **lien partagé**, l'affichage limité le reste : ces boutons affichent « Devenez membre pour voir plus de détails » (Créer un compte / Se connecter) ou, pour un membre ayant accès à l'arbre, « Ouvrir l'arbre dans l'application » ; sur téléphone, le message s'ouvre en bas de l'écran.
+- **Invitation** en bas d'un lien partagé pour les visiteurs sans compte : « Rejoignez SmartDNA », avantages en quatre lignes, Créer un compte, Déjà membre ? Se connecter (retour au même lien).
+
 ## [0.6.15] — 2026-12-08
 
 ### Modifié

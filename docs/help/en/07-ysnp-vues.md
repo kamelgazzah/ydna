@@ -31,7 +31,7 @@ On the card of a branch:
 - **From this branch** shows only this branch and all its sub-branches; **+1 level above** adds the parent branch (and so on).
 - **Up to this branch** shows only the path from the root of the tree to it.
 
-The three views (List, Tree, Timeline) then show only that part; a banner reminds you. **Whole tree** goes back to the full tree. The choice is kept for your next visit.
+The three views (List, Tree, Timeline) then show only that part; a banner reminds you. The banner offers **Selection**, **Nearby branches** (adds the sister branches along the path) and **Whole tree** (the branch stays selected); **✕** removes the limit. The choice is kept for your next visit.
 
 ## Chronogram
 The right-angle tree on a time axis (calendar years). Each branch point is placed at the **common ancestor (TMRCA)** of its branch, so the horizontal length of a branch is a duration. The pale band is the 95 % confidence interval; the dotted line carries the lines on to today. **+ / −** opens a branch, as in the list.

@@ -6,6 +6,7 @@ import { authClient } from "../lib/auth-client.js";
 import { setOverlay } from "../lib/viewstate.js";
 import Tree from "./Tree.jsx";
 import { PhyloTree } from "./Ysnp.jsx";
+import { JoinInvite } from "../components/ScopeWiden.jsx";
 
 // V0.6.14 — /tree/s/<id> and /ysnp/s/<id>: a shared display. The server checks that the visitor may see the tree;
 // the shared state is put in an in-memory store (lib/viewstate.js) before the page is drawn, so the tree opens
@@ -34,7 +35,7 @@ export default function SharedView({ kind }) {
         if (!live) return;
         if (s.kind !== kind) { setError({ status: 404 }); return; }
         setOverlay(s.state?.store || {});      // before the tree page reads its remembered display
-        setShare(s);
+        setShare({ ...s, signedIn });     // V0.6.16: signedIn → the invitation to widen the display (ScopeWiden)
       })
       .catch(e => live && setError({ status: e.status, message: e.message }));
     return () => { live = false; setOverlay(null); };
@@ -58,7 +59,11 @@ export default function SharedView({ kind }) {
   }
   if (!share) return <div className="center muted">{t("Chargement…")}</div>;
   // V0.6.14: the page shows only the tree; title, export and « Suggérer un changement » are in its thin bar (SharedBar)
-  return kind === "tree"
-    ? <Tree key={share.id} shared={share} />
-    : <PhyloTree key={share.id} slug={share.target} shared={share} />;
+  // V0.6.16: below the tree, an invitation to join the platform for visitors without an account
+  return <>
+    {kind === "tree"
+      ? <Tree key={share.id} shared={share} />
+      : <PhyloTree key={share.id} slug={share.target} shared={share} />}
+    {!signedIn && <JoinInvite />}
+  </>;
 }

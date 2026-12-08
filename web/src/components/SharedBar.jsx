@@ -33,7 +33,7 @@ export default function SharedBar({ share, title, onExport }) {
       </div>
       <div className="shared-bar-actions">
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => doExport("png")} title={t("Image de l’affichage partagé (toutes les branches ouvertes)")}>⤓ PNG</button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => doExport("svg")} title={t("Exporter SVG (impression)")}>⤓ SVG</button>
+        <button type="button" className="btn btn-ghost btn-sm hide-mobile" disabled={busy} onClick={() => doExport("svg")} title={t("Exporter SVG (impression)")}>⤓ SVG</button>
         {published > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog("list")}>{t("Commentaires")} ({published})</button>}
         {share.moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog("mod")}>{t("Modération")}{pending > 0 && <span className="tab-count">{pending}</span>}</button>}
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setDialog("suggest")}>💬 {t("Suggérer un changement")}</button>

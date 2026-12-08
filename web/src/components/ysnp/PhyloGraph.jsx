@@ -67,7 +67,7 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
   return (
     <div className="viz-wrap ph-viz">
       <div className="viz-tools">
-        <div className="seg" role="group" aria-label={t("Orientation")}>
+        <div className="seg orient-seg" role="group" aria-label={t("Orientation")}>
           <button className={horiz ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ {t("Horizontal")}</button>
           <button className={!horiz ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ {t("Vertical")}</button>
         </div>

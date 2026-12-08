@@ -139,7 +139,7 @@ export function fill(str, nodes) {
 /** Download helpers for the poster. */
 export function downloadSvg(svg, filename) {
   const blob = new Blob([serialize(svg)], { type: "image/svg+xml;charset=utf-8" });
-  trigger(URL.createObjectURL(blob), filename);
+  deliver((blob), filename);
 }
 export function downloadPng(svg, filename, scale = 2) {
   const { width, height } = svg.viewBox.baseVal;
@@ -150,7 +150,7 @@ export function downloadPng(svg, filename, scale = 2) {
     const ctx = c.getContext("2d");
     ctx.fillStyle = SURFACE; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => trigger(URL.createObjectURL(b), filename), "image/png");
+    c.toBlob(b => deliver((b), filename), "image/png");
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(serialize(svg));
 }
@@ -179,7 +179,7 @@ export function exportView(svg, filename, format = "png", background = SURFACE) 
   Object.entries({ x: box.x - pad, y: box.y - pad, width: w, height: h, fill: background }).forEach(([k, v]) => bg.setAttribute(k, v));
   clone.insertBefore(bg, clone.firstChild);
   const text = new XMLSerializer().serializeToString(clone);
-  if (format === "svg") return trigger(URL.createObjectURL(new Blob([text], { type: "image/svg+xml;charset=utf-8" })), filename);
+  if (format === "svg") return deliver((new Blob([text], { type: "image/svg+xml;charset=utf-8" })), filename);
   // browsers cap canvas size (~16k px a side, ~250 M pixels): scale down very large trees
   const scale = Math.min(2, 16000 / Math.max(w, h), Math.sqrt(2.4e8 / (w * h)));
   const img = new Image();
@@ -187,7 +187,7 @@ export function exportView(svg, filename, format = "png", background = SURFACE) 
     const c = document.createElement("canvas");
     c.width = Math.round(w * scale); c.height = Math.round(h * scale);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => trigger(URL.createObjectURL(b), filename), "image/png");
+    c.toBlob(b => deliver((b), filename), "image/png");
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
 }
@@ -203,7 +203,7 @@ export function exportStage(container, filename, format = "png") {
   exportView(svgs[0].s, filename, format);
   return true;
 }
-export const fileSafe = s => String(s || "").replace(/[^\w؀-ۿ-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80);
+export const fileSafe = s => String(s || "").replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 80);   // letters of any script kept
 
 function serialize(svg) {
   const clone = svg.cloneNode(true);
@@ -211,6 +211,43 @@ function serialize(svg) {
   const g = clone.querySelector("g[data-zoom]");
   if (g) g.removeAttribute("transform");
   return new XMLSerializer().serializeToString(clone);
+}
+// V0.6.15 — on a phone (Android Chrome…) a silent download shows nothing: open the share sheet (save to the gallery /
+// files, WhatsApp…) and, if the browser refuses it, show the image in a preview with « Partager » and « Ouvrir l'image ».
+const isPhone = () => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+function deliver(blob, filename) {
+  if (!isPhone()) return trigger(URL.createObjectURL(blob), filename);
+  const file = new File([blob], filename, { type: blob.type || "image/png" });
+  if (navigator.canShare?.({ files: [file] })) {
+    navigator.share({ files: [file], title: filename }).catch(e => { if (e?.name !== "AbortError") preview(blob, file); });
+  } else preview(blob, file);
+}
+function preview(blob, file) {
+  document.querySelector(".export-preview")?.remove();
+  const url = URL.createObjectURL(blob);
+  const box = document.createElement("div");
+  box.className = "export-preview";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  const canShare = Boolean(navigator.canShare?.({ files: [file] }));
+  box.innerHTML = `<div class="export-preview-card">
+      <div class="export-preview-head"><strong></strong><button type="button" class="help-close" data-close>✕</button></div>
+      <img alt="" />
+      <p class="muted small"></p>
+      <div class="export-preview-actions">${canShare ? '<button type="button" class="btn btn-primary btn-sm" data-share></button>' : ""}
+        <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" data-open></a>
+        <a class="btn btn-ghost btn-sm" data-dl></a></div></div>`;
+  box.querySelector("strong").textContent = tr("Image exportée");
+  box.querySelector("img").src = url;
+  box.querySelector("p").textContent = tr("Appui long sur l’image pour l’enregistrer, ou utilisez les boutons.");
+  const open = box.querySelector("[data-open]"); open.href = url; open.textContent = tr("Ouvrir l’image");
+  const dl = box.querySelector("[data-dl]"); dl.href = url; dl.download = file.name; dl.textContent = tr("Télécharger");
+  const share = box.querySelector("[data-share]");
+  if (share) { share.textContent = tr("Partager / Enregistrer"); share.onclick = () => navigator.share({ files: [file], title: file.name }).catch(() => {}); }
+  const close = () => { box.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  box.querySelector("[data-close]").onclick = close;
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.appendChild(box);
 }
 function trigger(url, filename) {
   const a = document.createElement("a");

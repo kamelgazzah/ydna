@@ -31,7 +31,7 @@ Sur la fiche d’une branche :
 - **À partir de cette branche** n’affiche que cette branche et toutes ses sous-branches ; **+1 niveau au-dessus** ajoute la branche parente (et ainsi de suite).
 - **Jusqu’à cette branche** n’affiche que le chemin depuis la racine de l’arbre jusqu’à elle.
 
-Les trois vues (Liste, Arbre, Frise) montrent alors seulement cette partie ; un bandeau la rappelle. **Arbre complet** revient à tout l’arbre. Le choix est gardé pour votre prochaine visite.
+Les trois vues (Liste, Arbre, Frise) montrent alors seulement cette partie ; un bandeau la rappelle. Le bandeau propose **Sélection**, **Branches voisines** (ajoute les branches sœurs le long du chemin) et **Tout l’arbre** (la branche reste sélectionnée) ; **✕** enlève la limite. Le choix est gardé pour votre prochaine visite.
 
 ## Chronogramme
 L’arbre à angles droits sur l’axe du temps (années du calendrier). Chaque point de ramification est placé à l’**ancêtre commun (TMRCA)** de sa branche : la longueur horizontale d’une branche est donc une durée. La bande pâle est l’intervalle de confiance à 95 % ; le pointillé prolonge les lignées jusqu’à aujourd’hui. **+ / −** déplie une branche, comme dans la liste.

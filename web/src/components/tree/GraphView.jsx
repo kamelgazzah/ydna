@@ -382,7 +382,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   return (
     <div className="viz-wrap">
       <div className="viz-tools">
-        <div className="seg" role="group" aria-label={tt("Orientation")}>
+        <div className="seg orient-seg" role="group" aria-label={tt("Orientation")}>
           <button className={orient === "h" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("h")}>⟷ {tt("Horizontal")}</button>
           <button className={orient === "v" ? "seg-btn active" : "seg-btn"} onClick={() => setOrient("v")}>↕ {tt("Vertical")}</button>
         </div>

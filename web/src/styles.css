@@ -85,8 +85,8 @@ h1, h2 { font-family: var(--serif); font-weight: 700; line-height: 1.15; margin:
 .auth-wrap { display: grid; place-items: center; padding: 3rem 1.25rem; }
 .auth-card { width: min(420px, 100%); text-align: center; }
 .auth-card h1 { font-size: 1.9rem; }
-.form { display: grid; gap: .9rem; text-align: start; margin-top: 1rem; }
-.form label { display: grid; gap: .35rem; font-size: .85rem; color: var(--muted); }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; text-align: start; margin-top: 1rem; }
+.form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; font-size: .85rem; color: var(--muted); }
 .form input { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 10px; padding: .75rem .9rem; color: var(--text); font: 1rem var(--font); }
 .form input:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
 .hint { margin: -.4rem 0 0; font-size: .8rem; color: var(--muted); }
@@ -122,6 +122,7 @@ h1, h2 { font-family: var(--serif); font-weight: 700; line-height: 1.15; margin:
 .error .detail, .success .detail { display: block; margin-top: .4rem; font-size: .78rem; opacity: .8; word-break: break-word; }
 .form textarea, .form select { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 10px; padding: .75rem .9rem; color: var(--text); font: 1rem var(--font); resize: vertical; }
 .form select option { background: var(--ink-2); }
+.form input, .form select, .form textarea { min-width: 0; max-width: 100%; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
 .row3 { display: grid; grid-template-columns: 2fr 1.4fr 1fr; gap: .9rem; }
 .actions { display: flex; gap: .7rem; }
@@ -845,13 +846,15 @@ button.ph-tog:hover { color: var(--text); }
 .yf-list { grid-template-columns: minmax(0, 1fr); max-height: 22rem; }
 .yf-info summary { cursor: pointer; font-size: .9rem; }
 .yf-info ul, .yf-info p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
+.yf-source { border-inline-start: 3px solid var(--teal); padding: .35rem .7rem; background: rgba(18,165,148,.06); border-radius: 8px; }
+.yf-source p { margin: .15rem 0; }
 .yf-confirm ul { margin: .2rem 0; }
 .ph-hist-comment { margin: .1rem 0 .3rem; padding-inline-start: 1rem; font-style: italic; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .ph-checks { grid-template-columns: minmax(0, 1fr); max-height: 50vh; } .ph-split .actions .btn { flex: 1; } }
 
 /* V0.6.10 — roles in haplogroup trees */
 .row4 { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: .9rem; }
-@media (max-width: 700px) { .row4 { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .row4 { grid-template-columns: minmax(0, 1fr); } }
 .phylo-roles { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); }
 .phylo-roles h4 { margin: 0 0 .3rem; }
 .phylo-role-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }

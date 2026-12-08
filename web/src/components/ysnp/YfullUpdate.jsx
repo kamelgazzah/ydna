@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../help/Help.jsx";
 import { api } from "../../lib/api.js";
+import { locale } from "../../i18n/index.js";
 
 // V0.6.21 — controlled update of a Y-SNP tree from YFull (admin): whole tree, or one branch (YFull address or name;
 // on a branch card the branch is given). 1. Compare → list of changes with a box each (new branches and new SNPs
@@ -107,8 +108,16 @@ export default function YfullUpdate({ treeId, root, branch, onDone, onClose }) {
       {done && !d && <p className="success" role="status">{done}</p>}
 
       {d && <>
-        <p className="small">{t("Partie mise à jour")} : <bdi dir="ltr"><strong>{d.scope}</strong></bdi> · YFull <bdi dir="ltr">v{d.current || "?"} → v{d.version}</bdi>{" "}
+        <p className="small">{t("Partie mise à jour")} : <bdi dir="ltr"><strong>{d.scope}</strong></bdi>{" "}
           <a className="link" href={d.url} target="_blank" rel="noopener noreferrer">{t("voir sur YFull")} ↗</a></p>
+        <div className="yf-source small">
+          <p>{d.published
+            ? t("Source : version ouverte de YFull sur GitHub, v{{v}} (publiée le {{date}}).", { v: d.version, date: new Date(d.published).toLocaleDateString(locale()) })
+            : t("Source : version ouverte de YFull sur GitHub, v{{v}}.", { v: d.version })}
+            {d.current && <> {t("Version de cet arbre : v{{v}}.", { v: d.current })}</>}{" "}
+            <a className="link" href={d.repo} target="_blank" rel="noopener noreferrer">{t("dépôt GitHub")} ↗</a></p>
+          <p className="muted">{t("Le site yfull.com peut afficher une version plus récente : elle sera proposée ici dès que YFull la publiera sur GitHub, en général quelques semaines plus tard.")}</p>
+        </div>
         {d.changes.length === 0 && <p className="success">{t("Rien de nouveau : cette partie de l’arbre est à jour.")}</p>}
         {SECTIONS.map(([kind, label]) => {
           const list = d.changes.filter(c => c.kind === kind);

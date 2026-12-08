@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.22] — 2026-12-08
+
+### Modifié
+- **Mise à jour depuis YFull : source plus claire** — le panneau n’affiche plus « v14.06.0 → v14.06.0 » mais la source : « version ouverte de YFull sur GitHub, v14.06.0 (publiée le 22/09/2026) », la version de l’arbre et un lien vers le dépôt GitHub, avec cette précision : le site yfull.com peut afficher une version plus récente, proposée ici dès que YFull la publie sur GitHub (en général quelques semaines plus tard). Date lue une fois par version sur GitHub ; si GitHub ne répond pas, la version s’affiche sans date.
+
+### Corrigé
+- Sur téléphone, les pages Administration → Phylogénie et Arbres étaient plus larges que l’écran (le navigateur réduisait tout) : les formulaires et leurs listes déroulantes ne dépassent plus la largeur de l’écran.
+
 ## [0.6.21] — 2026-12-08
 
 ### Ajouté

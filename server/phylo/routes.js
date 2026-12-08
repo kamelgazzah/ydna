@@ -4,7 +4,7 @@ import { requireUser, requireAdmin } from "../roles.js";
 import { parseExtract, analyse, commitImport, yfullUrl } from "./importer.js";
 import { diffUpdate, applyUpdate } from "./updater.js";
 import { config } from "../config.js";
-import { YFULL_RAW, extractSubtree } from "./yfull-extract.js";
+import { YFULL_RAW, YFULL_REPO, extractSubtree } from "./yfull-extract.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -570,6 +570,22 @@ async function yfullExtract(rootId, reuse) {
   return entry;
 }
 
+// V0.6.21: date at which YFull published this version on GitHub (last commit of current_version.txt), shown in the
+// update panel: yfull.com often shows a newer version, published on GitHub some weeks later. One call per version
+// (GitHub allows 60 calls an hour without a key); null when GitHub does not answer.
+const yfullDates = new Map();          // version → ISO date | null
+async function yfullPublished(version) {
+  if (yfullDates.has(version)) return yfullDates.get(version);
+  let date = null;
+  try {
+    const r = await fetch("https://api.github.com/repos/YFullTeam/YTree/commits?path=current_version.txt&per_page=1",
+      { signal: AbortSignal.timeout(8_000), headers: { "user-agent": "ydna-app", accept: "application/vnd.github+json" } });
+    if (r.ok) { const d = (await r.json())?.[0]?.commit; date = d?.committer?.date || d?.author?.date || null; }
+  } catch { /* no date shown */ }
+  if (date) yfullDates.set(version, date);
+  return date;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // V0.6.21 — controlled update of an existing tree from YFull (see updater.js): whole tree, or one branch given by
 // its YFull address (https://www.yfull.com/tree/J-FT388093/) or its name. Preview first (list of changes, conflicts,
@@ -602,7 +618,7 @@ phyloAdmin.post("/admin/phylo/trees/:id/yfull-update", async (req, res) => {
     if (parsed.errors.length) return res.status(400).json({ error: "Extrait YFull refusé", errors: parsed.errors.slice(0, 30) });
     if (!commit) {
       const diff = await diffUpdate(pool, tree, parsed, scope);
-      return res.json({ scope, version, current: tree.source_version, url: yfullUrl(scope), ...diff });
+      return res.json({ scope, version, published: await yfullPublished(version), repo: YFULL_REPO, current: tree.source_version, url: yfullUrl(scope), ...diff });
     }
     const db = await pool.connect();
     try {

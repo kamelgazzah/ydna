@@ -845,6 +845,11 @@ button.ph-tog:hover { color: var(--text); }
 .ph-check:has(input:checked) { border-color: #ffd27a; background: rgba(255,200,90,.1); }
 .ph-split-sum { padding: .5rem .7rem; border-radius: 10px; background: rgba(127,127,127,.1); }
 .ph-split-sum p { margin: .2rem 0; overflow-wrap: anywhere; }
+.ph-follow { margin-top: .5rem; padding: .5rem .7rem; border-radius: 10px; background: rgba(127,127,127,.1); overflow-wrap: anywhere; }
+.ph-follow p, .ph-follow li { margin: .15rem 0; }
+.ph-snp-paste { margin: .3rem 0 .5rem; }
+.ph-snp-paste textarea { width: 100%; max-width: 100%; box-sizing: border-box; font-family: inherit; }
+.ph-snp-paste .actions { margin-top: .3rem; align-items: center; }
 .ph-insert-sum { margin: .3rem 0; text-align: left; overflow-wrap: anywhere; }
 .ph-insert-sum li { margin: .1rem 0; }
 .ph-insert-sum li + li { padding-left: 1rem; }

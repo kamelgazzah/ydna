@@ -5,7 +5,7 @@ audience: admin
 page: admin
 order: 32
 keywords: site public | site statique | github pages | dna | liens | ressources | j-l192 | ajouter un lien | fiche | rubrique | article | medium | publier | publication | aperçu | masquer | archiver | doublon | lien mort | vérifier les liens | nouveautés | traduction | langues | jeton | token | github_dna_token | recherche | rechercher | recherche du site | moteur de recherche | loupe | index | indexation | indexer | search index | github action | action github | google | référencement | search console | sitemap
-questions: Comment ajouter un lien sur le site public ? | Comment publier les changements du site public ? | Comment retirer un lien du site public ? | Comment fonctionne la recherche du site public ? | Pourquoi la recherche du site ne trouve-t-elle pas un ajout récent ? | Comment le site est-il indexé par Google ?
+questions: Comment ajouter un lien sur le site public ? | Comment publier les changements du site public ? | Comment retirer un lien du site public ? | Comment fonctionne la recherche du site public ? | Pourquoi la recherche du site ne trouve-t-elle pas un ajout récent ? | Comment le site est-il indexé par Google ? | Comment importer les nouvelles pages du dépôt dna ?
 ---
 
 ## Ajouter une fiche

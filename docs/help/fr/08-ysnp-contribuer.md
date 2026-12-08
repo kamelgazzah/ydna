@@ -22,22 +22,26 @@ L’administrateur donne à chaque compte un rôle par arbre Y-SNP : **Lecteur**
 **+ Ajouter des SNP** sur n’importe quelle branche. Les SNP ajoutés à la main portent la marque « main » et se retirent par ✕ ; ceux de YFull ne se retirent pas.
 
 ## Découper une branche (créer une sous-branche avec ses SNP)
-**⑂ Créer une sous-branche** (branche ayant au moins 2 SNP) crée une nouvelle branche juste en dessous, en 4 étapes :
-1. cochez les **SNP** qui passent à la nouvelle sous-branche — la branche en garde au moins un ;
+**⑂ Créer une sous-branche** (branche ayant au moins 2 SNP) crée une nouvelle branche juste en dessous, en 5 étapes :
+1. cochez les **SNP** qui passent à la nouvelle sous-branche, ou collez-en la liste (séparés par , ou ; — alias acceptés) puis **Cocher ces SNP** — la branche en garde au moins un ;
 2. facultatif : cochez les **sous-branches** qui passent dessous ;
 3. choisissez le SNP qui donne le **nom** (préfixe de la branche + SNP, ex. J-FT389519 ; un nom déjà pris est grisé) ;
-4. écrivez un **commentaire** obligatoire (pourquoi, quelle source), vérifiez le récapitulatif, puis **Créer**.
+4. vérifiez les **âges** proposés (voir ci-dessous) ;
+5. écrivez un **commentaire** obligatoire (pourquoi, quelle source), vérifiez le récapitulatif, puis **Créer**.
 
 Le découpage est inscrit, daté et signé, dans l’**Historique** des deux branches. Il est conservé lors des imports YFull ; si YFull déplace lui-même un de ces SNP, la version YFull l’emporte. Sur la branche créée, **Annuler ce découpage** (avec commentaire) remet SNP et sous-branches à leur place et supprime la branche.
 
 ## Insérer une branche parente (entre une branche et sa parente)
-Exemple : J-B1 est sous J-B0 ; vous voulez une nouvelle branche entre les deux, qui prend certains SNP de J-B1. Sur la fiche de J-B1, **⤒ Insérer une branche parente** (branche qui n’est ni la racine ni un paragroupe, avec au moins 2 SNP), en 4 étapes :
-1. cochez les **SNP** de J-B1 qui passent à la nouvelle branche — J-B1 en garde au moins un ;
+Exemple : J-B1 est sous J-B0 ; vous voulez une nouvelle branche entre les deux, qui prend certains SNP de J-B1. Sur la fiche de J-B1, **⤒ Insérer une branche parente** (branche qui n’est ni la racine ni un paragroupe, avec au moins 2 SNP), en 5 étapes :
+1. cochez les **SNP** de J-B1 qui passent à la nouvelle branche, ou collez-en la liste (séparés par , ou ;) — J-B1 en garde au moins un ;
 2. facultatif : cochez des **branches sœurs** (autres sous-branches de J-B0) qui passent elles aussi sous la nouvelle branche ;
 3. choisissez le SNP qui donne le **nom** (un nom déjà pris est grisé) ;
-4. écrivez un **commentaire** obligatoire, vérifiez le récapitulatif (J-B0 → nouvelle branche → J-B1 et les sœurs choisies), puis **Insérer**.
+4. vérifiez les **âges** proposés ;
+5. écrivez un **commentaire** obligatoire, vérifiez le récapitulatif (J-B0 → nouvelle branche → J-B1 et les sœurs choisies), puis **Insérer**.
 
 L’insertion est inscrite, datée et signée, dans l’**Historique** de la nouvelle branche, de J-B0, de J-B1 et de chaque sœur déplacée. Elle est conservée lors des imports YFull, comme un découpage. Sur la nouvelle branche, **Annuler cette insertion** (avec commentaire) rend ses SNP à J-B1, remet ses sous-branches sous J-B0 et la supprime ; c’est refusé si J-B1 n’est plus dessous.
+
+**Âges proposés** (découpage et insertion) : YFull date une branche par les SNP accumulés entre sa formation et son TMRCA, à un rythme supposé régulier. Prendre k SNP sur n coupe donc cette durée dans la même proportion. Insertion : la nouvelle branche se forme quand J-B1 se formait, et son TMRCA ≈ formation de J-B1 − k/n × (formation − TMRCA de J-B1). Exemple : J-B1 formée il y a 5 900 ans, TMRCA 1 600 ans, 53 SNP, 2 pris → TMRCA ≈ 5 750 ans. Découpage : la nouvelle sous-branche se forme après les SNP que garde la branche et garde son TMRCA. Valeurs arrondies à 50 ans, avec min et max, modifiables ; un avertissement signale un âge impossible (TMRCA plus récent qu’une branche placée dessous…). Les âges qui changent logiquement sont listés : une branche YFull garde ceux de YFull (YFull les rétablit) ; une branche ajoutée à la main est mise à jour si la case reste cochée, et l’annulation lui rend ses anciens âges.
 
 ## Notes
 **Ajouter des notes** / **Modifier les notes** sur la fiche : sources, remarques, histoire de la branche.

@@ -22,22 +22,26 @@ The administrator gives each account a role per Y-SNP tree: a **Reader** views, 
 **+ Add SNPs** on any branch. SNPs added by hand are marked « manual » and are removed with ✕; YFull's cannot be removed.
 
 ## Split a branch (create a sub-branch with some of its SNPs)
-**⑂ Split off a sub-branch** (on a branch with at least 2 SNPs) creates a new branch directly below, in 4 steps:
-1. tick the **SNPs** that move to the new sub-branch — the branch keeps at least one;
+**⑂ Split off a sub-branch** (on a branch with at least 2 SNPs) creates a new branch directly below, in 5 steps:
+1. tick the **SNPs** that move to the new sub-branch, or paste their list (separated by , or ; — aliases accepted) then **Tick these SNPs** — the branch keeps at least one;
 2. optional: tick the **sub-branches** that move under it;
 3. choose the SNP that gives the **name** (the branch's prefix + the SNP, e.g. J-FT389519; a name already taken is greyed out);
-4. write a required **comment** (why, which source), check the summary, then **Create**.
+4. check the proposed **ages** (see below);
+5. write a required **comment** (why, which source), check the summary, then **Create**.
 
 The split is recorded, dated and signed, in the **History** of both branches. YFull imports keep it; if YFull itself moves one of these SNPs, the YFull version wins. On the new branch, **Undo this split** (with a comment) puts the SNPs and sub-branches back and deletes the branch.
 
 ## Insert a parent branch (between a branch and its parent)
-Example: J-B1 is under J-B0; you want a new branch between them that takes some of J-B1's SNPs. On the card of J-B1, **⤒ Insert a parent branch** (a branch that is neither the root nor a paragroup, with at least 2 SNPs), in 4 steps:
-1. tick the **SNPs** of J-B1 that move to the new branch — J-B1 keeps at least one;
+Example: J-B1 is under J-B0; you want a new branch between them that takes some of J-B1's SNPs. On the card of J-B1, **⤒ Insert a parent branch** (a branch that is neither the root nor a paragroup, with at least 2 SNPs), in 5 steps:
+1. tick the **SNPs** of J-B1 that move to the new branch, or paste their list (separated by , or ;) — J-B1 keeps at least one;
 2. optional: tick **sister branches** (other sub-branches of J-B0) that also move under the new branch;
 3. choose the SNP that gives the **name** (a name already taken is greyed out);
-4. write a required **comment**, check the summary (J-B0 → new branch → J-B1 and the chosen sisters), then **Insert**.
+4. check the proposed **ages**;
+5. write a required **comment**, check the summary (J-B0 → new branch → J-B1 and the chosen sisters), then **Insert**.
 
 The insertion is recorded, dated and signed, in the **History** of the new branch, of J-B0, of J-B1 and of each moved sister. YFull imports keep it, as for a split. On the new branch, **Undo this insertion** (with a comment) gives its SNPs back to J-B1, puts its sub-branches back under J-B0 and deletes it; this is refused if J-B1 is no longer under it.
+
+**Proposed ages** (split and insertion): YFull dates a branch by the SNPs gathered between its formation and its TMRCA, at a rate assumed regular. Taking k of n SNPs therefore cuts that duration in the same proportion. Insertion: the new branch forms when J-B1 formed, and its TMRCA ≈ formation of J-B1 − k/n × (formation − TMRCA of J-B1). Example: J-B1 formed 5,900 years ago, TMRCA 1,600 years, 53 SNPs, 2 taken → TMRCA ≈ 5,750 years. Split: the new sub-branch forms after the SNPs the branch keeps and keeps its TMRCA. Values rounded to 50 years, with min and max, editable; a warning flags an impossible age (TMRCA more recent than a branch placed under it…). The ages that logically change are listed: a YFull branch keeps YFull's (YFull restores them); a branch added by hand is updated if the box stays ticked, and the undo gives its previous ages back.
 
 ## Notes
 **Add notes** / **Edit notes** on the card: sources, remarks, history of the branch.

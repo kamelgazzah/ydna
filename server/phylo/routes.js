@@ -359,6 +359,37 @@ const cleanComment = v => {
 };
 const ids = v => [...new Set((Array.isArray(v) ? v : []).map(Number).filter(Number.isInteger))];
 
+// V0.7.8 — ages of a split or an insertion. The screen proposes the new branch's ages (SNPs assumed regular in time
+// on the cut interval); the values sent are checked and stored. With followManual, branches ADDED BY HAND whose ages
+// logically follow the new branch get them (source branches keep YFull's ages, imports would bring them back);
+// their previous values are logged (agesBefore) and given back by an undo.
+const FORMED = ["formed", "formedLow", "formedHigh"], TMRCA = ["tmrca", "tmrcaLow", "tmrcaHigh"];
+function newAges(body) {
+  const a = parseAges(body && typeof body === "object" ? body : {});
+  if (a.formed != null && a.tmrca != null && a.formed < a.tmrca) throw new Bad(400, "La formation doit être plus ancienne (nombre plus grand) que le TMRCA");
+  return a;
+}
+const ageVals = (a, keys) => keys.map(k => a[k] ?? null);
+/** sets the columns `keys` of each node to `vals`; returns { name: previous values } */
+async function followAges(db, nodes, keys, vals, email) {
+  const before = {};
+  for (const k of nodes) {
+    before[k.name] = Object.fromEntries(keys.map(x => [x, k[AGE_COL[x]] ?? null]));
+    await db.query(`UPDATE phylo.node SET ${keys.map((x, i) => `${AGE_COL[x]} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${keys.length + 2} WHERE id = $1`,
+                   [k.id, ...vals, email]);
+  }
+  return before;
+}
+/** gives back the ages logged by followAges (manual branches still in the tree) */
+async function restoreAges(db, treeId, agesBefore, email) {
+  for (const [name, vals] of Object.entries(agesBefore || {})) {
+    const keys = Object.keys(vals).filter(k => AGE_COL[k]);
+    if (!keys.length) continue;
+    await db.query(`UPDATE phylo.node SET ${keys.map((x, i) => `${AGE_COL[x]} = $${i + 3}`).join(", ")}, updated_at = now(), updated_by = $${keys.length + 3}
+                    WHERE tree_id = $1 AND name = $2 AND manual`, [treeId, name, ...keys.map(k => vals[k]), email]);
+  }
+}
+
 /** POST /api/phylo/nodes/:id/split { snpIds, childIds, nameSnpId, comment } */
 phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
   const p = await getNode(db, req.params.id), b = req.body || {};
@@ -372,12 +403,14 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
   if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
   const name = cleanName(prefixOf(p.name) + named.name);
   await nameClash(db, p.tree_id, name);
-  const kids = (await db.query(`SELECT id, name, manual, manual_parent FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [p.id])).rows;
+  const kids = (await db.query(`SELECT * FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [p.id])).rows;
   const childIds = ids(b.childIds), movedKids = kids.filter(k => childIds.includes(k.id));
   if (movedKids.length !== childIds.length) throw new Bad(400, "Sous-branche introuvable sous cette branche");
+  const ages = newAges(b.ages);
 
-  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, split, in_source, updated_by)
-                             VALUES ($1, $2, $3, true, true, true, $4) RETURNING id`, [p.tree_id, name, p.id, req.user.email])).rows[0];
+  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, split, in_source, updated_by, ${AGES.map(k => AGE_COL[k]).join(", ")})
+                             VALUES ($1, $2, $3, true, true, true, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+                            [p.tree_id, name, p.id, req.user.email, ...ageVals(ages, AGES)])).rows[0];
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
   // source SNPs: remember where the source puts them (a SNP moved twice keeps its first source branch)
   for (const s of moved.filter(x => !x.manual))
@@ -387,8 +420,15 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
     await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
                    [movedKids.map(k => k.id), n.id, req.user.email]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  // the parent's TMRCA and the formation of its other sub-branches become the new branch's formation
+  let agesBefore = {};
+  if (b.followManual && ages.formed != null) {
+    const v = ageVals(ages, FORMED);
+    if (p.manual) agesBefore = await followAges(db, [p], TMRCA, v, req.user.email);
+    Object.assign(agesBefore, await followAges(db, kids.filter(k => k.manual && !k.is_paragroup && !childIds.includes(k.id)), FORMED, v, req.user.email));
+  }
   const changes = { name, parent: p.name, snps: moved.map(s => s.name), children: movedKids.map(k => k.name),
-                    childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), comment };
+                    childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), ages, agesBefore, comment };
   await log(db, p.tree_id, n.id, "node-split", { ...changes, role: "new" }, req.user.email);
   await log(db, p.tree_id, p.id, "node-split", { ...changes, role: "parent" }, req.user.email);
   res.status(201);
@@ -417,7 +457,8 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
-  const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes,
+  await restoreAges(db, n.tree_id, before?.agesBefore, req.user.email);
+  const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes, agesRestored: before?.agesBefore || {},
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
@@ -449,14 +490,16 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
   const name = cleanName(prefixOf(c.name) + named.name);
   await nameClash(db, c.tree_id, name);
-  const sisters = (await db.query(`SELECT id, name, manual, manual_parent FROM phylo.node
+  const sisters = (await db.query(`SELECT * FROM phylo.node
                                     WHERE parent_id = $1 AND id <> $2 AND NOT is_paragroup ORDER BY id`, [p.id, c.id])).rows;
   const siblingIds = ids(b.siblingIds), movedSis = sisters.filter(k => siblingIds.includes(k.id));
   if (movedSis.length !== siblingIds.length) throw new Bad(400, "Branche sœur introuvable sous la même branche parente (les paragroupes ne se déplacent pas)");
   const kids = [c, ...movedSis];
+  const ages = newAges(b.ages);
 
-  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, inserted, in_source, updated_by)
-                             VALUES ($1, $2, $3, true, true, true, $4) RETURNING id`, [c.tree_id, name, p.id, req.user.email])).rows[0];
+  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, inserted, in_source, updated_by, ${AGES.map(k => AGE_COL[k]).join(", ")})
+                             VALUES ($1, $2, $3, true, true, true, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+                            [c.tree_id, name, p.id, req.user.email, ...ageVals(ages, AGES)])).rows[0];
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
   for (const s of moved.filter(x => !x.manual))
     await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
@@ -464,8 +507,11 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
                  [kids.map(k => k.id), n.id, req.user.email]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  // the formation of the branches now under B2 becomes B2's TMRCA
+  const agesBefore = b.followManual && ages.tmrca != null
+    ? await followAges(db, kids.filter(k => k.manual), FORMED, ageVals(ages, TMRCA), req.user.email) : {};
   const changes = { name, parent: p.name, child: c.name, snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
-                    childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), comment };
+                    childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), ages, agesBefore, comment };
   await log(db, c.tree_id, n.id, "node-insert", { ...changes, role: "new" }, req.user.email);
   await log(db, c.tree_id, c.id, "node-insert", { ...changes, role: "child" }, req.user.email);
   await log(db, c.tree_id, p.id, "node-insert", { ...changes, role: "parent" }, req.user.email);
@@ -498,7 +544,8 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
-  const changes = { name: n.name, parent: p.name, child: c.name, snps, children: kids.map(k => k.name), notes: n.notes,
+  await restoreAges(db, n.tree_id, before.agesBefore, req.user.email);
+  const changes = { name: n.name, parent: p.name, child: c.name, agesRestored: before.agesBefore || {}, snps, children: kids.map(k => k.name), notes: n.notes,
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-uninsert", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-uninsert", changes, req.user.email);

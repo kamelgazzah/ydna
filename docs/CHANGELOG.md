@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.8] — 2026-12-08
+
+### Ajouté
+- **Arbres Y-SNP : coller une liste de SNP** — à la première étape de « ⤒ Insérer une branche parente » et de « ⑂ Créer une sous-branche », un champ accepte une liste de SNP séparés par des virgules, des points-virgules, des espaces ou des retours à la ligne ; **Cocher ces SNP** les coche d’un coup (nom ou alias, majuscules indifférentes), en plus de ceux déjà cochés ; les noms absents de la branche sont listés ; **Tout décocher** ; si tous les SNP sont cochés, un message le signale et « Suivant » reste bloqué.
+- **Âges proposés pour la nouvelle branche** (insertion et découpage) — nouvelle étape « Âges » : formation, TMRCA, min et max pré-remplis par une estimation (les SNP sont supposés réguliers dans le temps : prendre k SNP sur n coupe la durée entre formation et TMRCA dans la même proportion), arrondis à 50 ans, modifiables ; « Reprendre la proposition » ; avertissements si un âge est impossible (formation plus récente que le TMRCA, TMRCA plus récent qu’une branche placée dessous, formation plus ancienne que la branche au-dessus, intervalle incohérent, sœur sans âge). Les âges qui changent logiquement sont listés : une branche YFull garde ceux de YFull ; une branche ajoutée à la main est mise à jour (case cochée par défaut), et l’annulation lui rend ses anciens âges. Âges proposés, retenus et anciens inscrits au journal ; récapitulatif avec les âges.
+- Aide (3 langues) : liste collée, étape « Âges » et explication du calcul ; question « Comment importer les nouvelles pages du dépôt dna ? » (Site public).
+
+### Modifié
+- Une formation plus récente que le TMRCA est refusée par le serveur pour la nouvelle branche d’un découpage ou d’une insertion.
+
 ## [0.7.7] — 2026-12-08
 
 ### Ajouté

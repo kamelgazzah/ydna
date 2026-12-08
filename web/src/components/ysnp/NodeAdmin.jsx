@@ -115,6 +115,115 @@ function BranchForm({ parent, node, onCancel, onDone }) {
 const prefixOf = name => /^[^-]*-/.exec(name)?.[0] ?? "";
 const toggle = (set, id) => { const s = new Set(set); s.has(id) ? s.delete(id) : s.add(id); return s; };
 
+// V0.7.8 — tick SNPs from a pasted list ("A, B; C", spaces and new lines too), by name or alias, case ignored;
+// adds to the ticked ones; names not on the branch are listed and ignored.
+const parseSnpList = text => [...new Set(String(text || "").split(/[\s,;]+/).map(x => x.trim()).filter(Boolean))];
+function matchSnpList(snps, text) {
+  const by = new Map();
+  for (const s of snps) for (const n of [s.name, ...(s.aliases || [])]) by.set(n.toUpperCase(), s.id);
+  const ids = new Set(), missing = [];
+  for (const w of parseSnpList(text)) { const id = by.get(w.toUpperCase()); id ? ids.add(id) : missing.push(w); }
+  return { ids, missing };
+}
+
+function SnpPicker({ node, snps, setSnps }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState("");
+  const [res, setRes] = useState(null);
+  const apply = () => {
+    const { ids, missing } = matchSnpList(node.snps, list);
+    const next = new Set([...snps, ...ids]);
+    setSnps(next); setRes({ added: [...ids].filter(id => !snps.has(id)).length, found: ids.size, missing });
+    if (!missing.length) setList("");
+  };
+  return <>
+    <div className="ph-snp-paste">
+      <label className="small">{t("Ou collez une liste de SNP (séparés par , ou ;)")}
+        <textarea rows={2} dir="ltr" value={list} onChange={e => { setList(e.target.value); setRes(null); }}
+                  placeholder="FT185296, Y185239; Z33969" spellCheck={false} autoComplete="off" /></label>
+      <div className="actions">
+        <button type="button" className="btn btn-ghost btn-sm" disabled={!parseSnpList(list).length} onClick={apply}>{t("Cocher ces SNP")}</button>
+        {snps.size > 0 && <button type="button" className="link-btn small" onClick={() => { setSnps(new Set()); setRes(null); }}>{t("Tout décocher")}</button>}
+      </div>
+      {res && <p className="small" role="status">{t("{{n}} SNP reconnu(s), {{k}} nouvellement coché(s).", { n: res.found, k: res.added })}</p>}
+      {res?.missing.length > 0 && <p className="warn small" role="status">{t("Introuvables sur {{name}} :", { name: node.name })} <bdi dir="ltr">{res.missing.join(", ")}</bdi></p>}
+    </div>
+    <div className="ph-checks" dir="ltr">{node.snps.map(s => (
+      <label key={s.id} className="ph-check"><input type="checkbox" checked={snps.has(s.id)} onChange={() => setSnps(toggle(snps, s.id))} />
+        <span>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</span></label>))}</div>
+    <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
+    {node.snps.length > 0 && snps.size === node.snps.length && <p className="error small">{t("Tous les SNP sont cochés : {{name}} doit en garder au moins un.", { name: node.name })}</p>}
+  </>;
+}
+
+// V0.7.8 — ages proposed for the branch created by a split or an insertion. YFull dates a branch by the SNPs on the
+// line between its formation and its TMRCA, at a regular rate: cutting k of n SNPs off that line cuts its duration
+// in the same proportion. Values rounded to 50 years, per pair (value, min, max); editable.
+const PAIRS = [["formed", "tmrca"], ["formedLow", "tmrcaLow"], ["formedHigh", "tmrcaHigh"]];
+const R50 = v => Math.round(v / 50) * 50;
+const known = v => v != null && v !== "" && Number.isFinite(Number(v));
+/** the date reached after a fraction f of the line formed → tmrca of n, per pair */
+const cutAt = (n, f) => PAIRS.map(([fk, tk]) => (known(n[fk]) && known(n[tk]) ? R50(n[fk] - f * (n[fk] - n[tk])) : null));
+const strAges = a => (a ? Object.fromEntries(AGES.map(([k]) => [k, a[k] == null ? "" : String(a[k])])) : agesOf(null));
+const hasAny = a => Boolean(a) && AGES.some(([k]) => a[k] != null);
+const numA = v => (v === "" || v == null ? null : Number(v));
+const badOrder = a => numA(a.formed) != null && numA(a.tmrca) != null && numA(a.formed) < numA(a.tmrca);
+/** insertion: B2 starts where B1 started; its TMRCA is k/n down B1's line */
+function proposeInsert(b1, k) {
+  const n = b1.snps.length, cut = cutAt(b1, k / n);
+  const a = { formed: b1.formed ?? null, formedLow: b1.formedLow ?? null, formedHigh: b1.formedHigh ?? null, tmrca: cut[0], tmrcaLow: cut[1], tmrcaHigh: cut[2] };
+  return hasAny(a) ? a : null;
+}
+/** split: the parent keeps the first n-k SNPs of its line; the new sub-branch starts there and ends at the old TMRCA */
+function proposeSplit(p, k) {
+  const n = p.snps.length, cut = cutAt(p, (n - k) / n);
+  const a = { formed: cut[0], formedLow: cut[1], formedHigh: cut[2], tmrca: p.tmrca ?? null, tmrcaLow: p.tmrcaLow ?? null, tmrcaHigh: p.tmrcaHigh ?? null };
+  return hasAny(a) ? a : null;
+}
+
+function AgesStep({ name, ages, setAges, proposal, warnings, follows, follow, setFollow }) {
+  const { t } = useTranslation();
+  const nf = v => (known(v) ? Number(v).toLocaleString(locale()) : "—");
+  const manual = follows.filter(f => f.manual);
+  return <>
+    {proposal
+      ? <p className="small">{t("Âges proposés pour {{name}} : estimation (les SNP sont supposés réguliers dans le temps), en années avant le présent. Modifiez-les ou videz-les.", { name })}</p>
+      : <p className="muted small">{t("Aucun âge connu sur la branche d’origine : pas de proposition ; les âges de {{name}} sont facultatifs.", { name })}</p>}
+    <AgeFields v={ages} set={setAges} />
+    {proposal && <button type="button" className="link-btn small" onClick={() => setAges(strAges(proposal))}>{t("Reprendre la proposition")}</button>}
+    {warnings.map(w => <p key={w} className="warn small">{w}</p>)}
+    {follows.length > 0 && <div className="ph-follow small">
+      <p>{t("Âges qui changent logiquement :")}</p>
+      <ul className="plain">{follows.map(f => (
+        <li key={f.name + f.label}><bdi dir="ltr"><strong>{f.name}</strong></bdi> — {t(f.label)} : {nf(f.from)} → ≈ {nf(f.to)}
+          {!f.manual && <span className="muted"> ({t("branche YFull : elle garde la valeur de YFull")})</span>}</li>))}</ul>
+      {manual.length > 0 && <label className="ph-check"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />
+        <span>{t("Mettre à jour les branches ajoutées à la main ({{n}})", { n: manual.length })}</span></label>}
+    </div>}
+  </>;
+}
+
+function AgesSummary({ ages }) {
+  const { t } = useTranslation();
+  const a = Object.fromEntries(AGES.map(([k]) => [k, numA(ages[k])]));
+  const one = (v, lo, hi) => (v == null ? "—" : `${v.toLocaleString(locale())}${lo != null || hi != null ? ` (${lo ?? "?"}–${hi ?? "?"})` : ""}`);
+  if (!AGES.some(([k]) => a[k] != null)) return <p className="muted">{t("Sans âge.")}</p>;
+  return <p className="muted">{t("Formation")} {one(a.formed, a.formedLow, a.formedHigh)} · TMRCA {one(a.tmrca, a.tmrcaLow, a.tmrcaHigh)}</p>;
+}
+
+/** warnings shared by both forms: order of the new branch's own ages, and against the branches around it */
+function ageWarnings(t, ages, { olderThan = [], youngerThan = [] }) {
+  const a = Object.fromEntries(AGES.map(([k]) => [k, numA(ages[k])])), w = [];
+  if (a.formed != null && a.tmrca != null && a.formed < a.tmrca) w.push(t("La formation doit être plus ancienne (nombre plus grand) que le TMRCA."));
+  for (const [k, lo, hi] of [["formed", "formedLow", "formedHigh"], ["tmrca", "tmrcaLow", "tmrcaHigh"]])
+    if (a[k] != null && ((a[lo] != null && a[lo] > a[k]) || (a[hi] != null && a[hi] < a[k]))) w.push(t("Intervalle incohérent : le minimum doit être plus petit et le maximum plus grand que la valeur."));
+  for (const o of olderThan) if (a.tmrca != null && known(o.tmrca) && a.tmrca < Number(o.tmrca))
+    w.push(t("Le TMRCA de la nouvelle branche ({{a}}) est plus récent que celui de {{name}} ({{b}}) qui sera dessous : impossible.", { a: a.tmrca, name: o.name, b: o.tmrca }));
+  for (const o of youngerThan) if (a.formed != null && known(o.formed) && a.formed > Number(o.formed))
+    w.push(t("La formation de la nouvelle branche ({{a}}) est plus ancienne que celle de {{name}} ({{b}}) qui est au-dessus : impossible.", { a: a.formed, name: o.name, b: o.formed }));
+  return [...new Set(w)];
+}
+
 function SplitForm({ node, tree, onCancel, onDone }) {
   const { t } = useTranslation();
   const taken = useMemo(() => new Set([...tree.byId.values()].map(n => n.name.toUpperCase())), [tree]);
@@ -129,14 +238,24 @@ function SplitForm({ node, tree, onCancel, onDone }) {
   const chosen = node.snps.filter(s => snps.has(s.id));
   const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
   const name = named ? prefixOf(node.name) + named.name : "";
-  const steps = [t("SNP"), ...(node.children.length ? [t("Sous-branches")] : []), t("Nom"), t("Commentaire")];
-  const key = ["snps", ...(node.children.length ? ["kids"] : []), "name", "comment"][step];
-  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, kids: true, name: Boolean(named), comment: comment.trim().length >= 3 }[key];
+  const proposal = useMemo(() => (snps.size ? proposeSplit(node, snps.size) : null), [node, snps.size]);
+  const [ages, setAges] = useState(agesOf(null));
+  const [follow, setFollow] = useState(true);
+  useEffect(() => { setAges(strAges(proposal)); }, [proposal]);
+  // the parent's TMRCA and the formation of its other sub-branches become the new branch's formation
+  const staying = node.children.filter(c => !kids.has(c.id) && !c.paragroup);
+  const follows = [{ name: node.name, label: "TMRCA", from: node.tmrca, to: numA(ages.formed), manual: node.manual },
+                   ...staying.map(c => ({ name: c.name, label: "Formation", from: c.formed, to: numA(ages.formed), manual: c.manual }))]
+    .filter(f => f.to != null && Number(f.from) !== f.to);
+  const warnings = ageWarnings(t, ages, { olderThan: node.children.filter(c => kids.has(c.id)), youngerThan: [node] });
+  const steps = [t("SNP"), ...(node.children.length ? [t("Sous-branches")] : []), t("Nom"), t("Âges"), t("Commentaire")];
+  const key = ["snps", ...(node.children.length ? ["kids"] : []), "name", "ages", "comment"][step];
+  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, kids: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
     try {
       const d = await api(`/api/phylo/nodes/${node.id}/split`, { method: "POST",
-        body: { snpIds: [...snps], childIds: [...kids], nameSnpId: named.id, comment: comment.trim() } });
+        body: { snpIds: [...snps], childIds: [...kids], nameSnpId: named.id, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
       onDone(t("Sous-branche {{name}} créée.", { name: d.name }), d.id);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -148,10 +267,7 @@ function SplitForm({ node, tree, onCancel, onDone }) {
 
       {key === "snps" && <>
         <p className="small">{t("Cochez les SNP qui passent à la nouvelle sous-branche ({{name}} doit en garder au moins un).", { name: node.name })}</p>
-        <div className="ph-checks" dir="ltr">{node.snps.map(s => (
-          <label key={s.id} className="ph-check"><input type="checkbox" checked={snps.has(s.id)} onChange={() => setSnps(toggle(snps, s.id))} />
-            <span>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</span></label>))}</div>
-        <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
+        <SnpPicker node={node} snps={snps} setSnps={setSnps} />
       </>}
 
       {key === "kids" && <>
@@ -169,6 +285,8 @@ function SplitForm({ node, tree, onCancel, onDone }) {
         {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
       </>}
 
+      {key === "ages" && <AgesStep name={name} ages={ages} setAges={setAges} proposal={proposal} warnings={warnings} follows={follows} follow={follow} setFollow={setFollow} />}
+
       {key === "comment" && <>
         <label>{t("Commentaire (obligatoire) : pourquoi ce découpage, quelle source")}
           <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
@@ -176,6 +294,7 @@ function SplitForm({ node, tree, onCancel, onDone }) {
           <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP et {{k}} sous-branche(s).", { name, parent: node.name, n: snps.size, k: kids.size })}</p>
           <p dir="ltr" className="muted">{chosen.map(s => s.name).join(", ")}</p>
           {kids.size > 0 && <p dir="ltr" className="muted">↳ {node.children.filter(c => kids.has(c.id)).map(c => c.name).join(", ")}</p>}
+          <AgesSummary ages={ages} />
           <p className="muted">{t("Le changement est enregistré dans l’historique, daté et signé ; il est conservé lors des imports suivants.")}</p>
         </div>
       </>}
@@ -236,14 +355,24 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
   const chosen = node.snps.filter(s => snps.has(s.id));
   const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
   const name = named ? prefixOf(node.name) + named.name : "";
-  const steps = [t("SNP"), ...(sisters.length ? [t("Branches sœurs")] : []), t("Nom"), t("Commentaire")];
-  const key = ["snps", ...(sisters.length ? ["sis"] : []), "name", "comment"][step];
-  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named), comment: comment.trim().length >= 3 }[key];
+  const proposal = useMemo(() => (snps.size ? proposeInsert(node, snps.size) : null), [node, snps.size]);
+  const [ages, setAges] = useState(agesOf(null));
+  const [follow, setFollow] = useState(true);
+  useEffect(() => { setAges(strAges(proposal)); }, [proposal]);
+  // the formation of the branches now under the new one becomes its TMRCA
+  const under = [node, ...sisters.filter(c => sis.has(c.id))];
+  const follows = under.map(c => ({ name: c.name, label: "Formation", from: c.formed, to: numA(ages.tmrca), manual: c.manual }))
+    .filter(f => f.to != null && Number(f.from) !== f.to);
+  const warnings = [...ageWarnings(t, ages, { olderThan: under, youngerThan: parent ? [parent] : [] }),
+    ...sisters.filter(c => sis.has(c.id) && !known(c.tmrca) && !known(c.formed)).map(c => t("{{name}} n’a pas d’âge : vérifiez à la main.", { name: c.name }))];
+  const steps = [t("SNP"), ...(sisters.length ? [t("Branches sœurs")] : []), t("Nom"), t("Âges"), t("Commentaire")];
+  const key = ["snps", ...(sisters.length ? ["sis"] : []), "name", "ages", "comment"][step];
+  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
     try {
       const d = await api(`/api/phylo/nodes/${node.id}/insert-parent`, { method: "POST",
-        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, comment: comment.trim() } });
+        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
       onDone(t("Branche parente {{name}} insérée.", { name: d.name }), d.id);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -257,10 +386,7 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
 
       {key === "snps" && <>
         <p className="small">{t("Cochez les SNP qui passent à la nouvelle branche parente ({{name}} doit en garder au moins un).", { name: node.name })}</p>
-        <div className="ph-checks" dir="ltr">{node.snps.map(s => (
-          <label key={s.id} className="ph-check"><input type="checkbox" checked={snps.has(s.id)} onChange={() => setSnps(toggle(snps, s.id))} />
-            <span>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</span></label>))}</div>
-        <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
+        <SnpPicker node={node} snps={snps} setSnps={setSnps} />
       </>}
 
       {key === "sis" && <>
@@ -278,6 +404,8 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
         {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
       </>}
 
+      {key === "ages" && <AgesStep name={name} ages={ages} setAges={setAges} proposal={proposal} warnings={warnings} follows={follows} follow={follow} setFollow={setFollow} />}
+
       {key === "comment" && <>
         <label>{t("Commentaire (obligatoire) : pourquoi cette insertion, quelle source")}
           <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
@@ -290,6 +418,7 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
             <li className="ph-insert-l2">↳ <strong>{node.name}</strong> <span className="muted">[{few(kept)}]</span></li>
             {sisters.filter(c => sis.has(c.id)).map(c => <li key={c.id} className="ph-insert-l2">↳ {c.name}</li>)}
           </ul>
+          <AgesSummary ages={ages} />
           <p className="muted">{t("Le changement est enregistré dans l’historique, daté et signé ; il est conservé lors des imports suivants.")}</p>
         </div>
       </>}

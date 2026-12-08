@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.7.7**
+**Version actuelle : V0.7.8**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -58,7 +58,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.7.5 | Statistiques : ne pas compter ses propres visites | ✅ | Décidé le 2026-12-08 (« oui IP, oui appareil ») : carte « Mes adresses et cet appareil » — adresse IP publique de l’admin, liste d’adresses exclues (étiquette, suppression facultative des visites passées) : rien n’est enregistré depuis elles (site public et sa copie Google Sheets, SmartDNA, liens partagés) ; « Ne pas compter cet appareil » (navigateur, SmartDNA + site public `?notrack`) | V0.7.4 |
 | V0.7.6 | Arbres — bouton « Racine » | ✅ | Décidé le 2026-12-08 (« ok pour cet ordre ») : dans toutes les vues (arbres généalogiques et Y-SNP), un bouton remet l’arbre entier (annule « à partir de / jusqu’à »), n’affiche que la racine et ses enfants, et recentre ; on développe ensuite branche par branche | V0.7.5 |
 | V0.7.7 | Module Y-SNP — insérer une branche parente | ✅ | Décidé le 2026-12-08 (« oui, avec frères ») : sur la fiche de b1, « ⤒ Insérer une branche parente » crée b2 entre b0 et b1 ; b2 prend une partie des SNP de b1 (b1 en garde au moins un et toute son identité), d’autres sous-branches de b0 peuvent passer aussi sous b2 ; nom tiré d’un SNP, commentaire obligatoire, transaction unique ; conservé aux imports YFull (`snp_move`, parent manuel) ; « Annuler cette insertion » ; historique sur b2, b1, b0 et les frères | V0.7.6 |
-| V0.7.8 | Arbres — journal des modifications par arbre | ⬜ | Toutes les modifications d’un arbre généalogique ou Y-SNP (date, auteur, personne ou branche, avant → après), filtres période / auteur / type, clic vers la fiche ; visible par l’admin (et les contributeurs d’un arbre Y-SNP) ; colonne « arbre » ajoutée au journal généalogique | V0.7.7 |
+| V0.7.8 | Module Y-SNP — liste de SNP collée et âges proposés | ✅ | Décidé le 2026-12-08 (« oui, ok pour 0.7.8 », « oui, ok pour les âges dans la 0.7.8 ») : à l’étape SNP de l’insertion et du découpage, coller une liste (séparateurs , ; espace, alias acceptés) ; nouvelle étape « Âges » pré-remplie par une estimation proportionnelle au nombre de SNP pris, modifiable, avec avertissements ; branches manuelles mises à jour à la demande (annulation = anciens âges), branches YFull jamais modifiées | V0.7.7 |
+| V0.7.9 | Arbres — journal des modifications par arbre | ⬜ | Toutes les modifications d’un arbre généalogique ou Y-SNP (date, auteur, personne ou branche, avant → après), filtres période / auteur / type, clic vers la fiche ; visible par l’admin (et les contributeurs d’un arbre Y-SNP) ; colonne « arbre » ajoutée au journal généalogique | V0.7.8 |
 | V0.8.0 | Arbres — vues enregistrées | ⬜ | « Enregistrer cette vue » (comme un partage, mais pour soi) : vue, portée, branches ouvertes, zoom, options, sous un nom ; liste « Mes vues » (rouvrir, renommer, supprimer) ; chaque membre ses propres vues ; arbres généalogiques et Y-SNP | V0.7.8 |
 | V0.8.1 | Module Y-SNP — lot Y3 (suite) : échantillons (fictifs) | ⬜ | Saisie de base livrée en V0.6.9 (verrouillée) ; reste : code anonyme, coordonnées (latitude / longitude), visibilité, consentement, liste et filtres — voir lot Y3 ci-dessous | V0.6.9 |
 | V0.8.2 | Module Y-SNP — lot Y4 : carte | ⬜ | Voir lot Y4 ci-dessous | V0.8.1 |

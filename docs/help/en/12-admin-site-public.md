@@ -5,7 +5,7 @@ audience: admin
 page: admin
 order: 32
 keywords: public site | static site | github pages | dna | links | resources | j-l192 | add a link | entry | section | article | medium | publish | publication | preview | hide | archive | duplicate | dead link | check links | what's new | translation | languages | token | github_dna_token | search | site search | search engine | magnifier | index | indexing | search index | github action | google | seo | search console | sitemap
-questions: How do I add a link to the public site? | How do I publish the changes of the public site? | How do I remove a link from the public site? | How does the public site search work? | Why does the site search not find a recent addition? | How is the site indexed by Google?
+questions: How do I add a link to the public site? | How do I publish the changes of the public site? | How do I remove a link from the public site? | How does the public site search work? | Why does the site search not find a recent addition? | How is the site indexed by Google? | How do I import the new pages of the dna repository?
 ---
 
 ## Add an entry

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.23] — 2026-12-08
+
+### Ajouté
+- **Arbre Y-SNP : lien « histoire de la branche sur FTDNA Discover »** dans les sources de la fiche d’une branche, construit à partir du nom de la branche (`https://discover.familytreedna.com/y-dna/<nom>/story`) ; pas de lien pour un paragroupe (*). L’administrateur peut donner un **autre nom chez FTDNA** ou **masquer le lien** (branche inconnue de FTDNA), ou revenir au nom par défaut ; chaque changement est inscrit dans l’historique de la branche. SmartDNA ne lit jamais les pages FTDNA (leur robots.txt interdit `/resources/y-dna/`, aucune licence de réutilisation) : la page s’ouvre chez FamilyTreeDNA.
+
 ## [0.6.22] — 2026-12-08
 
 ### Modifié

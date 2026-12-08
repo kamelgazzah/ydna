@@ -846,6 +846,8 @@ button.ph-tog:hover { color: var(--text); }
 .yf-list { grid-template-columns: minmax(0, 1fr); max-height: 22rem; }
 .yf-info summary { cursor: pointer; font-size: .9rem; }
 .yf-info ul, .yf-info p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
+.ph-ftdna { margin: .4rem 0 .2rem; gap: .5rem; }
+.ph-ftdna label.check { display: flex; flex-direction: row; align-items: center; gap: .4rem; color: var(--text); }
 .yf-source { border-inline-start: 3px solid var(--teal); padding: .35rem .7rem; background: rgba(18,165,148,.06); border-radius: 8px; }
 .yf-source p { margin: .15rem 0; }
 .yf-confirm ul { margin: .2rem 0; }

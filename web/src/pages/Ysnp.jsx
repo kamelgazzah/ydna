@@ -400,12 +400,56 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
       <ul className="plain small">
         {node.manual && <li>{t("Ajoutée à la main par l’administrateur")}</li>}
         {yfull && <li>YFull YTree <bdi dir="ltr">v{yfull.version}</bdi> — <a className="link" href={yfull.url} target="_blank" rel="noopener noreferrer">{t("voir la branche sur YFull")} ↗</a></li>}
+        <FtdnaLink key={node.id} node={node} admin={admin} onReload={onReload} />
       </ul>
 
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
       {admin && <Samples node={node} enabled={samplesEnabled} onReload={onReload} />}
       {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
     </div>
+  );
+}
+
+// V0.6.23: link to the branch story on FTDNA Discover. Default: built from the branch name (none for a paragroup *);
+// the admin may give the FTDNA name or hide it (row node_source 'ftdna'). The app never reads FTDNA pages.
+const FTDNA = name => `https://discover.familytreedna.com/y-dna/${encodeURIComponent(name)}/story`;
+function FtdnaLink({ node, admin, onReload }) {
+  const { t } = useTranslation();
+  const row = node.sources.find(s => s.source === "ftdna");
+  const name = row ? row.name : node.paragroup ? null : node.name;
+  const [edit, setEdit] = useState(false);
+  const [mode, setMode] = useState(row ? (row.name ? "name" : "hidden") : "default");
+  const [val, setVal] = useState(row?.name || node.name.replace(/\*+$/, ""));
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async e => {
+    e.preventDefault(); setBusy(true); setMsg("");
+    try { await api(`/api/admin/phylo/nodes/${node.id}/ftdna`, { method: "PUT", body: { mode, name: val } }); setEdit(false); onReload?.(); }
+    catch (err) { setMsg(err.message); }
+    setBusy(false);
+  };
+  if (!name && !admin) return null;
+  return (
+    <li>
+      {name
+        ? <>FTDNA Discover{row?.name && row.name !== node.name && <> (<bdi dir="ltr">{row.name}</bdi>)</>} — <a className="link" href={FTDNA(name)} target="_blank" rel="noopener noreferrer">{t("histoire de la branche sur FTDNA Discover")} ↗</a></>
+        : <span className="muted">FTDNA Discover — {row ? t("lien masqué") : t("pas de lien pour un paragroupe")}</span>}
+      {admin && !edit && <> <button className="link-btn" onClick={() => setEdit(true)}>{t("Modifier")}</button></>}
+      {admin && edit && (
+        <form className="form ph-ftdna" onSubmit={save}>
+          <label className="check"><input type="radio" name="ftdna" checked={mode === "default"} onChange={() => setMode("default")} /> {t("Nom de la branche (par défaut)")}</label>
+          <label className="check"><input type="radio" name="ftdna" checked={mode === "name"} onChange={() => setMode("name")} /> {t("Autre nom chez FTDNA")}</label>
+          {mode === "name" && <input dir="ltr" value={val} onChange={e => setVal(e.target.value)} placeholder="J-L192" aria-label={t("Nom de la branche chez FTDNA")} required />}
+          <label className="check"><input type="radio" name="ftdna" checked={mode === "hidden"} onChange={() => setMode("hidden")} /> {t("Masquer le lien (branche inconnue de FTDNA)")}</label>
+          <p className="muted small">{t("La page s’ouvre chez FamilyTreeDNA ; son contenu n’est pas copié dans SmartDNA.")}</p>
+          {msg && <p className="error">{msg}</p>}
+          <div className="actions">
+            <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? "…" : t("Enregistrer")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(false)}>{t("Annuler")}</button>
+          </div>
+        </form>
+      )}
+    </li>
   );
 }
 

@@ -453,6 +453,29 @@ phylo.put("/phylo/nodes/:id/notes", tx(async (db, req) => {
   return { ok: true, notes: notes || null };
 }));
 
+// V0.6.23: link « Histoire sur FTDNA Discover ». By default built in the browser from the branch name
+// (https://discover.familytreedna.com/y-dna/<name>/story, never for a paragroup *); the app never reads FTDNA
+// (its robots.txt forbids /resources/y-dna/, no licence). The admin may give the FTDNA name or hide the link:
+// row phylo.node_source source 'ftdna' (ext_name + url = shown with that name; both NULL = hidden; no row = default).
+const ftdnaUrl = name => `https://discover.familytreedna.com/y-dna/${encodeURIComponent(name)}/story`;
+/** PUT /api/admin/phylo/nodes/:id/ftdna { mode: "default" | "name" | "hidden", name } (admin) */
+phyloAdmin.put("/admin/phylo/nodes/:id/ftdna", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  const mode = String(req.body?.mode || "");
+  const before = (await db.query(`SELECT ext_name AS name, url FROM phylo.node_source WHERE node_id = $1 AND source = 'ftdna'`, [n.id])).rows[0] || null;
+  let after = null;
+  if (mode === "default") await db.query(`DELETE FROM phylo.node_source WHERE node_id = $1 AND source = 'ftdna'`, [n.id]);
+  else if (mode === "name" || mode === "hidden") {
+    const name = mode === "name" ? String(req.body?.name || "").trim() : null;
+    if (mode === "name" && !/^[A-Za-z0-9][\w\-~.+]{0,79}$/.test(name)) throw new Bad(400, "Nom FTDNA invalide (ex. J-L192)");
+    after = { name, url: name ? ftdnaUrl(name) : null };
+    await db.query(`INSERT INTO phylo.node_source (node_id, source, ext_name, url, retrieved_at) VALUES ($1, 'ftdna', $2, $3, now())
+                    ON CONFLICT (node_id, source) DO UPDATE SET ext_name = EXCLUDED.ext_name, url = EXCLUDED.url, retrieved_at = now()`, [n.id, after.name, after.url]);
+  } else throw new Bad(400, "Choix invalide");
+  await log(db, n.tree_id, n.id, "ftdna-link", { before, after }, req.user.email);
+  return { ok: true, ftdna: after };
+}));
+
 /** GET /api/phylo/nodes/:id/history (admin or contributor) */
 phylo.get("/phylo/nodes/:id/history", tx(async (db, req) => {
   const n = await getNode(db, req.params.id);

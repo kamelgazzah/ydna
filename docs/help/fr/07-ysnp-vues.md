@@ -4,7 +4,7 @@ title: Phylogénie Y-SNP — vues et recherche
 audience: member
 page: ysnp
 order: 21
-keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre
+keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre | ftdna | discover | familytreedna
 questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ?
 ---
 
@@ -24,7 +24,7 @@ Une ligne par branche sur un axe en années (av. J.-C. / apr. J.-C.) : trait de 
 Tapez au moins deux caractères (ex. L192, FGC30642) : les résultats indiquent par quel SNP la branche a été trouvée. Un clic ouvre les branches jusqu’à elle, la sélectionne et centre les vues.
 
 ## La fiche d’une branche
-Chemin depuis la racine (chaque étape est cliquable), âges, SNP (« Afficher les … SNP » s’ils sont nombreux), sous-branches, lien vers la branche sur YFull, notes. Sur téléphone, elle s’ouvre en panneau en bas de l’écran.
+Chemin depuis la racine (chaque étape est cliquable), âges, SNP (« Afficher les … SNP » s’ils sont nombreux), sous-branches, liens vers la branche sur YFull et vers son histoire sur **FTDNA Discover** (la page s’ouvre chez FamilyTreeDNA ; l’administrateur peut corriger le nom FTDNA ou masquer ce lien avec **Modifier**), notes. Sur téléphone, elle s’ouvre en panneau en bas de l’écran.
 
 ## À partir d’une branche, jusqu’à une branche
 Sur la fiche d’une branche :

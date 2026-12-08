@@ -4,7 +4,7 @@ title: Y-SNP phylogeny — views and search
 audience: member
 page: ysnp
 order: 21
-keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram | size | height | enlarge | reduce | handle | bigger | window
+keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram | size | height | enlarge | reduce | handle | bigger | window | ftdna | discover | familytreedna
 questions: How do I find a SNP? | How do I see the branches over time? | How do I export the SNP tree? | What does the SNP phylogram show? | How do I see the path from the root to a branch?
 ---
 
@@ -24,7 +24,7 @@ One line per branch on an axis in years (BC / AD): a line from formation to the 
 Type at least two characters (e.g. L192, FGC30642): results say through which SNP the branch was found. A click opens the branches down to it, selects it and centres the views.
 
 ## A branch's card
-Path from the root (each step can be clicked), ages, SNPs (« Show the … SNPs » when there are many), sub-branches, link to the branch on YFull, notes. On a phone it opens as a panel at the bottom of the screen.
+Path from the root (each step can be clicked), ages, SNPs (« Show the … SNPs » when there are many), sub-branches, links to the branch on YFull and to its story on **FTDNA Discover** (the page opens at FamilyTreeDNA; the administrator can correct the FTDNA name or hide this link with **Edit**), notes. On a phone it opens as a panel at the bottom of the screen.
 
 ## From a branch, up to a branch
 On the card of a branch:

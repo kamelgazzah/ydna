@@ -280,7 +280,7 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "yfull-update": "Mise à jour YFull" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
 
 function summary(h) {
   const c = h.changes || {};
@@ -293,6 +293,7 @@ function summary(h) {
     if (c.kind === "ages") return Object.keys(c.after || {}).filter(k => c.before?.[k] !== c.after[k]).map(k => `${k}: ${c.before?.[k] ?? "—"} → ${c.after[k] ?? "—"}`).join(" · ") + v;
     return v.trim();
   }
+  if (h.action === "ftdna-link") { const f = x => (!x ? "—" : x.name || "✕"); return `${f(c.before)} → ${f(c.after)}`; }
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");

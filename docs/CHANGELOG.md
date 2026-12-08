@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.1] — 2026-12-08
+
+### Ajouté
+- **Site public : quatre nouvelles pages de ressources** (5 langues, dépôt dna) — **Projets publics FamilyTreeDNA** (projets J-L192, J-M304, site J2-M172, projets Maghreb et monde arabe, outils publics FTDNA), **Sociétés de tests ADN** (« Quel test choisir ? », tests du chromosome Y, tests autosomaux, analyse des données ; rappel de lire la politique de confidentialité avant d’acheter), **Articles scientifiques** (Msaken, Tunisie et Afrique du Nord, Chine et Asie centrale) et **Mes articles** (articles Medium, publication et profils). Liens vérifiés un par un ; même présentation que la page J-L192 (recherche, rubriques, Nouveautés).
+- **Menu « Ressources »** dans l’en-tête de toutes les pages du site public : menu déroulant sur ordinateur (clavier : Entrée, flèches, Échap), sous-liste dans le menu mobile ; il remplace l’entrée « Ressources sur le J-L192 ».
+- **Administration → Site public** : un onglet par page ; **Nouvelles pages du dépôt ?** liste les pages ajoutées au dépôt dna depuis l’import et les importe sans toucher aux pages déjà présentes ; une rubrique de liens peut avoir une phrase de présentation.
+- Dépôt dna : `tools/new_resource_pages.py` crée l’enveloppe HTML (en-tête, menu, pied de page, balises de langue) d’une page déclarée dans `content/site.json` ; plan du site mis à jour.
+
 ## [0.7.0] — 2026-12-08
 
 ### Ajouté

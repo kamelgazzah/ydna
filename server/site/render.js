@@ -138,7 +138,7 @@ ${newestFirst(b.items.filter(shown)).map(a => articleCard(a, b, lang, "         
         </section>`;
   if (b.type === "links") return `        <section data-res-section="${escAttr(b.id)}">
             <h2>${T(b.title, lang)}</h2>
-            <ul class="link-grid">
+${b.intro ? `            <p class="page-intro">${T(b.intro, lang)}</p>\n` : ""}            <ul class="link-grid">
 ${newestFirst(b.items.filter(shown)).map(it => linkLi(it, site, lang, ui, now)).join("\n")}
             </ul>
         </section>`;

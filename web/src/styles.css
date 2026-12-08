@@ -1216,3 +1216,9 @@ button.ph-tog:hover { color: var(--text); }
 .site-item-act select { background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .2rem .4rem; }
 .site-hist { list-style: none; border-inline-start: 2px solid var(--line); padding: .2rem .8rem; margin-inline-start: .6rem; }
 .site-hist p { margin: .2rem 0; overflow-wrap: anywhere; }
+.site-pages { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: thin; padding: .2rem 0 .5rem; margin: .4rem 0 .4rem; }
+.site-pages button { flex: 0 0 auto; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: .88rem; padding: .4rem .8rem; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.site-pages button small { color: var(--muted); margin-inline-start: .25rem; }
+.site-pages button:hover { border-color: rgba(243, 208, 138, .5); }
+.site-pages button.on { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 600; }
+.site-pages button.on small { color: var(--ink); opacity: .7; }

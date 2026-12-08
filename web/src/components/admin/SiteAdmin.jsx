@@ -30,11 +30,16 @@ export default function SiteAdmin() {
   const [hist, setHist] = useState(null);          // item id whose history is open
   const [busy, setBusy] = useState("");
   const [pub, setPub] = useState(null);            // publication preview
+  const [pageId, setPageId] = useState("");        // page shown (several resource pages since step 4)
+  const [fresh, setFresh] = useState(null);        // pages of the dna repository not imported yet
 
   const load = () => api("/api/admin/site").then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
 
-  const page = data?.model.pages.find(p => !p.external);
+  const pages = useMemo(() => (data?.model.pages || []).filter(p => !p.external && p.blocks), [data]);
+  const page = pages.find(p => p.id === pageId) || pages[0];
+  const count = p => (p.blocks || []).reduce((n, b) => n + (b.items || []).length, 0);
+  const choosePage = id => { setPageId(id); setSection(""); setEdit(null); setHist(null); };
   const blocks = useMemo(() => (page?.blocks || []).filter(b => b.type === "links" || b.type === "articles"), [page]);
   const rows = useMemo(() => {
     const words = norm(query).split(/\s+/).filter(Boolean);
@@ -43,13 +48,19 @@ export default function SiteAdmin() {
         && words.every(w => norm([...LANGS.map(([l]) => txt(i.title, l)), i.url, txt(i.label), txt(i.sum), txt(i.tag)].join(" ")).includes(w))),
     })).filter(x => x.items.length);
   }, [blocks, query, section, status]);
-  const total = blocks.reduce((n, b) => n + b.items.length, 0);
+  const total = pages.reduce((n, p) => n + count(p), 0);
 
   const run = async (what, fn) => { setBusy(what); setError(""); setMsg(""); try { await fn(); } catch (e) { setError(e.message); } setBusy(""); };
   const importNow = () => run("import", async () => {
     if (!confirm(t("Importer le contenu actuel du site public (content/site.json du dépôt dna) ? Cela ne se fait qu’une fois."))) return;
     const d = await api("/api/admin/site/import", { method: "POST", body: { confirm: true } });
     setMsg(t("{{n}} fiches importées.", { n: d.items })); load();
+  });
+  const lookNew = () => run("new", async () => { setFresh((await api("/api/admin/site/new-pages")).pages); });
+  const importNew = () => run("import", async () => {
+    const d = await api("/api/admin/site/import", { method: "POST", body: { confirm: true, newPages: true } });
+    setFresh(null);
+    setMsg(t("{{p}} page(s) importée(s), {{n}} fiche(s).", { p: d.pages.length, n: d.items })); load();
   });
   const quickStatus = (i, s) => run("status", async () => { await api(`/api/admin/site/items/${i.dbId}`, { method: "PATCH", body: { status: s } }); load(); });
   const checkLinks = () => run("check", async () => {
@@ -92,7 +103,32 @@ export default function SiteAdmin() {
           <button className="btn btn-primary btn-sm" onClick={() => setEdit({ blockId: (blocks.find(b => b.type !== "articles") || blocks[0])?.dbId })} disabled={!!edit}>+ {t("Ajouter une fiche")}</button>
           <button className="btn btn-ghost btn-sm" onClick={checkLinks} disabled={!!busy}>{busy === "check" ? t("Vérification…") : t("Vérifier les liens")}</button>
           <button className="btn btn-ghost btn-sm" onClick={preview} disabled={!!busy || !tg.ready}>{busy === "preview" ? "…" : t("1. Aperçu de la publication")}</button>
+          <button className="btn btn-ghost btn-sm" onClick={lookNew} disabled={!!busy}>{busy === "new" ? "…" : t("Nouvelles pages du dépôt ?")}</button>
         </div>
+
+        {fresh && (
+          <div className="site-publish" role="status">
+            {fresh.length === 0 ? <p>{t("Aucune nouvelle page dans le dépôt dna : tout est déjà importé.")}</p> : <>
+              <p>{t("Pages présentes dans content/site.json du dépôt dna mais pas encore dans SmartDNA :")}</p>
+              <ul className="small">{fresh.map(f => <li key={f.id}>{f.h1 ? txt(f.h1) : <code dir="ltr">{f.id}</code>}{f.external ? ` (${t("page du site, sans fiches")})` : ` — ${t("{{n}} fiche(s)", { n: f.items })}`}</li>)}</ul>
+              <p className="muted small">{t("Les pages déjà importées ne changent pas.")}</p>
+            </>}
+            <div className="actions">
+              {fresh.length > 0 && <button className="btn btn-primary btn-sm" onClick={importNew} disabled={!!busy}>{busy === "import" ? "…" : t("Importer ces pages")}</button>}
+              <button className="btn btn-ghost btn-sm" onClick={() => setFresh(null)}>{t("Fermer")}</button>
+            </div>
+          </div>
+        )}
+
+        {pages.length > 1 && (
+          <div className="site-pages" role="tablist" aria-label={t("Pages")}>
+            {pages.map(p => (
+              <button key={p.id} type="button" role="tab" aria-selected={p.id === page.id} className={p.id === page.id ? "on" : ""} onClick={() => choosePage(p.id)}>
+                {txt(p.h1) || p.id} <small>{count(p)}</small>
+              </button>
+            ))}
+          </div>
+        )}
 
         {pub && (
           <div className="site-publish" role="alertdialog" aria-label={t("Publier")}>

@@ -1393,4 +1393,13 @@ export default {
   "Changement de rubrique": "Section changed",
   "Changement d’état": "Status changed",
   "GitHub ne répond pas : réessayez plus tard": "GitHub is not responding: try again later",
+  "{{p}} page(s) importée(s), {{n}} fiche(s).": "{{p}} page(s) imported, {{n}} entry(ies).",
+  "Nouvelles pages du dépôt ?": "New pages in the repository?",
+  "Aucune nouvelle page dans le dépôt dna : tout est déjà importé.": "No new page in the dna repository: everything is already imported.",
+  "Pages présentes dans content/site.json du dépôt dna mais pas encore dans SmartDNA :": "Pages in content/site.json of the dna repository but not yet in SmartDNA:",
+  "page du site, sans fiches": "page of the site, no entries",
+  "Les pages déjà importées ne changent pas.": "Pages already imported do not change.",
+  "Importer ces pages": "Import these pages",
+  "Pages": "Pages",
+  "Aucune nouvelle page dans le dépôt": "No new page in the repository",
 };

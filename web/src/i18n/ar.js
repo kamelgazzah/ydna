@@ -1393,4 +1393,13 @@ export default {
   "Changement de rubrique": "تغيير القسم",
   "Changement d’état": "تغيير الحالة",
   "GitHub ne répond pas : réessayez plus tard": "GitHub لا يستجيب: أعد المحاولة لاحقًا",
+  "{{p}} page(s) importée(s), {{n}} fiche(s).": "تم استيراد {{p}} صفحة و{{n}} بطاقة.",
+  "Nouvelles pages du dépôt ?": "صفحات جديدة في المستودع؟",
+  "Aucune nouvelle page dans le dépôt dna : tout est déjà importé.": "لا توجد صفحة جديدة في مستودع dna: كل شيء مستورد بالفعل.",
+  "Pages présentes dans content/site.json du dépôt dna mais pas encore dans SmartDNA :": "صفحات موجودة في content/site.json بمستودع dna وليست بعد في SmartDNA:",
+  "page du site, sans fiches": "صفحة من الموقع، دون بطاقات",
+  "Les pages déjà importées ne changent pas.": "الصفحات المستوردة سابقًا لا تتغيّر.",
+  "Importer ces pages": "استيراد هذه الصفحات",
+  "Pages": "الصفحات",
+  "Aucune nouvelle page dans le dépôt": "لا توجد صفحة جديدة في المستودع",
 };

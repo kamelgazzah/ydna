@@ -50,14 +50,20 @@ async function buildModel(db, withIds = false) {
   };
 }
 
-/** First import of content/site.json (format 2) into empty tables */
-async function importModel(db, site, email) {
+const checkFormat = site => {
   if (site?.format !== 2 || !Array.isArray(site.pages)) throw new Bad(400, "content/site.json : format inconnu (format 2 attendu)");
-  await db.query(`INSERT INTO site.setting (key, value) VALUES ('langs', $1), ('ui', $2)`, [JSON.stringify(site.langs || LANGS), site.ui || {}]);
+};
+/** Import of content/site.json (format 2): everything into empty tables, or (`only`) just the pages listed —
+ *  pages added to the dna repository later (step 4: Projets FTDNA, Sociétés de tests…). Existing pages are never touched. */
+async function importModel(db, site, email, only = null) {
+  checkFormat(site);
+  if (!only) await db.query(`INSERT INTO site.setting (key, value) VALUES ('langs', $1), ('ui', $2)`, [JSON.stringify(site.langs || LANGS), site.ui || {}]);
+  else await db.query(`UPDATE site.setting SET value = $1::jsonb || value WHERE key = 'ui'`, [site.ui || {}]);   // new interface texts only
+  const base = only ? (await db.query(`SELECT coalesce(max(position) + 1, 0) AS n FROM site.page`)).rows[0].n : 0;
   let nItems = 0;
-  for (const [pi, p] of site.pages.entries()) {
+  for (const [pi, p] of site.pages.filter(x => !only || only.includes(x.id)).entries()) {
     const { id, blocks, ...data } = p;
-    await db.query(`INSERT INTO site.page (id, position, data, updated_by) VALUES ($1, $2, $3, $4)`, [id, pi, data, email]);
+    await db.query(`INSERT INTO site.page (id, position, data, updated_by) VALUES ($1, $2, $3, $4)`, [id, base + pi, data, email]);
     for (const [bi, b] of (blocks || []).entries()) {
       const { id: key, type, items, ...bdata } = b;
       const blockId = (await db.query(`INSERT INTO site.block (page_id, key, type, position, data) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [id, key, type, bi, bdata])).rows[0].id;
@@ -152,10 +158,34 @@ siteAdmin.get("/admin/site", tx(async db => {
   return { model, empty: model.pages.length === 0, target: targetInfo(), lastPublish: last, unpublished: Boolean(lastChange && (!last || lastChange > last.at)) };
 }));
 
-/** POST /api/admin/site/import { confirm: true } — once, when nothing has been imported yet */
+/** pages of content/site.json (dna repository) that are not in the database yet */
+async function newPages(db) {
+  const site = await readSiteJson();
+  checkFormat(site);
+  const have = new Set((await db.query(`SELECT id FROM site.page`)).rows.map(r => r.id));
+  return { site, pages: site.pages.filter(p => !have.has(p.id)) };
+}
+
+/** GET /api/admin/site/new-pages — pages added to the dna repository since the import */
+siteAdmin.get("/admin/site/new-pages", tx(async db => {
+  const { pages } = await newPages(db);
+  return { pages: pages.map(p => ({ id: p.id, h1: p.h1 || null, external: Boolean(p.external),
+    items: (p.blocks || []).reduce((n, b) => n + (b.items || []).length, 0) })) };
+}));
+
+/** POST /api/admin/site/import { confirm: true } — once, when nothing has been imported yet;
+ *  { confirm: true, newPages: true } — afterwards, only the pages that are not in the database yet */
 siteAdmin.post("/admin/site/import", tx(async (db, req) => {
   if (req.body?.confirm !== true) throw new Bad(400, "Confirmation manquante");
-  if ((await db.query(`SELECT 1 FROM site.page LIMIT 1`)).rowCount) throw new Bad(409, "Le contenu a déjà été importé");
+  if ((await db.query(`SELECT 1 FROM site.page LIMIT 1`)).rowCount) {
+    if (req.body.newPages !== true) throw new Bad(409, "Le contenu a déjà été importé");
+    const { site, pages } = await newPages(db);
+    if (!pages.length) throw new Bad(400, "Aucune nouvelle page dans le dépôt");
+    const ids = pages.map(p => p.id);
+    const n = await importModel(db, site, req.user.email, ids);
+    await log(db, null, null, "import-pages", { pages: ids, items: n, from: targetInfo().where }, req.user.email);
+    return { ok: true, items: n, pages: ids };
+  }
   const site = await readSiteJson();
   const n = await importModel(db, site, req.user.email);
   await log(db, null, null, "import", { pages: site.pages.length, items: n, from: targetInfo().where }, req.user.email);

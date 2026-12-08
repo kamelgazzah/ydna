@@ -160,7 +160,7 @@ export function downloadPng(svg, filename, scale = 2) {
  */
 const STYLE_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity",
   "font-family", "font-size", "font-weight", "font-style", "direction", "display", "visibility"];
-export function exportView(svg, filename, format = "png", background = SURFACE) {
+export async function exportView(svg, filename, format = "png", background = SURFACE) {
   const g = svg.querySelector("g[data-zoom]") || svg;
   const box = g.getBBox();
   const pad = 24, w = Math.ceil(box.width + 2 * pad), h = Math.ceil(box.height + 2 * pad);
@@ -178,6 +178,7 @@ export function exportView(svg, filename, format = "png", background = SURFACE) 
   const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
   Object.entries({ x: box.x - pad, y: box.y - pad, width: w, height: h, fill: background }).forEach(([k, v]) => bg.setAttribute(k, v));
   clone.insertBefore(bg, clone.firstChild);
+  await inlineImages(clone);
   const text = new XMLSerializer().serializeToString(clone);
   if (format === "svg") return deliver((new Blob([text], { type: "image/svg+xml;charset=utf-8" })), filename);
   // browsers cap canvas size (~16k px a side, ~250 M pixels): scale down very large trees
@@ -202,6 +203,20 @@ export function exportStage(container, filename, format = "png") {
   if (!svgs.length) return false;
   exportView(svgs[0].s, filename, format);
   return true;
+}
+// V0.7.10 — an exported image is drawn alone (no access to the site): the flags (<image href="/flags/xx.svg">) are
+// put inside it as data URIs
+const dataUris = new Map();
+async function inlineImages(root) {
+  const imgs = [...root.querySelectorAll("image")].filter(i => /^\/flags\//.test(i.getAttribute("href") || ""));
+  await Promise.all([...new Set(imgs.map(i => i.getAttribute("href")))].map(async href => {
+    if (dataUris.has(href)) return;
+    try {
+      const txt = await (await fetch(href)).text();
+      dataUris.set(href, "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(txt))));
+    } catch { /* the flag stays a link */ }
+  }));
+  for (const i of imgs) { const d = dataUris.get(i.getAttribute("href")); if (d) i.setAttribute("href", d); }
 }
 export const fileSafe = s => String(s || "").replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 80);   // letters of any script kept
 

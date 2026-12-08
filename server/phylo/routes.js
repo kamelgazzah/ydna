@@ -57,7 +57,9 @@ export async function phyloPayload(tree, user) {
            coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
                                                        'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
                        FROM phylo.snp s WHERE s.node_id = n.id), '[]') AS snps,
-           coalesce((SELECT json_agg(json_build_object('source', x.source, 'name', x.ext_name, 'url', x.url, 'version', x.version)) FROM phylo.node_source x WHERE x.node_id = n.id), '[]') AS sources
+           coalesce((SELECT json_agg(json_build_object('source', x.source, 'name', x.ext_name, 'url', x.url, 'version', x.version)) FROM phylo.node_source x WHERE x.node_id = n.id), '[]') AS sources,
+           coalesce((SELECT json_agg(json_build_object('code', c.country, 'source', c.source) ORDER BY c.added_at, c.country)
+                       FROM phylo.node_country c WHERE c.node_id = n.id), '[]') AS countries
       FROM phylo.node n WHERE n.tree_id = $1 ORDER BY n.id`, [tree.id]);
   if (samples) {
     // V0.6.9 — persons attached to branches: admin only, and only where the lock allows it (never in production before V0.11)
@@ -283,6 +285,7 @@ async function syncParagroup(db, id, email) {
     for (const st of stars.filter(k => k.manual)) {
       if ((await db.query(`SELECT 1 FROM phylo.snp WHERE node_id = $1`, [st.id])).rowCount) continue;
       await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [st.id, n.id]);
+      await moveCountries(db, st.id, n.id);
       await db.query(`DELETE FROM phylo.node WHERE id = $1`, [st.id]);
       removed.push(st.name);
     }
@@ -309,6 +312,7 @@ async function dropManualStars(db, id, toId) {
                                AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.node_id = phylo.node.id)`, [id])).rows;
   for (const k of st) {
     await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [k.id, toId]);
+    await moveCountries(db, k.id, toId);
     await db.query(`DELETE FROM phylo.node WHERE id = $1`, [k.id]);
   }
   return st.map(k => k.name);
@@ -513,12 +517,14 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
     await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
                    [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: the parent keeps the countries of the merged branch
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before?.agesBefore, req.user.email);
   const ps = await syncParagroups(db, [p.id], req.user.email);
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes, agesRestored: before?.agesBefore || {}, paragroups,
+                    ...(countries.length ? { countries } : {}),
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
@@ -604,12 +610,14 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
     await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
                    [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: B0 keeps the countries of the removed B2
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before.agesBefore, req.user.email);
   const ps = await syncParagroups(db, [p.id], req.user.email);
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   const changes = { name: n.name, parent: p.name, child: c.name, agesRestored: before.agesBefore || {}, paragroups, snps, children: kids.map(k => k.name), notes: n.notes,
+                    ...(countries.length ? { countries } : {}),
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-uninsert", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-uninsert", changes, req.user.email);
@@ -670,6 +678,7 @@ phyloAdmin.delete("/admin/phylo/nodes/:id", tx(async (db, req) => {
   if (samples) throw new Bad(409, `${samples} personne(s) rattachée(s) à cette branche : les retirer d’abord`);
   const snps = (await db.query(`SELECT name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows;
   const parent = (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [n.parent_id])).rows[0];
+  const countries = (await db.query(`SELECT country, source FROM phylo.node_country WHERE node_id = $1 ORDER BY added_at`, [n.id])).rows;
   const starsGone = await dropManualStars(db, n.id, n.parent_id);
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   // deleting a paragroup on purpose does not bring it back; otherwise the parent may lose its own manual paragroup
@@ -677,9 +686,58 @@ phyloAdmin.delete("/admin/phylo/nodes/:id", tx(async (db, req) => {
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   await log(db, n.tree_id, n.id, "node-delete", {
     name: n.name, parent: parent?.name ?? null, manual: n.manual, snps: snps.map(s => s.name), notes: n.notes,
-    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), paragroups }, req.user.email);
+    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), paragroups, ...(countries.length ? { countries } : {}) }, req.user.email);
   return { ok: true, parentId: n.parent_id, comesBack: !n.manual };
 }));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.7.10 — countries where a branch has been found (shown as small flags). Entered by hand by the admin or a
+// contributor, from published sources; aggregated per branch (no person, no count). Logged on the branch.
+// ---------------------------------------------------------------------------------------------------------------
+const ISO2 = new Set(("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+  "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI " +
+  "GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI " +
+  "LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF " +
+  "PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL " +
+  "TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW").split(" "));
+const countryCode = v => {
+  const c = String(v || "").trim().toUpperCase();
+  if (!ISO2.has(c)) throw new Bad(400, "Pays invalide (code ISO à 2 lettres)");
+  return c;
+};
+
+/** POST /api/phylo/nodes/:id/countries { code, source } (admin or contributor) */
+phylo.post("/phylo/nodes/:id/countries", tx(async (db, req, res) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const code = countryCode(req.body?.code);
+  const source = String(req.body?.source ?? "").trim().slice(0, 300) || null;
+  const r = await db.query(`INSERT INTO phylo.node_country (node_id, tree_id, country, source, added_by) VALUES ($1, $2, $3, $4, $5)
+                            ON CONFLICT (node_id, country) DO NOTHING`, [n.id, n.tree_id, code, source, req.user.email]);
+  if (!r.rowCount) throw new Bad(409, "Ce pays est déjà attribué à cette branche");
+  await log(db, n.tree_id, n.id, "country-add", { name: n.name, country: code, source }, req.user.email);
+  res.status(201);
+  return { ok: true, code, source };
+}));
+
+/** DELETE /api/phylo/nodes/:id/countries/:code (admin or contributor) */
+phylo.delete("/phylo/nodes/:id/countries/:code", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const code = countryCode(req.params.code);
+  const r = await db.query(`DELETE FROM phylo.node_country WHERE node_id = $1 AND country = $2 RETURNING source`, [n.id, code]);
+  if (!r.rowCount) throw new Bad(404, "Ce pays n’est pas attribué à cette branche");
+  await log(db, n.tree_id, n.id, "country-remove", { name: n.name, country: code, source: r.rows[0].source }, req.user.email);
+  return { ok: true };
+}));
+
+/** countries of a branch that disappears (unsplit / uninsert) go to `toId`; returns their codes */
+async function moveCountries(db, fromId, toId) {
+  const r = await db.query(`INSERT INTO phylo.node_country (node_id, tree_id, country, source, added_by, added_at)
+                            SELECT $2, tree_id, country, source, added_by, added_at FROM phylo.node_country WHERE node_id = $1
+                            ON CONFLICT (node_id, country) DO NOTHING RETURNING country`, [fromId, toId]);
+  return r.rows.map(x => x.country);
+}
 
 /** PUT /api/phylo/nodes/:id/notes (admin or contributor) */
 phylo.put("/phylo/nodes/:id/notes", tx(async (db, req) => {

@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.10] — 2026-12-08
+
+### Ajouté
+- **Arbres Y-SNP : pays d’une branche, en petits drapeaux** — chaque branche peut recevoir les pays où elle a été trouvée, d’après des sources publiées (données par branche : ni personne, ni effectif). Drapeaux ronds (flag-icons, licence MIT, servis par l’application en `/flags/xx.svg`, seuls ceux affichés sont chargés), empilés et chevauchants : 3 au plus puis « +N » (2 sur téléphone), noms au survol. Placés sous la case (Arbre), au bout de la barre (Frise, Chronogramme), en couronne autour des extrémités (Circulaire), dans la ligne (Liste) et sur le Chemin de lignée. Drapeau vif : pays de la branche ; drapeau pâle à anneau pointillé : pays trouvé seulement dans les sous-branches, montré quand la branche est repliée.
+- **Filtre « Pays… »** dans la barre d’outils : recherche par premières lettres (accents, majuscules et formes de l’alif ignorés, code ISO accepté, noms dans la langue de l’interface) ; les branches trouvées dans ce pays s’allument, leur chemin jusqu’à la racine est doré, le reste s’efface ; les chemins vers ces branches s’ouvrent. Case **Afficher les pays**. Les deux sont gardés dans un lien de partage.
+- **Fiche d’une branche : bloc « Pays »** — drapeaux, noms, source ; pays des sous-branches en pâle (un clic filtre l’arbre) ; admin et contributeurs : **+ Pays** (recherche, ↑ ↓ Entrée, champ qui reste ouvert, pays déjà attribués grisés avec ✓, source publiée facultative), ✕ pour retirer ; chaque ajout / retrait est dans l’historique.
+- Export PNG / SVG : les drapeaux sont intégrés à l’image. Crédit flag-icons (MIT) sous l’arbre.
+- Aide (3 langues) : « Pays et drapeaux » (vues) et « Pays d’une branche » (contribuer).
+
+### Technique
+- Table `phylo.node_country` (branche, pays ISO, source, auteur, date ; ajout seul au schéma) ; `countries` dans les données d’un arbre ; `POST /api/phylo/nodes/:id/countries`, `DELETE /api/phylo/nodes/:id/countries/:code` (journal `country-add` / `country-remove`). Les imports gardent les pays ; annuler un découpage ou une insertion, ou retirer un paragroupe ajouté à la main, reporte ses pays sur la branche parente ; supprimer une branche les inscrit dans le journal.
+
 ## [0.7.9] — 2026-12-08
 
 ### Ajouté

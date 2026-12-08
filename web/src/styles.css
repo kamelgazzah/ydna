@@ -1242,3 +1242,59 @@ button.ph-tog:hover { color: var(--text); }
 .site-pages button:hover { border-color: rgba(243, 208, 138, .5); }
 .site-pages button.on { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 600; }
 .site-pages button.on small { color: var(--ink); opacity: .7; }
+
+/* V0.7.10 — countries of the Y-SNP branches: round flags (flag-icons), overlapping stack, « Pays » filter */
+.flag-stack { display: inline-flex; align-items: center; vertical-align: middle; flex: none; }
+.flag-stack .flag { width: var(--fs, 18px); height: var(--fs, 18px); border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px rgba(255, 255, 255, .28); background: var(--ink-2); }
+.flag-stack .flag + .flag { margin-inline-start: calc(var(--fs, 18px) * -.28); }
+.flag-stack .flag.below { opacity: .45; box-shadow: 0 0 0 1.5px var(--ink); outline: 1px dotted rgba(255, 255, 255, .55); outline-offset: 1px; }
+.flag-stack .flag.more { display: inline-grid; place-items: center; font-size: calc(var(--fs, 18px) * .52); font-weight: 700; color: var(--text); background: #24405c; }
+.ph-name .flag-stack { align-self: center; }
+img.flag { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: middle; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); }
+img.flag.big { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px rgba(255, 255, 255, .3); }
+img.flag.below { opacity: .5; outline: 1px dotted rgba(255, 255, 255, .55); outline-offset: 1px; box-shadow: none; }
+/* SVG views */
+.sflag-ring { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: 1.1; }
+.sflag.below image { opacity: .45; }
+.sflag.below .sflag-ring { stroke-dasharray: 1.5 1.5; stroke: rgba(255, 255, 255, .5); }
+.sflag.more circle { fill: #24405c; stroke: rgba(255, 255, 255, .45); stroke-width: 1; }
+.sflag.more text { fill: var(--text); font-weight: 700; font-family: var(--font); }
+.sflags { pointer-events: auto; }
+/* card */
+.ph-countries { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.ph-countries li { display: flex; align-items: center; gap: .6rem; }
+.ph-c-name { display: grid; flex: 1; min-width: 0; }
+.ph-c-name .link-btn { padding: 0; text-align: start; color: var(--text); }
+.ph-c-src { overflow-wrap: anywhere; }
+.ph-c-below { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: .3rem 0; }
+.ph-c-chip { display: inline-flex; align-items: center; gap: .3rem; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem .1rem .15rem; color: var(--muted); font: .8rem var(--font); cursor: pointer; }
+.ph-c-chip:hover { color: var(--text); }
+.ph-c-add { display: grid; gap: .5rem; justify-items: stretch; }
+.ph-c-add .ctry-pick, .ph-c-add > input { width: 100%; box-sizing: border-box; }
+/* type-ahead */
+.ctry-pick { position: relative; }
+.ctry-pick .search { width: 100%; min-width: 0; box-sizing: border-box; }
+.country-list { position: absolute; z-index: 30; inset-inline: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: .3rem; background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); max-height: 18rem; overflow: auto; }
+.country-list li { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; cursor: pointer; }
+.country-list li.active { background: rgba(63, 209, 189, .14); }
+.country-list li.taken { opacity: .45; cursor: default; }
+.country-list li span:first-of-type { flex: 1; }
+.country-ok { color: var(--teal-2); font-weight: 700; }
+.country-none { margin: .3rem .4rem 0; }
+.tree-toolbar .country-filter { min-width: 11rem; }
+.tree-toolbar .country-filter .search { padding: .35rem .8rem; }
+.country-filter.on { display: inline-flex; align-items: center; gap: .45rem; padding: .2rem .4rem .2rem .25rem; border: 1px solid rgba(243, 208, 138, .55); border-radius: 999px; background: rgba(243, 208, 138, .08); }
+.country-filter.on .link-btn { padding: 0 .25rem; }
+/* « Pays » filter: branches found there light up, their path to the root glows, the rest is dimmed */
+.c-filtered .c-dim { opacity: .22; transition: opacity .2s; }
+.c-filtered .ph-row.c-hit { background: rgba(243, 208, 138, .14); }
+.c-filtered .ph-row.c-path .ph-name > bdi { color: var(--gold); }
+.c-filtered .g-link:not(.hl), .c-filtered .ph-elinks g:not(.hl) { opacity: .35; }
+.c-filtered .ph-node.c-hit .card { stroke: var(--gold); stroke-width: 2.4; filter: drop-shadow(0 0 6px rgba(243, 208, 138, .55)); }
+.c-filtered .ph-node.c-path .card { stroke: rgba(243, 208, 138, .6); }
+.c-filtered .c-hit .ph-edot { fill: var(--gold); stroke: #fff; }
+.c-filtered .c-hit .ph-elbl, .c-filtered .c-hit .ph-lbl { fill: var(--gold); font-weight: 700; }
+.c-filtered .ph-tr.c-hit .ph-band { fill: rgba(243, 208, 138, .1); }
+@media (max-width: 600px) {
+  .tree-toolbar .country-filter { min-width: 0; flex: 1 1 9rem; }
+}

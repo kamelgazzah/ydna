@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — contributing (contributor)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion
-questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one?
+keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion | add a country | remove a country | country source
+questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one? | How do I add a country to a branch?
 ---
 
 ## Reader or contributor
@@ -50,3 +50,6 @@ The insertion is recorded, dated and signed, in the **History** of the new branc
 
 ## What stays with the administrator
 **Deleting** a branch, the YFull import, deleting a tree and managing access. At a YFull re-import your additions are kept; if YFull later publishes a branch or a SNP with the same name, the YFull version replaces them.
+
+## Countries of a branch
+On the card, **Country** block → **+ Country**: type the first letters (accents and case ignored, ISO code accepted), ↑ ↓ then Enter; the field stays open to add several, a country already assigned is greyed with ✓. **Published source** (optional): article, project, website, recorded with each country added. ✕ removes a country. Each addition or removal is in the **History**. Enter only countries taken from published sources, never a country known from a single identifiable tester. The countries of a branch are kept by YFull imports; undoing a split or an insertion moves them to the parent branch.

@@ -5,6 +5,7 @@ import { select, zoom, zoomIdentity, hierarchy, tree as d3tree, linkHorizontal, 
 import { exportView } from "../../lib/treeviz.js";
 import { store } from "../../lib/viewstate.js";
 import { visibleCenter } from "../Sheet.jsx";
+import { useFlags, SvgFlags, FlagDefs } from "./Flags.jsx";
 
 // V0.6.7 — Y-SNP tree, graphical view: one card per branch (name, SNP count, TMRCA), curved links, pan / zoom,
 // "+ / −" to open a branch (same open set as the list), path of the selected branch to the root in gold.
@@ -14,6 +15,8 @@ const ROUND = n => Math.round(n / 100) * 100;
 
 export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, hidePara, info }) {
   const { t } = useTranslation();
+  const fl = useFlags();
+  const gapB = GAP_B + (fl.show ? 8 : 0);     // V0.7.10: room for the flags under the cards
   const svgRef = useRef(null), gRef = useRef(null), zoomRef = useRef(null), fitted = useRef("");
   const [orient, setOrient] = useState(() => store.get("ysnp.orient") || "h");
   useEffect(() => { store.set("ysnp.orient", orient); }, [orient]);
@@ -22,11 +25,11 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
   const kidsOf = n => n.children.filter(c => !(hidePara && c.paragroup));
   const layout = useMemo(() => {
     const root = hierarchy(tree.root, n => (open.has(n.id) ? kidsOf(n) : null));
-    d3tree().nodeSize(horiz ? [H + GAP_B, W + GAP_H] : [W + GAP_B, H + GAP_V]).separation((a, b) => (a.parent === b.parent ? 1 : 1.25))(root);
+    d3tree().nodeSize(horiz ? [H + gapB, W + GAP_H] : [W + gapB, H + GAP_V]).separation((a, b) => (a.parent === b.parent ? 1 : 1.25))(root);
     const pos = new Map();
     root.each(d => pos.set(d.data.id, horiz ? { x: d.y, y: d.x } : { x: d.x, y: d.y }));
     return { root, pos };
-  }, [tree, open, hidePara, horiz]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tree, open, hidePara, horiz, gapB]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const path = useMemo(() => {
     const s = new Set();
@@ -81,6 +84,7 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(info.root)}.svg`, "svg")}>{t("Exporter SVG (impression)")}</button>
       </div>
       <svg ref={svgRef} className="viz graph ph-graph" dir="ltr" role="img" aria-label={t("Arbre Y-SNP interactif")}>
+        <FlagDefs />
         <g data-zoom="" ref={gRef}>
           <g className="links">
             {nodes.filter(d => d.parent).map(d => {
@@ -94,13 +98,14 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
             {nodes.map(d => {
               const n = d.data, p = layout.pos.get(n.id), kids = kidsOf(n).length, isOpen = open.has(n.id);
               const meta = [n.snps.length > 0 && t("{{n}} SNP", { n: n.snps.length }), n.tmrca > 0 && t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })].filter(Boolean).join(" · ");
-              const cls = ["g-node", "ph-node", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ");
+              const cls = ["g-node", "ph-node", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone", fl.mark(n.id)].filter(Boolean).join(" ");
               return (
                 <g key={n.id} className={cls} transform={`translate(${p.x},${p.y})`} data-id={n.id} onClick={() => onSelect(n.id)}>
                   <title>{n.name}{meta ? ` — ${meta}` : ""}</title>
                   <rect className="card" x={-W / 2} y={-H / 2} width={W} height={H} rx={9} />
                   <text className="t-lat ph-n" x={0} y={meta ? -3 : 4} textAnchor="middle">{n.name.length > 20 ? n.name.slice(0, 19) + "…" : n.name}</text>
                   {meta && <text className="t-count" x={0} y={12} textAnchor="middle">{meta}</text>}
+                  {fl.show && <SvgFlags items={fl.of(n.id, !isOpen || !kids)} x={-W / 2 + 8} y={H / 2 + 3} size={fl.phone ? 12 : 14} max={fl.max} />}
                   {kids > 0 && (
                     <g className="tog" transform={horiz ? `translate(${W / 2 + 10},0)` : `translate(0,${H / 2 + 10})`}
                        onClick={e => { e.stopPropagation(); toggle(n.id); }}>

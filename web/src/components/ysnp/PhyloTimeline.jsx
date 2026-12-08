@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
 import { scaleLinear } from "d3";
+import { useFlags, SvgFlags, FlagDefs } from "./Flags.jsx";
 
 // V0.6.7 — Y-SNP tree, timeline: one row per branch shown (same order, opening and filters as the list), on a time
 // axis in calendar years. Line from the formation of the branch to its common ancestor (TMRCA), 95 % confidence
@@ -12,6 +13,7 @@ const nf = n => new Intl.NumberFormat(locale()).format(n);
 
 export default function PhyloTimeline({ tree, rows, open, toggle, sel, onSelect, focusN }) {
   const { t, i18n } = useTranslation();
+  const fl = useFlags();
   const wrapRef = useRef(null), scrollRef = useRef(null);
   const [width, setWidth] = useState(900);
   const [tip, setTip] = useState(null);
@@ -66,9 +68,10 @@ export default function PhyloTimeline({ tree, rows, open, toggle, sel, onSelect,
       </svg>
       <div className="ph-tl-scroll" ref={scrollRef} onMouseLeave={() => setTip(null)}>
         <svg width={width} height={H} dir="ltr" role="img" aria-label={t("Frise chronologique des branches")}>
+          <FlagDefs />
           <g className="ph-grid">{ticks.map(v => <line key={v} x1={x(v)} x2={x(v)} y1={0} y2={H} />)}</g>
           {rows.map((n, i) => {
-            const y = cy(i), cls = ["ph-tr", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ");
+            const y = cy(i), cls = ["ph-tr", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone", fl.mark(n.id)].filter(Boolean).join(" ");
             const pi = rowOf.get(n.parentId);
             const start = n.formed > 0 ? x(year(n.formed)) : null, end = n.tmrca > 0 ? x(year(n.tmrca)) : null;
             const kids = n.children.length > 0;
@@ -82,6 +85,13 @@ export default function PhyloTimeline({ tree, rows, open, toggle, sel, onSelect,
                 {start != null && <circle className="ph-f" cx={start} cy={y} r={3} />}
                 {end != null && <circle className="ph-t" cx={end} cy={y} r={4.5} />}
                 {start == null && end == null && <text className="ph-unk" x={LABEL + PAD} y={y + 4}>{t("âge inconnu")}</text>}
+                {fl.show && (() => {
+                  // at the end of the bar; before it when the bar ends near the right edge (recent branches)
+                  const tail = end ?? start, room = tail != null && tail + 8 + 50 <= width - PAD;
+                  const head = Math.min(...[start, end, n.formedHigh > 0 ? x(year(n.formedHigh)) : null].filter(v => v != null));
+                  return <SvgFlags items={fl.of(n.id, !kids || !open.has(n.id))} x={tail == null ? LABEL + PAD + 80 : room ? tail + 8 : head - 6} y={y}
+                                   anchor={tail == null || room ? "start" : "end"} size={fl.phone ? 12 : 14} max={fl.max} />;
+                })()}
                 <g transform={`translate(${6 + Math.min(n.depth, 12) * 10},${y})`}>
                   {kids
                     ? <text className="ph-tg" y={4} onClick={e => { e.stopPropagation(); toggle(n.id); }}>{open.has(n.id) ? "▾" : "▸"}</text>

@@ -14,6 +14,8 @@ import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
 import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp/NodeAdmin.jsx";
+import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
+import { countryName } from "../lib/countries.js";
 
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
 // Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
@@ -97,6 +99,10 @@ export function PhyloTree({ slug, shared = null }) {
   const [open, setOpen] = useState(() => new Set());
   const [sel, setSel] = useState(null);
   const [hidePara, setHidePara] = useState(false);
+  // V0.7.10: countries of the branches (flags) shown or not; « Pays » filter (ISO code) lighting up the branches found there
+  const [showFlags, setShowFlags] = useState(() => store.get("ysnp.flags") !== "0");
+  const [country, setCountry] = useState(null);
+  useEffect(() => { store.set("ysnp.flags", showFlags ? "1" : "0"); }, [showFlags]);
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) ? store.get("ysnp.view") : "list"));
   // V0.6.15: a shared page offers only Liste, Arbre, Chronogramme and Chemin de lignée (plus the view of the link)
@@ -153,6 +159,8 @@ export function PhyloTree({ slug, shared = null }) {
         if (Array.isArray(live.open)) setOpen(new Set(live.open.filter(id => byId.has(id))));
         if (byId.has(live.sel)) setSel(live.sel);
         setHidePara(!!live.hidePara);
+        setCountry(typeof live.country === "string" && /^[A-Z]{2}$/.test(live.country) ? live.country : null);
+        if (typeof live.flags === "boolean") setShowFlags(live.flags);
         setFocusN(n => n + 1);
       }
     }).catch(e => setError(e.message));
@@ -172,6 +180,7 @@ export function PhyloTree({ slug, shared = null }) {
     }
     return out;
   }, [tree, query]);
+  const flags = useFlagsValue(tree, showFlags, country);
 
   if (error) return <section className="container page"><p className="kicker">{t("Phylogénie Y-SNP")}</p><p className="error">{error}</p></section>;
   if (!data || !tree) return <div className="center muted">{t("Chargement…")}</div>;
@@ -195,6 +204,15 @@ export function PhyloTree({ slug, shared = null }) {
     for (let p = target != null ? b.byId.get(b.byId.get(target).parentId) : null; p; p = b.byId.get(p.parentId)) next.add(p.id);
     setOpen(next); setSel(target);
   }).catch(e => setError(e.message));
+  // V0.7.10: choosing a country opens the path to every branch found there
+  const pickCountry = code => {
+    setCountry(code);
+    if (!code) return;
+    const next = new Set(open);
+    for (const n of tree.byId.values()) if ((n.countries || []).some(c => c.code === code))
+      for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
+    setOpen(next);
+  };
   const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
   // V0.7.6 « Racine »: the whole tree, only the root and its direct sub-branches open, the root selected and centred
   const goRoot = () => {
@@ -279,8 +297,18 @@ export function PhyloTree({ slug, shared = null }) {
             {wide ? "⇥⇤" : "⇤⇥"} {wide ? t("Réduire") : t("Agrandir")}</button>}
         </div>
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
+        {flags.any && <>
+          <label className="check small"><input type="checkbox" checked={showFlags} onChange={e => setShowFlags(e.target.checked)} /> {t("Afficher les pays")}</label>
+          {country
+            ? <span className="country-filter on" role="status">
+                <img src={flagUrl(country)} alt="" className="flag" /> <b>{countryName(country, locale())}</b>
+                <span className="muted small">{t("{{n}} branche(s)", { n: flags.hits.size })}</span>
+                <button type="button" className="link-btn" onClick={() => setCountry(null)} aria-label={t("Enlever le filtre par pays")} title={t("Enlever le filtre par pays")}>✕</button>
+              </span>
+            : <CountryPicker className="country-filter" keepOpen={false} onPick={pickCountry} placeholder={t("Pays…")} label={t("Mettre en lumière les branches trouvées dans un pays")} />}
+        </>}
         {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
-          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara })); const s = snapshot([], ysnpKeys(slug)); if (!shared) store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
+          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); const s = snapshot([], ysnpKeys(slug)); if (!shared) store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
       </div>
 
       {scopeAt && (
@@ -298,7 +326,8 @@ export function PhyloTree({ slug, shared = null }) {
         </div>
       )}
 
-      <div className="tree-layout ysnp-layout">
+      <FlagsCtx.Provider value={flags}>
+      <div className={["tree-layout ysnp-layout", country && "c-filtered"].filter(Boolean).join(" ")}>
         <div ref={stageRef} className={["ph-stage", treeH && !shared && view !== "path" && "sized"].filter(Boolean).join(" ")}
              style={treeH && !shared && view !== "path" ? { "--tree-h": `${treeH}px` } : undefined}>
         {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
@@ -309,7 +338,7 @@ export function PhyloTree({ slug, shared = null }) {
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (
             <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
-                 className={["ph-row", sel === n.id && "sel", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ")}
+                 className={["ph-row", sel === n.id && "sel", n.paragroup && "para", !n.inSource && "gone", flags.mark(n.id)].filter(Boolean).join(" ")}
                  style={{ paddingInlineStart: `${0.4 + n.depth * 1.1}rem` }}>
               {n.children.length > 0
                 ? <button className="ph-tog" onClick={() => toggle(n.id)} aria-label={open.has(n.id) ? t("Replier") : t("Déplier")}>{open.has(n.id) ? "▾" : rtl ? "◂" : "▸"}</button>
@@ -318,6 +347,7 @@ export function PhyloTree({ slug, shared = null }) {
                 <bdi dir="ltr">{n.name}</bdi>
                 <span className="ph-meta">{[n.snps.length > 0 && t("{{n}} SNP", { n: n.snps.length }), n.tmrca > 0 && t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })]
                   .filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}<bdi>{x}</bdi></span>)}</span>
+                {flags.show && <FlagStack items={flags.of(n.id, !open.has(n.id) || !n.children.length)} max={flags.max} size={flags.phone ? 14 : 18} />}
               </button>
             </div>
           ))}
@@ -341,12 +371,13 @@ export function PhyloTree({ slug, shared = null }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
+          {node ? <NodeCard node={node} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
+      </FlagsCtx.Provider>
 
-      <Attribution info={info} />
+      <Attribution info={info} flags={flags.any} />
     </section>
   );
 }
@@ -364,7 +395,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
+function NodeCard({ node, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
@@ -389,6 +420,8 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
         <Age label={t("Formation")} v={node.formed} low={node.formedLow} high={node.formedHigh} />
         <Age label={t("Ancêtre commun (TMRCA)")} v={node.tmrca} low={node.tmrcaLow} high={node.tmrcaHigh} />
       </div>
+
+      <CountriesBlock node={node} canEdit={canEdit} onReload={onReload} onFilter={onCountry} />
 
       <h3>{t("SNP")} <small className="muted">{node.snps.length}</small><HelpLink topic="ysnp-comprendre" section={1} /></h3>
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
@@ -496,13 +529,14 @@ function Notes({ node, admin, onNotes }) {
   );
 }
 
-function Attribution({ info }) {
+function Attribution({ info, flags }) {
   const { t } = useTranslation();
   return (
     <p className="muted small ph-attrib">
       {t("Données :")} <a className="link" href={info.sourceUrl} target="_blank" rel="noopener noreferrer">YFull YTree</a> <bdi dir="ltr">v{info.version}</bdi> (© YFull),{" "}
       {t("licence")} <a className="link" href={info.licenseUrl} target="_blank" rel="noopener noreferrer">{info.license}</a> —{" "}
       {t("extrait (sous-arbre {{root}}) et réorganisé pour ce site ; YFull n’est pas associé à ce site et ne l’approuve pas.", { root: info.root })}
+      {flags && <> · {t("Drapeaux :")} <a className="link" href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener noreferrer">flag-icons</a> ({t("licence")} MIT)</>}
     </p>
   );
 }

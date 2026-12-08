@@ -139,5 +139,17 @@ export async function migratePhylo() {
     ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS split BOOLEAN NOT NULL DEFAULT false;
     -- V0.7.7: branch inserted between a branch and its parent (it can be undone: « Annuler cette insertion »)
     ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS inserted BOOLEAN NOT NULL DEFAULT false;
+    -- V0.7.10: countries where a branch has been found (ISO 3166-1 alpha-2), entered by hand from published sources.
+    -- Aggregated per branch: no person, no count. Kept by imports (a node is never deleted by an import).
+    CREATE TABLE IF NOT EXISTS phylo.node_country (
+      node_id  INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      tree_id  INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      country  CHAR(2) NOT NULL,
+      source   TEXT,
+      added_by TEXT,
+      added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (node_id, country)
+    );
+    CREATE INDEX IF NOT EXISTS phylo_node_country_tree_idx ON phylo.node_country (tree_id);
   `);
 }

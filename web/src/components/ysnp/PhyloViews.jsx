@@ -4,6 +4,7 @@ import { locale } from "../../i18n/index.js";
 import { select, zoom, zoomIdentity, hierarchy, cluster, scaleLinear } from "d3";
 import { exportView } from "../../lib/treeviz.js";
 import { visibleCenter } from "../Sheet.jsx";
+import { useFlags, SvgFlags, FlagDefs, FlagStack } from "./Flags.jsx";
 
 // V0.6.13 — phylogenetic views of a Y-SNP tree, beside List / Tree / Timeline. They share the selection, the opened
 // branches, the « hide paragroups » filter and the scope (from / up to a branch) with the other views.
@@ -78,6 +79,7 @@ const ROW = 22;
 
 export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hidePara, info }) {
   const { t } = useTranslation();
+  const fl = useFlags();
   const svgRef = useRef(null), gRef = useRef(null);
   const chrono = mode === "chrono";
   const kidsOf = n => (open.has(n.id) ? n.children.filter(c => !(hidePara && c.paragroup)) : []);
@@ -131,6 +133,7 @@ export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hi
       <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} name={`${info.root}-${chrono ? "chronogramme" : "phylogramme"}`} />
       <svg ref={svgRef} className="viz graph ph-graph ph-elbow" dir="ltr" role="img"
            aria-label={chrono ? t("Chronogramme : arbre sur l’axe du temps") : t("Phylogramme : longueur des branches en nombre de SNP")}>
+        <FlagDefs />
         <g data-zoom="" ref={gRef}>
           {/* axis */}
           <g className="ph-eaxis">
@@ -166,7 +169,7 @@ export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hi
             {nodes.map(({ n, x, y }) => {
               const all = n.children.filter(c => !(hidePara && c.paragroup)).length, isOpen = open.has(n.id);
               const cls = ["ph-en", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone",
-                chrono && !(n.tmrca > 0) && "noage"].filter(Boolean).join(" ");
+                chrono && !(n.tmrca > 0) && "noage", fl.mark(n.id)].filter(Boolean).join(" ");
               const lx = chrono && !kidsOf(n).length ? lay.x(NOW) : x;
               const meta = chrono ? (n.tmrca > 0 ? t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) }) : t("âge inconnu")) : t("{{n}} SNP", { n: n.snps.length });
               return (
@@ -174,6 +177,7 @@ export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hi
                   <title>{n.name} — {meta}</title>
                   <rect className="ph-ehit" x={Math.min(x, lx) - 6} y={y - ROW / 2} width={Math.abs(lx - x) + 190} height={ROW} />
                   <circle className="ph-edot" cx={x} cy={y} r={sel === n.id ? 5.5 : 4} />
+                  {fl.show && <SvgFlags items={fl.of(n.id, !kidsOf(n).length)} x={x - 7} y={y - 9} size={fl.phone ? 11 : 13} max={fl.max} anchor="end" />}
                   {all > 0 && (
                     <g className="ph-etog" transform={`translate(${lx + 12},${y})`} onClick={e => { e.stopPropagation(); toggle(n.id); }}>
                       <circle r={7} /><text y={4} textAnchor="middle">{isOpen ? "−" : "+"}</text>
@@ -208,6 +212,7 @@ export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hi
 // ---------------------------------------------------------------------------------------------------------------
 export function PhyloRadial({ tree, open, toggle, sel, onSelect, focusN, hidePara, info }) {
   const { t } = useTranslation();
+  const fl = useFlags();
   const svgRef = useRef(null), gRef = useRef(null);
   const path = usePath(tree, sel);
   const lay = useMemo(() => {
@@ -236,6 +241,7 @@ export function PhyloRadial({ tree, open, toggle, sel, onSelect, focusN, hidePar
     <div className="viz-wrap ph-viz">
       <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} name={`${info.root}-circulaire`} />
       <svg ref={svgRef} className="viz graph ph-graph ph-radial" dir="ltr" role="img" aria-label={t("Arbre circulaire")}>
+        <FlagDefs />
         <g data-zoom="" ref={gRef}>
           <circle className="ph-rring" r={lay.R} />
           <g className="ph-rlinks">
@@ -246,16 +252,20 @@ export function PhyloRadial({ tree, open, toggle, sel, onSelect, focusN, hidePar
               const n = d.data, p = lay.pos.get(n.id), leaf = !d.children;
               const all = n.children.filter(c => !(hidePara && c.paragroup)).length, isOpen = open.has(n.id);
               const deg = (d.x * 180) / Math.PI - 90, flip = d.x > Math.PI;
-              const cls = ["ph-rn", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone"].filter(Boolean).join(" ");
+              const cls = ["ph-rn", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone", fl.mark(n.id)].filter(Boolean).join(" ");
+              // V0.7.10: a crown of flags around the tips, between the dot and the name
+              const items = fl.show && leaf ? fl.of(n.id, true) : null, fs = fl.phone ? 11 : 13;
+              const fw = items ? fs + (Math.min(items.length, fl.max) - 1) * fs * 0.72 + 6 : 0, r0 = d.y + (all > 0 ? 22 : 8);
               return (
                 <g key={n.id} className={cls} onClick={() => onSelect(n.id)}>
                   <title>{n.name}{n.tmrca > 0 ? ` — ${t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })}` : ""}</title>
                   <circle className="ph-edot" cx={p.x} cy={p.y} r={sel === n.id ? 5.5 : d.depth === 0 ? 6 : 3.5} />
                   {(leaf || sel === n.id || d.depth === 0) && (
-                    <g transform={`rotate(${deg} 0 0) translate(${d.y + (all > 0 ? 22 : 8)},0) ${flip ? "rotate(180)" : ""}`}>
+                    <g transform={`rotate(${deg} 0 0) translate(${r0 + fw},0) ${flip ? "rotate(180)" : ""}`}>
                       <text className="ph-elbl" y={4} textAnchor={flip ? "end" : "start"}>{short(n.name, 22)}</text>
                     </g>
                   )}
+                  {items && <SvgFlags items={items} size={fs} max={fl.max} ray={{ angle: d.x - Math.PI / 2, r: r0 - 2 }} />}
                   {all > 0 && (
                     <g className="ph-etog" transform={`rotate(${deg} 0 0) translate(${d.y + 12},0)`} onClick={e => { e.stopPropagation(); toggle(n.id); }}>
                       <circle r={7} /><text y={4} textAnchor="middle" transform={flip ? "rotate(180)" : undefined}>{isOpen ? "−" : "+"}</text>
@@ -277,6 +287,7 @@ export function PhyloRadial({ tree, open, toggle, sel, onSelect, focusN, hidePar
 // ---------------------------------------------------------------------------------------------------------------
 export function PhyloLadder({ tree, sel, onSelect }) {
   const { t } = useTranslation();
+  const fl = useFlags();
   const [snpsOpen, setSnpsOpen] = useState(() => new Set());
   const steps = useMemo(() => {
     const out = [];
@@ -301,7 +312,8 @@ export function PhyloLadder({ tree, sel, onSelect }) {
             <li key={n.id} className={n.id === last.id ? "ph-step sel" : "ph-step"}>
               {gap != null && gap > 0 && <span className="ph-gap">{t("≈ {{n}} ans plus tard", { n: nf(ROUND(gap)) })}</span>}
               <button type="button" className="ph-step-card" onClick={() => onSelect(n.id)}>
-                <span className="ph-step-name"><bdi dir="ltr">{n.name}</bdi>{n.paragroup && <small className="site-tag">{t("Paragroupe")}</small>}</span>
+                <span className="ph-step-name"><bdi dir="ltr">{n.name}</bdi>{n.paragroup && <small className="site-tag">{t("Paragroupe")}</small>}
+                  {fl.show && <FlagStack items={fl.of(n.id, false)} max={fl.max + 2} size={16} />}</span>
                 <span className="ph-step-ages">
                   <span>{t("Formation")} : {n.formed > 0 ? <><b>{t("≈ {{n}} ans", { n: nf(ROUND(n.formed)) })}</b> <span className="muted">{yl(n.formed)}</span></> : "—"}</span>
                   <span>{t("TMRCA")} : {n.tmrca > 0 ? <><b>{t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })}</b> <span className="muted">{yl(n.tmrca)}</span></> : "—"}</span>

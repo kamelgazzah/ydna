@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — contribuer (contributeur)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributeur | lecteur | rôle | modifier | éditer | ajouter | sous-branche | branche | nouvelle branche | déplacer | snp | ajouter un snp | retirer | notes | historique | import | réimport | manuel | supprimer | découper | découpage | scinder | diviser | nouveau nœud | sous-groupe | annuler ce découpage | commentaire | insérer | insertion | intercaler | branche parente | nouvelle branche parente | branche intermédiaire | sœurs | annuler cette insertion
-questions: Comment ajouter une sous-branche ? | Comment ajouter un SNP à une branche ? | Pourquoi je ne peux pas supprimer une branche ? | Comment découper une branche en créant une sous-branche avec certains de ses SNP ? | Comment insérer une branche parente entre une branche et sa parente ? | Comment déplacer une branche sous une autre ?
+keywords: contributeur | lecteur | rôle | modifier | éditer | ajouter | sous-branche | branche | nouvelle branche | déplacer | snp | ajouter un snp | retirer | notes | historique | import | réimport | manuel | supprimer | découper | découpage | scinder | diviser | nouveau nœud | sous-groupe | annuler ce découpage | commentaire | insérer | insertion | intercaler | branche parente | nouvelle branche parente | branche intermédiaire | sœurs | annuler cette insertion | ajouter un pays | retirer un pays | source du pays
+questions: Comment ajouter une sous-branche ? | Comment ajouter un SNP à une branche ? | Pourquoi je ne peux pas supprimer une branche ? | Comment découper une branche en créant une sous-branche avec certains de ses SNP ? | Comment insérer une branche parente entre une branche et sa parente ? | Comment déplacer une branche sous une autre ? | Comment ajouter un pays à une branche ?
 ---
 
 ## Lecteur ou contributeur
@@ -50,3 +50,6 @@ L’insertion est inscrite, datée et signée, dans l’**Historique** de la nou
 
 ## Ce qui reste à l’administrateur
 La **suppression** d’une branche, l’import YFull, la suppression d’un arbre et la gestion des accès. Lors d’un réimport YFull, vos ajouts sont gardés ; si YFull publie ensuite une branche ou un SNP du même nom, la version YFull les remplace.
+
+## Pays d’une branche
+Sur la fiche, bloc **Pays** → **+ Pays** : tapez les premières lettres (accents et majuscules ignorés, code ISO accepté), ↑ ↓ puis Entrée ; le champ reste ouvert pour en ajouter plusieurs, un pays déjà attribué est grisé avec ✓. **Source publiée** (facultatif) : article, projet, site, inscrite avec chaque pays ajouté. ✕ retire un pays. Chaque ajout ou retrait est dans l’**Historique**. N’indiquez que des pays tirés de sources publiées, jamais un pays connu par un seul testeur identifiable. Les pays d’une branche sont conservés lors des imports YFull ; annuler un découpage ou une insertion les reporte sur la branche parente.

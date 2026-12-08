@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — vues et recherche
 audience: member
 page: ysnp
 order: 21
-keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre | ftdna | discover | familytreedna | racine | revenir à la racine
-questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ?
+keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre | ftdna | discover | familytreedna | racine | revenir à la racine | pays | drapeau | drapeaux | où | trouvée | répartition | géographie | filtre par pays | mettre en lumière
+questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ? | Dans quels pays une branche a-t-elle été trouvée ?
 ---
 
 ## Les vues
@@ -47,3 +47,6 @@ L’échelle depuis la racine jusqu’à la branche sélectionnée : pour chaque
 
 ## Taille de la fenêtre de l’arbre
 Tirez la **poignée** sous l’arbre vers le bas pour l’agrandir en hauteur (au doigt sur téléphone) ; la hauteur est gardée dans le navigateur, pour toutes les vues sauf Chemin de lignée. **Hauteur par défaut** ou un double-clic sur la poignée la remet comme au départ. Sur ordinateur, **⇤⇥ Agrandir** affiche l’arbre sur toute la largeur de la fenêtre (la fiche reste à droite), **⇥⇤ Réduire** revient à la largeur normale.
+
+## Pays et drapeaux
+De petits **drapeaux ronds** montrent les pays où une branche a été trouvée, d’après des sources publiées : sous la case (Arbre), au bout de la barre (Frise, Chronogramme), en couronne autour des extrémités (Circulaire), dans la ligne (Liste). Trois au plus, puis **+N** ; le survol donne les noms. Drapeau vif : pays de la branche elle-même ; drapeau pâle à anneau pointillé : pays trouvé seulement dans ses sous-branches (affiché quand la branche est repliée). **Afficher les pays** les masque ou les montre. Le champ **Pays…** cherche un pays par ses premières lettres (ou son code, ex. TN) : les branches trouvées là s’allument, leur chemin jusqu’à la racine est en doré et le reste s’efface ; ✕ enlève le filtre. La fiche d’une branche liste ses pays avec leur source. Ce sont des données par branche, sans aucune personne. Drapeaux : flag-icons (licence MIT).

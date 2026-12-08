@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import { countryName } from "../../lib/countries.js";
 import YfullUpdate from "./YfullUpdate.jsx";
 
 // V0.6.9 — manual editing of a Y-SNP tree by the admin (V0.6.10: also by a contributor of the tree; deleting a branch stays admin only), in the card of a branch: sub-branch, edit, move, delete
@@ -528,13 +529,15 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
+  "country-add": "Pays ajouté", "country-remove": "Pays retiré" };
 
 function summary(h) {
   const c = h.changes || {};
   const st = c.paragroups && [...(c.paragroups.added || []).map(x => `+ ${x}`), ...(c.paragroups.removed || []).map(x => `− ${x}`)].join(", ");
   const main = summaryOf(h, c);
-  return [main, st].filter(Boolean).join(" · ");
+  const moved = c.countries?.length && `${c.countries.map(x => countryName(x.country || x, locale())).join(", ")}`;
+  return [main, st, moved].filter(Boolean).join(" · ");
 }
 function summaryOf(h, c) {
   if (h.action === "yfull-update") {
@@ -546,6 +549,7 @@ function summaryOf(h, c) {
     if (c.kind === "ages") return Object.keys(c.after || {}).filter(k => c.before?.[k] !== c.after[k]).map(k => `${k}: ${c.before?.[k] ?? "—"} → ${c.after[k] ?? "—"}`).join(" · ") + v;
     return v.trim();
   }
+  if (h.action === "country-add" || h.action === "country-remove") return [countryName(c.country, locale()), c.source].filter(Boolean).join(" — ");
   if (h.action === "ftdna-link") { const f = x => (!x ? "—" : x.name || "✕"); return `${f(c.before)} → ${f(c.after)}`; }
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");

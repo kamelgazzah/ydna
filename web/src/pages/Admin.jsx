@@ -11,12 +11,14 @@ import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
 import { api } from "../lib/api.js";
 import SharesAdmin from "../components/admin/SharesAdmin.jsx";
 import ProposalsAdmin from "../components/admin/ProposalsAdmin.jsx";
+import SiteAdmin from "../components/admin/SiteAdmin.jsx";
 
 const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
   { id: "phylo", label: "Phylogénie" },
+  { id: "site", label: "Site public" },
   { id: "proposals", label: "Propositions" },
   { id: "shares", label: "Partages" },
   { id: "system", label: "Base de données et application" },
@@ -55,7 +57,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

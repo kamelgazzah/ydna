@@ -19,6 +19,8 @@ import { migratePhylo } from "./phylo/schema.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, commentHandler, commentLimit, purgeOldShareViews } from "./shares.js";
 import { proposals, proposalsAdmin, migrateProposals, proposalHandler, proposalLimit } from "./proposals.js";
+import { migrateSite } from "./site/schema.js";
+import { siteAdmin } from "./site/routes.js";
 
 checkConfig();
 
@@ -50,6 +52,7 @@ app.use("/api/me", requireUser); app.use("/api/notifications", requireUser);
 app.use("/api", signupUser);                                    // "Mon espace", notifications (signed in)
 app.use("/api", treeAdmin);
 app.use("/api", phyloAdmin);
+app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", admin);
 app.use("/api", tree);
 app.use("/api", sharesPublic);                                  // V0.6.14 /api/public/shares/* (no account; public links only)
@@ -81,6 +84,7 @@ await migrateSignup();
 await migratePhylo();
 await migrateShares();
 await migrateProposals();
+await migrateSite();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

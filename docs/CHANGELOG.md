@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.0] — 2026-12-08
+
+### Ajouté
+- **Administration → Site public** (admin seul) : les liens et articles des pages de ressources du site public (pour commencer la page J-L192, dans les 5 langues) se gèrent dans SmartDNA. **Importer le contenu actuel du site** (une fois, depuis `content/site.json` du dépôt dna) ; **+ Ajouter une fiche** : rubrique, adresse (alerte si elle est déjà dans le site, protocole, `www` et `/` final ignorés), titre en français obligatoire, autres langues facultatives (une langue vide affiche le français), langue du contenu lié, libellé, ou pour une carte d’article étiquette, résumé et icône ; modifier, changer de rubrique, **masquer** ou **archiver** (rien n’est supprimé) ; **historique** de chaque fiche ; recherche et filtres (rubrique, état, liens à vérifier).
+- **Vérifier les liens** : chaque lien publié est essayé (4 à la fois, adresses privées refusées) ; « lien introuvable » (404…) ou « à vérifier » (site qui refuse les robots, comme Medium ou ResearchGate).
+- **Publier** en deux temps : **1. Aperçu** (fichiers qui changeront), puis confirmation et **2. Publier** — SmartDNA régénère la zone des liens des pages des 5 langues et `content/site.json` et les enregistre dans le dépôt **dna** en un seul commit (jeton `GITHUB_DNA_TOKEN` limité au dépôt, variable Render) ; GitHub Pages met le site à jour en une minute environ. Une page modifiée à la main dans le dépôt depuis la dernière publication est signalée, et la remplacer demande une confirmation. L’en-tête, le menu et le pied de page des pages ne sont jamais touchés.
+- **Page J-L192 réorganisée** (dépôt dna) : recherche dans la page, puces de rubriques, bloc **Nouveautés** et badge « nouveau » pendant 60 jours, fiches les plus récentes en tête de chaque rubrique (`js/resources.js`).
+- Rubrique d’aide « Administration — site public » (fr / en / ar).
+
 ## [0.6.23] — 2026-12-08
 
 ### Ajouté

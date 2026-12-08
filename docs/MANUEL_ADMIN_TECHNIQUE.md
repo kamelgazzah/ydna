@@ -79,6 +79,8 @@ Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 🔒 vides | Remplir pour activer « Continuer avec Google » |
 | `VISIT_RETENTION_DAYS` | facultatif (365) | Durée de conservation des visites |
 | `PHYLO_SAMPLES` | **jamais en production** | `on` = ouvrir les personnes rattachées aux branches Y-SNP sur un serveur local (tests fictifs, V0.6.9). Sans effet en production ou sur Render : verrouillé jusqu'à V0.11 |
+| `GITHUB_DNA_TOKEN` | 🔒 facultatif | Jeton GitHub *fine-grained* pour **Publier** (Administration → Site public, V0.7.0) : dépôt `kamelgazzah/dna` seulement, permission *Contents : Read and write*, expiration 1 an au plus. Sans lui, la publication est impossible (le reste fonctionne). Variables facultatives : `GITHUB_DNA_REPO` (défaut `kamelgazzah/dna`), `GITHUB_DNA_BRANCH` (`main`) |
+| `SITE_LOCAL_DIR` | **jamais en production** | Dossier local (copie du site) où **Publier** écrit au lieu de GitHub, pour les tests ; ignoré en production et sur Render |
 | `VISITS_ALLOW_LOCAL` | **jamais en production** | `1` = enregistrer quand même les visites de l'application lancée sur localhost (tests locaux uniquement) |
 
 Modifier une variable : **Environment** → éditer → **Save** (choisir *Save, rebuild and deploy* ou *Save and deploy*). Le service redémarre.
@@ -386,6 +388,47 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Personnes rattachées / échantillons (V0.6.9, verrouillé)** : table `phylo.sample` (personne de l'arbre ou nom libre, pays, région, lieu, tribu, source, notes). **Données génétiques (RGPD art. 9)** : les routes `/api/admin/phylo/nodes/:id/samples` et `/api/admin/phylo/samples/:id` répondent **403 « Fonction verrouillée jusqu'à la conformité (V0.11) »** tant que `config.phyloSamples` est faux, c'est-à-dire toujours en production (`NODE_ENV=production` ou variable `RENDER` présente). En local seulement, `PHYLO_SAMPLES=on` ouvre la fonction pour des tests avec des personnes **fictives**. **Ne jamais définir `PHYLO_SAMPLES` sur Render.** Le journal ne garde que l'identifiant de la fiche.
 - **Zone danger (V0.6.9)** : Administration → Phylogénie, encadré rouge en bas : choisir l'arbre, taper **exactement** le nom de sa racine (« J-SK1382 », majuscules comprises) → « Supprimer définitivement cet arbre » (route `DELETE /api/admin/phylo/trees/:id`, champ `confirm`). Supprime branches, SNP, sources, notes, accès des membres et personnes rattachées ; garde `phylo.change_log` (action `tree-delete` avec les comptes) et `phylo.import_batch`. Réimporter ensuite le fichier YFull recrée l'arbre (sans les notes ni les ajouts manuels). Faire un export de la base avant (Administration → Base de données).
 
+### 4.3 bis G Site public (Administration → Site public, V0.7.0)
+- **Principe** : SmartDNA est la source des liens des pages de ressources du site public (dépôt `dna`). Il ne gère que la zone entre `<!-- smartdna:content -->` et `<!-- /smartdna:content -->` de chaque page ; le reste (en-tête, menu, pied de page) se modifie toujours à la main dans le dépôt. **Règle** : ne plus modifier cette zone à la main, sinon la prochaine publication la remplace (SmartDNA prévient et demande une confirmation).
+- **Données** : schéma `site` (`page`, `block`, `item` avec `status` published / hidden / archived et date `added`, `change_log`, `publish` avec l'empreinte de chaque zone publiée). Le modèle est du texte simple, échappé à la génération (`server/site/render.js`, fonctions pures). Copie publiée dans `content/site.json` du dépôt dna (format 2), relue par l'import initial.
+- **Mise en route** : créer le jeton `GITHUB_DNA_TOKEN` et le mettre sur Render (procédure détaillée ci-dessous), puis Administration → Site public → **Importer le contenu actuel du site** (une seule fois).
+- **Publier** : routes `POST /api/admin/site/publish` (sans `commit` = aperçu ; `commit` + `confirm` = publication ; `overwrite` si une page a été modifiée hors SmartDNA). Un commit via l'API Git de GitHub (auteur « Kamel El Gazzah »), refusé si la branche a bougé pendant l'envoi (réessayer). Erreurs : 401 jeton invalide ou expiré, 403 droits insuffisants, 404 dépôt introuvable.
+- **Outils** : `node scripts/site-extract.mjs <dossier dna> --check` (relit les pages d'origine et vérifie l'identité octet par octet), `node scripts/site-render.mjs <dossier dna> [--write]` (régénère les pages depuis `content/site.json`).
+- **Renouvellement du jeton** : à l'expiration, la publication échoue (« jeton invalide ou expiré ») ; voir D ci-dessous.
+
+#### Créer le jeton `GITHUB_DNA_TOKEN` et le mettre sur Render
+Le jeton permet à SmartDNA d'écrire **uniquement** dans le dépôt `kamelgazzah/dna` (aucun autre dépôt, aucun réglage du compte). Il ne se met **jamais** dans le code, un fichier commité, un e-mail ou une conversation : seulement dans Render.
+
+**A. Sur GitHub (compte kamelgazzah)**
+1. Se connecter sur https://github.com, cliquer sur la photo du profil (en haut à droite) → **Settings**.
+2. Tout en bas du menu de gauche : **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token** (GitHub peut redemander le mot de passe ou le code 2FA).
+3. Remplir :
+   - **Token name** : `smartdna-site-publish` ; **Description** : « Publication du site public depuis SmartDNA (Render) ».
+   - **Resource owner** : `kamelgazzah`.
+   - **Expiration** : 1 an au plus (*366 days* ou *Custom*) ; noter la date dans l'agenda.
+   - **Repository access** : **Only select repositories** → **kamelgazzah/dna**, et rien d'autre (surtout pas `ydna`).
+   - **Permissions** → **Repository permissions** : la liste (« Select repository permissions ») est alphabétique et commence par *Actions*, *Administration*… Taper **Contents** dans le champ **Search**, cocher **Contents**, fermer la liste ; une ligne **Contents** apparaît alors avec un niveau d'accès (souvent *Read-only* par défaut) : le passer à **Read and write**. Rien d'autre (*Metadata : Read-only* s'ajoute tout seul, c'est normal).
+4. **Generate token**, vérifier le récapitulatif (1 dépôt, Contents read and write), confirmer.
+5. **Copier le jeton** (il commence par `github_pat_`) : GitHub ne l'affiche **qu'une seule fois**. Le coller directement dans Render (étape B), sans le garder dans un fichier.
+
+**B. Sur Render**
+1. https://dashboard.render.com → service **ydna** → menu de gauche **Environment**.
+2. **Add Environment Variable** (ou modifier la ligne si elle existe) : **Key** `GITHUB_DNA_TOKEN`, **Value** = le jeton collé.
+3. **Save, rebuild and deploy** (ou *Save and deploy*) : le service redémarre en 1 à 3 minutes.
+
+**C. Vérifier sans rien publier**
+1. https://ydna.onrender.com → Administration → **Site public** : la ligne « Publication » indique GitHub `kamelgazzah/dna` sans « jeton GITHUB_DNA_TOKEN absent ».
+2. **1. Aperçu de la publication** : l'aperçu lit le dépôt avec le jeton **sans rien écrire**. S'il s'affiche (« Rien n'a changé… » ou une liste de fichiers), le jeton fonctionne. Puis **Fermer**, sans publier.
+3. Messages possibles :
+   - « GitHub refuse le jeton (… expiré ou invalide) » → jeton mal copié ou expiré : refaire A et B.
+   - « accès refusé au dépôt kamelgazzah/dna » → le jeton n'a pas le dépôt `dna` ou pas *Contents : Read and write* : corriger le jeton sur GitHub (bouton *Edit*), sans changer Render.
+   - « GitHub ne répond pas » → réessayer plus tard.
+
+**D. Renouvellement, fuite, arrêt**
+- GitHub envoie un e-mail quelques jours avant l'expiration : ouvrir le jeton sur GitHub → **Regenerate token** (nouvelle date), copier, remplacer la valeur sur Render (B), vérifier (C).
+- Jeton exposé par erreur (capture d'écran, message, commit) : le **supprimer** tout de suite sur GitHub (*Delete*), en créer un nouveau (A, B), puis relire l'historique du dépôt dna (https://github.com/kamelgazzah/dna/commits/main) pour repérer un commit inattendu.
+- Couper la publication : supprimer la variable sur Render. La gestion des fiches reste possible ; seul **Publier** est bloqué.
+
 ### 4.3 ter Langues de l'interface
 - Nom de l'application : **SmartDNA** (V0.6.12) ; logo dans `docs/brand/` (`smartdna-logo.svg` complet, `smartdna-mark.svg` = `web/public/favicon.svg`, utilisé aussi dans l'en-tête). Le site public (dépôt dna) garde son nom.
 - Français (référence), anglais, arabe (de droite à gauche). Choix par l'utilisateur (en-tête FR · EN · ع, ou profil), mémorisé dans le navigateur.
@@ -471,6 +514,7 @@ Demande d'accès / suppression d'un visiteur ou membre : adresse de contact de l
 | `SETTINGS_ENCRYPTION_KEY` (si utilisé) | Render | Ressaisir le secret client Gmail et reconnecter après changement |
 | Secret client OAuth Gmail + jeton de rafraîchissement | Neon (chiffrés) ; secret aussi dans Google Cloud | §4.2 |
 | Google OAuth (si activé) | Render | Google Cloud → Credentials → régénérer le secret |
+| `GITHUB_DNA_TOKEN` (publication du site public) | Render seulement | Expire au bout d'un an au plus : recréer (dépôt dna seul, *Contents : Read and write*) et remplacer sur Render ; en cas de fuite, le révoquer sur GitHub |
 | Comptes GitHub / Render / Neon / Google | — | 2FA obligatoire, codes de récupération hors ligne |
 
 ### 4.7 Procédures d'incident

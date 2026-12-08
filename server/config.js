@@ -23,6 +23,18 @@ export const config = {
   corsOrigins: list(process.env.CORS_ORIGINS),
   visitRetentionDays: Number(process.env.VISIT_RETENTION_DAYS) || 365,
   isProd: process.env.NODE_ENV === "production",
+  // V0.7.0 public static site (repository dna on GitHub Pages) published from Administration → Site public.
+  // GITHUB_DNA_TOKEN: fine-grained token limited to that repository, « Contents: read and write ». SITE_LOCAL_DIR:
+  // publish into a local copy instead (tests only: ignored in production and on Render).
+  site: {
+    token: process.env.GITHUB_DNA_TOKEN || "",
+    repo: process.env.GITHUB_DNA_REPO || "kamelgazzah/dna",
+    branch: process.env.GITHUB_DNA_BRANCH || "main",
+    siteUrl: process.env.SITE_PUBLIC_URL || "https://kamelgazzah.github.io/dna/",
+    authorName: process.env.SITE_COMMIT_NAME || "Kamel El Gazzah",
+    authorEmail: process.env.SITE_COMMIT_EMAIL || "kamelgazzah@gmail.com",
+    localDir: process.env.NODE_ENV !== "production" && !process.env.RENDER ? process.env.SITE_LOCAL_DIR || "" : "",
+  },
 };
 
 export function checkConfig() {

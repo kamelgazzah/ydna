@@ -6,6 +6,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { resetModules } from "../../lib/modules.js";
 import { PHYLO_ROLES } from "./PhyloRoles.jsx";
+import YfullUpdate from "../ysnp/YfullUpdate.jsx";
 import { isFullYTree, extractSubtree } from "../../../../server/phylo/yfull-extract.js";
 
 // V0.6.3 (lot Y1) — Administration → Phylogénie: haplogroup trees, import of a YFull extract (dry run, then commit),
@@ -17,6 +18,7 @@ export default function PhyloAdmin() {
   const [ov, setOv] = useState(null);
   const [users, setUsers] = useState([]);
   const [msg, setMsg] = useState(null);
+  const [upd, setUpd] = useState(null);   // V0.6.21: tree being updated from YFull
   const reload = () => Promise.all([api("/api/admin/phylo/overview"), api("/api/admin/users")])
     .then(([o, u]) => { setOv(o); setUsers(u.users); }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { reload(); }, []);
@@ -36,11 +38,14 @@ export default function PhyloAdmin() {
                 <td className="num">{x.nodes}</td><td className="num">{x.snps}</td><td className="num">{x.paragroups}</td><td className="num">{x.absent}</td>
                 <td className="num small" title={t("branches ajoutées · branches déplacées · SNP ajoutés")}>{x.manual} · {x.moved} · {x.manualSnps}</td>
                 <td className="small">{fmt(x.importedAt)}</td>
-                <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link></td>
+                <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
+                  {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}</td>
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {upd && <YfullUpdate key={upd.id} treeId={upd.id} root={upd.root} onClose={() => setUpd(null)}
+                             onDone={text => { setMsg({ type: "ok", text }); reload(); }} />}
       </div>
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />

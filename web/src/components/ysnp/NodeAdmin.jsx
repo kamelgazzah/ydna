@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { HelpLink } from "../../components/help/Help.jsx";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import YfullUpdate from "./YfullUpdate.jsx";
 
 // V0.6.9 — manual editing of a Y-SNP tree by the admin (V0.6.10: also by a contributor of the tree; deleting a branch stays admin only), in the card of a branch: sub-branch, edit, move, delete
 // (typed confirmation, checked by the server), SNPs added by hand, history; persons attached to the branch (genetic
@@ -28,7 +29,7 @@ const agesOf = n => Object.fromEntries(AGES.map(([k]) => [k, n?.[k] ?? ""]));
 const agesBody = v => Object.fromEntries(AGES.map(([k]) => [k, v[k] === "" || v[k] == null ? null : Number(v[k])]));
 
 /** Buttons and forms of the admin under the branch card */
-export function NodeAdminActions({ node, tree, onReload, admin }) {
+export function NodeAdminActions({ node, tree, info, onReload, admin }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState(null);   // add | edit | move | delete | history
   const [msg, setMsg] = useState(null);
@@ -50,6 +51,7 @@ export function NodeAdminActions({ node, tree, onReload, admin }) {
         {!isRoot && btn("move", t("Déplacer"))}
         {!isRoot && admin && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
         {btn("history", t("Historique"))}
+        {admin && !node.manual && info?.id && btn("yfull", t("Mettre à jour depuis YFull"))}
       </div>
       {!node.manual && <p className="muted small">{t("Branche de la source : son nom, ses âges et ses SNP d’origine reviennent à chaque import ; vous pouvez ajouter des notes, des SNP et la déplacer.")}</p>}
       {mode === "add" && <BranchForm parent={node} onCancel={() => setMode(null)} onDone={done} />}
@@ -59,6 +61,8 @@ export function NodeAdminActions({ node, tree, onReload, admin }) {
       {mode === "move" && <MoveForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "delete" && <DeleteForm node={node} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "history" && <History node={node} />}
+      {mode === "yfull" && <YfullUpdate treeId={info.id} root={info.root} branch={node.name.replace(/\*+$/, "")}
+                                        onClose={() => setMode(null)} onDone={text => done(text, node.id)} />}
     </>
   );
 }
@@ -276,10 +280,19 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "yfull-update": "Mise à jour YFull" };
 
 function summary(h) {
   const c = h.changes || {};
+  if (h.action === "yfull-update") {
+    const v = c.version ? ` (v${c.version})` : "";
+    if (c.kind === "add-node") return `+ ${c.name} ↳ ${c.parent}${c.snps?.length ? " · " + c.snps.join(", ") : ""}${c.takes?.length ? " · " + c.takes.map(x => x.snp).join(", ") : ""}${v}`;
+    if (c.kind === "add-snp") return `+ ${c.snp}${v}`;
+    if (c.kind === "snp-move") return `${c.snp} : ${c.from} → ${c.to}${v}`;
+    if (c.kind === "node-move") return `${c.from} → ${c.to}${v}`;
+    if (c.kind === "ages") return Object.keys(c.after || {}).filter(k => c.before?.[k] !== c.after[k]).map(k => `${k}: ${c.before?.[k] ?? "—"} → ${c.after[k] ?? "—"}`).join(" · ") + v;
+    return v.trim();
+  }
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");

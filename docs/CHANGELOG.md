@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.21] — 2026-12-08
+
+### Ajouté
+- **Arbre Y-SNP : mise à jour contrôlée depuis YFull** — Administration → Phylogénie → **Mettre à jour depuis YFull** (arbre entier), ou bouton du même nom sur la fiche d'une branche (cette branche et tout ce qui est en dessous ; on peut aussi coller l'adresse `yfull.com/tree/…` ou le nom d'une branche). **1. Comparer avec YFull** télécharge la version actuelle et liste, par rubrique, ce qui changerait : branches nouvelles et SNP nouveaux (cochés), âges modifiés et déplacements faits par YFull (proposés, non cochés). Tout cocher / tout décocher par rubrique ; cocher une branche coche sa branche mère nouvelle, la décocher décoche ce qui en dépend. **2. Appliquer** affiche un récapitulatif à confirmer.
+- **Rien n'est supprimé, rien de ce qui a été fait à la main n'est modifié** : branches et SNP manuels, branches déplacées à la main, découpages et notes restent tels quels ; les cas en conflit (même nom en majuscules différentes, SNP gardé par un découpage, branche absente de YFull…) sont seulement listés.
+- Chaque changement appliqué est inscrit dans l'**historique** de la branche (« Mise à jour YFull », avec la version), un lot apparaît dans la liste des imports (« Mise à jour YFull : … ») et la **nouvelle version YFull** est enregistrée (sur l'arbre quand la mise à jour porte sur l'arbre entier, sur les branches touchées sinon).
+- **Arbre Y-SNP : fenêtre plus grande** — comme pour l’arbre généalogique, une **poignée** sous l’arbre se tire vers le bas pour l’agrandir en hauteur (souris ou doigt ; toutes les vues sauf Chemin de lignée), la hauteur est gardée dans le navigateur (clé `ysnp.height`), **Hauteur par défaut** ou double-clic pour revenir ; sur ordinateur, **⇤⇥ Agrandir / ⇥⇤ Réduire** utilise toute la largeur de la fenêtre, la fiche de la branche restant à droite (clé `ysnp.wide`). Pas sur les liens partagés.
+
+### Corrigé
+- Sur téléphone, la page d'administration débordait en largeur (735 px pour un écran de 390 px) : les colonnes des pages ne s'élargissent plus selon leur contenu.
+
 ## [0.6.20] — 2026-12-08
 
 ### Modifié

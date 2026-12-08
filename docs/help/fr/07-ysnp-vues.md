@@ -4,7 +4,7 @@ title: Phylogénie Y-SNP — vues et recherche
 audience: member
 page: ysnp
 order: 21
-keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme
+keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre
 questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ?
 ---
 
@@ -44,3 +44,6 @@ La racine au centre, une branche par rayon, toutes les extrémités sur le cercl
 
 ## Chemin de lignée : de la racine à une branche
 L’échelle depuis la racine jusqu’à la branche sélectionnée : pour chaque étape, les âges de formation et d’ancêtre commun (avec la date), ses SNP, et le temps écoulé depuis l’étape précédente. En bas, les sous-branches suivantes ; un clic sur une étape la sélectionne.
+
+## Taille de la fenêtre de l’arbre
+Tirez la **poignée** sous l’arbre vers le bas pour l’agrandir en hauteur (au doigt sur téléphone) ; la hauteur est gardée dans le navigateur, pour toutes les vues sauf Chemin de lignée. **Hauteur par défaut** ou un double-clic sur la poignée la remet comme au départ. Sur ordinateur, **⇤⇥ Agrandir** affiche l’arbre sur toute la largeur de la fenêtre (la fiche reste à droite), **⇥⇤ Réduire** revient à la largeur normale.

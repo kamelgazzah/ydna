@@ -4,7 +4,7 @@ title: Y-SNP phylogeny — views and search
 audience: member
 page: ysnp
 order: 21
-keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram
+keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram | size | height | enlarge | reduce | handle | bigger | window
 questions: How do I find a SNP? | How do I see the branches over time? | How do I export the SNP tree? | What does the SNP phylogram show? | How do I see the path from the root to a branch?
 ---
 
@@ -44,3 +44,6 @@ The root in the centre, one branch per ray, all tips on the outer circle: handy 
 
 ## Lineage path: from the root to a branch
 The ladder from the root to the selected branch: for each step, the formation and common-ancestor ages (with the date), its SNPs, and the time elapsed since the previous step. At the bottom, the next sub-branches; a click on a step selects it.
+
+## Size of the tree window
+Drag the **handle** under the tree downwards to make it taller (with your finger on a phone); the height is kept in the browser, for all views except Lineage path. **Default height** or a double-click on the handle puts it back. On a computer, **⇤⇥ Enlarge** shows the tree across the whole window width (the card stays on the right), **⇥⇤ Reduce** goes back to the normal width.

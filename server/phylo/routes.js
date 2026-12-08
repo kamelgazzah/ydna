@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser, requireAdmin } from "../roles.js";
-import { parseExtract, analyse, commitImport } from "./importer.js";
+import { parseExtract, analyse, commitImport, yfullUrl } from "./importer.js";
+import { diffUpdate, applyUpdate } from "./updater.js";
 import { config } from "../config.js";
 import { YFULL_RAW, extractSubtree } from "./yfull-extract.js";
 
@@ -112,7 +113,7 @@ phyloAdmin.get("/admin/phylo/overview", async (_req, res) => {
        ORDER BY m.granted_at DESC`),
     pool.query(`
       SELECT b.id, b.filename, b.source_version AS version, b.created_by AS "createdBy", b.created_at AS "createdAt", t.root_name AS root,
-             b.stats->>'nodes' AS nodes
+             b.stats->>'nodes' AS nodes, b.stats->>'kind' AS kind, b.stats->>'scope' AS scope, b.stats->'applied' AS applied
         FROM phylo.import_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id ORDER BY b.created_at DESC LIMIT 10`),
   ]);
   res.json({ trees: trees.rows, grants: grants.rows, batches: batches.rows, samplesEnabled: config.phyloSamples });
@@ -568,6 +569,57 @@ async function yfullExtract(rootId, reuse) {
   if (out.extract.root.toUpperCase() !== key) yfullCache.set(key, entry);
   return entry;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.6.21 — controlled update of an existing tree from YFull (see updater.js): whole tree, or one branch given by
+// its YFull address (https://www.yfull.com/tree/J-FT388093/) or its name. Preview first (list of changes, conflicts,
+// absent branches), then the admin ticks changes, confirms, and only those are applied.
+// ---------------------------------------------------------------------------------------------------------------
+/** "https://www.yfull.com/tree/J-FT388093/" | "J-FT388093" | "" → name of a branch of the tree (or its root) */
+async function updateScope(tree, target) {
+  let t = String(target || "").trim();
+  if (!t) return tree.root_name;
+  const m = /yfull\.com\/tree\/([^/?#\s]+)/i.exec(t);
+  if (m) t = decodeURIComponent(m[1]);
+  else if (/^https?:/i.test(t)) throw new Bad(400, "Adresse non reconnue : attendu une adresse de branche YFull (https://www.yfull.com/tree/J-…/)");
+  t = t.replace(/\*+$/, "");
+  if (!/^[A-Za-z0-9][\w\-~.+/]{0,79}$/.test(t)) throw new Bad(400, "Nom de branche invalide");
+  const n = (await pool.query(`SELECT name FROM phylo.node WHERE tree_id = $1 AND upper(name) = upper($2) ORDER BY (name = $2) DESC LIMIT 1`, [tree.id, t])).rows[0];
+  if (!n) throw new Bad(404, `La branche ${t} n’est pas dans l’arbre ${tree.root_name} : importez-la d’abord, ou choisissez une branche de cet arbre`);
+  return n.name;
+}
+
+/** POST /api/admin/phylo/trees/:id/yfull-update { target, commit, ids, confirm } — commit=false → preview */
+phyloAdmin.post("/admin/phylo/trees/:id/yfull-update", async (req, res) => {
+  try {
+    const tree = (await pool.query(`SELECT * FROM phylo.tree WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+    if (!tree) throw new Bad(404, "Arbre introuvable");
+    const scope = await updateScope(tree, req.body?.target);
+    const commit = Boolean(req.body?.commit);
+    if (commit && req.body?.confirm !== true) throw new Bad(400, "Confirmation manquante");
+    const { extract, version } = await yfullExtract(scope, commit);
+    const parsed = parseExtract(extract);
+    if (parsed.errors.length) return res.status(400).json({ error: "Extrait YFull refusé", errors: parsed.errors.slice(0, 30) });
+    if (!commit) {
+      const diff = await diffUpdate(pool, tree, parsed, scope);
+      return res.json({ scope, version, current: tree.source_version, url: yfullUrl(scope), ...diff });
+    }
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      await db.query(`SELECT 1 FROM phylo.tree WHERE id = $1 FOR UPDATE`, [tree.id]);   // one update at a time
+      const out = await applyUpdate(db, tree, parsed, scope, Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [], { userEmail: req.user.email, version });
+      if (out.error) { await db.query("ROLLBACK"); return res.status(400).json({ error: out.error }); }
+      await db.query("COMMIT");
+      res.json({ ok: true, scope, version, ...out });
+    } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
+  } catch (e) {
+    if (e instanceof Bad) return res.status(e.status).json({ error: e.message });
+    if (e?.name === "TimeoutError" || e?.name === "AbortError") return res.status(504).json({ error: "YFull (GitHub) ne répond pas : réessayez plus tard" });
+    if (e?.cause || e?.name === "TypeError") return res.status(502).json({ error: "Téléchargement depuis YFull (GitHub) impossible" });
+    throw e;
+  }
+});
 
 /** POST /api/admin/phylo/import-yfull { root: "J-SK1382", commit } — commit=false → preview only */
 phyloAdmin.post("/admin/phylo/import-yfull", async (req, res) => {

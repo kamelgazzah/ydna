@@ -109,6 +109,31 @@ export function PhyloTree({ slug, shared = null }) {
   const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
   useEffect(() => { store.set("ysnp.view", view); }, [view]);
   const cardRef = useRef(null);
+  // V0.6.21: enlarging the tree window, as in the family tree (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
+  const stageRef = useRef(null);
+  const [treeH, setTreeH] = useState(() => Number(store.get("ysnp.height")) || null);
+  const [wide, setWide] = useState(() => store.get("ysnp.wide") === "1");
+  useEffect(() => { treeH ? store.set("ysnp.height", String(treeH)) : store.remove("ysnp.height"); }, [treeH]);
+  useEffect(() => { store.set("ysnp.wide", wide ? "1" : "0"); }, [wide]);
+  useEffect(() => { const id = setTimeout(() => window.dispatchEvent(new Event("resize")), 60); return () => clearTimeout(id); }, [treeH, wide]);
+  const treeBox = () => stageRef.current?.querySelector(".viz, .ph-tl-scroll, .ph-tree");
+  const clampH = h => Math.round(Math.min(4000, Math.max(240, h)));
+  const startResize = e => {
+    const box = treeBox();
+    if (!box) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = box.getBoundingClientRect().height, handle = e.currentTarget;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = ev => setTreeH(clampH(h0 + ev.clientY - y0));
+    const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); };
+    handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+  };
+  const keyResize = e => {
+    const step = e.shiftKey ? 200 : 60, h = treeH || treeBox()?.getBoundingClientRect().height || 600;
+    if (e.key === "ArrowDown") { e.preventDefault(); setTreeH(clampH(h + step)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setTreeH(clampH(h - step)); }
+    else if (e.key === "Home" || e.key === "Escape") setTreeH(null);
+  };
 
   useEffect(() => {
     setData(null); setError("");
@@ -195,7 +220,7 @@ export function PhyloTree({ slug, shared = null }) {
   if (tv.root) walk(tv.root);
 
   return (
-    <section className={shared ? "container page ysnp shared-lite" : "container page ysnp"}>
+    <section className={["container page ysnp", shared && "shared-lite", wide && !shared && "tree-wide"].filter(Boolean).join(" ")}>
       <div className="ysnp-head">
         <div>
           <p className="kicker">{t("Phylogénie Y-SNP")}</p>
@@ -239,6 +264,9 @@ export function PhyloTree({ slug, shared = null }) {
         <div className="actions">
           <button className="btn btn-ghost btn-sm" onClick={() => all(true)}>{t("Tout déplier")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => all(false)}>{t("Tout replier")}</button>
+          {!shared && <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}
+            title={wide ? t("Revenir à la largeur normale") : t("Afficher l’arbre sur toute la largeur de la fenêtre")}>
+            {wide ? "⇥⇤" : "⇤⇥"} {wide ? t("Réduire") : t("Agrandir")}</button>}
         </div>
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
         {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
@@ -261,6 +289,8 @@ export function PhyloTree({ slug, shared = null }) {
       )}
 
       <div className="tree-layout ysnp-layout">
+        <div ref={stageRef} className={["ph-stage", treeH && !shared && view !== "path" && "sized"].filter(Boolean).join(" ")}
+             style={treeH && !shared && view !== "path" ? { "--tree-h": `${treeH}px` } : undefined}>
         {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
         {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
@@ -282,6 +312,17 @@ export function PhyloTree({ slug, shared = null }) {
             </div>
           ))}
         </div>}
+        {!shared && view !== "path" && (
+          <div className="tree-resize-row">
+            <div className="tree-resize" role="separator" aria-orientation="horizontal" tabIndex={0}
+                 aria-label={t("Hauteur de l’arbre : tirer vers le bas pour agrandir")} title={t("Tirer pour changer la hauteur · double-clic : taille par défaut")}
+                 onPointerDown={startResize} onKeyDown={keyResize} onDoubleClick={() => setTreeH(null)}>
+              <span aria-hidden="true" />
+            </div>
+            {treeH && <button className="btn btn-ghost btn-sm" onClick={() => setTreeH(null)}>{t("Hauteur par défaut")}</button>}
+          </div>
+        )}
+        </div>
         {!shared && <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}
           {node && <div className="scope-actions">
             <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ mode: "from", id: node.id })} disabled={!node.children.length}
@@ -363,7 +404,7 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
 
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
       {admin && <Samples node={node} enabled={samplesEnabled} onReload={onReload} />}
-      {canEdit && <NodeAdminActions node={node} tree={tree} onReload={onReload} admin={admin} />}
+      {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
     </div>
   );
 }

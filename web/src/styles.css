@@ -115,7 +115,8 @@ h1, h2 { font-family: var(--serif); font-weight: 700; line-height: 1.15; margin:
 .footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 1.5rem; border-top: 1px solid var(--line); }
 
 /* Pages */
-.page { padding-block: 2.5rem; display: grid; gap: 1.2rem; align-content: start; }
+/* V0.6.21: one column no wider than the screen (a wide table used to stretch the whole page on phones; it scrolls in its frame) */
+.page { padding-block: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-content: start; }
 .small { font-size: .82rem; }
 .success { color: #9ff0d9; background: rgba(63, 209, 189, .08); border: 1px solid rgba(63, 209, 189, .3); border-radius: 10px; padding: .6rem .8rem; margin: 0; font-size: .9rem; }
 .error .detail, .success .detail { display: block; margin-top: .4rem; font-size: .78rem; opacity: .8; word-break: break-word; }
@@ -124,7 +125,7 @@ h1, h2 { font-family: var(--serif); font-weight: 700; line-height: 1.15; margin:
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
 .row3 { display: grid; grid-template-columns: 2fr 1.4fr 1fr; gap: .9rem; }
 .actions { display: flex; gap: .7rem; }
-.stack { display: grid; gap: 1.2rem; align-content: start; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-content: start; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: .55rem 1rem; margin: 0; font-size: .92rem; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; word-break: break-word; }
@@ -497,6 +498,14 @@ body.no-scroll { overflow: hidden; }
 .tree-page.tree-wide { width: calc(100% - 1.5rem); max-width: none; }
 .tree-wide .tree-layout { grid-template-columns: 1fr; }
 .tree-wide .tree-side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .8rem; align-items: start; }
+/* V0.6.21: same for the Y-SNP tree window (the branch card stays on the side when widened) */
+.ph-stage { min-width: 0; }
+.ph-stage.sized .viz { height: var(--tree-h); max-height: none; min-height: 0; }
+.ph-stage.sized .ph-tl-scroll { height: var(--tree-h); max-height: none; }
+.ph-stage.sized .ph-tree { height: var(--tree-h); max-height: none; }
+.ysnp.tree-wide { width: calc(100% - 1.5rem); max-width: none; }
+.ysnp.tree-wide .ysnp-layout { grid-template-columns: minmax(0, 1fr) 400px; }
+@media (max-width: 900px) { .ysnp.tree-wide .ysnp-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .tree-resize { height: 28px; max-width: none; }
   .tree-resize span { width: 96px; height: 7px; }
@@ -824,6 +833,19 @@ button.ph-tog:hover { color: var(--text); }
 .ph-check:has(input:checked) { border-color: #ffd27a; background: rgba(255,200,90,.1); }
 .ph-split-sum { padding: .5rem .7rem; border-radius: 10px; background: rgba(127,127,127,.1); }
 .ph-split-sum p { margin: .2rem 0; overflow-wrap: anywhere; }
+/* V0.6.21 — update from YFull */
+.yf-update { grid-template-columns: minmax(0, 1fr); }
+.yf-update h3 { margin: 0; }
+.yf-update label { display: grid; gap: .3rem; }
+.yf-update input { width: 100%; box-sizing: border-box; }
+.yf-sec { display: grid; gap: .35rem; padding-top: .4rem; border-top: 1px solid var(--border, rgba(255,255,255,.12)); }
+.yf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem; }
+.yf-head > .link-btn { font-weight: 600; }
+.yf-all { display: inline-flex; gap: .7rem; }
+.yf-list { grid-template-columns: minmax(0, 1fr); max-height: 22rem; }
+.yf-info summary { cursor: pointer; font-size: .9rem; }
+.yf-info ul, .yf-info p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
+.yf-confirm ul { margin: .2rem 0; }
 .ph-hist-comment { margin: .1rem 0 .3rem; padding-inline-start: 1rem; font-style: italic; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .ph-checks { grid-template-columns: minmax(0, 1fr); max-height: 50vh; } .ph-split .actions .btn { flex: 1; } }
 

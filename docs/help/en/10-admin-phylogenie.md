@@ -4,7 +4,7 @@ title: Administration — Y-SNP phylogeny
 audience: admin
 page: admin ysnp
 order: 31
-keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche
+keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche | update from yfull | compare | apply | branch address
 questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree?
 ---
 
@@ -16,7 +16,9 @@ Administration → **Phylogeny** → « Import a YFull tree »:
 Only branches, SNPs and ages are kept, never samples.
 
 ## Update
-Import again when YFull publishes a new version. The analysis shows new, moved and missing branches and changed ages. Your notes and manual additions are kept; a branch missing from the new version is flagged, not deleted. **Splits** (⑂ Split off a sub-branch) are kept; if YFull itself moved a SNP taken by a split, the YFull version wins and the analysis says so.
+**Controlled update (recommended)**: Administration → Phylogeny → **Update from YFull** on the tree's row, or the button of the same name on a branch card (only that branch and what is below it). You can also paste a branch address `yfull.com/tree/…` or type its name. **1. Compare with YFull** lists what would change: new branches and SNPs are ticked, changed ages and moves made by YFull are offered but not ticked. Tick what you want to keep, then **2. Apply**: a summary appears, confirm it. Nothing is deleted and nothing done by hand is changed; conflicting cases are only listed. Each change is written in the branch history with the YFull version, and the new version is recorded.
+
+**Full re-import**: import again when YFull publishes a new version. The analysis shows new, moved and missing branches and changed ages. Your notes and manual additions are kept; a branch missing from the new version is flagged, not deleted. **Splits** (⑂ Split off a sub-branch) are kept; if YFull itself moved a SNP taken by a split, the YFull version wins and the analysis says so.
 
 ## Member access
 **Member access** block: choose the member, the tree and the role (**Reader** or **Contributor**), then **Grant access**. The **Role** column changes the role later; **Remove** deletes the access. The role can also be chosen when validating a sign-up request.

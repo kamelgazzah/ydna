@@ -19,6 +19,7 @@ export default function PhyloAdmin() {
   const [users, setUsers] = useState([]);
   const [msg, setMsg] = useState(null);
   const [upd, setUpd] = useState(null);   // V0.6.21: tree being updated from YFull
+  const [para, setPara] = useState(null);  // V0.7.9: tree whose missing paragroups are checked
   const reload = () => Promise.all([api("/api/admin/phylo/overview"), api("/api/admin/users")])
     .then(([o, u]) => { setOv(o); setUsers(u.users); }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { reload(); }, []);
@@ -39,13 +40,15 @@ export default function PhyloAdmin() {
                 <td className="num small" title={t("branches ajoutées · branches déplacées · SNP ajoutés")}>{x.manual} · {x.moved} · {x.manualSnps}</td>
                 <td className="small">{fmt(x.importedAt)}</td>
                 <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
-                  {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}</td>
+                  {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
+                  <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button></td>
               </tr>
             ))}</tbody>
           </table></div>
         )}
         {upd && <YfullUpdate key={upd.id} treeId={upd.id} root={upd.root} onClose={() => setUpd(null)}
                              onDone={text => { setMsg({ type: "ok", text }); reload(); }} />}
+        {para && <ParagroupFix key={para.id} tree={para} onClose={() => setPara(null)} onDone={text => { setMsg({ type: "ok", text }); setPara(null); reload(); }} />}
       </div>
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
@@ -60,6 +63,40 @@ export default function PhyloAdmin() {
         </div>
       )}
       {ov?.trees?.length > 0 && <DangerZone trees={ov.trees} onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />}
+    </div>
+  );
+}
+
+// V0.7.9 — branches with sub-branches but no « X* » (made before V0.7.9), and manual « X* » left alone: preview, then fix
+function ParagroupFix({ tree, onClose, onDone }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api(`/api/admin/phylo/trees/${tree.id}/paragroups`).then(setD).catch(e => setError(e.message)); }, [tree.id]);
+  const apply = async () => {
+    setBusy(true); setError("");
+    try {
+      const r = await api(`/api/admin/phylo/trees/${tree.id}/paragroups`, { method: "POST", body: { confirm: true } });
+      onDone(t("Paragroupes : {{a}} ajouté(s), {{r}} retiré(s).", { a: r.added.length, r: r.removed.length }));
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="ph-edit form ph-parafix">
+      <h3>{t("Paragroupes manquants")} — <bdi dir="ltr">{tree.root}</bdi></h3>
+      <p className="muted small">{t("Une branche qui a des sous-branches a son paragroupe « * » (échantillons de la branche dans aucune de ses sous-branches), sans SNP, avec pour âges le TMRCA de la branche. Depuis la V0.7.9 il est créé ou retiré automatiquement ; ceci répare les branches faites avant.")}</p>
+      {error && <p className="error">{error}</p>}
+      {!d && !error && <p className="muted small">{t("Chargement…")}</p>}
+      {d && !d.add.length && !d.remove.length && <p className="success small">{t("Rien à réparer : chaque branche qui a des sous-branches a son paragroupe.")}</p>}
+      {d?.add.length > 0 && <><p className="small">{t("À ajouter ({{n}}) :", { n: d.add.length })}</p>
+        <ul className="plain small" dir="ltr">{d.add.map(x => <li key={x.name}>+ <strong>{x.name}</strong> <span className="muted">↳ {x.branch}</span></li>)}</ul></>}
+      {d?.remove.length > 0 && <><p className="small">{t("À retirer, la branche n’a plus de sous-branche ({{n}}) :", { n: d.remove.length })}</p>
+        <ul className="plain small" dir="ltr">{d.remove.map(x => <li key={x.name}>− {x.name}</li>)}</ul></>}
+      <div className="actions">
+        {(d?.add.length > 0 || d?.remove.length > 0) && <button className="btn btn-primary btn-sm" disabled={busy} onClick={apply}>{t("Réparer")}</button>}
+        <button className="btn btn-ghost btn-sm" onClick={onClose}>{t("Fermer")}</button>
+      </div>
     </div>
   );
 }

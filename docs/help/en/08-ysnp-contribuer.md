@@ -5,7 +5,7 @@ audience: contributor
 page: ysnp
 order: 22
 keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion
-questions: How do I add a sub-branch? | How do I add a SNP to a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one?
+questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one?
 ---
 
 ## Reader or contributor
@@ -13,6 +13,8 @@ The administrator gives each account a role per Y-SNP tree: a **Reader** views, 
 
 ## Add a sub-branch
 **+ Sub-branch**: name (e.g. J-FT123456), SNPs separated by commas (aliases after « / », e.g. FT123456/Y98765), optional ages in years before present, notes. A name or SNP already in the tree is refused. The branch is marked « added by hand ».
+
+**Automatic paragroup**: when a branch gets its first sub-branch (new sub-branch, move, split, insertion), its paragroup “*” is created with it (e.g. J-FGC32618 → J-FGC32618*, samples of J-FGC32618 in none of its sub-branches); its ages follow the branch's TMRCA. It is removed when the branch has no sub-branch any more; a paragroup from YFull is never touched.
 
 ## Edit or move
 - **Edit**: name and ages of a branch added by hand. A branch from YFull keeps its name and ages.

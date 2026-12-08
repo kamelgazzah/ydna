@@ -20,6 +20,8 @@ Only branches, SNPs and ages are kept, never samples.
 
 **Full re-import**: import again when YFull publishes a new version. The analysis shows new, moved and missing branches and changed ages. Your notes and manual additions are kept; a branch missing from the new version is flagged, not deleted. **Splits** (⑂ Split off a sub-branch) are kept; if YFull itself moved a SNP taken by a split, the YFull version wins and the analysis says so.
 
+**Missing paragroups** (link on the tree's row): lists the branches with sub-branches but without their paragroup “*” (made before V0.7.9) and the paragroups added by hand left alone; **Repair** creates or removes them, with a line in each branch's history.
+
 ## Member access
 **Member access** block: choose the member, the tree and the role (**Reader** or **Contributor**), then **Grant access**. The **Role** column changes the role later; **Remove** deletes the access. The role can also be chosen when validating a sign-up request.
 

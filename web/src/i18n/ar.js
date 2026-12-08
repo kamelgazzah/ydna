@@ -1293,6 +1293,15 @@ export default {
   "découpage": "تقسيم",
   "Découpages et insertions conservés : {{n}} SNP restent dans les branches créées à la main.": "التقسيمات والإدراجات المحفوظة: يبقى {{n}} SNP في الفروع المنشأة يدويًا.",
   "La source a elle-même déplacé {{n}} SNP pris par un découpage ou une insertion : la source l’emporte": "نقل المصدر نفسه {{n}} SNP أُخذت بتقسيم أو إدراج: الأولوية للمصدر",
+  // V0.7.9 — paragroups
+  "Paragroupes manquants": "المجموعات الجزئية الناقصة",
+  "Paragroupes : {{a}} ajouté(s), {{r}} retiré(s).": "المجموعات الجزئية: أُضيف {{a}} وأُزيل {{r}}.",
+  "Une branche qui a des sous-branches a son paragroupe « * » (échantillons de la branche dans aucune de ses sous-branches), sans SNP, avec pour âges le TMRCA de la branche. Depuis la V0.7.9 il est créé ou retiré automatiquement ; ceci répare les branches faites avant.": "لكل فرع له فروع فرعية مجموعته الجزئية «*» (عيّنات الفرع التي لا تنتمي إلى أيّ من فروعه)، بلا طفرات، وعمرها TMRCA الفرع. منذ V0.7.9 تُنشأ أو تُزال تلقائيًا؛ وهذا يصلح الفروع التي أُنشئت قبل ذلك.",
+  "Rien à réparer : chaque branche qui a des sous-branches a son paragroupe.": "لا شيء للإصلاح: لكل فرع له فروع فرعية مجموعته الجزئية.",
+  "À ajouter ({{n}}) :": "للإضافة ({{n}}):",
+  "À retirer, la branche n’a plus de sous-branche ({{n}}) :": "للإزالة، لم يعد للفرع فروع فرعية ({{n}}):",
+  "Réparer": "إصلاح",
+  "Paragroupe réparé": "إصلاح مجموعة جزئية",
   // V0.7.8 — ages proposed for a split or an insertion
   "Âges": "الأعمار",
   "Âges proposés pour {{name}} : estimation (les SNP sont supposés réguliers dans le temps), en années avant le présent. Modifiez-les ou videz-les.": "الأعمار المقترحة لـ{{name}}: تقدير (يُفترض أن الطفرات منتظمة في الزمن)، بالسنوات قبل الحاضر. يمكنك تعديلها أو مسحها.",

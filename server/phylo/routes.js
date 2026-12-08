@@ -260,6 +260,60 @@ async function nameClash(db, treeId, name, exceptId = 0) {
 const insertSnps = (db, treeId, nodeId, snps) => Promise.all(snps.map(s =>
   db.query(`INSERT INTO phylo.snp (tree_id, node_id, name, aliases, manual) VALUES ($1, $2, $3, $4, true)`, [treeId, nodeId, s.name, s.aliases])));
 
+// V0.7.9 — paragroups (YFull convention): a branch with sub-branches has its « X* » (samples of X in none of its
+// sub-branches): no SNP, formation = TMRCA = the TMRCA of X (value, min, max). syncParagroup runs after every change
+// of structure: it creates the missing X* (manual), keeps the ages of a manual X* in step with X, and removes a MANUAL
+// X* once X has no sub-branch any more (persons attached go back to X). A YFull paragroup is never touched.
+const STAR_AGES = ["tmrca", "tmrca_low", "tmrca_high"];
+async function syncParagroup(db, id, email) {
+  const n = (await db.query(`SELECT * FROM phylo.node WHERE id = $1`, [id])).rows[0];
+  if (!n || n.is_paragroup) return {};
+  const kids = (await db.query(`SELECT id, name, is_paragroup, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
+  const real = kids.filter(k => !k.is_paragroup), stars = kids.filter(k => k.is_paragroup);
+  const ages = STAR_AGES.map(c => n[c] ?? null);
+  if (real.length && !stars.length) {
+    const name = n.name.replace(/\*+$/, "") + "*";
+    if ((await db.query(`SELECT 1 FROM phylo.node WHERE tree_id = $1 AND upper(name) = upper($2)`, [n.tree_id, name])).rowCount) return {};
+    await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, is_paragroup, manual, in_source, updated_by, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high)
+                    VALUES ($1, $2, $3, true, true, true, $4, $5, $6, $7, $5, $6, $7)`, [n.tree_id, name, n.id, email, ...ages]);
+    return { added: [name] };
+  }
+  if (!real.length) {
+    const removed = [];
+    for (const st of stars.filter(k => k.manual)) {
+      if ((await db.query(`SELECT 1 FROM phylo.snp WHERE node_id = $1`, [st.id])).rowCount) continue;
+      await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [st.id, n.id]);
+      await db.query(`DELETE FROM phylo.node WHERE id = $1`, [st.id]);
+      removed.push(st.name);
+    }
+    return removed.length ? { removed } : {};
+  }
+  // a manual X* follows the TMRCA of X
+  await db.query(`UPDATE phylo.node SET formed = $2, formed_low = $3, formed_high = $4, tmrca = $2, tmrca_low = $3, tmrca_high = $4
+                  WHERE parent_id = $1 AND is_paragroup AND manual
+                    AND (formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high) IS DISTINCT FROM ($2, $3, $4, $2, $3, $4)`, [n.id, ...ages]);
+  return {};
+}
+/** syncs several branches; returns { added: [...], removed: [...] } (empty arrays left out) */
+async function syncParagroups(db, nodeIds, email) {
+  const out = { added: [], removed: [] };
+  for (const id of [...new Set(nodeIds.filter(Boolean))]) {
+    const r = await syncParagroup(db, id, email);
+    out.added.push(...(r.added || [])); out.removed.push(...(r.removed || []));
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v.length));
+}
+/** removes the manual paragroups under a branch that disappears (persons attached go to `toId`) */
+async function dropManualStars(db, id, toId) {
+  const st = (await db.query(`SELECT id, name FROM phylo.node WHERE parent_id = $1 AND is_paragroup AND manual
+                               AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.node_id = phylo.node.id)`, [id])).rows;
+  for (const k of st) {
+    await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [k.id, toId]);
+    await db.query(`DELETE FROM phylo.node WHERE id = $1`, [k.id]);
+  }
+  return st.map(k => k.name);
+}
+
 /** POST /api/admin/phylo/nodes/:id/children — new branch (manual) under :id */
 phylo.post("/phylo/nodes/:id/children", tx(async (db, req, res) => {
   const parent = await getNode(db, req.params.id), b = req.body || {};
@@ -273,7 +327,8 @@ phylo.post("/phylo/nodes/:id/children", tx(async (db, req, res) => {
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, true, $11) RETURNING id`,
     [parent.tree_id, name, parent.id, ...AGES.map(k => ages[k] ?? null), notes, req.user.email])).rows[0];
   await insertSnps(db, parent.tree_id, n.id, snps);
-  await log(db, parent.tree_id, n.id, "node-add", { name, parent: parent.name, snps: snps.map(s => s.name), ages, notes }, req.user.email);
+  const paragroups = await syncParagroups(db, [parent.id], req.user.email);
+  await log(db, parent.tree_id, n.id, "node-add", { name, parent: parent.name, snps: snps.map(s => s.name), ages, notes, paragroups }, req.user.email);
   res.status(201);
   return { ok: true, id: n.id };
 }));
@@ -315,7 +370,8 @@ phylo.patch("/phylo/nodes/:id", tx(async (db, req) => {
   if (!cols.length) return { ok: true, unchanged: true };
   await db.query(`UPDATE phylo.node SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${cols.length + 2} WHERE id = $1`,
                  [n.id, ...cols.map(c => set[c]), req.user.email]);
-  await log(db, n.tree_id, n.id, "parent_id" in set || "manual_parent" in set ? "node-move" : "node-edit", { name: n.name, before, after }, req.user.email);
+  const paragroups = n.is_paragroup ? {} : await syncParagroups(db, [n.id, n.parent_id, set.parent_id], req.user.email);
+  await log(db, n.tree_id, n.id, "parent_id" in set || "manual_parent" in set ? "node-move" : "node-edit", { name: n.name, before, after, paragroups }, req.user.email);
   return { ok: true };
 }));
 
@@ -404,7 +460,7 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
   const name = cleanName(prefixOf(p.name) + named.name);
   await nameClash(db, p.tree_id, name);
   const kids = (await db.query(`SELECT * FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [p.id])).rows;
-  const childIds = ids(b.childIds), movedKids = kids.filter(k => childIds.includes(k.id));
+  const childIds = ids(b.childIds), movedKids = kids.filter(k => childIds.includes(k.id) && !(k.is_paragroup && k.manual));
   if (movedKids.length !== childIds.length) throw new Bad(400, "Sous-branche introuvable sous cette branche");
   const ages = newAges(b.ages);
 
@@ -427,8 +483,9 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
     if (p.manual) agesBefore = await followAges(db, [p], TMRCA, v, req.user.email);
     Object.assign(agesBefore, await followAges(db, kids.filter(k => k.manual && !k.is_paragroup && !childIds.includes(k.id)), FORMED, v, req.user.email));
   }
+  const paragroups = await syncParagroups(db, [n.id, p.id], req.user.email);
   const changes = { name, parent: p.name, snps: moved.map(s => s.name), children: movedKids.map(k => k.name),
-                    childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), ages, agesBefore, comment };
+                    childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), ages, agesBefore, paragroups, comment };
   await log(db, p.tree_id, n.id, "node-split", { ...changes, role: "new" }, req.user.email);
   await log(db, p.tree_id, p.id, "node-split", { ...changes, role: "parent" }, req.user.email);
   res.status(201);
@@ -446,6 +503,7 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   const before = (await db.query(`SELECT changes FROM phylo.change_log WHERE node_id = $1 AND action = 'node-split' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0]?.changes;
   const wasManual = before?.childrenManualParent || {};
   const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
+  const starsGone = await dropManualStars(db, n.id, p.id);
   const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   // the SNPs now back on their source branch need no record; the others (split twice) now follow p
@@ -458,7 +516,9 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before?.agesBefore, req.user.email);
-  const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes, agesRestored: before?.agesBefore || {},
+  const ps = await syncParagroups(db, [p.id], req.user.email);
+  const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
+  const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes, agesRestored: before?.agesBefore || {}, paragroups,
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
@@ -510,8 +570,9 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   // the formation of the branches now under B2 becomes B2's TMRCA
   const agesBefore = b.followManual && ages.tmrca != null
     ? await followAges(db, kids.filter(k => k.manual), FORMED, ageVals(ages, TMRCA), req.user.email) : {};
+  const paragroups = await syncParagroups(db, [n.id, p.id], req.user.email);
   const changes = { name, parent: p.name, child: c.name, snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
-                    childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), ages, agesBefore, comment };
+                    childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), ages, agesBefore, paragroups, comment };
   await log(db, c.tree_id, n.id, "node-insert", { ...changes, role: "new" }, req.user.email);
   await log(db, c.tree_id, c.id, "node-insert", { ...changes, role: "child" }, req.user.email);
   await log(db, c.tree_id, p.id, "node-insert", { ...changes, role: "parent" }, req.user.email);
@@ -533,6 +594,7 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   if (!c) throw new Bad(409, `La branche « ${before.child} » n’est plus sous « ${n.name} » : remettez-la d’abord sous cette branche, ou déplacez les sous-branches à la main`);
   const wasManual = before.childrenManualParent || {};
   const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
+  const starsGone = await dropManualStars(db, n.id, p.id);
   const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE node_id = $1`, [n.id, c.id]);
   // SNPs back on their source branch need no record; the others now follow B1
@@ -545,7 +607,9 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before.agesBefore, req.user.email);
-  const changes = { name: n.name, parent: p.name, child: c.name, agesRestored: before.agesBefore || {}, snps, children: kids.map(k => k.name), notes: n.notes,
+  const ps = await syncParagroups(db, [p.id], req.user.email);
+  const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
+  const changes = { name: n.name, parent: p.name, child: c.name, agesRestored: before.agesBefore || {}, paragroups, snps, children: kids.map(k => k.name), notes: n.notes,
                     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
   await log(db, n.tree_id, n.id, "node-uninsert", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-uninsert", changes, req.user.email);
@@ -553,21 +617,67 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   return { ok: true, parentId: p.id, childId: c.id };
 }));
 
+// V0.7.9 — missing paragroups of a tree (branches made before V0.7.9): preview, then create / remove after confirmation
+async function paragroupIssues(db, treeId) {
+  const missing = (await db.query(`
+    SELECT n.id, n.name FROM phylo.node n
+     WHERE n.tree_id = $1 AND NOT n.is_paragroup
+       AND EXISTS (SELECT 1 FROM phylo.node c WHERE c.parent_id = n.id AND NOT c.is_paragroup)
+       AND NOT EXISTS (SELECT 1 FROM phylo.node c WHERE c.parent_id = n.id AND c.is_paragroup)
+     ORDER BY n.name`, [treeId])).rows;
+  const orphans = (await db.query(`
+    SELECT n.id, n.name, x.name AS star FROM phylo.node n JOIN phylo.node x ON x.parent_id = n.id AND x.is_paragroup AND x.manual
+     WHERE n.tree_id = $1 AND NOT n.is_paragroup
+       AND NOT EXISTS (SELECT 1 FROM phylo.node c WHERE c.parent_id = n.id AND NOT c.is_paragroup)
+       AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.node_id = x.id)
+     ORDER BY n.name`, [treeId])).rows;
+  return { missing, orphans };
+}
+/** GET /api/admin/phylo/trees/:id/paragroups — preview */
+phyloAdmin.get("/admin/phylo/trees/:id/paragroups", tx(async (db, req) => {
+  const tree = (await db.query(`SELECT id FROM phylo.tree WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!tree) throw new Bad(404, "Arbre introuvable");
+  const { missing, orphans } = await paragroupIssues(db, tree.id);
+  return { add: missing.map(m => ({ branch: m.name, name: m.name.replace(/\*+$/, "") + "*" })), remove: orphans.map(o => ({ branch: o.name, name: o.star })) };
+}));
+/** POST /api/admin/phylo/trees/:id/paragroups { confirm: true } — applies the preview, logged on each branch */
+phyloAdmin.post("/admin/phylo/trees/:id/paragroups", tx(async (db, req) => {
+  if (req.body?.confirm !== true) throw new Bad(400, "Confirmation manquante");
+  const tree = (await db.query(`SELECT id FROM phylo.tree WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
+  if (!tree) throw new Bad(404, "Arbre introuvable");
+  const { missing, orphans } = await paragroupIssues(db, tree.id);
+  const added = [], removed = [];
+  for (const b of [...missing, ...orphans]) {
+    const r = await syncParagroup(db, b.id, req.user.email);
+    if (r.added?.length || r.removed?.length) {
+      added.push(...(r.added || [])); removed.push(...(r.removed || []));
+      await log(db, tree.id, b.id, "paragroup-sync", { name: b.name, paragroups: r }, req.user.email);
+    }
+  }
+  return { ok: true, added, removed };
+}));
+
 /** DELETE /api/admin/phylo/nodes/:id — a branch without sub-branches, after typing « supprimer cette branche » */
 phyloAdmin.delete("/admin/phylo/nodes/:id", tx(async (db, req) => {
   if (phrase(req.body?.confirm) !== NODE_PHRASE) throw new Bad(400, `Confirmation manquante : écrire « ${NODE_PHRASE} »`);
   const n = await getNode(db, req.params.id);
   if (n.parent_id == null) throw new Bad(400, "La racine ne se supprime pas ici : utiliser la zone danger (Administration → Phylogénie) pour supprimer l’arbre entier");
-  const kids = (await db.query(`SELECT count(*)::int AS c FROM phylo.node WHERE parent_id = $1`, [n.id])).rows[0].c;
+  // its own manual paragroup goes with it (V0.7.9); any other sub-branch must be removed or moved first
+  const kids = (await db.query(`SELECT count(*)::int AS c FROM phylo.node WHERE parent_id = $1 AND NOT (is_paragroup AND manual)`, [n.id])).rows[0].c;
   if (kids) throw new Bad(409, `Cette branche a ${kids} sous-branche(s) : les supprimer ou les déplacer d’abord`);
-  const samples = (await db.query(`SELECT count(*)::int AS c FROM phylo.sample WHERE node_id = $1`, [n.id])).rows[0].c;
+  const samples = (await db.query(`SELECT count(*)::int AS c FROM phylo.sample WHERE node_id = $1
+                                     OR node_id IN (SELECT id FROM phylo.node WHERE parent_id = $1)`, [n.id])).rows[0].c;
   if (samples) throw new Bad(409, `${samples} personne(s) rattachée(s) à cette branche : les retirer d’abord`);
   const snps = (await db.query(`SELECT name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows;
   const parent = (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [n.parent_id])).rows[0];
+  const starsGone = await dropManualStars(db, n.id, n.parent_id);
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
+  // deleting a paragroup on purpose does not bring it back; otherwise the parent may lose its own manual paragroup
+  const ps = n.is_paragroup ? {} : await syncParagroups(db, [n.parent_id], req.user.email);
+  const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   await log(db, n.tree_id, n.id, "node-delete", {
     name: n.name, parent: parent?.name ?? null, manual: n.manual, snps: snps.map(s => s.name), notes: n.notes,
-    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])) }, req.user.email);
+    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), paragroups }, req.user.email);
   return { ok: true, parentId: n.parent_id, comesBack: !n.manual };
 }));
 

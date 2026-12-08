@@ -1293,6 +1293,15 @@ export default {
   "découpage": "split",
   "Découpages et insertions conservés : {{n}} SNP restent dans les branches créées à la main.": "Splits and insertions kept: {{n}} SNP(s) stay in the branches created by hand.",
   "La source a elle-même déplacé {{n}} SNP pris par un découpage ou une insertion : la source l’emporte": "The source itself moved {{n}} SNP(s) taken by a split or an insertion: the source wins",
+  // V0.7.9 — paragroups
+  "Paragroupes manquants": "Missing paragroups",
+  "Paragroupes : {{a}} ajouté(s), {{r}} retiré(s).": "Paragroups: {{a}} added, {{r}} removed.",
+  "Une branche qui a des sous-branches a son paragroupe « * » (échantillons de la branche dans aucune de ses sous-branches), sans SNP, avec pour âges le TMRCA de la branche. Depuis la V0.7.9 il est créé ou retiré automatiquement ; ceci répare les branches faites avant.": "A branch with sub-branches has its paragroup “*” (samples of the branch in none of its sub-branches), with no SNP and the branch's TMRCA as ages. Since V0.7.9 it is created or removed automatically; this repairs the branches made before.",
+  "Rien à réparer : chaque branche qui a des sous-branches a son paragroupe.": "Nothing to repair: every branch with sub-branches has its paragroup.",
+  "À ajouter ({{n}}) :": "To add ({{n}}):",
+  "À retirer, la branche n’a plus de sous-branche ({{n}}) :": "To remove, the branch has no sub-branch any more ({{n}}):",
+  "Réparer": "Repair",
+  "Paragroupe réparé": "Paragroup repaired",
   // V0.7.8 — ages proposed for a split or an insertion
   "Âges": "Ages",
   "Âges proposés pour {{name}} : estimation (les SNP sont supposés réguliers dans le temps), en années avant le présent. Modifiez-les ou videz-les.": "Ages proposed for {{name}}: an estimate (SNPs are assumed regular in time), in years before present. Change or clear them.",

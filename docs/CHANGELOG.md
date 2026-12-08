@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.9] — 2026-12-08
+
+### Ajouté
+- **Arbres Y-SNP : paragroupe « * » automatique** — comme chez YFull, une branche qui a des sous-branches a toujours son paragroupe (ex. J-FGC32618 → J-FGC32618*, échantillons de J-FGC32618 dans aucune de ses sous-branches). Il est créé quand la branche reçoit sa première sous-branche (+ Sous-branche, Déplacer, découpage, insertion d’une branche parente), sans SNP, avec pour âges (formation = TMRCA, min, max) le TMRCA de la branche, qu’il suit ensuite ; il est retiré quand la branche n’a plus de sous-branche (déplacement, suppression, annulation d’un découpage ou d’une insertion), les personnes rattachées remontant sur la branche. Un paragroupe venu de YFull n’est jamais touché ; si YFull publie le même paragroupe, l’import le reprend. Ajouts et retraits inscrits dans l’historique de l’opération.
+- **Administration → Phylogénie → Paragroupes manquants** (sur la ligne de chaque arbre) : aperçu des paragroupes à ajouter (branches faites avant la V0.7.9) et des paragroupes ajoutés à la main restés seuls, puis **Réparer** ; une ligne d’historique par branche.
+- Aide (3 langues) : paragroupe automatique, bouton de réparation.
+
+### Modifié
+- Supprimer une branche dont le seul enfant est son paragroupe ajouté à la main supprime aussi ce paragroupe ; un paragroupe ajouté à la main n’est plus proposé parmi les sous-branches à déplacer lors d’un découpage.
+
 ## [0.7.8] — 2026-12-08
 
 ### Ajouté

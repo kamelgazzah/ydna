@@ -14,6 +14,8 @@ L’administrateur donne à chaque compte un rôle par arbre Y-SNP : **Lecteur**
 ## Ajouter une sous-branche
 **+ Sous-branche** : nom (ex. J-FT123456), SNP séparés par des virgules (alias après « / », ex. FT123456/Y98765), âges facultatifs en années avant le présent, notes. Un nom ou un SNP déjà présent dans l’arbre est refusé. La branche porte la marque « ajout manuel ».
 
+**Paragroupe automatique** : quand une branche reçoit sa première sous-branche (ajout, déplacement, découpage, insertion), son paragroupe « * » est créé avec elle (ex. J-FGC32618 → J-FGC32618*, échantillons de J-FGC32618 dans aucune de ses sous-branches) : sans SNP, ses âges suivent le TMRCA de la branche. Il est retiré quand la branche n’a plus de sous-branche ; un paragroupe venu de YFull n’est jamais touché.
+
 ## Modifier ou déplacer
 - **Modifier** : nom et âges d’une branche ajoutée à la main. Une branche venue de YFull garde son nom et ses âges.
 - **Déplacer** : cherchez la nouvelle branche parente. Une branche ne peut pas aller sous elle-même ni sous une de ses sous-branches ; la racine ne se déplace pas. Une branche YFull déplacée reste à sa nouvelle place aux imports suivants (« Rendre sa position à la source » annule).

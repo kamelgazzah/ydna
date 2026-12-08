@@ -248,8 +248,9 @@ function SplitForm({ node, tree, onCancel, onDone }) {
                    ...staying.map(c => ({ name: c.name, label: "Formation", from: c.formed, to: numA(ages.formed), manual: c.manual }))]
     .filter(f => f.to != null && Number(f.from) !== f.to);
   const warnings = ageWarnings(t, ages, { olderThan: node.children.filter(c => kids.has(c.id)), youngerThan: [node] });
-  const steps = [t("SNP"), ...(node.children.length ? [t("Sous-branches")] : []), t("Nom"), t("Âges"), t("Commentaire")];
-  const key = ["snps", ...(node.children.length ? ["kids"] : []), "name", "ages", "comment"][step];
+  const movable = node.children.filter(c => !(c.paragroup && c.manual));
+  const steps = [t("SNP"), ...(movable.length ? [t("Sous-branches")] : []), t("Nom"), t("Âges"), t("Commentaire")];
+  const key = ["snps", ...(movable.length ? ["kids"] : []), "name", "ages", "comment"][step];
   const ok = { snps: snps.size > 0 && snps.size < node.snps.length, kids: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
@@ -272,7 +273,7 @@ function SplitForm({ node, tree, onCancel, onDone }) {
 
       {key === "kids" && <>
         <p className="small">{t("Facultatif : cochez les sous-branches qui passent sous la nouvelle sous-branche.")}</p>
-        <div className="ph-checks" dir="ltr">{node.children.map(c => (
+        <div className="ph-checks" dir="ltr">{movable.map(c => (
           <label key={c.id} className="ph-check"><input type="checkbox" checked={kids.has(c.id)} onChange={() => setKids(toggle(kids, c.id))} />
             <span>{c.name}</span></label>))}</div>
       </>}
@@ -527,10 +528,15 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
 
 function summary(h) {
   const c = h.changes || {};
+  const st = c.paragroups && [...(c.paragroups.added || []).map(x => `+ ${x}`), ...(c.paragroups.removed || []).map(x => `− ${x}`)].join(", ");
+  const main = summaryOf(h, c);
+  return [main, st].filter(Boolean).join(" · ");
+}
+function summaryOf(h, c) {
   if (h.action === "yfull-update") {
     const v = c.version ? ` (v${c.version})` : "";
     if (c.kind === "add-node") return `+ ${c.name} ↳ ${c.parent}${c.snps?.length ? " · " + c.snps.join(", ") : ""}${c.takes?.length ? " · " + c.takes.map(x => x.snp).join(", ") : ""}${v}`;

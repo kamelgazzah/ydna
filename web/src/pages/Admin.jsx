@@ -10,12 +10,14 @@ import SystemAdmin from "../components/admin/SystemAdmin.jsx";
 import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
 import { api } from "../lib/api.js";
 import SharesAdmin from "../components/admin/SharesAdmin.jsx";
+import ProposalsAdmin from "../components/admin/ProposalsAdmin.jsx";
 
 const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
   { id: "phylo", label: "Phylogénie" },
+  { id: "proposals", label: "Propositions" },
   { id: "shares", label: "Partages" },
   { id: "system", label: "Base de données et application" },
   { id: "email", label: "E-mail (en pause)" },
@@ -33,6 +35,8 @@ export default function Admin() {
   useEffect(() => { const h = loc.hash.slice(1); if (TABS.some(x => x.id === h)) setTab(h); }, [loc.hash, loc.key]);
   const [pending, setPending] = useState(0);      // sign-up requests waiting (badge on the tab)
   useEffect(() => { api("/api/admin/signups?status=pending").then(d => setPending(d.counts.pending)).catch(() => {}); }, []);
+  const [proposals, setProposals] = useState(0);  // V0.6.17: proposals to handle (badge on the tab)
+  useEffect(() => { api("/api/admin/proposals?status=open").then(d => setProposals((d.counts.pending || 0) + (d.counts.info || 0))).catch(() => {}); }, []);
 
   return (
     <section className="container page">
@@ -47,11 +51,11 @@ export default function Admin() {
       <div className="tabs" role="tablist">
         {TABS.map(x => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab active" : "tab"}
-                  onClick={() => choose(x.id)}>{t(x.label)}{x.id === "signups" && pending > 0 && <span className="tab-count">{pending}</span>}</button>
+                  onClick={() => choose(x.id)}>{t(x.label)}{x.id === "signups" && pending > 0 && <span className="tab-count">{pending}</span>}{x.id === "proposals" && proposals > 0 && <span className="tab-count">{proposals}</span>}</button>
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "shares" ? <SharesAdmin /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

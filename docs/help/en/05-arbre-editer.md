@@ -32,3 +32,4 @@ Only a person **without children**. **Delete** opens a box: the **Delete permane
 - **Deceased + ancestors** marks the person and all their ancestors as deceased.
 - **Hide this person from members**: for a person who objects to appearing (GDPR).
 - **History**: every change to the card, with its author and date.
+- **Proposals** (Administration → Proposals, and the bell): changes suggested by members and by visitors of public links. Each card shows the person, the author (and their e-mail without an account), before / after and the source. **Approve** applies the change like a normal edit (history included); **Edit, then approve** lets you correct first (the first name in Arabic is required for an addition); **Ask for details** sends a question to the author; **Refuse**. A warning shows if the card changed since it was sent. A deletion still asks you to type « supprimer cette personne ».

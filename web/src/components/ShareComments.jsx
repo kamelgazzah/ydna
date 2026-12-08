@@ -74,6 +74,7 @@ export default function ShareComments({ share, focus = "suggest", onClose, onCha
     <form className="comment-form" onSubmit={send}>
       {focus !== "suggest" && <h3>{t("Suggérer un changement")}</h3>}
       <p className="muted small">{t("Une erreur, un nom à corriger, une personne ou une branche à ajouter ? Décrivez le changement : il sera examiné, puis publié après validation par l’auteur du lien ou l’administrateur.")}</p>
+      {share.kind === "tree" && <p className="small propose-tip">👆 {t("Pour une personne précise (ajouter un enfant, corriger, supprimer), fermez cette fenêtre et touchez-la dans l’arbre.")}</p>}
       {user
         ? <p className="muted small">{t("Vous commentez en tant que {{name}}.", { name: user.name })}</p>
         : (

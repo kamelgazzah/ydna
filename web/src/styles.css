@@ -1065,3 +1065,75 @@ button.ph-tog:hover { color: var(--text); }
   .join-actions .btn { width: 100%; text-align: center; padding: .75rem 1rem; }
   .shared-lite .viz-tools .seg-btn { padding: .4rem .6rem; }
 }
+/* V0.6.17 — proposals of tree changes: phone first (bottom panel, big buttons) */
+.shared-hint { margin: -.2rem 0 .5rem; }
+.propose-btn { margin-top: .2rem; }
+.propose-sheet { width: min(520px, calc(100vw - 1.6rem)); }
+.propose-who { margin: .15rem 0 0; }
+.propose-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1rem 0 .8rem; }
+.propose-kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; min-height: 96px; padding: .8rem .5rem;
+  border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.04); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: center; }
+.propose-kind:hover, .propose-kind:focus-visible { border-color: var(--teal-2, #2ed3bd); background: rgba(46,211,189,.08); }
+.propose-kind.kind-delete { border-color: rgba(255,120,120,.35); }
+.propose-icon { font-size: 1.6rem; line-height: 1; }
+.propose-form { display: grid; gap: .7rem; margin-top: .8rem; }
+.propose-form label { display: grid; gap: .3rem; font-size: .92rem; }
+.propose-form .search { width: 100%; font-size: 1rem; }
+.propose-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.big-seg { display: flex; width: 100%; }
+.big-seg .seg-btn { flex: 1; padding: .6rem .4rem; font-size: .95rem; }
+.big-seg .seg-btn + .seg-btn { border-inline-start: 1px solid var(--line); }
+.propose-reasons { display: grid; gap: .4rem; }
+.propose-reason { display: flex !important; grid-template-columns: none; align-items: center; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.propose-reason.active { border-color: var(--teal-2, #2ed3bd); background: rgba(46,211,189,.08); }
+.propose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: .3rem; }
+.propose-actions .btn { margin: 0; }
+.warning-note { margin: 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid rgba(243,208,138,.45); background: rgba(243,208,138,.08); }
+.propose-tip { margin: 0 0 .4rem; padding: .45rem .6rem; border-radius: 10px; background: rgba(46,211,189,.08); }
+@media (max-width: 700px) {
+  .propose-sheet { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100%; max-height: 92vh; border-radius: 18px 18px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  .propose-actions { position: sticky; bottom: -1rem; padding: .6rem 0; background: rgba(14, 33, 52, .98); }
+  .propose-actions .btn { flex: 1; padding: .75rem 1rem; }
+}
+/* « Mes propositions » and Administration → Propositions */
+.my-proposals { margin-top: 1rem; }
+.prop-mine { display: grid; gap: .6rem; }
+.prop-mine-item { padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 12px; }
+.prop-mine-item p { margin: .3rem 0; }
+.prop-reply { display: grid; gap: .4rem; margin-top: .4rem; }
+.prop-reply .btn { justify-self: start; margin: 0; }
+.prop-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
+.prop-kind { font-weight: 700; }
+.prop-status { font-size: .8rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line); }
+.prop-status.st-pending { border-color: rgba(243,208,138,.6); color: #f3d08a; }
+.prop-status.st-info { border-color: rgba(120,170,255,.6); color: #9cc0ff; }
+.prop-status.st-approved { border-color: rgba(46,211,189,.6); color: #2ed3bd; }
+.prop-status.st-rejected { border-color: rgba(255,120,120,.5); color: #ff9a9a; }
+.prop-filter { margin: .6rem 0 1rem; flex-wrap: wrap; }
+.prop-list { display: grid; gap: .8rem; }
+.prop-card { display: grid; gap: .45rem; }
+.prop-card p { margin: 0; }
+.prop-person { font-weight: 600; }
+.prop-diff { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.prop-diff th, .prop-diff td { text-align: start; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.prop-diff thead th { color: var(--muted); font-weight: 600; font-size: .8rem; }
+.prop-new { color: #2ed3bd; font-weight: 600; }
+.prop-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .5rem; }
+.prop-edit label { display: grid; gap: .25rem; font-size: .9rem; }
+.prop-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.prop-actions .btn { margin: 0; }
+@media (max-width: 700px) {
+  .prop-diff thead { display: none; }
+  .prop-diff tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); padding: .3rem 0; }
+  .prop-diff th[scope="row"] { grid-column: 1 / -1; border: 0; padding-bottom: 0; color: var(--muted); font-size: .8rem; }
+  .prop-diff td { border: 0; }
+  .prop-diff td::before { content: attr(data-label); display: block; font-size: .72rem; color: var(--muted); }
+  .prop-actions .btn { flex: 1 1 45%; padding: .6rem .5rem; }
+}
+.propose-form { grid-template-columns: minmax(0, 1fr); }
+.propose-form label, .propose-row > label { min-width: 0; }
+.propose-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.big-seg .seg-btn { min-width: 0; white-space: normal; line-height: 1.2; }
+.propose-sheet { overflow-x: hidden; }
+.propose-form label { grid-template-columns: minmax(0, 1fr); }
+.propose-form .search { min-width: 0; box-sizing: border-box; }

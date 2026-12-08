@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
+import { KINDS, FIELDS, STATUS, showValue } from "../lib/proposals.js";
 
 // V0.6.0 — "Mon espace": the user's dashboard. Result of the sign-up request: linked to a person of the tree
 // (with his line of ancestors and a link to his card) or guest; the lineage he entered; the trees he can open.
@@ -78,7 +79,56 @@ export default function MySpace() {
           )}
         </div>
       )}
+      <MyProposals />
     </section>
+  );
+}
+
+// V0.6.17 — « Mes propositions »: changes proposed in the family tree, their status and the administrator’s message
+function MyProposals() {
+  const { t } = useTranslation();
+  const [list, setList] = useState(null);
+  const load = () => api("/api/me/proposals").then(d => setList(d.proposals)).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (list && location.hash === "#proposals") document.getElementById("proposals")?.scrollIntoView({ block: "start" }); }, [list]);
+  if (!list || !list.length) return null;
+  return (
+    <div className="card my-proposals" id="proposals">
+      <h2>{t("Mes propositions")}</h2>
+      <p className="muted small">{t("L’arbre ne change qu’après la validation de l’administrateur.")}</p>
+      <ul className="plain prop-mine">{list.map(p => <MyProposal key={p.id} p={p} onDone={load} />)}</ul>
+    </div>
+  );
+}
+
+function MyProposal({ p, onDone }) {
+  const { t } = useTranslation();
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true); setError("");
+    try { await api(`/api/me/proposals/${p.id}`, { method: "PATCH", body: { reply } }); onDone(); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const summary = Object.entries(p.data).filter(([, v]) => v !== null && v !== "").map(([k, v]) => `${t(FIELDS[k] || k)} : ${showValue(t, k, v)}`).join(" · ");
+  return (
+    <li className={`prop-mine-item st-${p.status}`}>
+      <div className="prop-head">
+        <span className="prop-kind"><span aria-hidden="true">{KINDS[p.kind].icon}</span> {t(KINDS[p.kind].label)}</span>
+        <span className={`prop-status st-${p.status}`}>{t(STATUS[p.status])}</span>
+      </div>
+      <p className="small"><bdi>{p.person}</bdi> <span className="muted">· {new Date(p.at).toLocaleDateString(locale(), { dateStyle: "medium" })}</span></p>
+      {summary && <p className="muted small"><bdi>{summary}</bdi></p>}
+      {p.note && <p className="small prop-note"><b>{t("Message de l’administrateur")} :</b> <bdi>{p.note}</bdi></p>}
+      {p.status === "info" && (
+        <div className="prop-reply">
+          <textarea className="search" rows={2} maxLength={1000} placeholder={t("Votre réponse")} value={reply} onChange={e => setReply(e.target.value)} />
+          {error && <p className="error small">{error}</p>}
+          <button className="btn btn-primary btn-sm" disabled={busy || reply.trim().length < 2} onClick={send}>{t("Répondre")}</button>
+        </div>
+      )}
+    </li>
   );
 }
 

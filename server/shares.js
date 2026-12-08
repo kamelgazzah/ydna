@@ -82,7 +82,7 @@ async function logView(req, s, user, via) {
 }
 const revokedError = () => new Bad(410, "Ce lien de partage a été annulé");
 const isAdmin = u => u.role === "admin";
-class Bad extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+export class Bad extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 /** May this user see that tree? Returns its display name, or throws 403 */
 async function allowed(user, kind, target) {
@@ -99,7 +99,7 @@ async function allowed(user, kind, target) {
   throw new Bad(400, "Type d’arbre inconnu");
 }
 
-const wrap = fn => async (req, res) => {
+export const wrap = fn => async (req, res) => {
   try { await fn(req, res); } catch (e) {
     if (e instanceof Bad) return res.status(e.status).json({ error: e.message });
     console.error(e); res.status(500).json({ error: "server error" });
@@ -223,7 +223,7 @@ async function publicShare(id) {
   return s;
 }
 
-async function optionalUser(req) {
+export async function optionalUser(req) {
   try { return (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user || null; } catch { return null; }
 }
 
@@ -252,8 +252,10 @@ sharesPublic.get("/public/shares/:id", wrap(async (req, res) => {
 
 /** A link whose comments this visitor may read and write: a public link (anybody), or a private link opened by a
  *  signed-in member allowed to see that tree (V0.6.14: « Suggérer un changement » on private links too) */
-async function commentableShare(req) {
-  const id = req.params.id;
+async function commentableShare(req) { return visitorShare(req.params.id, req); }
+
+/** V0.6.17: same check, for a link given by its id (proposals of tree changes made from a shared link) */
+export async function visitorShare(id, req) {
   if (!/^[\w-]{6,40}$/.test(id)) throw new Bad(404, "Lien de partage introuvable");
   const s = (await pool.query(`SELECT * FROM app_share WHERE id = $1`, [id])).rows[0];
   if (!s) throw new Bad(404, "Lien de partage introuvable ou supprimé");

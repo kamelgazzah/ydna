@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.17] — 2026-12-08
+
+### Ajouté
+- **Proposer un changement dans l'arbre généalogique** : sur la fiche (membres) ou en touchant une personne sur un lien partagé (public ou privé), **Ajouter un enfant**, **Corriger**, **Ajouter une information** (statut, années, texte) ou **Signaler à supprimer** (motif). Panneau en bas de l'écran sur téléphone, gros boutons, une étape par écran, « Comment le savez-vous ? », doublons signalés (enfant au même prénom). Sans compte : nom et e-mail obligatoires.
+- Rien ne change dans l'arbre avant la **validation de l'administrateur** : nouvel onglet **Administration → Propositions** (compteur, cloche) — avant / après, auteur, lien d'origine, source ; Valider, Modifier puis valider, Demander une précision, Refuser ; avertissement si la fiche a changé depuis. La validation passe par les routes d'édition habituelles (mêmes contrôles, historique).
+- **Mon espace → Mes propositions** : statut (en attente, précision demandée, validée, refusée), message de l'administrateur, réponse à une question ; notifications à chaque décision. Seuls l'auteur et l'administrateur voient une proposition.
+
 ## [0.6.16] — 2026-12-08
 
 ### Modifié

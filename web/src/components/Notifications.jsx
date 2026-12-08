@@ -39,6 +39,12 @@ export default function Notifications() {
     if (n.kind === "signup-approved") return { text: n.data.decision === "linked" ? t("Votre compte est validé et rattaché à l’arbre généalogique.") : t("Votre compte est validé (invité)."), to: "/me" };
     if (n.kind === "share-comment") return { text: t("Nouveau commentaire à valider : {{name}}", { name: n.data.name }), sub: n.data.label || n.data.target,
       to: `/${n.data.kind === "phylo" ? "ysnp" : "tree"}/s/${n.data.shareId}#comments` };   // V0.6.14
+    // V0.6.17 proposals of tree changes
+    if (n.kind === "tree-proposal") return { text: n.data.reply ? t("Réponse à votre question : {{name}}", { name: n.data.name }) : t("Nouvelle proposition à valider : {{name}}", { name: n.data.name }),
+      sub: n.data.person, to: "/admin#proposals" };
+    if (n.kind === "tree-proposal-decision") return { text: n.data.status === "approved" ? t("Votre proposition a été validée.")
+      : n.data.status === "rejected" ? t("Votre proposition a été refusée.") : t("L’administrateur demande une précision sur votre proposition."),
+      sub: n.data.person, to: "/me#proposals" };
     return { text: n.kind };
   };
 

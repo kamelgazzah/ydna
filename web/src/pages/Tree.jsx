@@ -11,6 +11,7 @@ import { loadJson, saveJson, clearAllTreeState, store, snapshot } from "../lib/v
 import ShareButton from "../components/ShareDialog.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
+import ProposeSheet from "../components/tree/ProposeSheet.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 
 // V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family
@@ -56,6 +57,9 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
   // V0.6.15: a shared page offers only Arbre, Ma lignée and Liste (plus the view the link was made in, to stay exact)
   const sharedFirstView = useRef(view);
   const shownViews = shared ? VIEWS.filter(v => SHARED_VIEWS.includes(v.id) || v.id === sharedFirstView.current) : VIEWS;
+  const [propose, setProposeRaw] = useState(null);      // V0.6.17: person on whom a change is being proposed
+  const proposeN = useRef(0);                             // every opening starts again at the menu
+  const setPropose = p => { if (p) proposeN.current += 1; setProposeRaw(p); };
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
   const [pendingOutside, setPendingOutside] = useState(null);   // V0.6.8: same, for a person outside the tree (child shown under his mother)
@@ -264,6 +268,11 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
 
   const selectId = id => {
     setSelected(id); setSheet("half");
+    if (shared) {   // V0.6.17: on a shared link (no card) a person touched opens « Proposer un changement »
+      const p = t?.byId.get(id);
+      if (p && !p.masked) setPropose(p);
+      return;
+    }
     if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".viz-main"); setFocusReq(r => ({ id, n: (r?.n || 0) + 1 })); }
   };
   const selectPerson = p => selectId(p.id);
@@ -348,6 +357,10 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         title={tt("Afficher cette personne et toute sa descendance")}>↧ {tt("À partir de cette personne")}</button>
       <button className="btn btn-ghost btn-sm" onClick={() => setScope({ mode: "to", id: sel.id })} disabled={!ancestors(t.byId, sel).length}
         title={tt("Afficher la lignée des ancêtres jusqu’à cette personne")}>↥ {tt("Jusqu’à cette personne")}</button>
+      {!data?.admin && t.byId.has(sel.id) && !sel.masked && (
+        <button className="btn btn-primary btn-sm propose-btn" onClick={() => setPropose(sel)}
+          title={tt("Proposer d’ajouter un enfant, de corriger, d’ajouter une information ou de supprimer : l’administrateur valide")}>✏️ {tt("Proposer un changement")}</button>
+      )}
     </div>
   );
   // handle placed right under the tree window (before the person card on mobile)
@@ -390,6 +403,9 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
           <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "tab active" : "tab"} onClick={() => setView(v.id)}>{tt(v.label)}</button>
         ))}
       </div>
+
+      {shared && <p className="muted small shared-hint">👆 {tt("Touchez une personne pour proposer une correction ou un ajout.")}</p>}
+      {propose && <ProposeSheet key={`${propose.id}-${proposeN.current}`} person={propose} t={t} family={slug} share={shared} signedIn={shared ? shared.signedIn : true} script={script} onClose={() => setPropose(null)} />}
 
       <div ref={stageRef} className={["tree-stage", full && "full", treeH && !full && "sized"].filter(Boolean).join(" ")}
            style={treeH && !full ? { "--tree-h": `${treeH}px` } : undefined}>

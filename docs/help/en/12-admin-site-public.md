@@ -4,8 +4,8 @@ title: Administration — public site
 audience: admin
 page: admin
 order: 32
-keywords: public site | static site | github pages | dna | links | resources | j-l192 | add a link | entry | section | article | medium | publish | publication | preview | hide | archive | duplicate | dead link | check links | what's new | translation | languages | token | github_dna_token
-questions: How do I add a link to the public site? | How do I publish the changes of the public site? | How do I remove a link from the public site?
+keywords: public site | static site | github pages | dna | links | resources | j-l192 | add a link | entry | section | article | medium | publish | publication | preview | hide | archive | duplicate | dead link | check links | what's new | translation | languages | token | github_dna_token | search | site search | search engine | magnifier | index | indexing | search index | github action | google | seo | search console | sitemap
+questions: How do I add a link to the public site? | How do I publish the changes of the public site? | How do I remove a link from the public site? | How does the public site search work? | Why does the site search not find a recent addition? | How is the site indexed by Google?
 ---
 
 ## Add an entry
@@ -22,3 +22,12 @@ Changes are visible on the site only after publication. **1. Preview the publica
 
 ## Getting started
 The first time, **Import the current content of the site** loads the links already published (file `content/site.json` of the dna repository); this is done only once. When new pages are added to the repository (for example « DNA testing companies »), **New pages in the repository?** lists them and **Import these pages** adds them without touching the others. Each page has its tab above the list of entries. To publish, the server needs a GitHub token **GITHUB_DNA_TOKEN** limited to the dna repository (« Contents: read and write »), placed in the environment variables of Render; it expires after one year at most and is renewed the same way.
+
+## Search and indexing
+**For visitors**: the **magnifier** at the top of every page (or the “/” and Ctrl+K keys) opens the site search. Results are ranked by relevance and grouped by page, matched words are highlighted, and a click leads to the exact spot in the page or to the cited site. It accepts incomplete words (“yfu” finds YFull), typos (“gedmach” finds GEDmatch), accents and Arabic letter forms, and searches the other languages when there are few results. No AI and no server: everything happens in the browser, nothing is sent.
+
+**Indexing**: the search relies on an **index**, one file per language summarising every section and entry of the pages. It is rebuilt **automatically** by a GitHub task (a **GitHub Action** named **Search index**) whenever the pages change, including after every SmartDNA **Publish**; allow a few minutes. Nothing to do in SmartDNA.
+
+**If a new entry is not found**: wait 5 minutes and reload the page. Otherwise open the [Search index task page](https://github.com/kamelgazzah/dna/actions/workflows/search-index.yml) on GitHub, then **Run workflow** to run it again; details (log, troubleshooting, permissions) are in the technical manual.
+
+**Google**: being found on Google is a different indexing, done by Google itself. The site is declared there (Google Search Console) with its `sitemap.xml`; to speed up a new page, use **URL inspection** → **Request indexing** in Search Console.

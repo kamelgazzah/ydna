@@ -398,11 +398,65 @@ Render (offre gratuite) bloque le SMTP sortant : la plateforme envoie ses e-mail
 - **Renouvellement du jeton** : à l'expiration, la publication échoue (« jeton invalide ou expiré ») ; voir D ci-dessous.
 
 #### Recherche du site public (V0.7.2)
-- **Fonctionnement** : la loupe de l'en-tête (`#searchBtn` dans `header.html`, raccourcis « / » et Ctrl+K) charge à la demande `js/search.js`, le moteur `js/vendor/minisearch.min.js` (MiniSearch 7.2.0, MIT) et l'index de la langue de la page `search/index_<en|fr|ar|cn|tur>.json`. Tout se passe dans le navigateur : aucune requête vers SmartDNA ni vers un tiers.
-- **Index** : `python tools/build_search_index.py .` découpe chaque page en sections (h1 à h3) et fait de chaque lien de `.link-grid` et de chaque `a.article-card` un résultat à part ; l'en-tête, les menus, le pied de page et les scripts sont ignorés. Sortie sans date : le fichier ne change que si le contenu change. `--check` renvoie 1 si l'index est en retard.
-- **Mise à jour automatique** : GitHub Action `.github/workflows/search-index.yml` du dépôt dna (à chaque push qui touche un `*.html`, ou à la main : onglet *Actions* → *Search index* → *Run workflow*). Elle commite l'index (auteur *github-actions[bot]*) puis demande une reconstruction de GitHub Pages (`POST /repos/kamelgazzah/dna/pages/builds`), car un commit fait avec le jeton de l'Action ne la déclenche pas. Si cette demande est refusée, l'index part en ligne avec le push suivant. Conséquence : faire `git pull` avant de travailler sur le dépôt dna.
-- **Réglages** : synonymes et suggestions dans `js/search.js` (`SYNONYMS`, `IDEAS`) ; poids des champs (`boost` : nom du lien 3, titre de section 2, titre de page 2, site 1,5, texte 1) ; tolérance aux fautes à partir de 6 lettres.
-- **Contrôle** : chercher « yseq », « L192 », « مساكن », « 单倍群 » sur le site publié.
+Le site public (dépôt `dna`, GitHub Pages) a sa propre recherche : la loupe de l'en-tête. Elle n'utilise ni IA ni serveur : un **index** (fichier JSON par langue) est préparé à l'avance par un **script Python**, tenu à jour par une **GitHub Action**, et interrogé dans le navigateur du visiteur par une petite bibliothèque JavaScript. SmartDNA n'intervient pas : il publie des pages, et la chaîne ci-dessous fait le reste.
+
+```
+publication SmartDNA ─┐                       GitHub Action « Search index »
+ou push à la main     ├─► commit dans dna ─►  1. python tools/build_search_index.py .
+(*.html modifié)     ─┘                       2. commit de search/index_*.json (si changé)
+                                              3. demande de reconstruction GitHub Pages
+                                                          │
+visiteur : loupe ─► js/search.js + MiniSearch ◄── search/index_<langue>.json (en ligne)
+```
+
+**1. Le concept d'index (ce qu'on appelle « indexer »)**
+- Chercher directement dans 60 pages HTML à chaque frappe serait lent et imprécis (menus, scripts, balises). On prépare donc une fois pour toutes une **liste de documents** courts et propres : c'est l'index.
+- Un **document** = un morceau de page qui peut être un résultat : une **section** (le texte entre deux titres h1 à h3) ou une **fiche** (un lien d'une grille `.link-grid li`, une carte `a.article-card`). Un document contient : `id`, `k` (genre : `s` section, `l` lien), `p` (fichier de la page), `t` (titre de la page), `h` (titre de la section), `n` (nom du lien), `x` (texte, 3000 caractères au plus pour une section, 600 pour une fiche), `u` (adresse du site cité, fiches seulement).
+- Au premier clic sur la loupe, MiniSearch lit ces documents et construit en mémoire un **index inversé** : pour chaque mot, la liste des documents qui le contiennent. Une recherche ne parcourt donc plus les pages : elle lit directement les listes des mots tapés, d'où une réponse à chaque lettre.
+- **Classement** : MiniSearch calcule un score de pertinence (famille BM25 : un mot rare pèse plus qu'un mot fréquent ; un texte court où il apparaît pèse plus qu'un long), multiplié par le poids du champ (`boost`) : nom du lien 3, titre de section 2, titre de page 2, site 1,5, texte 1.
+- **Normalisation** (`js/search.js`, appliquée de la même façon à l'index et à la requête) : minuscules, accents retirés (« génétique » = « genetique »), formes de lettres arabes unifiées (أ إ آ ٱ → ا, ة → ه, ى → ي, tatweel retiré), article « ال » / « وال » facultatif, apostrophes et traits d'union (« l'ADN » trouve « adn », « J-L192 » trouve « L192 »), chinois découpé en caractères et paires de caractères (pas d'espaces entre les mots chinois), synonymes (`SYNONYMS`).
+- **Tolérance** : début de mot à partir de 3 lettres (« yfu » → YFull), fautes de frappe à partir de 6 lettres (« gedmach » → GEDmatch). Tous les mots tapés doivent être trouvés (ET), chacun sous l'une de ses formes (OU). Moins de 3 résultats : la recherche est refaite dans les autres langues.
+
+**2. Le script `tools/build_search_index.py` (dépôt dna)**
+- Python 3 seul, sans bibliothèque à installer (`html.parser` de la bibliothèque standard).
+- Parcourt tous les `*.html` de la racine, sauf `header.html`, `menu*.html`, `template.html` et le fichier de vérification Google. La langue vient du suffixe du nom (`_fr`, `_ar`, `_cn`, `_tur`, `_en`, sans suffixe = anglais).
+- Ignore ce qui n'est pas du contenu : balises `script`, `style`, `nav`, `header`, `footer`, `button`, `form`, `svg`, `iframe`… et classes `skip-link`, `res-tools`, `res-recent`, `res-count` (outils et « Nouveautés » des pages de ressources, qui répéteraient les liens).
+- Écrit `search/index_<en|fr|ar|cn|tur>.json` (environ 120 documents et 40 à 50 Ko par langue). La sortie est **déterministe** (pas de date, ordre fixe) : le fichier ne change que si le contenu des pages change, donc pas de commit inutile.
+- Commandes : `python tools/build_search_index.py .` (reconstruit, affiche « unchanged » si rien n'a bougé) ; `python tools/build_search_index.py . --check` (ne réécrit rien, code de retour 1 si un index est en retard).
+- À modifier si la structure des pages change (nouvelle classe de carte, nouvelle zone à ignorer) ; garder la même logique de normalisation côté navigateur.
+
+**3. La GitHub Action `.github/workflows/search-index.yml` (dépôt dna)**
+- **Concept** : une GitHub Action est un petit programme décrit dans un fichier YAML du dépôt (`.github/workflows/`). GitHub l'exécute lui-même, sur une machine virtuelle temporaire (*runner*, ici Ubuntu), quand un **événement** se produit. Gratuit pour un dépôt public. Vocabulaire : *workflow* (le fichier), *trigger* (`on:`, ce qui le déclenche), *job* (un ensemble d'étapes sur une machine), *steps* (les étapes, exécutées dans l'ordre), *run* (une exécution, avec son journal).
+- **Déclencheurs** : `push` sur `main` qui touche un `*.html` ou le script ; `workflow_dispatch` = bouton **Run workflow** (lancement à la main).
+- **Étapes** : 1) `actions/checkout` récupère le dépôt ; 2) `actions/setup-python` installe Python 3.12 ; 3) *Rebuild the index* lance le script ; 4) *Commit when it changed* : si `search/` n'a pas changé, affiche « Index unchanged » et s'arrête ; sinon commit « Search index: rebuilt after <sha> » (auteur *github-actions[bot]*), `git pull --rebase`, `git push` ; 5) *Ask GitHub Pages to rebuild* (seulement si un commit a été poussé) : `gh api -X POST repos/<dépôt>/pages/builds`.
+- **Pourquoi l'étape 5** : l'Action s'authentifie avec un jeton temporaire fourni par GitHub (`GITHUB_TOKEN`, valable le temps du run, rien à créer ni à stocker). Par conception, un push fait avec ce jeton ne déclenche ni d'autre workflow (pas de boucle) ni le déploiement de GitHub Pages ; on demande donc explicitement la reconstruction. Si elle est refusée, le message l'indique et l'index part en ligne avec le push suivant.
+- **Droits** : `permissions: contents: write` (commit de l'index) et `pages: write` (demande de reconstruction). Si GitHub les refuse : dépôt dna → *Settings* → *Actions* → *General* → *Workflow permissions* → **Read and write permissions** → *Save*.
+- **`concurrency`** : deux runs ne tournent jamais en même temps (publications rapprochées) ; le second attend le premier.
+- **Conséquence pour le travail à la main** : l'Action ajoute des commits au dépôt dna ; toujours faire `git pull` avant de modifier le dépôt.
+
+**4. Exploitation**
+- **Suivre** : https://github.com/kamelgazzah/dna/actions → *Search index* : une ligne par run (✅ réussi, ❌ échec), cliquer → job *build* → journal de chaque étape. Aussi dans VS Code (extension *GitHub Actions*).
+- **Relancer à la main** : https://github.com/kamelgazzah/dna/actions/workflows/search-index.yml → **Run workflow** → branche `main` → **Run workflow**. Ne pas utiliser *Re-run* sur un ancien run : il reprend l'ancienne version du fichier YAML.
+- **Sans GitHub** : `python tools/build_search_index.py .` puis commit et push de `search/`.
+- **Dépannage** :
+
+| Symptôme | Cause probable | Action |
+|---|---|---|
+| Nouvelle fiche introuvable juste après publication | Index ou Pages pas encore à jour | Attendre 5 min, recharger la page (Ctrl+F5) |
+| Toujours introuvable après 10 min | Run en échec ou non lancé | Onglet Actions : lire le journal ; *Run workflow* |
+| « Invalid workflow file » | Erreur de syntaxe YAML | Corriger le fichier (ex. « : » dans une commande : utiliser `run: \|`) |
+| `403` / *Permission denied* au push | Droits du jeton de l'Action | *Workflow permissions* → Read and write |
+| « Pages build request refused » | Reconstruction Pages refusée | Sans gravité : en ligne au prochain push, ou faire un push |
+| Résultats incohérents | Structure HTML changée | Adapter `SKIP_*` / la détection des cartes du script |
+
+- **Réglages fins** (`js/search.js`) : `SYNONYMS` (mots équivalents), `IDEAS` (suggestions affichées à l'ouverture), poids `boost`, seuils préfixe et fautes. Changer `?v=` dans `js/scripts.js` après une modification de `js/search.js` pour éviter le cache des navigateurs.
+- **Contrôle rapide** sur le site publié : « yseq », « L192 », « gedmach », « مساكن », « 单倍群 ».
+
+**5. Pourquoi sans IA**
+Gratuit et sans serveur (fonctionne même si SmartDNA ou Render est arrêté) ; rien n'est envoyé à un tiers (charte, RGPD) ; réponse instantanée ; ne montre que ce qui est réellement écrit sur le site, avec le passage surligné et un lien vers l'endroit exact (fragment `#:~:text=`) : aucune réponse inventée ; résultats prévisibles et réglables. Limite : la recherche ne comprend pas le sens d'une question, seulement les mots (d'où les synonymes).
+
+**6. Indexation par Google (à ne pas confondre)**
+La recherche ci-dessus ne concerne que le site lui-même. Pour Google : la propriété `https://kamelgazzah.github.io/dna/` est vérifiée dans Google Search Console (fichier `google9b5ae9ff667f9ffd.html`, à ne jamais supprimer) ; `sitemap.xml` liste les pages et leurs langues (à mettre à jour quand on ajoute une page) ; le soumettre dans Search Console → *Sitemaps*, et utiliser *Inspection de l'URL* → *Demander l'indexation* pour une nouvelle page. Le `robots.txt` du dépôt n'est pas lu par les moteurs (ils ne lisent que celui de la racine du domaine `kamelgazzah.github.io`) : sans conséquence, tout est autorisé par défaut, mais sa ligne `Sitemap:` n'est pas vue, d'où la soumission manuelle.
 
 #### Créer le jeton `GITHUB_DNA_TOKEN` et le mettre sur Render
 Le jeton permet à SmartDNA d'écrire **uniquement** dans le dépôt `kamelgazzah/dna` (aucun autre dépôt, aucun réglage du compte). Il ne se met **jamais** dans le code, un fichier commité, un e-mail ou une conversation : seulement dans Render.

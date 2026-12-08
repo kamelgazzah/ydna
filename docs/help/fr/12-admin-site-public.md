@@ -4,8 +4,8 @@ title: Administration — site public
 audience: admin
 page: admin
 order: 32
-keywords: site public | site statique | github pages | dna | liens | ressources | j-l192 | ajouter un lien | fiche | rubrique | article | medium | publier | publication | aperçu | masquer | archiver | doublon | lien mort | vérifier les liens | nouveautés | traduction | langues | jeton | token | github_dna_token
-questions: Comment ajouter un lien sur le site public ? | Comment publier les changements du site public ? | Comment retirer un lien du site public ?
+keywords: site public | site statique | github pages | dna | liens | ressources | j-l192 | ajouter un lien | fiche | rubrique | article | medium | publier | publication | aperçu | masquer | archiver | doublon | lien mort | vérifier les liens | nouveautés | traduction | langues | jeton | token | github_dna_token | recherche | rechercher | recherche du site | moteur de recherche | loupe | index | indexation | indexer | search index | github action | action github | google | référencement | search console | sitemap
+questions: Comment ajouter un lien sur le site public ? | Comment publier les changements du site public ? | Comment retirer un lien du site public ? | Comment fonctionne la recherche du site public ? | Pourquoi la recherche du site ne trouve-t-elle pas un ajout récent ? | Comment le site est-il indexé par Google ?
 ---
 
 ## Ajouter une fiche
@@ -22,3 +22,12 @@ Les changements ne sont visibles sur le site qu’après publication. **1. Aper�
 
 ## Mise en route
 La première fois, **Importer le contenu actuel du site** charge les liens déjà publiés (fichier `content/site.json` du dépôt dna) ; cela ne se fait qu’une fois. Quand de nouvelles pages sont ajoutées au dépôt (par exemple « Sociétés de tests ADN »), **Nouvelles pages du dépôt ?** les liste et **Importer ces pages** les ajoute sans toucher aux autres. Chaque page a son onglet au-dessus de la liste des fiches. Pour publier, le serveur a besoin d’un jeton GitHub **GITHUB_DNA_TOKEN** limité au dépôt dna (« Contents : lecture et écriture »), placé dans les variables d’environnement de Render ; il expire au plus tard au bout d’un an et se renouvelle de la même façon.
+
+## Recherche et indexation
+**Pour le visiteur** : la **loupe** en haut de chaque page (ou les touches « / » et Ctrl+K) ouvre la recherche du site. Les résultats sont classés par pertinence et regroupés par page, les mots trouvés sont surlignés, et un clic mène à l’endroit exact de la page ou au site cité. Elle accepte les mots incomplets (« yfu » trouve YFull), les fautes de frappe (« gedmach » trouve GEDmatch), les accents et les formes de l’arabe, et cherche dans les autres langues quand il y a peu de résultats. Aucune IA et aucun serveur : tout se passe dans le navigateur, rien n’est envoyé.
+
+**L’indexation** : la recherche s’appuie sur un **index**, un fichier par langue qui résume chaque section et chaque fiche des pages. Il est reconstruit **tout seul** par une tâche GitHub (une **GitHub Action** nommée **Search index**) à chaque modification des pages, y compris après chaque **Publier** de SmartDNA ; comptez quelques minutes. Rien à faire dans SmartDNA.
+
+**Si une nouvelle fiche n’est pas trouvée** : attendez 5 minutes et rechargez la page. Sinon, ouvrez la [page de la tâche Search index](https://github.com/kamelgazzah/dna/actions/workflows/search-index.yml) sur GitHub, puis **Run workflow** pour la relancer ; le détail (journal, dépannage, droits) est dans le manuel technique.
+
+**Google** : être trouvé sur Google est une autre indexation, faite par Google lui-même. Le site y est déclaré (Google Search Console) avec son plan `sitemap.xml` ; pour accélérer la prise en compte d’une nouvelle page, utilisez **Inspection de l’URL** → **Demander l’indexation** dans Search Console.

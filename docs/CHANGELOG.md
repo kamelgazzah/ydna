@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.3] — 2026-12-08
+
+### Ajouté
+- **Aide : « Recherche et indexation »** (Administration — site public, français, anglais, arabe) — comment fonctionne la loupe du site public, comment l’index se met à jour tout seul après chaque publication (GitHub Action **Search index**), quoi faire si un ajout récent n’est pas trouvé (lien direct pour relancer la tâche), et la différence avec l’indexation par Google (Search Console, sitemap). La recherche de l’aide trouve maintenant « indexation », « recherche du site public », « github action », « google », « فهرسة »… sans changer les réponses aux questions existantes.
+
+### Documentation
+- Manuel technique, §4.3 bis G « Recherche du site public » : schéma de la chaîne, notion d’index (documents, index inversé, classement, normalisation par langue), le script `tools/build_search_index.py`, la GitHub Action pas à pas (déclencheurs, étapes, jeton `GITHUB_TOKEN`, droits, reconstruction de GitHub Pages), exploitation et tableau de dépannage, pourquoi sans IA, indexation par Google.
+- Roadmap : V0.7.2 (recherche du site public) terminée.
+
 ## [0.7.2] — 2026-12-08
 
 ### Ajouté

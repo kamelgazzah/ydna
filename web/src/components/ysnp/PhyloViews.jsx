@@ -63,7 +63,7 @@ function Tools({ t, z, sel, center, svgRef, name, extra }) {
         <button className="seg-btn" onClick={() => z.zoomBy(1 / 1.3)} aria-label={t("Zoom arrière")}>−</button>
         <button className="seg-btn" onClick={() => z.zoomBy(1.3)} aria-label={t("Zoom avant")}>+</button>
       </div>
-      <button className="btn btn-ghost btn-sm" onClick={() => z.fit()}>{t("Tout voir")}</button>
+      <button className="btn btn-ghost btn-sm fit-btn" onClick={() => z.fit()}>{t("Tout voir")}</button>
       <button className="btn btn-ghost btn-sm" onClick={center} disabled={sel == null}>{t("Centrer la sélection")}</button>
       <button className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `${safe(name)}.png`, "png")} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
       <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(name)}.svg`, "svg")}>{t("Exporter SVG (impression)")}</button>

@@ -6,7 +6,6 @@ import { authClient } from "../lib/auth-client.js";
 import { setOverlay } from "../lib/viewstate.js";
 import Tree from "./Tree.jsx";
 import { PhyloTree } from "./Ysnp.jsx";
-import ShareComments from "../components/ShareComments.jsx";
 
 // V0.6.14 — /tree/s/<id> and /ysnp/s/<id>: a shared display. The server checks that the visitor may see the tree;
 // the shared state is put in an in-memory store (lib/viewstate.js) before the page is drawn, so the tree opens
@@ -58,12 +57,8 @@ export default function SharedView({ kind }) {
     );
   }
   if (!share) return <div className="center muted">{t("Chargement…")}</div>;
-  return (
-    <>
-      {kind === "tree"
-        ? <Tree key={share.id} shared={share} />
-        : <PhyloTree key={share.id} slug={share.target} shared={share} />}
-      <ShareComments key={"c" + share.id} share={share} />
-    </>
-  );
+  // V0.6.14: the page shows only the tree; title, export and « Suggérer un changement » are in its thin bar (SharedBar)
+  return kind === "tree"
+    ? <Tree key={share.id} shared={share} />
+    : <PhyloTree key={share.id} slug={share.target} shared={share} />;
 }

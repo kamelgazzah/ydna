@@ -1104,4 +1104,10 @@ export default {
   "visiteur sans compte": "زائر بلا حساب",
   "{{n}} lien(s)": "{{n}} رابط",
   "Arbres généalogiques": "أشجار الأنساب",
+  "Merci : votre suggestion sera publiée après validation.": "شكرًا: سيُنشر اقتراحك بعد الموافقة عليه.",
+  "Suggérer un changement": "اقتراح تعديل",
+  "Suggestions publiées": "الاقتراحات المنشورة",
+  "Une erreur, un nom à corriger, une personne ou une branche à ajouter ? Décrivez le changement : il sera examiné, puis publié après validation par l’auteur du lien ou l’administrateur.": "خطأ، أو اسم يحتاج إلى تصحيح، أو شخص أو فرع يجب إضافته؟ صف التعديل: ستتم مراجعته ثم نشره بعد موافقة صاحب الرابط أو المشرف.",
+  "Votre suggestion": "اقتراحك",
+  "Envoyer la suggestion": "إرسال الاقتراح",
 };

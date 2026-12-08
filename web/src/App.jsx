@@ -49,8 +49,8 @@ function Header() {
   const loc = useLocation();
   const inYsnp = loc.pathname.startsWith("/ysnp");
   const phylo = mods?.phylo || [];
-  // V0.6.14: a public shared link opened without an account — no menu, only the brand and the languages
-  const bare = !user && SHARE_PATH.test(loc.pathname);
+  // V0.6.14: a shared link (public or private, signed in or not) — no menu, only the brand and the languages
+  const bare = SHARE_PATH.test(loc.pathname);
   return (
     <header className="topbar">
       <div className="container topbar-inner">
@@ -142,7 +142,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>
+      {!SHARE_PATH.test(loc.pathname) && <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>}
     </HelpProvider>
   );
 }

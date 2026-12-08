@@ -75,7 +75,7 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
           <button className="seg-btn" onClick={() => zoomBy(1 / 1.3)} aria-label={t("Zoom arrière")}>−</button>
           <button className="seg-btn" onClick={() => zoomBy(1.3)} aria-label={t("Zoom avant")}>+</button>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={() => fit()}>{t("Tout voir")}</button>
+        <button className="btn btn-ghost btn-sm fit-btn" onClick={() => fit()}>{t("Tout voir")}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => center(sel)} disabled={sel == null}>{t("Centrer la sélection")}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `${safe(info.root)}.png`, "png")} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(info.root)}.svg`, "svg")}>{t("Exporter SVG (impression)")}</button>

@@ -1001,3 +1001,28 @@ button.ph-tog:hover { color: var(--text); }
 .badge-active { border: 1px solid rgba(18, 165, 148, .5); color: var(--teal-2); }
 .badge-private { border: 1px solid var(--line); color: var(--muted); }
 .kind-tag, .anon-tag { font-size: .7rem; padding: .02rem .45rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+/* V0.6.14 — light shared page: only the tree, under a thin bar (title, export, « Suggérer un changement ») */
+.shared-lite { padding-top: .8rem; padding-bottom: 1rem; }
+.shared-lite .admin-head, .shared-lite .ysnp-head, .shared-lite .tree-views, .shared-lite .tree-toolbar, .shared-lite .scope-bar,
+.shared-lite .viz-hint, .shared-lite .tree-resize-row { display: none !important; }
+/* in the view tools, only the zoom and « Tout voir » stay */
+.shared-lite .viz-tools > :not(.zoom-seg):not(.fit-btn) { display: none !important; }
+.shared-lite .viz-tools { padding: .35rem .6rem; background: transparent; }
+.shared-lite .tree-layout, .shared-lite .viz-layout, .shared-lite .ysnp-layout { grid-template-columns: 1fr; }
+.shared-lite .viz, .shared-lite .tree-stage.sized .viz { height: calc(100vh - 175px); min-height: 360px; max-height: none; }
+.shared-lite .viz.sb, .shared-lite .tree-stage.sized .viz.sb { height: auto; max-height: calc(100vh - 175px); aspect-ratio: auto; }
+.shared-lite .pub-scroll, .shared-lite .tree-stage.sized .pub-scroll { height: calc(100vh - 175px); max-height: none; }
+.shared-lite .tree-box, .shared-lite .tree-stage.sized .tree-box, .shared-lite .ph-tree { max-height: calc(100vh - 175px); height: auto; overflow: auto; }
+.shared-lite .ph-tl-scroll { max-height: calc(100vh - 230px); }
+.shared-lite .viz-wrap { border-radius: 14px; overflow: hidden; }
+.shared-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: 0 0 .6rem; padding: .45rem .7rem; border-radius: 14px;
+  border: 1px solid rgba(243, 208, 138, .35); background: linear-gradient(90deg, rgba(243, 208, 138, .08), rgba(18, 165, 148, .06)); }
+.shared-bar-title { flex: 1; min-width: 220px; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; }
+.shared-bar-title strong { font-size: 1.02rem; }
+.shared-bar-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.shared-bar-actions .btn { margin: 0; }
+.shared-bar .tab-count { margin-inline-start: .35rem; }
+.comments-dialog { width: min(640px, calc(100vw - 1.6rem)); }
+.comments-dialog .comment-form { display: grid; gap: .6rem; margin: .4rem 0 1rem; }
+.comments-dialog .comments-published h3, .comments-dialog .comment-form h3 { font-size: 1rem; margin: .6rem 0 .4rem; }
+@media (max-width: 700px) { .shared-lite .viz, .shared-lite .tree-stage.sized .viz { height: calc(100vh - 230px); } .shared-bar-title .muted { display: none; } }

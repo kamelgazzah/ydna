@@ -1104,4 +1104,10 @@ export default {
   "visiteur sans compte": "visitor without an account",
   "{{n}} lien(s)": "{{n}} link(s)",
   "Arbres généalogiques": "Family trees",
+  "Merci : votre suggestion sera publiée après validation.": "Thank you: your suggestion will be published once approved.",
+  "Suggérer un changement": "Suggest a change",
+  "Suggestions publiées": "Published suggestions",
+  "Une erreur, un nom à corriger, une personne ou une branche à ajouter ? Décrivez le changement : il sera examiné, puis publié après validation par l’auteur du lien ou l’administrateur.": "A mistake, a name to correct, a person or a branch to add? Describe the change: it will be reviewed, then published once the link's author or the administrator approved it.",
+  "Votre suggestion": "Your suggestion",
+  "Envoyer la suggestion": "Send the suggestion",
 };

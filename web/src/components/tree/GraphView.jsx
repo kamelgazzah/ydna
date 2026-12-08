@@ -393,7 +393,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
         </div>
         <button className="btn btn-ghost btn-sm" onClick={expandMore}>{tt("+1 génération")}</button>
         <button className="btn btn-ghost btn-sm" onClick={collapse}>{tt("Replier")}</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => fit()}>{tt("Tout voir")}</button>
+        <button className="btn btn-ghost btn-sm fit-btn" onClick={() => fit()}>{tt("Tout voir")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => center(selected)}>{tt("Centrer la sélection")}</button>}
         <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")} title={tt("Image de toutes les branches ouvertes")}>{tt("Exporter PNG")}</button>
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>

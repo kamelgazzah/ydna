@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams, Link, useNavigate } from "react-router-dom";
 import { store, snapshot } from "../lib/viewstate.js";
-import ShareButton, { SharedBanner } from "../components/ShareDialog.jsx";
+import ShareButton from "../components/ShareDialog.jsx";
+import SharedBar from "../components/SharedBar.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
@@ -184,7 +185,7 @@ export function PhyloTree({ slug, shared = null }) {
   if (tv.root) walk(tv.root);
 
   return (
-    <section className="container page ysnp">
+    <section className={shared ? "container page ysnp shared-lite" : "container page ysnp"}>
       <div className="ysnp-head">
         <div>
           <p className="kicker">{t("Phylogénie Y-SNP")}</p>
@@ -196,7 +197,7 @@ export function PhyloTree({ slug, shared = null }) {
         </div>
       </div>
 
-      {shared && <SharedBanner share={shared} onLeave={shared.viaPublic ? null : () => navigate(`/ysnp/${encodeURIComponent(slug)}`)} onExport={format => {
+      {shared && <SharedBar share={shared} title={info.root} onExport={format => {
         // V0.6.14: image of the shared display; the list (no drawing) shows the "Arbre" view first
         const file = `${fileSafe(info.root)}-${fileSafe(shared.label) || "partage"}.${format}`;
         const box = () => document.querySelector(".ysnp-layout");
@@ -269,7 +270,7 @@ export function PhyloTree({ slug, shared = null }) {
             </div>
           ))}
         </div>}
-        <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}
+        {!shared && <div ref={cardRef} className={`ph-side sheet sheet-${node ? sheet : "closed"}`}>{node && <SheetBar state={sheet} setState={setSheet} title={node.name} />}
           {node && <div className="scope-actions">
             <button className="btn btn-ghost btn-sm" onClick={() => applyScope({ mode: "from", id: node.id })} disabled={!node.children.length}
                     title={t("Afficher cette branche et toutes ses sous-branches")}>↧ {t("À partir de cette branche")}</button>
@@ -279,7 +280,7 @@ export function PhyloTree({ slug, shared = null }) {
           </div>}
           {node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
-                                  : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
+                                  : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
 
       <Attribution info={info} />

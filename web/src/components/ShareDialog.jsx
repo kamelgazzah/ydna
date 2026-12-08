@@ -142,28 +142,3 @@ function ShareDialog({ kind, target, getState, defaultLabel, onClose }) {
     </>
   );
 }
-
-/** Banner at the top of a tree opened from a shared link (onLeave: null for a visitor without an account).
- *  onExport(format): image of the shared display (PNG or SVG), for anybody who opened the link. */
-export function SharedBanner({ share, onLeave, onExport }) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const doExport = format => { setBusy(true); Promise.resolve(onExport(format)).finally(() => setTimeout(() => setBusy(false), 800)); };
-  const date = new Date(share.at).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
-  return (
-    <div className="shared-banner" role="status">
-      <span className="shared-ico" aria-hidden="true">{share.public ? "🌐" : "🔗"}</span>
-      <span>
-        <strong>{share.label || t("Affichage partagé")}</strong>
-        <span className="muted small"> · {t("partagé par {{name}} le {{date}}", { name: share.by || "—", date })} · {t("lecture seule")}{share.public ? ` · ${t("Public")}` : ""}</span>
-      </span>
-      {onExport && (
-        <span className="shared-export" role="group" aria-label={t("Exporter cet affichage")}>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => doExport("png")} title={t("Image de l’affichage partagé (toutes les branches ouvertes)")}>⤓ {t("Exporter PNG")}</button>
-          <button type="button" className="btn btn-ghost btn-sm hide-mobile" disabled={busy} onClick={() => doExport("svg")}>⤓ {t("Exporter SVG (impression)")}</button>
-        </span>
-      )}
-      {onLeave && <button type="button" className="btn btn-ghost btn-sm" onClick={onLeave}>{t("Quitter l’affichage partagé")}</button>}
-    </div>
-  );
-}

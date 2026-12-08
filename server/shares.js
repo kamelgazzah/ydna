@@ -250,9 +250,25 @@ sharesPublic.get("/public/shares/:id", wrap(async (req, res) => {
              public: true, viaPublic: true, mine: false, moderator: false, data });
 }));
 
+/** A link whose comments this visitor may read and write: a public link (anybody), or a private link opened by a
+ *  signed-in member allowed to see that tree (V0.6.14: « Suggérer un changement » on private links too) */
+async function commentableShare(req) {
+  const id = req.params.id;
+  if (!/^[\w-]{6,40}$/.test(id)) throw new Bad(404, "Lien de partage introuvable");
+  const s = (await pool.query(`SELECT * FROM app_share WHERE id = $1`, [id])).rows[0];
+  if (!s) throw new Bad(404, "Lien de partage introuvable ou supprimé");
+  if (s.revoked_at) throw revokedError();
+  const user = await optionalUser(req);
+  if (!s.public) {
+    if (!user) throw new Bad(404, "Lien de partage introuvable ou supprimé");
+    await allowed(user, s.kind, s.target);                     // 403 when not allowed
+  }
+  return { s, user };
+}
+
 /** GET /api/public/shares/:id/comments → approved comments (shown to everybody opening the link) */
 sharesPublic.get("/public/shares/:id/comments", wrap(async (req, res) => {
-  const s = await publicShare(req.params.id);
+  const { s } = await commentableShare(req);
   const r = await pool.query(`SELECT * FROM app_share_comment WHERE share_id = $1 AND status = 'approved' ORDER BY created_at LIMIT 500`, [s.id]);
   res.json({ comments: r.rows.map(c => commentOut(c, false)) });
 }));
@@ -269,8 +285,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const commentHandler = wrap(async (req, res) => {
   const b = req.body || {};
   if (b.website) return res.status(201).json({ ok: true, pending: true });        // honeypot: pretend, keep nothing
-  const s = await publicShare(req.params.id);                                     // cancelled or private: refused
-  const user = await optionalUser(req);
+  const { s, user } = await commentableShare(req);                               // cancelled, or private without access: refused
   const body = String(b.body || "").trim().slice(0, 2000);
   const name = user ? user.name : String(b.name || "").trim().slice(0, 80);
   const email = user ? null : String(b.email || "").trim().toLowerCase().slice(0, 200) || null;

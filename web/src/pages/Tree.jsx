@@ -8,7 +8,8 @@ import PersonCard from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState, store, snapshot } from "../lib/viewstate.js";
-import ShareButton, { SharedBanner } from "../components/ShareDialog.jsx";
+import ShareButton from "../components/ShareDialog.jsx";
+import SharedBar from "../components/SharedBar.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 
 // V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family
@@ -344,7 +345,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && !shared && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
-    <section className={wide ? "container page tree-page tree-wide" : "container page tree-page"}>
+    <section className={[wide || shared ? "container page tree-page tree-wide" : "container page tree-page", shared && "shared-lite"].filter(Boolean).join(" ")}>
       <div className="admin-head">
         <div>
           <p className="kicker">{tt("Arbre généalogique")}</p>
@@ -359,7 +360,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         )}
       </div>
 
-      {shared && <SharedBanner share={shared} onLeave={pubData ? null : () => navigate(`/tree?f=${encodeURIComponent(slug)}`)} onExport={exportShared} />}
+      {shared && <SharedBar share={shared} title={fam ? famName(fam) : slug} onExport={exportShared} />}
 
       <div className="tree-views" role="tablist" aria-label={tt("Affichage")}>
         {VIEWS.map(v => (
@@ -442,7 +443,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
             </Suspense></ViewBoundary>
             {resizer}
           </div>
-          <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>
+          {!shared && <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>}
         </div>
       ) : (
         <div className="tree-layout">
@@ -463,7 +464,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
           </div>
           {resizer}
           </div>
-          <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>
+          {!shared && <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>}
         </div>
       )}
       </div>

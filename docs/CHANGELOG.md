@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.15] — 2026-12-08
+
+### Modifié
+- **Écran d'un lien partagé allégé** (public ou privé, avec ou sans compte, arbres généalogiques et Y-SNP) : seulement l'arbre, sous le logo et les langues — plus de menu, de bouton d'aide, de pied de page, d'onglets de vues, de barre d'outils ni de fiche de personne ou de branche ; dans la vue, seuls le zoom et « Tout voir » restent.
+- Barre fine au-dessus de l'arbre : titre, « partagé par … », **⤓ PNG / ⤓ SVG**, **💬 Suggérer un changement** (fenêtre : nom et e-mail facultatif sans compte, texte), **Commentaires (n)** publiés, **Modération** pour l'auteur du lien et l'administrateur.
+- Les suggestions sont aussi possibles sur un **lien privé** (membres connectés autorisés à voir l'arbre), toujours publiées après validation.
+
 ## [0.6.14] — 2026-12-08
 
 ### Ajouté

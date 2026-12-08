@@ -55,6 +55,8 @@ export function HelpProvider({ children }) {
 
 function HelpFab({ open, onClick }) {
   const { t } = useTranslation();
+  const loc = useLocation();
+  if (/^\/(tree|ysnp)\/s\//.test(loc.pathname)) return null;     // V0.6.14: a shared page shows only the tree
   return (
     <button type="button" className={open ? "help-fab on" : "help-fab"} onClick={onClick} aria-expanded={open}
             title={`${t("Aide")} (?)`} aria-label={t("Ouvrir l’aide")}>

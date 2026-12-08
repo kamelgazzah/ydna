@@ -8,7 +8,7 @@ import { queryTokens, matchChain } from "../../../server/tree/namesearch.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
-import { loadJson, saveJson, clearAllTreeState, store, snapshot } from "../lib/viewstate.js";
+import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
@@ -68,6 +68,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
   // wide (V0.6.16): null | "near" (brothers, uncles, cousins along the line) | "all" (whole tree, the person still selected)
   const [scope, setScope] = useState(null);
   const sharedWide = useRef(null);                 // V0.6.16: on a shared link, the display never widens beyond this
+  const sharedScoped = useRef(false);              // V0.7.6: a shared link limited to a part: no « Racine » (it would show more)
   const [showSpouses, setShowSpouses] = useState(() => store.get("tree.spouses") === "1");   // V0.6.4
   useEffect(() => { store.set("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
   // V0.6.5: parents of the spouses above their cards (with "Avec épouses" only)
@@ -133,7 +134,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         const saved = stored || {};
         setExpanded(Array.isArray(saved.expanded) ? new Set(saved.expanded.filter(id => t.byId.has(id))) : defaultOpen(t));
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
-        if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) { setScope(saved.scope); sharedWide.current = saved.scope.wide || null; }
+        if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) { setScope(saved.scope); sharedWide.current = saved.scope.wide || null; sharedScoped.current = !!shared; }
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
         const asked = shared ? 0 : Number(new URLSearchParams(location.search).get("p"));
         if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
@@ -157,6 +158,19 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
     clearAllTreeState();
     setScope(null); setSelected(null); setExpanded(defaultOpen(t));
     setResetN(n => n + 1);
+  };
+  // V0.7.6 « Racine »: the whole tree, only the first person and his children open, him selected and centred;
+  // the remembered display of the whole tree (open branches, zoom, folded persons) is forgotten, the views start again
+  const goRoot = () => {
+    const root = t?.roots[0];
+    if (!root) return;
+    forgetKeys([`tree.view.${slug}.all.graph`, `tree.public.hidden.${slug}.all`, `tree.public.scroll.${slug}.all`]);
+    setScope(null); setQuery("");
+    setExpanded(new Set(t.roots.map(r => r.id)));
+    setSelected(root.id);
+    setResetN(n => n + 1);
+    setFocusReq(r => ({ id: root.id, n: (r?.n || 0) + 1 }));
+    setTimeout(() => document.getElementById(`node-${root.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
   };
 
   useEffect(() => { store.set("tree.script", script); }, [script]);
@@ -456,6 +470,8 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         {t && !pubData && <ShareButton kind="tree" target={slug} defaultLabel={sel ? nameOf(sel, script === "ar" ? "ar" : "lat") : ""} getState={() => ({ store: snapshot(TREE_PREFS, treeKeys(slug)) })} />}
+        {view !== "lineage" && !sharedScoped.current && <button className="btn btn-ghost btn-sm full-btn root-btn" onClick={goRoot} disabled={!t}
+          title={tt("Revenir à la racine : arbre entier, la première personne et ses enfants")}>⤒<span className="btn-label"> {tt("Racine")}</span></button>}
         {!shared && <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
           ↺<span className="btn-label"> {tt("Réinitialiser")}</span></button>}
         {!full && (

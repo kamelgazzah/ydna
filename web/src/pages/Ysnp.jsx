@@ -105,6 +105,7 @@ export function PhyloTree({ slug, shared = null }) {
   const [focusN, setFocusN] = useState(0);
   const [scope, setScopeRaw] = useState(null);
   const sharedWide = useRef(null);       // V0.6.16: on a shared link, the display never widens beyond this
+  const sharedScoped = useRef(false);    // V0.7.6: a shared link limited to a part: no « Racine » (it would show more)
   const setScope = s => { setScopeRaw(s); try { s ? store.set(`ysnp.scope.${slug}`, JSON.stringify(s)) : store.remove(`ysnp.scope.${slug}`); } catch { /* private mode */ } };
   const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
   useEffect(() => { store.set("ysnp.view", view); }, [view]);
@@ -144,7 +145,7 @@ export function PhyloTree({ slug, shared = null }) {
       setSel(root?.id ?? null);
       let saved = null;
       try { saved = JSON.parse(store.get(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
-      if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); sharedWide.current = saved.wide || null; } else setScopeRaw(null);
+      if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); sharedWide.current = saved.wide || null; sharedScoped.current = !!shared; } else setScopeRaw(null);
       // a shared link: selection, open branches and filter as they were shared; the graphical views centre on the selection
       let live = null;
       try { live = JSON.parse(store.get(`ysnp.live.${slug}`) || "null"); } catch { /* ignore */ }
@@ -195,6 +196,13 @@ export function PhyloTree({ slug, shared = null }) {
     setOpen(next); setSel(target);
   }).catch(e => setError(e.message));
   const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
+  // V0.7.6 « Racine »: the whole tree, only the root and its direct sub-branches open, the root selected and centred
+  const goRoot = () => {
+    const r = tree.root;
+    setScope(null); setQuery("");
+    setOpen(new Set([r.id])); setSel(r.id); setFocusN(n => n + 1);
+    setTimeout(() => document.getElementById(`ph-${r.id}`)?.scrollIntoView({ block: "nearest" }), 80);
+  };
   const all = on => setOpen(on ? new Set([...tv.byId.values()].filter(n => n.children.length).map(n => n.id)) : new Set([tv.root.id]));
   const scopeAt = scope && tree.byId.get(scope.id);
   const chainOf = n => { const c = []; for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) c.push(p); return c; };
@@ -262,6 +270,8 @@ export function PhyloTree({ slug, shared = null }) {
           {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
         </div>
         <div className="actions">
+          {view !== "path" && !sharedScoped.current && <button className="btn btn-ghost btn-sm root-btn" onClick={goRoot}
+            title={t("Revenir à la racine : arbre entier, la racine et ses sous-branches directes")}>⤒ {t("Racine")}</button>}
           <button className="btn btn-ghost btn-sm" onClick={() => all(true)}>{t("Tout déplier")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => all(false)}>{t("Tout replier")}</button>
           {!shared && <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}

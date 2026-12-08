@@ -4,15 +4,15 @@ title: Phylogénie Y-SNP — vues et recherche
 audience: member
 page: ysnp
 order: 21
-keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre | ftdna | discover | familytreedna
+keywords: vue | liste | arbre | frise | chronologie | temps | recherche | chercher | snp | branche | déplier | replier | paragroupes | masquer | zoom | exporter | png | svg | fiche | chemin | téléphone | mobile | à partir de | jusqu’à | sous-arbre | chemin | partie de l’arbre | chronogramme | phylogramme | circulaire | radial | chemin de lignée | échelle | longueur | nombre de snp | dendrogramme | taille | hauteur | agrandir | réduire | poignée | plus grand | fenêtre | ftdna | discover | familytreedna | racine | revenir à la racine
 questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? | Comment exporter l’arbre SNP ? | Que montre le phylogramme SNP ? | Comment voir le chemin de la racine à une branche ?
 ---
 
 ## Les vues
 Onglets **Liste | Arbre | Frise | Chronogramme | Phylogramme SNP | Circulaire | Chemin de lignée**. La branche sélectionnée, les branches ouvertes, la recherche, « Masquer les paragroupes * » et la partie affichée (à partir de / jusqu’à une branche) valent pour toutes les vues ; la fiche de la branche reste à côté.
 
-## Liste
-L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier**. Chaque ligne montre le nombre de SNP et l’âge approximatif.
+## Liste, déplier, revenir à la racine
+L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier** ; **⤒ Racine** (toutes les vues sauf Chemin de lignée) revient à l’arbre entier, n’ouvre que la racine et ses sous-branches directes, la sélectionne et la centre. Chaque ligne montre le nombre de SNP et l’âge approximatif.
 
 ## Arbre
 Une case par branche (nom, SNP, âge), horizontale ou verticale. Glisser pour se déplacer, molette pour zoomer, **+ / −** pour ouvrir une branche, **Tout voir**, **Centrer la sélection**, export PNG ou SVG. Le chemin de la branche sélectionnée jusqu’à la racine est en doré.

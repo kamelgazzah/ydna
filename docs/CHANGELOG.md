@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.6] — 2026-12-08
+
+### Ajouté
+- **Bouton « ⤒ Racine »** dans la barre des arbres généalogiques et des arbres Y-SNP : un clic revient à l’arbre entier (enlève « À partir de / Jusqu’à »), n’ouvre que la première personne et ses enfants (ou la racine et ses sous-branches directes), la sélectionne et la centre ; on développe ensuite branche par branche. Dans toutes les vues (Arbre, Site public, Liste, Éventail, Poster, Galaxie 3D ; Liste, Arbre, Frise, Chronogramme, Phylogramme, Circulaire), sauf Ma lignée et Chemin de lignée ; absent d’un lien partagé limité à une partie de l’arbre. Aide mise à jour (3 langues).
+
 ## [0.7.5] — 2026-12-08
 
 ### Ajouté

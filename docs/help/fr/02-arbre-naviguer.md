@@ -4,7 +4,7 @@ title: Arbre généalogique — se déplacer et chercher
 audience: member
 page: tree
 order: 10
-keywords: arbre | famille | recherche | chercher | trouver | prénom | nom complet | père | grand-père | lignée | ben | bent | بن | homonyme | zoom | déplier | replier | plein écran | agrandir | téléphone | mobile | réinitialiser | centrer | hauteur
+keywords: arbre | famille | recherche | chercher | trouver | prénom | nom complet | père | grand-père | lignée | ben | bent | بن | homonyme | zoom | déplier | replier | plein écran | agrandir | téléphone | mobile | réinitialiser | centrer | hauteur | racine | revenir au début | première personne | ancêtre
 questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l’arbre en grand ? | Comment revenir à l’affichage de départ ?
 ---
 
@@ -14,10 +14,11 @@ Un membre rattaché voit **tout l’arbre de sa famille**, en lecture seule. À 
 ## Chercher une personne
 Tapez un prénom dans le champ **Rechercher** : les résultats montrent la lignée (« ben … ») pour distinguer les homonymes. Pour aller droit à la bonne personne, continuez avec le père, puis le grand-père, comme la lignée s’affiche : « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », ou en mélangeant arabe et lettres latines (« محمد ben Ali »). « بن / بنت / ben / bent » sont facultatifs, un mot commencé suffit (« Moh », « محم »), un nom en deux mots s’écrit avec ou sans espace (« عبد الواحد » / « عبدالواحد »), et un dernier mot peut être le nom de famille. Les noms doivent venir dans l’ordre : prénom, père, grand-père. Un clic sélectionne la personne, ouvre les branches jusqu’à elle et centre l’arbre.
 
-## Déplier, zoomer, se déplacer
+## Déplier, zoomer, se déplacer, revenir à la racine
 - **+ / −** sur une case : ouvrir ou fermer ses enfants. **Tout déplier** / **Replier** pour tout l’arbre.
 - Glisser pour se déplacer, molette ou pincement pour zoomer ; boutons **Zoomer**, **Dézoomer**, **Taille réelle (100 %)**, **Tout voir**, **Centrer la sélection**.
 - **+1 génération au-dessus** ajoute le père de la personne du haut.
+- **⤒ Racine** (barre du haut, toutes les vues sauf Ma lignée) : revient à l’arbre entier (enlève « À partir de / Jusqu’à »), n’ouvre que la première personne et ses enfants, la sélectionne et la centre ; on développe ensuite branche par branche.
 
 ## Agrandir la fenêtre
 - Tirez le bord bas de l’arbre pour changer sa hauteur (double-clic : taille par défaut).

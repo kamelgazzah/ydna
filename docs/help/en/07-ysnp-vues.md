@@ -4,15 +4,15 @@ title: Y-SNP phylogeny — views and search
 audience: member
 page: ysnp
 order: 21
-keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram | size | height | enlarge | reduce | handle | bigger | window | ftdna | discover | familytreedna
+keywords: view | list | tree | timeline | chronology | time | search | find | snp | branch | expand | collapse | paragroups | hide | zoom | export | png | svg | card | path | phone | mobile | from | up to | subtree | path | part of the tree | chronogram | phylogram | circular | radial | lineage path | ladder | length | number of snps | dendrogram | size | height | enlarge | reduce | handle | bigger | window | ftdna | discover | familytreedna | root | back to the root
 questions: How do I find a SNP? | How do I see the branches over time? | How do I export the SNP tree? | What does the SNP phylogram show? | How do I see the path from the root to a branch?
 ---
 
 ## The views
 Tabs **List | Tree | Timeline | Chronogram | SNP phylogram | Circular | Lineage path**. The selected branch, the open branches, the search, « Hide paragroups * » and the part shown (from / up to a branch) apply to every view; the branch card stays beside them.
 
-## List
-The expandable tree: ▸ opens a branch, **Expand all** / **Collapse all**. Each line shows the number of SNPs and the approximate age.
+## List, expand, back to the root
+The expandable tree: ▸ opens a branch, **Expand all** / **Collapse all**; **⤒ Root** (every view except Lineage path) goes back to the whole tree, only the root and its direct sub-branches open, the root selected and centred. Each line shows the number of SNPs and the approximate age.
 
 ## Tree
 One box per branch (name, SNPs, age), horizontal or vertical. Drag to move, wheel to zoom, **+ / −** to open a branch, **Fit all**, **Centre on selection**, export as PNG or SVG. The path from the selected branch up to the root is in gold.

@@ -56,3 +56,8 @@ export function clearAllTreeState() {
   const keys = Object.keys(localStorage).filter(k => prefixes.some(p => k.startsWith(p)));
   for (const k of keys) localStorage.removeItem(k);
 }
+
+// V0.7.6 « Racine »: forget some remembered keys (and what is waiting to be written to them)
+export function forgetKeys(keys) {
+  for (const k of keys) { clearTimeout(timers.get(k)); timers.delete(k); pending.delete(k); store.remove(k); }
+}

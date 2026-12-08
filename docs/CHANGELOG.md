@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.2] — 2026-12-08
+
+### Ajouté
+- **Site public : recherche dans tout le site** (dépôt dna, 5 langues) — loupe dans l’en-tête (raccourcis « / » et Ctrl+K), panneau plein écran sur téléphone. Résultats classés par pertinence et groupés par page, passage trouvé surligné, ouverture directement à la bonne section ; un lien ou une carte (société de tests, projet, article) ouvre le site cité. Mots incomplets et fautes de frappe acceptés (à partir de 6 lettres), formes de l’arabe unifiées (أ/إ/آ, ة/ه, ى/ي, voyelles, article « ال »), chinois par paires de caractères, synonymes (J-L192 / L192, Msaken / M’saken / مساكن, ADN / DNA…) ; s’il y a peu de résultats, les autres langues sont aussi cherchées. Navigation au clavier (↑ ↓, Entrée, Échap).
+- Sans IA ni serveur, et rien n’est envoyé : l’index `search/index_<langue>.json` est construit par `tools/build_search_index.py` et téléchargé par le navigateur à la première recherche ; moteur MiniSearch (licence MIT) copié dans le site (`js/vendor/minisearch.min.js`, 18 Ko).
+- **Index toujours à jour** : une GitHub Action du dépôt dna (`.github/workflows/search-index.yml`) reconstruit l’index après chaque modification des pages — à la main ou par **Publier** dans SmartDNA — le commite s’il a changé et demande à GitHub Pages de reconstruire le site.
+
 ## [0.7.1] — 2026-12-08
 
 ### Ajouté

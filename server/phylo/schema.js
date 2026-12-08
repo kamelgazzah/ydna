@@ -137,5 +137,7 @@ export async function migratePhylo() {
     CREATE INDEX IF NOT EXISTS phylo_snp_move_node_idx ON phylo.snp_move (node_id);
     -- V0.6.19: branch created by splitting its parent (it can be undone: « Annuler ce découpage »)
     ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS split BOOLEAN NOT NULL DEFAULT false;
+    -- V0.7.7: branch inserted between a branch and its parent (it can be undone: « Annuler cette insertion »)
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS inserted BOOLEAN NOT NULL DEFAULT false;
   `);
 }

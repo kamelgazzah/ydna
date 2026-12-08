@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — contributing (contributor)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment
-questions: How do I add a sub-branch? | How do I add a SNP to a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs?
+keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion
+questions: How do I add a sub-branch? | How do I add a SNP to a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one?
 ---
 
 ## Reader or contributor
@@ -29,6 +29,15 @@ The administrator gives each account a role per Y-SNP tree: a **Reader** views, 
 4. write a required **comment** (why, which source), check the summary, then **Create**.
 
 The split is recorded, dated and signed, in the **History** of both branches. YFull imports keep it; if YFull itself moves one of these SNPs, the YFull version wins. On the new branch, **Undo this split** (with a comment) puts the SNPs and sub-branches back and deletes the branch.
+
+## Insert a parent branch (between a branch and its parent)
+Example: J-B1 is under J-B0; you want a new branch between them that takes some of J-B1's SNPs. On the card of J-B1, **⤒ Insert a parent branch** (a branch that is neither the root nor a paragroup, with at least 2 SNPs), in 4 steps:
+1. tick the **SNPs** of J-B1 that move to the new branch — J-B1 keeps at least one;
+2. optional: tick **sister branches** (other sub-branches of J-B0) that also move under the new branch;
+3. choose the SNP that gives the **name** (a name already taken is greyed out);
+4. write a required **comment**, check the summary (J-B0 → new branch → J-B1 and the chosen sisters), then **Insert**.
+
+The insertion is recorded, dated and signed, in the **History** of the new branch, of J-B0, of J-B1 and of each moved sister. YFull imports keep it, as for a split. On the new branch, **Undo this insertion** (with a comment) gives its SNPs back to J-B1, puts its sub-branches back under J-B0 and deletes it; this is refused if J-B1 is no longer under it.
 
 ## Notes
 **Add notes** / **Edit notes** on the card: sources, remarks, history of the branch.

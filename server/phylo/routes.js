@@ -52,7 +52,7 @@ export async function phyloPayload(tree, user) {
   const admin = Boolean(user) && isAdmin(user), samples = admin && config.phyloSamples;
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
-           n.manual, n.manual_parent AS "manualParent", n.split,
+           n.manual, n.manual_parent AS "manualParent", n.split, n.inserted,
            n.formed, n.formed_low AS "formedLow", n.formed_high AS "formedHigh", n.tmrca, n.tmrca_low AS "tmrcaLow", n.tmrca_high AS "tmrcaHigh",
            coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
                                                        'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
@@ -422,6 +422,88 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
   await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
   return { ok: true, parentId: p.id };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.7.7 — insert a parent branch: B1 (child of B0) gets a new parent B2, itself a child of B0. B2 takes some of
+// B1's SNPs (at least one; B1 keeps at least one) and, optionally, some of B1's sisters (other sub-branches of B0)
+// which then also hang under B2. B2 is named after one of its SNPs with B1's prefix. A comment is required; it is
+// logged, dated and signed on B2, B1, B0 and each moved sister. As for a split, source SNPs moved to B2 are recorded
+// in phylo.snp_move (from_node = B1) and moved source branches get manual_parent, so imports keep the change.
+// « Annuler cette insertion » gives the SNPs back to B1 and puts the sub-branches of B2 back under B0.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** POST /api/phylo/nodes/:id/insert-parent { snpIds, siblingIds, nameSnpId, comment } — :id is B1 */
+phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
+  const c = await getNode(db, req.params.id), b = req.body || {};
+  await mayEdit(db, req.user, c.tree_id);
+  if (c.parent_id == null) throw new Bad(400, "La racine de l’arbre ne peut pas recevoir de branche parente");
+  if (c.is_paragroup) throw new Bad(400, "Un paragroupe ne peut pas recevoir de branche parente");
+  const comment = cleanComment(b.comment);
+  const p = await getNode(db, c.parent_id);
+  const all = (await db.query(`SELECT id, name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [c.id])).rows;
+  const snpIds = ids(b.snpIds), moved = all.filter(s => snpIds.includes(s.id));
+  if (!moved.length || moved.length !== snpIds.length) throw new Bad(400, "Choisissez au moins un SNP de cette branche pour la nouvelle branche parente");
+  if (moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
+  const named = moved.find(s => s.id === Number(b.nameSnpId));
+  if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
+  const name = cleanName(prefixOf(c.name) + named.name);
+  await nameClash(db, c.tree_id, name);
+  const sisters = (await db.query(`SELECT id, name, manual, manual_parent FROM phylo.node
+                                    WHERE parent_id = $1 AND id <> $2 AND NOT is_paragroup ORDER BY id`, [p.id, c.id])).rows;
+  const siblingIds = ids(b.siblingIds), movedSis = sisters.filter(k => siblingIds.includes(k.id));
+  if (movedSis.length !== siblingIds.length) throw new Bad(400, "Branche sœur introuvable sous la même branche parente (les paragroupes ne se déplacent pas)");
+  const kids = [c, ...movedSis];
+
+  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, inserted, in_source, updated_by)
+                             VALUES ($1, $2, $3, true, true, true, $4) RETURNING id`, [c.tree_id, name, p.id, req.user.email])).rows[0];
+  await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
+  for (const s of moved.filter(x => !x.manual))
+    await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [c.tree_id, s.name, c.name, n.id, req.user.email]);
+  await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
+                 [kids.map(k => k.id), n.id, req.user.email]);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  const changes = { name, parent: p.name, child: c.name, snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
+                    childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), comment };
+  await log(db, c.tree_id, n.id, "node-insert", { ...changes, role: "new" }, req.user.email);
+  await log(db, c.tree_id, c.id, "node-insert", { ...changes, role: "child" }, req.user.email);
+  await log(db, c.tree_id, p.id, "node-insert", { ...changes, role: "parent" }, req.user.email);
+  for (const k of movedSis) await log(db, c.tree_id, k.id, "node-insert", { ...changes, role: "sibling" }, req.user.email);
+  res.status(201);
+  return { ok: true, id: n.id, name };
+}));
+
+/** POST /api/phylo/nodes/:id/uninsert { comment } — :id is B2: its SNPs go back to B1, its sub-branches back under B0 */
+phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const comment = cleanComment(req.body?.comment);
+  if (!n.inserted || !n.manual || n.parent_id == null) throw new Bad(400, "Cette branche ne vient pas d’une insertion de branche parente");
+  const before = (await db.query(`SELECT changes FROM phylo.change_log WHERE node_id = $1 AND action = 'node-insert' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0]?.changes;
+  if (!before?.child) throw new Bad(409, "Historique de l’insertion introuvable : annulation impossible");
+  const p = await getNode(db, n.parent_id);
+  const c = (await db.query(`SELECT * FROM phylo.node WHERE tree_id = $1 AND parent_id = $2 AND upper(name) = upper($3) FOR UPDATE`, [n.tree_id, n.id, before.child])).rows[0];
+  if (!c) throw new Bad(409, `La branche « ${before.child} » n’est plus sous « ${n.name} » : remettez-la d’abord sous cette branche, ou déplacez les sous-branches à la main`);
+  const wasManual = before.childrenManualParent || {};
+  const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
+  const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
+  await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE node_id = $1`, [n.id, c.id]);
+  // SNPs back on their source branch need no record; the others now follow B1
+  await db.query(`DELETE FROM phylo.snp_move WHERE node_id = $1 AND from_node = $2`, [n.id, c.name]);
+  await db.query(`UPDATE phylo.snp_move SET node_id = $2 WHERE node_id = $1`, [n.id, c.id]);
+  for (const k of kids)
+    await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
+                   [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
+  await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  const changes = { name: n.name, parent: p.name, child: c.name, snps, children: kids.map(k => k.name), notes: n.notes,
+                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
+  await log(db, n.tree_id, n.id, "node-uninsert", changes, req.user.email);
+  await log(db, n.tree_id, p.id, "node-uninsert", changes, req.user.email);
+  for (const k of kids) await log(db, n.tree_id, k.id, "node-uninsert", changes, req.user.email);
+  return { ok: true, parentId: p.id, childId: c.id };
 }));
 
 /** DELETE /api/admin/phylo/nodes/:id — a branch without sub-branches, after typing « supprimer cette branche » */

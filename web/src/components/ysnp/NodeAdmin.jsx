@@ -47,6 +47,8 @@ export function NodeAdminActions({ node, tree, info, onReload, admin }) {
         {btn("add", t("+ Sous-branche"))}
         {node.snps.length > 1 && btn("split", t("⑂ Créer une sous-branche"))}
         {node.split && btn("unsplit", t("Annuler ce découpage"))}
+        {!isRoot && !node.paragroup && node.snps.length > 1 && btn("insert", t("⤒ Insérer une branche parente"))}
+        {node.inserted && node.manual && btn("uninsert", t("Annuler cette insertion"))}
         {node.manual && btn("edit", t("Modifier"))}
         {!isRoot && btn("move", t("Déplacer"))}
         {!isRoot && admin && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
@@ -57,6 +59,8 @@ export function NodeAdminActions({ node, tree, info, onReload, admin }) {
       {mode === "add" && <BranchForm parent={node} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "split" && <SplitForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "unsplit" && <UnsplitForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
+      {mode === "insert" && <InsertParentForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
+      {mode === "uninsert" && <UninsertForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "edit" && <BranchForm node={node} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "move" && <MoveForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "delete" && <DeleteForm node={node} onCancel={() => setMode(null)} onDone={done} />}
@@ -214,6 +218,120 @@ function UnsplitForm({ node, tree, onCancel, onDone }) {
   );
 }
 
+// V0.7.7 — insert a parent branch: a new branch between this one (B1) and its parent (B0) takes some of B1's SNPs
+// and, optionally, some of B1's sisters. Same four steps as a split: SNPs → sisters → name → comment and summary.
+function InsertParentForm({ node, tree, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const parent = tree.byId.get(node.parentId);
+  const sisters = (parent?.children || []).filter(c => c.id !== node.id && !c.paragroup);
+  const taken = useMemo(() => new Set([...tree.byId.values()].map(n => n.name.toUpperCase())), [tree]);
+  const free = s => !taken.has((prefixOf(node.name) + s.name).toUpperCase());
+  const [step, setStep] = useState(0);
+  const [snps, setSnps] = useState(new Set());
+  const [sis, setSis] = useState(new Set());
+  const [nameSnp, setNameSnp] = useState(null);
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chosen = node.snps.filter(s => snps.has(s.id));
+  const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
+  const name = named ? prefixOf(node.name) + named.name : "";
+  const steps = [t("SNP"), ...(sisters.length ? [t("Branches sœurs")] : []), t("Nom"), t("Commentaire")];
+  const key = ["snps", ...(sisters.length ? ["sis"] : []), "name", "comment"][step];
+  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named), comment: comment.trim().length >= 3 }[key];
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      const d = await api(`/api/phylo/nodes/${node.id}/insert-parent`, { method: "POST",
+        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, comment: comment.trim() } });
+      onDone(t("Branche parente {{name}} insérée.", { name: d.name }), d.id);
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  const kept = node.snps.filter(s => !snps.has(s.id));
+  const few = list => list.slice(0, 6).map(s => s.name).join(", ") + (list.length > 6 ? ` … (+${list.length - 6})` : "");
+  return (
+    <div className="ph-edit form ph-split">
+      <p className="small">{t("Nouvelle branche entre")} <bdi dir="ltr"><strong>{parent?.name}</strong></bdi> {t("et")} <bdi dir="ltr"><strong>{node.name}</strong></bdi></p>
+      <ol className="ph-steps" aria-label={t("Étapes")}>{steps.map((s, i) => <li key={s} className={i === step ? "on" : i < step ? "done" : ""}>{s}</li>)}</ol>
+
+      {key === "snps" && <>
+        <p className="small">{t("Cochez les SNP qui passent à la nouvelle branche parente ({{name}} doit en garder au moins un).", { name: node.name })}</p>
+        <div className="ph-checks" dir="ltr">{node.snps.map(s => (
+          <label key={s.id} className="ph-check"><input type="checkbox" checked={snps.has(s.id)} onChange={() => setSnps(toggle(snps, s.id))} />
+            <span>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</span></label>))}</div>
+        <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
+      </>}
+
+      {key === "sis" && <>
+        <p className="small">{t("Facultatif : cochez les branches sœurs (autres sous-branches de {{parent}}) qui passent aussi sous la nouvelle branche.", { parent: parent?.name })}</p>
+        <div className="ph-checks" dir="ltr">{sisters.map(c => (
+          <label key={c.id} className="ph-check"><input type="checkbox" checked={sis.has(c.id)} onChange={() => setSis(toggle(sis, c.id))} />
+            <span>{c.name}</span></label>))}</div>
+      </>}
+
+      {key === "name" && <>
+        <p className="small">{t("Choisissez le SNP qui donne son nom à la nouvelle branche.")}</p>
+        <div className="ph-checks" dir="ltr">{chosen.map(s => (
+          <label key={s.id} className={free(s) ? "ph-check" : "ph-check off"}><input type="radio" name="insert-name" disabled={!free(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
+            <span>{prefixOf(node.name)}{s.name}{!free(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
+        {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
+      </>}
+
+      {key === "comment" && <>
+        <label>{t("Commentaire (obligatoire) : pourquoi cette insertion, quelle source")}
+          <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
+        <div className="ph-split-sum small">
+          <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP ; {{child}} et {{k}} branche(s) sœur(s) passeront dessous.",
+            { name, parent: parent?.name, n: snps.size, child: node.name, k: sis.size })}</p>
+          <ul className="plain ph-insert-sum" dir="ltr">
+            <li><strong>{parent?.name}</strong></li>
+            <li>↳ <strong>{name}</strong> <span className="muted">[{few(chosen)}]</span></li>
+            <li className="ph-insert-l2">↳ <strong>{node.name}</strong> <span className="muted">[{few(kept)}]</span></li>
+            {sisters.filter(c => sis.has(c.id)).map(c => <li key={c.id} className="ph-insert-l2">↳ {c.name}</li>)}
+          </ul>
+          <p className="muted">{t("Le changement est enregistré dans l’historique, daté et signé ; il est conservé lors des imports suivants.")}</p>
+        </div>
+      </>}
+
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {step > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(step - 1)}>{t("← Retour")}</button>}
+        {step < steps.length - 1
+          ? <button type="button" className="btn btn-primary btn-sm" disabled={!ok} onClick={() => setStep(step + 1)}>{t("Suivant →")}</button>
+          : <button type="button" className="btn btn-primary btn-sm" disabled={!ok || busy} onClick={save}>{t("Insérer")}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+      </div>
+    </div>
+  );
+}
+
+function UninsertForm({ node, tree, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const parent = tree.byId.get(node.parentId);
+  const undo = async e => {
+    e.preventDefault(); setError("");
+    try {
+      const d = await api(`/api/phylo/nodes/${node.id}/uninsert`, { method: "POST", body: { comment: comment.trim() } });
+      onDone(t("Insertion annulée : {{name}} est supprimée, ses sous-branches sont revenues sous {{parent}}.", { name: node.name, parent: parent?.name }), d.childId);
+    } catch (err) { setError(err.message); }
+  };
+  return (
+    <form className="confirm-box ph-unsplit" onSubmit={undo}>
+      <p>{t("Rendre les {{n}} SNP de {{name}} à la branche d’origine, remettre ses {{k}} sous-branche(s) sous {{parent}}, puis supprimer {{name}} ?",
+        { n: node.snps.length, k: node.children.length, name: node.name, parent: parent?.name })}</p>
+      <label>{t("Commentaire (obligatoire)")}<textarea rows={2} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></label>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button className="btn danger-solid btn-sm" disabled={comment.trim().length < 3}>{t("Annuler cette insertion")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Fermer")}</button>
+      </div>
+    </form>
+  );
+}
+
 function MoveForm({ node, tree, onCancel, onDone }) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
@@ -280,7 +398,7 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover" };
 
 function summary(h) {
   const c = h.changes || {};
@@ -296,6 +414,9 @@ function summary(h) {
   if (h.action === "ftdna-link") { const f = x => (!x ? "—" : x.name || "✕"); return `${f(c.before)} → ${f(c.after)}`; }
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
+  if (h.action === "node-insert" || h.action === "node-uninsert")
+    return [`${c.parent} › ${c.name} › ${c.child}`, c.snps?.length && c.snps.join(", "),
+            (c.siblings || c.children?.filter(x => x !== c.child))?.length && `↳ ${(c.siblings || c.children.filter(x => x !== c.child)).join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "snp-add") return (c.snps || []).join(", ");
   if (h.action === "snp-remove") return c.snp;

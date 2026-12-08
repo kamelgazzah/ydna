@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.7] — 2026-12-08
+
+### Ajouté
+- **Arbres Y-SNP : insérer une branche parente** — sur la fiche d’une branche (ni la racine ni un paragroupe, au moins 2 SNP), **⤒ Insérer une branche parente** (admin et contributeurs) crée une nouvelle branche entre elle et sa branche parente, en 4 étapes : SNP qui passent à la nouvelle branche (la branche en garde au moins un), branches sœurs qui passent aussi dessous (facultatif), nom tiré d’un des SNP choisis, commentaire obligatoire, avec un récapitulatif « parente → nouvelle branche → branche ». Une seule transaction ; inscrite, datée et signée, dans l’historique de la nouvelle branche, de la parente, de la branche et de chaque sœur déplacée ; conservée lors des imports YFull, comme un découpage. **Annuler cette insertion** (avec commentaire) rend les SNP à la branche d’origine, remet les sous-branches sous la parente et supprime la branche insérée.
+- Aide : section « Insérer une branche parente » (Phylogénie Y-SNP — contribuer, 3 langues).
+
 ## [0.7.6] — 2026-12-08
 
 ### Ajouté

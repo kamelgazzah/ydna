@@ -14,7 +14,7 @@ tree.use("/tree", requireUser);
 
 const isAdmin = u => u.role === "admin";
 
-async function familiesFor(user) {
+export async function familiesFor(user) {
   const r = await pool.query(`
     SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat",
            (SELECT count(*)::int FROM tree.family_person fp WHERE fp.family_id = f.id) AS persons
@@ -39,7 +39,14 @@ tree.get("/tree/families", async (req, res) => {
 tree.get("/tree/families/:slug", async (req, res) => {
   const fam = (await familiesFor(req.user)).find(f => f.slug === req.params.slug);
   if (!fam) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
-  const admin = isAdmin(req.user);
+  res.json(await familyPayload(fam, req.user));
+});
+
+/** Data of a family tree as a member sees it. V0.6.14: user = null → a PUBLIC shared link: like a member (persons hidden
+ *  from members stay masked: their names never leave the server), and without notes nor photos. */
+export async function familyPayload(fam, user) {
+  const pub = !user;
+  const admin = !pub && isAdmin(user);
   const r = await pool.query(`
     SELECT p.id, p.father_id, p.first_name_ar, p.first_name_lat, p.name_lat_auto, p.family_name_ar, p.family_name_lat,
            p.gender, p.mother_name_ar, p.mother_name_lat, p.birth_year, p.death_year, p.living, p.living_source,
@@ -50,7 +57,7 @@ tree.get("/tree/families/:slug", async (req, res) => {
       FROM tree.person p JOIN tree.family_person fp ON fp.person_id = p.id AND fp.family_id = $1
      ORDER BY p.sibling_order NULLS LAST, p.id`, [fam.id, admin]);
   // V0.6.6: the member sees every person except those hidden from members; his own card is always shown to him
-  const me = await linkedPerson(req.user);
+  const me = pub ? null : await linkedPerson(user);
   const own = new Set(me === null ? [] : [me]);
   // V0.6.4: marriages of the persons of this tree, and spouses who are not in it (other tree, or created for the marriage)
   const ids = r.rows.map(p => p.id);
@@ -83,9 +90,11 @@ tree.get("/tree/families/:slug", async (req, res) => {
     SELECT p.*, (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
                   WHERE x.person_id = p.id) AS families
       FROM tree.person p WHERE p.id = ANY($1::int[])`, [outside])).rows : [];
-  res.json({ family: fam, admin, me, persons: r.rows.map(p => personOut(p, admin, own)), marriages,
-             spouses: spouses.map(p => ({ ...personOut(p, admin, own), outside: true, families: p.families || [] })) });
-});
+  const strip = p => (pub ? { ...p, notes: undefined, photoUrl: undefined } : p);
+  return { family: fam, admin, me, persons: r.rows.map(p => strip(personOut(p, admin, own))),
+           marriages: pub ? marriages.map(m => ({ ...m, notes: undefined })) : marriages,
+           spouses: spouses.map(p => strip({ ...personOut(p, admin, own), outside: true, families: pub ? [] : p.families || [] })) };
+}
 
 export function personOut(p, admin, own = null) {
   const mine = Boolean(own?.has(p.id));

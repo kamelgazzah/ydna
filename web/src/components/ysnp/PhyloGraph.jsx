@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
 import { select, zoom, zoomIdentity, hierarchy, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { exportView } from "../../lib/treeviz.js";
+import { store } from "../../lib/viewstate.js";
 import { visibleCenter } from "../Sheet.jsx";
 
 // V0.6.7 — Y-SNP tree, graphical view: one card per branch (name, SNP count, TMRCA), curved links, pan / zoom,
@@ -14,8 +15,8 @@ const ROUND = n => Math.round(n / 100) * 100;
 export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, hidePara, info }) {
   const { t } = useTranslation();
   const svgRef = useRef(null), gRef = useRef(null), zoomRef = useRef(null), fitted = useRef("");
-  const [orient, setOrient] = useState(() => localStorage.getItem("ysnp.orient") || "h");
-  useEffect(() => { localStorage.setItem("ysnp.orient", orient); }, [orient]);
+  const [orient, setOrient] = useState(() => store.get("ysnp.orient") || "h");
+  useEffect(() => { store.set("ysnp.orient", orient); }, [orient]);
   const horiz = orient === "h";
 
   const kidsOf = n => n.children.filter(c => !(hidePara && c.paragroup));

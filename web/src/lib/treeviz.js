@@ -192,6 +192,19 @@ export function exportView(svg, filename, format = "png", background = SURFACE) 
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
 }
 
+/**
+ * V0.6.14 — export from a shared link: the drawing of the view on screen (the largest SVG of the container), whole
+ * (all open branches), as on screen. Returns false when the view draws no SVG (list, lineage, 3D galaxy).
+ */
+export function exportStage(container, filename, format = "png") {
+  const svgs = [...(container?.querySelectorAll("svg") || [])].map(s => ({ s, r: s.getBoundingClientRect() }))
+    .filter(({ r }) => r.width >= 200 && r.height >= 150).sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+  if (!svgs.length) return false;
+  exportView(svgs[0].s, filename, format);
+  return true;
+}
+export const fileSafe = s => String(s || "").replace(/[^\w؀-ۿ-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80);
+
 function serialize(svg) {
   const clone = svg.cloneNode(true);
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");

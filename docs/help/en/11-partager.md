@@ -1,0 +1,21 @@
+---
+id: partager
+title: Share a tree display
+audience: all
+page: tree ysnp
+order: 15
+keywords: share | sharing | link | url | copy | paste | send | whatsapp | message | display | state | view | read-only | delete a link | shared link | open a link | public | public link | without an account | comment | moderation | approve | export | image | png | svg | download
+questions: How do I share the tree as I see it? | Who can open a shared link? | How do I delete a shared link? | How do I make a link public? | How do I comment on a shared tree? | How do I export a shared tree as an image?
+---
+
+## Create a link
+In the family tree or a Y-SNP tree, set the tree up as you want to show it (view, selected person or branch, « From » / « Up to », open branches, zoom and position, name script, spouses), then **Share** in the toolbar. Give a title if you like, then **Create the link**: it is copied, paste it in a message. The administrator can also tick **Public link** (for a family tree, they confirm the names shown may be made public).
+
+## Open and export a shared link
+The link shows the tree **exactly** in that state, **read-only**: no editing button, even for the administrator. A banner tells who shared it and when. You can move, zoom or change view without changing anything. **Export PNG** or **Export SVG (print)** in the banner downloads the image of the display (all open branches); from a view without a drawing (List, My lineage, 3D galaxy), the Tree view is shown first. **Leave the shared view** brings you back to your own display, which the link did not change.
+
+## Who can open it
+A **private** link: only people who are **signed in** and **allowed to see this tree**. Not signed in: the sign-in page opens, then goes back to the link; not allowed: the message « Access not allowed » is shown. A **public** link (made public by the administrator): **anybody**, without an account and without the site menu. Persons hidden from members stay hidden; notes, photos and Y-SNP samples are never shown.
+
+## Manage your links and the comments
+Links do not expire. The **Share** window lists your links for this tree (date, number of openings, 🌐 public, comments to review): **Copy**, **Open**, **Delete**; the administrator can also **Make public** or **Make private**. Under a public link, anybody can **leave a comment** (name required without an account, e-mail optional and never shown). It is published only once approved: the link's author and the administrator get a notification and choose **Publish**, **Reject** or **Delete** in the **Moderation** part under the tree. Published comments are visible to everybody opening the link. The administrator finds every link in **Administration → Shared links**: creation date, author, consultations (date, IP address, account if the person is signed in), **Cancel the link** (it no longer opens, « Link cancelled ») or **Re-activate**.

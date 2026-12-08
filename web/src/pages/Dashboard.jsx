@@ -7,19 +7,21 @@ import { countryList, countryName, flag } from "../lib/countries.js";
 
 const fmt = d => new Date(d).toLocaleString(locale(), { dateStyle: "short", timeStyle: "medium" });
 // V0.6.1: the admin opens this site to locate an IP (nothing is sent before the click)
-const IP_LOOKUP = ip => `https://ipinfo.io/${encodeURIComponent(ip).replace(/%3A/gi, ":")}`;
+export const IP_LOOKUP = ip => `https://ipinfo.io/${encodeURIComponent(ip).replace(/%3A/gi, ":")}`;
 const SITES = [{ id: "all", label: "Tout" }, { id: "public", label: "Site public" }, { id: "ydna", label: "Espace ydna" }];
+const WHO = [{ id: "all", label: "Tous" }, { id: "member", label: "Membres" }, { id: "anon", label: "Sans compte" }];   // V0.6.14
 
 export default function Dashboard() {
   const { t } = useTranslation();
   const { data: session } = authClient.useSession();
   const [site, setSite] = useState("all");
+  const [who, setWho] = useState("all");
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
 
-  const load = () => api(`/api/visits/stats?site=${site}`).then(s => { setStats(s); setError(""); })
+  const load = () => api(`/api/visits/stats?site=${site}&who=${site === "public" ? "all" : who}`).then(s => { setStats(s); setError(""); })
     .catch(() => setError("Impossible de charger les statistiques."));
-  useEffect(() => { setStats(null); load(); }, [site]);
+  useEffect(() => { setStats(null); load(); }, [site, who]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const max = stats ? Math.max(1, ...stats.byDay.map(d => d.views)) : 1;
   const all = site === "all";
@@ -38,6 +40,14 @@ export default function Dashboard() {
                     onClick={() => setSite(s.id)}>{t(s.label)}</button>
           ))}
         </div>
+        {site !== "public" && (
+          <div className="seg" role="group" aria-label={t("Visiteurs")}>
+            {WHO.map(s => (
+              <button key={s.id} type="button" className={who === s.id ? "seg-btn active" : "seg-btn"} aria-pressed={who === s.id}
+                      onClick={() => setWho(s.id)}>{t(s.label)}</button>
+            ))}
+          </div>
+        )}
       </div>
 
       {error && <p className="error">{t(error)}</p>}
@@ -49,10 +59,10 @@ export default function Dashboard() {
             <Kpi label={t("Visites (total)")} value={stats.totals.total} />
             <Kpi label={t("7 derniers jours")} value={stats.totals.last7} />
             <Kpi label={t("24 dernières heures")} value={stats.totals.last24h} />
-            {site !== "ydna" && <Kpi label={t("Adresses IP distinctes")} value={stats.totals.unique_ips} />}
-            {site !== "public" && <Kpi label={t("Membres actifs (7 jours)")} value={stats.totals.active_users7} />}
+            {!(site === "ydna" && who === "member") && <Kpi label={t("Adresses IP distinctes")} value={stats.totals.unique_ips} />}
+            {site !== "public" && who !== "anon" && <Kpi label={t("Membres actifs (7 jours)")} value={stats.totals.active_users7} />}
           </div>
-          {site === "ydna" && <p className="muted small">{t("Espace ydna : écrans ouverts par les membres connectés (les comptes admin ne sont pas comptés).")}</p>}
+          {site === "ydna" && <p className="muted small">{t("Espace ydna : écrans ouverts par les membres connectés (sans adresse IP) et, depuis V0.6.14, par les visiteurs sans compte (accueil, connexion, formulaire d’inscription, liens partagés publics ; avec adresse IP). Les comptes admin ne sont pas comptés.")}</p>}
 
           <div className="grid2">
             <div className="card">
@@ -83,7 +93,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {site !== "ydna" && <Countries rows={stats.byCountry} />}
+          {!(site === "ydna" && who === "member") && <Countries rows={stats.byCountry} />}
 
           <div className="card">
             <h2>{t("Dernières visites")}</h2>
@@ -99,7 +109,7 @@ export default function Dashboard() {
                       <td className="nowrap">{fmt(v.created_at)}</td>
                       {all && <td><span className={`site-tag site-${v.site}`}>{siteLabel(v.site)}</span></td>}
                       <td className="nowrap">{v.ip
-                        ? <><bdi dir="ltr">{v.ip}</bdi> <a className="ip-lookup" href={IP_LOOKUP(v.ip)} target="_blank" rel="noreferrer noopener"
+                        ? <>{v.site === "ydna" && <span className="anon-tag">{t("sans compte")}</span>} <bdi dir="ltr">{v.ip}</bdi> <a className="ip-lookup" href={IP_LOOKUP(v.ip)} target="_blank" rel="noreferrer noopener"
                             title={t("Localiser cette IP (ipinfo.io, nouvel onglet)")} aria-label={t("Localiser cette IP (ipinfo.io, nouvel onglet)")}>🔍</a></>
                         : <bdi dir="ltr" title={v.user_email || ""}>{v.user_name || v.user_email || t("compte supprimé")}</bdi>}</td>
                       <td>{v.ip ? <CountryPick ip={v.ip} value={v.country} onSaved={load} /> : "—"}</td>
@@ -144,7 +154,7 @@ function Countries({ rows }) {
   );
 }
 
-function CountryPick({ ip, value, onSaved }) {
+export function CountryPick({ ip, value, onSaved }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const save = async e => {

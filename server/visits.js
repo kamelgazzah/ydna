@@ -4,6 +4,8 @@ import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { clientIp } from "./client-ip.js";
 import { requireAdmin, requireUser } from "./roles.js";
 import { pool } from "./db.js";
+import { fromNodeHeaders } from "better-auth/node";
+import { auth } from "./auth.js";
 import { config } from "./config.js";
 
 export const visits = Router();
@@ -20,7 +22,7 @@ export function isLocalUrl(u) {
 // Origin (always sent by the browser with a POST, even "no-cors"); Referer as a fallback
 const fromLocalPage = req => isLocalUrl(req.headers.origin) || (!req.headers.origin && isLocalUrl(req.headers.referer));
 // The app itself running on a developer machine (http://localhost:3001…); VISITS_ALLOW_LOCAL=1 for tests only
-const appIsLocal = req => process.env.VISITS_ALLOW_LOCAL !== "1" && LOCAL_HOST.test(String(req.headers.host || "").replace(/:\d+$/, ""));
+export const appIsLocal = req => process.env.VISITS_ALLOW_LOCAL !== "1" && LOCAL_HOST.test(String(req.headers.host || "").replace(/:\d+$/, ""));
 
 // ---- Public: record one page view (called by the static site) ----
 const recordCors = cors({ origin: config.corsOrigins, methods: ["POST"] });
@@ -45,15 +47,19 @@ visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => 
   res.status(204).end();
 });
 
-// ---- Signed-in members: one screen of the protected app (route change). Admin accounts are not counted. ----
+// ---- One screen of the app (route change). Signed-in member: his account, no IP (V0.6.1). V0.6.14: a visitor
+// without an account (home, sign-in, sign-up form, public shared link…): his IP, like the public site. Admins: never. ----
 const appLimit = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false,
   keyGenerator: req => ipKeyGenerator(clientIp(req)) });
-visits.post("/visits/app", appLimit, requireUser, express.json({ limit: "2kb" }), async (req, res) => {
-  if (req.user.role === "admin" || appIsLocal(req)) return res.status(204).end();
+visits.post("/visits/app", appLimit, express.json({ limit: "2kb" }), async (req, res) => {
+  if (appIsLocal(req)) return res.status(204).end();
+  let user = null;
+  try { user = (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user || null; } catch { /* anonymous */ }
+  if (user?.role === "admin") return res.status(204).end();
   const page = clip(req.body?.page, 120);
   if (!/^\/[\w\-/]*$/.test(page)) return res.status(400).json({ error: "invalid page" });
-  await pool.query("INSERT INTO visits (site, ip, page, lang, user_id) VALUES ('ydna', NULL, $1, $2, $3)",
-    [page, clip(req.body?.lang, 10), req.user.id]);
+  await pool.query("INSERT INTO visits (site, ip, page, lang, user_id, referrer) VALUES ('ydna', $1, $2, $3, $4, $5)",
+    [user ? null : clip(clientIp(req), 45), page, clip(req.body?.lang, 10), user?.id || null, user ? null : clip(req.body?.ref, 300) || null]);
   res.status(204).end();
 });
 
@@ -63,7 +69,8 @@ const siteOf = q => (SITES.includes(q) ? q : null);   // null = all
 
 visits.get("/visits/stats", requireAdmin, async (req, res) => {
   const site = siteOf(req.query.site);
-  const w = "($1::text IS NULL OR v.site = $1)";
+  const who = ["member", "anon"].includes(req.query.who) ? req.query.who : null;
+  const w = `($1::text IS NULL OR v.site = $1) AND (${who === "member" ? "v.user_id IS NOT NULL" : who === "anon" ? "v.user_id IS NULL" : "true"})`;
   const [totals, byPage, byDay, byCountry, recent] = await Promise.all([
     pool.query(`SELECT
         count(*)::int AS total,
@@ -85,7 +92,7 @@ visits.get("/visits/stats", requireAdmin, async (req, res) => {
       FROM visits v LEFT JOIN ip_country c ON c.ip = v.ip LEFT JOIN "user" u ON u.id = v.user_id
       WHERE ${w} ORDER BY v.created_at DESC LIMIT 50`, [site]),
   ]);
-  res.json({ site: site || "all", totals: totals.rows[0], byPage: byPage.rows, byDay: byDay.rows,
+  res.json({ site: site || "all", who: who || "all", totals: totals.rows[0], byPage: byPage.rows, byDay: byDay.rows,
     byCountry: byCountry.rows, recent: recent.rows, retentionDays: config.visitRetentionDays });
 });
 

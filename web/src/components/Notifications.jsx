@@ -37,6 +37,8 @@ export default function Notifications() {
   const view = n => {
     if (n.kind === "signup-request") return { text: t("Nouvelle demande d’inscription : {{name}}", { name: n.data.name }), sub: n.data.lineage, to: "/admin#signups" };
     if (n.kind === "signup-approved") return { text: n.data.decision === "linked" ? t("Votre compte est validé et rattaché à l’arbre généalogique.") : t("Votre compte est validé (invité)."), to: "/me" };
+    if (n.kind === "share-comment") return { text: t("Nouveau commentaire à valider : {{name}}", { name: n.data.name }), sub: n.data.label || n.data.target,
+      to: `/${n.data.kind === "phylo" ? "ysnp" : "tree"}/s/${n.data.shareId}#comments` };   // V0.6.14
     return { text: n.kind };
   };
 

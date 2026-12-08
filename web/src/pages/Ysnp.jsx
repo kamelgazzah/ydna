@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useParams, Link } from "react-router-dom";
+import { Navigate, useParams, Link, useNavigate } from "react-router-dom";
+import { store, snapshot } from "../lib/viewstate.js";
+import ShareButton, { SharedBanner } from "../components/ShareDialog.jsx";
+import { exportStage, fileSafe } from "../lib/treeviz.js";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
@@ -77,7 +80,11 @@ function scoped(tree, nodes, scope) {
   return buildTree(nodes.filter(n => keep.has(n.id)), top.name);
 }
 
-function PhyloTree({ slug }) {
+// V0.6.14: « Partager » saves the view, the scope, the orientation and the live state (selection, open branches, filter)
+const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`];
+
+export function PhyloTree({ slug, shared = null }) {
+  const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -85,24 +92,33 @@ function PhyloTree({ slug }) {
   const [sel, setSel] = useState(null);
   const [hidePara, setHidePara] = useState(false);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === localStorage.getItem("ysnp.view")) ? localStorage.getItem("ysnp.view") : "list"));
+  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) ? store.get("ysnp.view") : "list"));
   const [focusN, setFocusN] = useState(0);
   const [scope, setScopeRaw] = useState(null);
-  const setScope = s => { setScopeRaw(s); try { s ? localStorage.setItem(`ysnp.scope.${slug}`, JSON.stringify(s)) : localStorage.removeItem(`ysnp.scope.${slug}`); } catch { /* private mode */ } };
+  const setScope = s => { setScopeRaw(s); try { s ? store.set(`ysnp.scope.${slug}`, JSON.stringify(s)) : store.remove(`ysnp.scope.${slug}`); } catch { /* private mode */ } };
   const [sheet, setSheet] = useSheet(sel);       // V0.6.8: card as a bottom panel on phones        // bumped by a search / a link: the graphical views centre on the selection
-  useEffect(() => { localStorage.setItem("ysnp.view", view); }, [view]);
+  useEffect(() => { store.set("ysnp.view", view); }, [view]);
   const cardRef = useRef(null);
 
   useEffect(() => {
     setData(null); setError("");
-    api(`/api/phylo/trees/${encodeURIComponent(slug)}`).then(d => {
+    (shared?.viaPublic ? Promise.resolve(shared.data) : api(`/api/phylo/trees/${encodeURIComponent(slug)}`)).then(d => {   // V0.6.14 public link: its own data
       setData(d);
       const { byId, root } = buildTree(d.nodes, d.tree.root);
       setOpen(new Set([...byId.values()].filter(n => n.depth < 3).map(n => n.id)));
       setSel(root?.id ?? null);
       let saved = null;
-      try { saved = JSON.parse(localStorage.getItem(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
+      try { saved = JSON.parse(store.get(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
       if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); } else setScopeRaw(null);
+      // a shared link: selection, open branches and filter as they were shared; the graphical views centre on the selection
+      let live = null;
+      try { live = JSON.parse(store.get(`ysnp.live.${slug}`) || "null"); } catch { /* ignore */ }
+      if (live) {
+        if (Array.isArray(live.open)) setOpen(new Set(live.open.filter(id => byId.has(id))));
+        if (byId.has(live.sel)) setSel(live.sel);
+        setHidePara(!!live.hidePara);
+        setFocusN(n => n + 1);
+      }
     }).catch(e => setError(e.message));
   }, [slug]);
 
@@ -180,6 +196,15 @@ function PhyloTree({ slug }) {
         </div>
       </div>
 
+      {shared && <SharedBanner share={shared} onLeave={shared.viaPublic ? null : () => navigate(`/ysnp/${encodeURIComponent(slug)}`)} onExport={format => {
+        // V0.6.14: image of the shared display; the list (no drawing) shows the "Arbre" view first
+        const file = `${fileSafe(info.root)}-${fileSafe(shared.label) || "partage"}.${format}`;
+        const box = () => document.querySelector(".ysnp-layout");
+        if (exportStage(box(), file, format)) return;
+        setView("graph");
+        return new Promise(done => setTimeout(() => { exportStage(box(), file, format); done(); }, 1500));
+      }} />}
+
       <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
         {VIEWS.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
         <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
@@ -205,6 +230,8 @@ function PhyloTree({ slug }) {
           <button className="btn btn-ghost btn-sm" onClick={() => all(false)}>{t("Tout replier")}</button>
         </div>
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
+        {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
+          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara })); const s = snapshot([], ysnpKeys(slug)); if (!shared) store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
       </div>
 
       {scopeAt && (
@@ -250,7 +277,7 @@ function PhyloTree({ slug }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin} canEdit={data.canEdit} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled}
+          {node ? <NodeCard node={node} tree={tree} info={info} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>
       </div>

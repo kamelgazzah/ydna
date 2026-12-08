@@ -17,8 +17,10 @@ import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
 import Start from "./pages/Start.jsx";
 import Ysnp from "./pages/Ysnp.jsx";
+import SharedView from "./pages/SharedView.jsx";
 import { useModules, phyloHome } from "./lib/modules.js";
 import { HelpProvider } from "./components/help/Help.jsx";
+import { isSharedView, setOverlay } from "./lib/viewstate.js";
 
 function LangSwitch() {
   const { t, i18n } = useTranslation();
@@ -37,6 +39,8 @@ function LangSwitch() {
   );
 }
 
+const SHARE_PATH = /^\/(tree|ysnp)\/s\//;
+
 function Header() {
   const { t } = useTranslation();
   const { data: session } = authClient.useSession();
@@ -45,6 +49,8 @@ function Header() {
   const loc = useLocation();
   const inYsnp = loc.pathname.startsWith("/ysnp");
   const phylo = mods?.phylo || [];
+  // V0.6.14: a public shared link opened without an account — no menu, only the brand and the languages
+  const bare = !user && SHARE_PATH.test(loc.pathname);
   return (
     <header className="topbar">
       <div className="container topbar-inner">
@@ -55,7 +61,7 @@ function Header() {
             <span className="brand-sub">{t("Kamel El Gazzah")} · {inYsnp ? t("Y-SNP") : t("Généalogie")}</span>
           </span>
         </Link>
-        <nav className="topnav">
+        {bare ? <nav className="topnav"><LangSwitch /></nav> : <nav className="topnav">
           <a href={staticSite()}>{t("Site public")} ↗</a>
           {user && <Link to="/me">{t("Mon espace")}</Link>}
           {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
@@ -68,7 +74,7 @@ function Header() {
           {user
             ? <UserBadge user={user} />
             : <Link to="/login" className="btn btn-primary btn-sm">{t("Connexion")}</Link>}
-        </nav>
+        </nav>}
       </div>
     </header>
   );
@@ -78,32 +84,39 @@ function Protected({ role, children }) {
   const { t } = useTranslation();
   const { data: session, isPending } = authClient.useSession();
   if (isPending) return <div className="center muted">{t("Chargement…")}</div>;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (role && session.user.role !== role) return <Navigate to="/" replace />;
   return children;
 }
 
 // V0.6.1: visits of the protected app — one record per screen for signed-in members (admins and local
 // copies are not counted; the server checks both again).
-const LOCAL = /^(localhost|127.d+.d+.d+|0.0.0.0|[::1])$/;
+const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])$/;
 function TrackScreens() {
   const loc = useLocation();
   const { i18n } = useTranslation();
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending } = authClient.useSession();
   const last = useRef("");
   const user = session?.user;
+  // V0.6.14: screens seen before signing in (home, sign-in, sign-up form, public shared link) are recorded too;
+  // the server keeps the IP only for visitors without an account
   useEffect(() => {
-    if (!user || user.role === "admin" || (LOCAL.test(location.hostname) && !import.meta.env.VITE_TRACK_LOCAL)) return;
+    if (isPending || user?.role === "admin" || (LOCAL.test(location.hostname) && !import.meta.env.VITE_TRACK_LOCAL)) return;
     if (last.current === loc.pathname) return;
+    const first = !last.current;
     last.current = loc.pathname;
     fetch("/api/visits/app", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page: loc.pathname, lang: i18n.language }), keepalive: true }).catch(() => {});
-  }, [loc.pathname, user?.id]);
+      body: JSON.stringify({ page: loc.pathname, lang: i18n.language, ref: first ? document.referrer.slice(0, 300) : "" }), keepalive: true }).catch(() => {});
+  }, [loc.pathname, user?.id, isPending]);
   return null;
 }
 
 export default function App() {
   const { t } = useTranslation();
+  // V0.6.14: leaving a shared view — the next page must read the visitor's own remembered display. Done here, while
+  // rendering (App renders before the page), because the shared page's cleanup only runs after the next page rendered.
+  const loc = useLocation();
+  if (isSharedView() && !SHARE_PATH.test(loc.pathname)) setOverlay(null);
   return (
     <HelpProvider>
       <TrackScreens />
@@ -118,6 +131,9 @@ export default function App() {
           <Route path="/me" element={<Protected><MySpace /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/tree" element={<Protected><Tree /></Protected>} />
+          {/* V0.6.14: not wrapped in Protected — a public link opens without an account; a private one sends to sign-in */}
+          <Route path="/tree/s/:shareId" element={<SharedView kind="tree" />} />
+          <Route path="/ysnp/s/:shareId" element={<SharedView kind="phylo" />} />
           <Route path="/start" element={<Protected><Start /></Protected>} />
           <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
           <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />

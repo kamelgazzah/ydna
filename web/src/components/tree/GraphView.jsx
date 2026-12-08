@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
 import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors, spousesOf, nameOf, fatherOf, motherOf } from "../../lib/tree.js";
-import { loadJson, saveJson } from "../../lib/viewstate.js";
+import { loadJson, saveJson, store } from "../../lib/viewstate.js";
 import { visibleCenter } from "../Sheet.jsx";
 
 // View 1 — interactive graphical tree: cards, curved links, pan/zoom, animated expand, lineage highlight, minimap.
@@ -16,7 +16,7 @@ const W = 160, GAP_DEPTH = COMPACT ? 28 : 40, GAP_BREADTH = COMPACT ? 3 : 6, DUR
 export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null, showSpouses = false, showInLaws = false, onLineage = null, upOne = null }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
-  const [orient, setOrient] = useState(() => localStorage.getItem("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
+  const [orient, setOrient] = useState(() => store.get("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
   const [, force] = useState(0);
 
   // expanded set: roots open on first display; kept when the data changes after an edit (same family)
@@ -47,7 +47,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   state.current.orient = orient;   // read by the zoom handler (set up once)
   state.current.drawMini = () => drawMini();
   state.current.remember = () => remember();
-  useEffect(() => { localStorage.setItem("tree.orient", orient); }, [orient]);
+  useEffect(() => { store.set("tree.orient", orient); }, [orient]);
 
   // setup zoom once
   useEffect(() => {
@@ -293,7 +293,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
 
   function drawMini() {
     const st = state.current, mini = miniRef.current, svg = svgRef.current;
-    if (!mini || !st.nodes?.length) return;
+    if (!mini || !svg || !st.nodes?.length) return;     // the view may be unmounted while a zoom transition ends
     const [x0, x1, y0, y1] = bounds(st.nodes, W / 2, 60);
     const mw = 160, mh = 110, k = Math.min(mw / (x1 - x0), mh / (y1 - y0));
     const m = select(mini);

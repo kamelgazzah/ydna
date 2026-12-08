@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
@@ -7,7 +7,13 @@ import { buildTree, ancestors, nameOf, lineage, searchKey, anchorOf, spousesOf }
 import PersonCard from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
-import { loadJson, saveJson, clearAllTreeState } from "../lib/viewstate.js";
+import { loadJson, saveJson, clearAllTreeState, store, snapshot } from "../lib/viewstate.js";
+import ShareButton, { SharedBanner } from "../components/ShareDialog.jsx";
+import { exportStage, fileSafe } from "../lib/treeviz.js";
+
+// V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family
+export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient"];
+const treeKeys = slug => [`tree.state.${slug}`, `tree.view.${slug}.`, `tree.public.hidden.${slug}.`, `tree.public.scroll.${slug}.`];
 
 // Graphical views are loaded on demand (d3; three.js only for the galaxy)
 const GraphView = lazy(() => import("../components/tree/GraphView.jsx"));
@@ -28,36 +34,37 @@ const VIEWS = [
   { id: "list", label: "Liste" },
 ];
 
-export default function Tree() {
+export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared link opened (read-only display of that state)
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [families, setFamilies] = useState(null);
   const [linked, setLinked] = useState(true);     // V0.6.6: false = approved account not yet linked to a person of the tree
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [script, setScript] = useState(() => localStorage.getItem("tree.script") || "both");
+  const [script, setScript] = useState(() => store.get("tree.script") || "both");
   const [expanded, setExpanded] = useState(new Set());
   const [selected, setSelected] = useState(null);
   const [sheet, setSheet] = useSheet(selected);   // V0.6.8: card as a bottom panel on phones
   const [query, setQuery] = useState("");
-  const [view, setView] = useState(() => (VIEWS.some(v => v.id === localStorage.getItem("tree.view")) ? localStorage.getItem("tree.view") : "graph"));
+  const [view, setView] = useState(() => (VIEWS.some(v => v.id === store.get("tree.view")) ? store.get("tree.view") : "graph"));
   const [focusReq, setFocusReq] = useState(null);      // { id, n } asks the graphical views to centre on a person
   const [pendingFocus, setPendingFocus] = useState(null);   // person to focus once the rebuilt tree contains it
   const [pendingOutside, setPendingOutside] = useState(null);   // V0.6.8: same, for a person outside the tree (child shown under his mother)
   const [scope, setScope] = useState(null);       // { mode: "from" | "to", id, up }: show from / up to a person (up: V0.6.5, ancestors shown above in "from")
-  const [showSpouses, setShowSpouses] = useState(() => localStorage.getItem("tree.spouses") === "1");   // V0.6.4
-  useEffect(() => { localStorage.setItem("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
+  const [showSpouses, setShowSpouses] = useState(() => store.get("tree.spouses") === "1");   // V0.6.4
+  useEffect(() => { store.set("tree.spouses", showSpouses ? "1" : "0"); }, [showSpouses]);
   // V0.6.5: parents of the spouses above their cards (with "Avec épouses" only)
-  const [showInLaws, setShowInLaws] = useState(() => localStorage.getItem("tree.inlaws") === "1");
-  useEffect(() => { localStorage.setItem("tree.inlaws", showInLaws ? "1" : "0"); }, [showInLaws]);
+  const [showInLaws, setShowInLaws] = useState(() => store.get("tree.inlaws") === "1");
+  useEffect(() => { store.set("tree.inlaws", showInLaws ? "1" : "0"); }, [showInLaws]);
   const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
   const stageRef = useRef(null);
   // Enlarging the tree window (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
-  const [treeH, setTreeH] = useState(() => Number(localStorage.getItem("tree.height")) || null);
-  const [wide, setWide] = useState(() => localStorage.getItem("tree.wide") === "1");
-  useEffect(() => { treeH ? localStorage.setItem("tree.height", String(treeH)) : localStorage.removeItem("tree.height"); }, [treeH]);
-  useEffect(() => { localStorage.setItem("tree.wide", wide ? "1" : "0"); }, [wide]);
+  const [treeH, setTreeH] = useState(() => Number(store.get("tree.height")) || null);
+  const [wide, setWide] = useState(() => store.get("tree.wide") === "1");
+  useEffect(() => { treeH ? store.set("tree.height", String(treeH)) : store.remove("tree.height"); }, [treeH]);
+  useEffect(() => { store.set("tree.wide", wide ? "1" : "0"); }, [wide]);
   // views that size themselves on window resize (3D galaxy) follow the new size
   useEffect(() => { const id = setTimeout(() => window.dispatchEvent(new Event("resize")), 60); return () => clearTimeout(id); }, [treeH, wide]);
   const treeBox = () => stageRef.current?.querySelector(".viz-main .viz, .viz-main .pub-scroll, .tree-box");
@@ -78,10 +85,15 @@ export default function Tree() {
     else if (e.key === "ArrowUp") { e.preventDefault(); setTreeH(clampH(h - step)); }
     else if (e.key === "Home" || e.key === "Escape") setTreeH(null);
   };
-  const slug = params.get("f") || families?.[0]?.slug;
-  useEffect(() => { localStorage.setItem("tree.view", view); }, [view]);
+  const slug = shared ? shared.target : params.get("f") || families?.[0]?.slug;
+  useEffect(() => { store.set("tree.view", view); }, [view]);
 
-  useEffect(() => { api("/api/tree/families").then(d => { setFamilies(d.families); setLinked(d.linked !== false); }).catch(e => setError(e.message)); }, []);
+  // V0.6.14: a public link brings its own data (no account: the members' API is not called)
+  const pubData = shared?.viaPublic ? shared.data : null;
+  useEffect(() => {
+    if (pubData) { setFamilies([pubData.family]); setLinked(true); return; }
+    api("/api/tree/families").then(d => { setFamilies(d.families); setLinked(d.linked !== false); }).catch(e => setError(e.message));
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // V0.5.5: display state of each family remembered in the browser (lib/viewstate.js); "restored" = slug whose
   // remembered state has been applied (nothing is saved before, so loading never overwrites it)
@@ -98,7 +110,7 @@ export default function Tree() {
     if (!slug) return;
     restored.current = null;
     setData(null); setSelected(null); setError(""); setScope(null);
-    api(`/api/tree/families/${encodeURIComponent(slug)}`)
+    (pubData ? Promise.resolve(pubData) : api(`/api/tree/families/${encodeURIComponent(slug)}`))
       .then(d => {
         setData(d);
         const t = buildTree(d.persons, { marriages: d.marriages, extra: d.spouses });
@@ -108,9 +120,9 @@ export default function Tree() {
         if (t.byId.has(saved.selected)) setSelected(saved.selected);
         if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) setScope(saved.scope);
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
-        const asked = Number(new URLSearchParams(location.search).get("p"));
+        const asked = shared ? 0 : Number(new URLSearchParams(location.search).get("p"));
         if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
-        else if (!stored && d.me != null && t.byId.has(d.me)) {
+        else if (!shared && !stored && d.me != null && t.byId.has(d.me)) {
           // V0.6.6: a member's first visit: the tree from his great-great-grandfather (4 generations up, or the highest
           // known), his own card selected and centred; he goes further with "↥ +1 génération" / "Arbre complet"
           const up = ancestors(t.byId, t.byId.get(d.me));
@@ -132,7 +144,7 @@ export default function Tree() {
     setResetN(n => n + 1);
   };
 
-  useEffect(() => { localStorage.setItem("tree.script", script); }, [script]);
+  useEffect(() => { store.set("tree.script", script); }, [script]);
 
   const t = useMemo(() => (data ? buildTree(data.persons, { marriages: data.marriages, extra: data.spouses }) : null), [data]);
   // Tree actually displayed: whole family, or the descendants of a person ("from"), or his line of ancestors ("to")
@@ -285,6 +297,13 @@ export default function Tree() {
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(id); }, [notice]);
 
   if (error) return <section className="container page"><h1>{tt("Arbre généalogique")}</h1><p className="error">{error}</p></section>;
+  // V0.6.14: image of the shared display; a view without a drawing (list, lineage, 3D galaxy) shows the "Arbre" view first
+  const exportShared = format => {
+    const file = `${fileSafe(fam?.nameLat || slug)}-${fileSafe(shared?.label) || "partage"}.${format}`;
+    if (exportStage(stageRef.current, file, format)) return;
+    setView("graph");
+    return new Promise(done => setTimeout(() => { exportStage(stageRef.current, file, format); done(); }, 1500));
+  };
   if (!families) return <div className="center muted">{tt("Chargement…")}</div>;
   if (!families.length) {
     return (
@@ -321,8 +340,8 @@ export default function Tree() {
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} families={families} />
-    : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
+    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} families={families} />
+    : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && !shared && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
     <section className={wide ? "container page tree-page tree-wide" : "container page tree-page"}>
@@ -333,12 +352,14 @@ export default function Tree() {
             ? <>{fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>} <bdi dir="ltr">{fam?.nameLat || slug}</bdi></>
             : <><bdi>{fam?.nameLat || slug}</bdi> {fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>}</>}</h1>
         </div>
-        {families.length > 1 && (
+        {families.length > 1 && !shared && (
           <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label={tt("Famille")}>
             {families.map(f => <option key={f.slug} value={f.slug}>{famName(f)}</option>)}
           </select>
         )}
       </div>
+
+      {shared && <SharedBanner share={shared} onLeave={pubData ? null : () => navigate(`/tree?f=${encodeURIComponent(slug)}`)} onExport={exportShared} />}
 
       <div className="tree-views" role="tablist" aria-label={tt("Affichage")}>
         {VIEWS.map(v => (
@@ -378,8 +399,9 @@ export default function Tree() {
         )}
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
-        <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
-          ↺<span className="btn-label"> {tt("Réinitialiser")}</span></button>
+        {t && !pubData && <ShareButton kind="tree" target={slug} defaultLabel={sel ? nameOf(sel, script === "ar" ? "ar" : "lat") : ""} getState={() => ({ store: snapshot(TREE_PREFS, treeKeys(slug)) })} />}
+        {!shared && <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>
+          ↺<span className="btn-label"> {tt("Réinitialiser")}</span></button>}
         {!full && (
           <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}
             title={wide ? tt("Revenir à la largeur normale") : tt("Afficher l’arbre sur toute la largeur de la fenêtre")}>

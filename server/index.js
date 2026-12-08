@@ -17,6 +17,7 @@ import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, pu
 import { requireUser } from "./roles.js";
 import { migratePhylo } from "./phylo/schema.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
+import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, commentHandler, commentLimit, purgeOldShareViews } from "./shares.js";
 
 checkConfig();
 
@@ -34,6 +35,9 @@ app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" })
 
 // V0.6.0 public sign-up form: its own body size (lineage in Arabic can exceed 10 kB) and a rate limit per visitor
 app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
+// V0.6.14 shared views: the display state (open branches of a big tree) can exceed 10 kB; signed in first
+app.post("/api/shares", requireUser, express.json({ limit: "256kb" }), createShareHandler);
+app.post("/api/public/shares/:id/comments", commentLimit, express.json({ limit: "16kb" }), commentHandler);   // V0.6.14 public, rate-limited
 
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
@@ -46,6 +50,9 @@ app.use("/api", treeAdmin);
 app.use("/api", phyloAdmin);
 app.use("/api", admin);
 app.use("/api", tree);
+app.use("/api", sharesPublic);                                  // V0.6.14 /api/public/shares/* (no account; public links only)
+app.use("/api", sharesAdmin);                                   // V0.6.14 /api/admin/shares/* (Administration → Partages)
+app.use("/api", shares);                                        // V0.6.14 /api/shares/* (signed in)
 app.use("/api", phylo);                                         // /api/me/modules, /api/phylo/* (signed in)
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
@@ -68,9 +75,12 @@ await migrateTree();
 await runSeeds();                     // one-time data imports (guarded: never inserted twice)
 await migrateSignup();
 await migratePhylo();
+await migrateShares();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();
 setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
+await purgeOldShareViews().catch(console.error);                // V0.6.14: consultation log of shared links, same retention
+setInterval(() => purgeOldShareViews().catch(console.error), 24 * 3600 * 1000);
 
 app.listen(config.port, () => console.log(`ydna V${VERSION} listening on :${config.port}`));

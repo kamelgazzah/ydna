@@ -18,6 +18,9 @@ export default function Login() {
   const msg = err => (err?.message ? t(MESSAGES[err.message] || err.message) : t("Une erreur est survenue."));
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
+  // V0.6.14: back to the page asked before sign-in (a shared link…): a path of this site only
+  const nextRaw = new URLSearchParams(location.search).get("next") || "";
+  const next = /^\/(?!\/)[\w\-/?=&%.]*$/.test(nextRaw) ? nextRaw : "/start";
   // Accounts are created by the admin. "?signup=1" keeps direct sign-up for the bootstrap of the first admin only.
   const bootstrap = new URLSearchParams(location.search).has("signup");
   const [mode, setMode] = useState(bootstrap ? "signup" : "signin");
@@ -33,7 +36,7 @@ export default function Login() {
   }, []);
 
   // V0.6.3: /start sends to the only module the user can open, or lets him choose (Msaken / haplogroup tree)
-  if (session) return <Navigate to="/start" replace />;
+  if (session) return <Navigate to={next} replace />;
 
   const set = k => e => setForm({ ...form, [k]: e.target.value });
 
@@ -47,7 +50,7 @@ export default function Login() {
     if (error) return setError(msg(error));
     // V0.6.0: interface in the language of the account
     if (data?.user?.lang && data.user.lang !== i18n.language) i18n.changeLanguage(data.user.lang);
-    navigate("/start");
+    navigate(next);
   };
 
   const withGoogle = () =>

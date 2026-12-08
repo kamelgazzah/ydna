@@ -98,7 +98,7 @@ export async function notify(userId, kind, data = {}) {
   await pool.query("INSERT INTO notification (user_id, kind, data) VALUES ($1, $2, $3)", [userId, kind, data]);
 }
 
-async function notifyAdmins(kind, data) {
+export async function notifyAdmins(kind, data) {
   const admins = (await pool.query(
     `SELECT id, email FROM "user" WHERE role = 'admin' AND NOT coalesce(disabled, false) AND coalesce(status, 'approved') = 'approved'`)).rows;
   for (const a of admins) await notify(a.id, kind, data);

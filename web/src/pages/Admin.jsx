@@ -9,12 +9,14 @@ import PhyloAdmin from "../components/admin/PhyloAdmin.jsx";
 import SystemAdmin from "../components/admin/SystemAdmin.jsx";
 import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
 import { api } from "../lib/api.js";
+import SharesAdmin from "../components/admin/SharesAdmin.jsx";
 
 const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
   { id: "users", label: "Utilisateurs" },
   { id: "trees", label: "Arbres" },
   { id: "phylo", label: "Phylogénie" },
+  { id: "shares", label: "Partages" },
   { id: "system", label: "Base de données et application" },
   { id: "email", label: "E-mail (en pause)" },
   { id: "roadmap", label: "Roadmap" },
@@ -49,7 +51,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "shares" ? <SharesAdmin /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import Raphael from "raphael";
 import "../../vendor/treant/Treant.css";
 import treantUrl from "../../vendor/treant/Treant.min.js?url";
 import { ancestors, nameOf } from "../../lib/tree.js";
-import { loadJson, saveJson } from "../../lib/viewstate.js";
+import { loadJson, saveJson, store } from "../../lib/viewstate.js";
 
 // View "Site public": the exact display of the public msaken site (msaken_tree.html + js/msaken_tree_js.js):
 // same library (Treant.js + Raphael), same chart settings, same boxes, same +/− buttons (all folded but the root on
@@ -42,13 +42,13 @@ export default function PublicView({ t, full, family, script, selected, onSelect
   const [hidden, setHidden] = useState(() => {
     if (openAll) return new Set();
     try {
-      const s = JSON.parse(localStorage.getItem(storeKey) || "null");
+      const s = JSON.parse(store.get(storeKey) || "null");
       if (Array.isArray(s)) return new Set(s.filter(id => t.byId.has(id)));   // [] = everything unfolded
     } catch { /* ignore */ }
     // like the site: every person folded except the root
     return new Set([...t.byId.keys()].filter(id => id !== root?.id));
   });
-  useEffect(() => { localStorage.setItem(storeKey, JSON.stringify([...hidden])); }, [hidden, storeKey]);
+  useEffect(() => { store.set(storeKey, JSON.stringify([...hidden])); }, [hidden, storeKey]);
 
   const label = p => (p.masked ? nameOf(p, script === "lat" ? "lat" : "ar") : script === "lat" ? p.nameLat || p.nameAr : p.nameAr || p.nameLat);
 

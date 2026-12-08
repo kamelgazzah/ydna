@@ -938,3 +938,66 @@ button.ph-tog:hover { color: var(--text); }
 .ph-chip { border: 1px solid rgba(63,209,189,.35); background: rgba(18,165,148,.1); color: var(--text); border-radius: 999px; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
 .ph-chip:hover { background: rgba(18,165,148,.25); }
 .tree-views .help-link { align-self: center; flex: none; }
+
+/* V0.6.14 — shared views */
+.share-btn svg { vertical-align: -2px; }
+.share-dialog { position: fixed; z-index: 410; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 1.6rem)); max-height: 86vh; overflow-y: auto;
+  background: rgba(14, 33, 52, .98); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); animation: help-fade .18s ease; }
+.share-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.share-head h2 { font-size: 1.25rem; margin: 0; }
+.share-form, .share-result { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .8rem 0 .4rem; }
+.share-form label { flex-basis: 100%; }
+.share-form input, .share-result input { flex: 1; min-width: 200px; }
+.share-result input { font-family: ui-monospace, monospace; font-size: .85rem; color: var(--teal-2); }
+.share-h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 1.1rem 0 .4rem; }
+.share-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.share-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); }
+.share-list li > div { flex: 1; min-width: 160px; display: grid; }
+.share-list .btn { margin: 0; }
+.shared-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 0 .9rem; padding: .6rem .9rem; border-radius: 14px;
+  border: 1px solid rgba(243, 208, 138, .45); background: linear-gradient(90deg, rgba(243, 208, 138, .12), rgba(18, 165, 148, .08)); }
+.shared-banner > span:nth-child(2) { flex: 1; min-width: 200px; }
+.shared-banner .btn { margin: 0; }
+.shared-ico { font-size: 1.1rem; }
+/* V0.6.14 — public links and comments */
+.share-public { flex-basis: 100%; display: grid; gap: .35rem; padding: .55rem .7rem; border: 1px dashed rgba(243, 208, 138, .45); border-radius: 12px; }
+.share-public .check { flex-basis: auto; }
+.share-confirm { color: #f3d08a; }
+.badge-public, .badge-pending { display: inline-block; width: fit-content; font-size: .72rem; padding: .08rem .5rem; border-radius: 999px; margin: .15rem 0; }
+.badge-public { border: 1px solid rgba(18, 165, 148, .6); color: var(--teal-2); }
+.badge-pending { border: 1px solid rgba(243, 208, 138, .6); color: #f3d08a; text-decoration: none; font-weight: 400; }
+.share-comments { margin: 1.4rem auto 2.5rem; display: grid; gap: .9rem; }
+.share-comments h2 { margin: 0; font-size: 1.3rem; }
+.share-comments h3 { margin: 0 0 .5rem; font-size: 1.05rem; }
+.comment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.comment.card { padding: .8rem 1rem; }
+.comment-mod .comment { padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 12px; }
+.comment-mod .comment.st-pending { border-color: rgba(243, 208, 138, .5); }
+.comment-mod .comment.st-rejected { opacity: .6; }
+.comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem; }
+.comment-status { margin-inline-start: auto; font-size: .72rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--line); }
+.comment-status.st-pending { color: #f3d08a; border-color: rgba(243, 208, 138, .5); }
+.comment-status.st-approved { color: var(--teal-2); border-color: rgba(18, 165, 148, .5); }
+.comment-body { margin: .35rem 0 .4rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-mod .actions .btn { margin: 0; }
+.comment-form { display: grid; gap: .6rem; }
+.comment-form label { display: grid; gap: .3rem; font-size: .85rem; color: var(--muted); }
+.comment-form textarea { resize: vertical; font: 1rem var(--font); }
+.comment-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; }
+.comment-form .btn { justify-self: start; margin: 0; }
+.shared-export { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
+.comment-form textarea { border-radius: 12px; padding: .7rem .9rem; }
+/* V0.6.14 — Administration → Partages */
+.shares-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .9rem; }
+.shares-filters .search { flex: 1; min-width: 200px; }
+.shares-table td { vertical-align: top; }
+.shares-table tr.revoked > td { opacity: .6; }
+.shares-table .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.shares-table .actions .btn { margin: 0; }
+.views-row > td { background: rgba(0, 0, 0, .18); padding: .6rem .8rem 1rem; }
+.views-log { font-size: .85rem; }
+.badge-revoked, .badge-active, .badge-private { display: inline-block; font-size: .72rem; padding: .08rem .5rem; border-radius: 999px; margin: .15rem 0; }
+.badge-revoked { border: 1px solid rgba(239, 112, 112, .6); color: #f19a9a; }
+.badge-active { border: 1px solid rgba(18, 165, 148, .5); color: var(--teal-2); }
+.badge-private { border: 1px solid var(--line); color: var(--muted); }
+.kind-tag, .anon-tag { font-size: .7rem; padding: .02rem .45rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }

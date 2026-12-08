@@ -7,6 +7,23 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.14] — 2026-12-08
+
+### Ajouté
+- **Partager un affichage d'arbre** (arbre généalogique et arbres Y-SNP) : bouton **Partager** dans la barre d'outils ; un lien court (`/tree/s/…`, `/ysnp/s/…`) garde l'état exact — arbre, vue, personne ou branche sélectionnée, « À partir de / Jusqu'à », branches ouvertes, zoom et position, écriture des noms, épouses, orientation.
+- Le lien s'ouvre **en lecture seule** (aucun bouton d'édition, même pour l'administrateur), avec un bandeau « partagé par … le … » et « Quitter l'affichage partagé » ; l'affichage mémorisé du visiteur n'est ni lu ni modifié.
+- Seules les personnes connectées et autorisées à voir l'arbre l'ouvrent (contrôle serveur à chaque ouverture) ; sans connexion, retour au lien après la connexion. Liens sans expiration, listés dans la fenêtre Partager (date, nombre d'ouvertures) : copier, ouvrir, supprimer (auteur ou administrateur).
+- **Liens publics** : l'administrateur seul peut rendre un lien public (à la création ou ensuite, « Rendre public / privé ») ; pour un arbre généalogique il confirme pouvoir rendre publics les noms affichés. Un lien public s'ouvre **sans compte**, sans le menu du site (logo et langues seulement) ; les personnes masquées aux membres restent masquées côté serveur, sans notes ni photos ; arbres Y-SNP sans aucun échantillon.
+- **Commentaires** sous un lien public (avec ou sans compte ; nom obligatoire sans compte, e-mail facultatif jamais affiché ; limite de débit et champ piège anti-robots). Publiés **après validation** par l'auteur du lien ou l'administrateur (notification « Nouveau commentaire à valider », partie Modération sous l'arbre : Publier / Refuser / Supprimer) ; les commentaires publiés sont visibles par tous ceux qui ouvrent le lien.
+- **Export** depuis tout lien partagé (privé ou public) : « Exporter PNG » / « Exporter SVG (impression) » dans le bandeau, image de l'affichage avec toutes les branches ouvertes ; depuis une vue sans dessin (Liste, Ma lignée, Galaxie 3D), la vue Arbre s'affiche d'abord. Pas d'export des données.
+- **Administration → Partages** : tableau de tous les liens (arbres généalogiques et Y-SNP, publics et privés) — date de création, auteur, état, consultations, visiteurs distincts, dernière consultation, commentaires ; filtres et recherche ; **journal des consultations** de chaque lien (date, adresse IP avec pays, compte si la personne est connectée, lien public ou privé ; consultations des administrateurs non enregistrées, conservation comme les visites) ; **Annuler le lien** (il ne s'ouvre plus : « Lien annulé », commentaires refusés) / **Réactiver** ; supprimer.
+- **Statistiques** : les écrans de l'application vus **sans compte** (accueil, connexion, mot de passe oublié, formulaire d'inscription, liens partagés publics) sont enregistrés avec l'adresse IP, comme le site public ; les membres connectés restent enregistrés sans adresse IP. Filtre « Tous | Membres | Sans compte ».
+- Site public `dna` : pages de confidentialité (5 langues) complétées (visites avant connexion, journal des liens partagés, commentaires).
+- Aide : rubrique « Partager un affichage d'arbre » (fr / en / ar), visible aussi sans compte.
+
+### Corrigé
+- Vue Arbre : erreur possible quand on changeait de vue pendant une animation de zoom (mini-carte).
+
 ## [0.6.13] — 2026-12-07
 
 ### Ajouté

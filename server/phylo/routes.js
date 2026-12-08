@@ -7,7 +7,7 @@ import { YFULL_RAW, extractSubtree } from "./yfull-extract.js";
 
 const isAdmin = u => u.role === "admin";
 
-async function treesFor(user) {
+export async function treesFor(user) {
   const r = await pool.query(`
     SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.title, t.source, t.source_version AS version, t.license,
            t.license_url AS "licenseUrl", t.source_url AS "sourceUrl", t.repo_url AS "repoUrl", t.imported_at AS "importedAt",
@@ -43,7 +43,12 @@ phylo.get("/phylo/trees/:slug", async (req, res) => {
     return exists ? res.status(403).json({ error: "Accès à cet arbre non accordé" })
       : res.status(404).json({ error: isAdmin(req.user) ? "Arbre introuvable : il n’a pas encore été importé (Administration → Phylogénie)." : "Arbre introuvable." });
   }
-  const admin = isAdmin(req.user), samples = admin && config.phyloSamples;
+  res.json(await phyloPayload(tree, req.user));
+});
+
+/** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
+export async function phyloPayload(tree, user) {
+  const admin = Boolean(user) && isAdmin(user), samples = admin && config.phyloSamples;
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
            n.manual, n.manual_parent AS "manualParent",
@@ -62,8 +67,8 @@ phylo.get("/phylo/trees/:slug", async (req, res) => {
     for (const n of r.rows) n.samples = byNode.get(n.id) || [];
   }
   // V0.6.10: canEdit = admin or contributor of this tree (reader: read only)
-  res.json({ tree, admin, canEdit: admin || tree.role === "contributor", nodes: r.rows, ...(admin ? { samplesEnabled: config.phyloSamples } : {}) });
-});
+  return { tree, admin, canEdit: Boolean(user) && (admin || tree.role === "contributor"), nodes: r.rows, ...(admin ? { samplesEnabled: config.phyloSamples } : {}) };
+}
 
 const SAMPLE_SELECT = `
   SELECT s.id, s.node_id AS "nodeId", s.person_id AS "personId", s.label, s.country, s.region, s.place, s.tribe, s.source, s.notes,

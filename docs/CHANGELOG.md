@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.18] — 2026-12-08
+
+### Modifié
+- **Menu du badge utilisateur** : une seule ligne **Phylogénie Y-SNP** au lieu d’une ligne par arbre Y-SNP (la liste allait s’allonger) ; elle ouvre la page des arbres Y-SNP, ou directement l’arbre quand il n’y en a qu’un.
+
 ## [0.6.17] — 2026-12-08
 
 ### Ajouté

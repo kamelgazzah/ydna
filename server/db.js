@@ -36,6 +36,13 @@ export async function migrateApp() {
       set_by  TEXT,
       set_at  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- V0.7.5: the admin's own addresses (home, work…): visits coming from them are not recorded
+    CREATE TABLE IF NOT EXISTS ip_excluded (
+      ip       TEXT PRIMARY KEY,
+      label    TEXT,
+      added_by TEXT,
+      added_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
   const local = await pool.query(String.raw`DELETE FROM visits WHERE referrer ~* '^https?://(localhost|127\.|0\.0\.0\.0|\[::1\])([:/]|$)'`);
   if (local.rowCount) console.log(`[visits] ${local.rowCount} visite(s) faite(s) depuis localhost supprimée(s)`);

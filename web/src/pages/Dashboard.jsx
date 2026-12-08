@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
-import { locale } from "../i18n/index.js";
+import i18n, { locale } from "../i18n/index.js";
 import { countryList, countryName, flag } from "../lib/countries.js";
 
 const fmt = d => new Date(d).toLocaleString(locale(), { dateStyle: "short", timeStyle: "medium" });
@@ -125,6 +125,7 @@ export default function Dashboard() {
             <p className="muted small">{t("Le pays choisi pour une IP s’applique à toutes ses visites, passées et futures.")}</p>
           </div>
 
+          <MyAddresses onDone={load} />
           <Purge retention={stats.retentionDays} onDone={load} />
         </>
       )}
@@ -282,6 +283,101 @@ function Kpi({ label, value }) {
     <div className="kpi">
       <div className="kpi-value">{value}</div>
       <div className="kpi-label">{label}</div>
+    </div>
+  );
+}
+
+// ---- V0.7.5: the admin's own addresses and devices are not counted ----
+const NOTRACK_KEY = "smartdna.noTrack";      // same key in the app's visit tracker (App.jsx)
+const PRIVACY_PAGE = { fr: "privacy_fr.html", en: "privacy.html", ar: "privacy_ar.html" };
+const deviceOff = () => { try { return localStorage.getItem(NOTRACK_KEY) === "1"; } catch { return false; } };
+
+function MyAddresses({ onDone }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState(null);
+  const [label, setLabel] = useState("");
+  const [purge, setPurge] = useState(false);
+  const [other, setOther] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState(deviceOff);
+  const load = () => api("/api/visits/excluded").then(setData).catch(e => setErr(t(e.message)));
+  useEffect(() => { load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const add = async (ip, withPurge, lbl) => {
+    setBusy(true); setMsg(""); setErr("");
+    try {
+      const r = await api("/api/visits/excluded", { method: "POST", body: { ip, label: lbl, purge: withPurge } });
+      setMsg(t("Les visites de {{ip}} ne sont plus enregistrées.", { ip: r.ip }) + (r.deleted ? " " + t("{{n}} visite(s) déjà enregistrée(s) supprimée(s).", { n: r.deleted }) : ""));
+      setLabel(""); setPurge(false); setOther("");
+      await load(); onDone();
+    } catch (e) { setErr(t(e.message)); }
+    setBusy(false);
+  };
+  const remove = async ip => {
+    if (!confirm(t("Enregistrer de nouveau les visites de {{ip}} ?", { ip }))) return;
+    setBusy(true); setMsg(""); setErr("");
+    try { await api(`/api/visits/excluded/${encodeURIComponent(ip)}`, { method: "DELETE" }); await load(); } catch (e) { setErr(t(e.message)); }
+    setBusy(false);
+  };
+  const device = on => {
+    try { on ? localStorage.setItem(NOTRACK_KEY, "1") : localStorage.removeItem(NOTRACK_KEY); } catch { /* private mode */ }
+    setOff(on);
+    // the public site keeps its own choice (?notrack / ?track on any of its pages, remembered by this browser)
+    window.open(`https://kamelgazzah.github.io/dna/${PRIVACY_PAGE[i18n.language] || PRIVACY_PAGE.fr}?${on ? "notrack" : "track"}`, "_blank", "noopener");
+  };
+
+  return (
+    <div className="card my-addresses">
+      <h2>{t("Mes adresses et cet appareil")}</h2>
+      <p className="muted small">{t("Vos propres visites faussent les statistiques. Les visites venant d’une adresse exclue ne sont plus enregistrées : site public, SmartDNA avec ou sans compte, liens partagés.")}</p>
+      {err && <p className="error small">{err}</p>}
+      {msg && <p className="success small" role="status">{msg}</p>}
+      {data && <>
+        <div className="my-ip">
+          <span>{t("Votre adresse IP publique")} : <bdi dir="ltr"><b>{data.myIp}</b></bdi></span>
+          {data.mine
+            ? <span className="badge-ok">✓ {t("exclue")}</span>
+            : <>
+              <input className="search" value={label} onChange={e => setLabel(e.target.value)} maxLength={60} placeholder={t("Étiquette (ex. Maison)")} aria-label={t("Étiquette")} />
+              {data.myVisits > 0 && <label className="check small"><input type="checkbox" checked={purge} onChange={e => setPurge(e.target.checked)} />
+                {" "}{t("Supprimer aussi ses {{n}} visite(s) déjà enregistrée(s)", { n: data.myVisits })}</label>}
+              <button className="btn btn-primary btn-sm" disabled={busy}
+                      onClick={() => (!purge || confirm(t("Supprimer définitivement {{n}} visite(s) de {{ip}} ?", { n: data.myVisits, ip: data.myIp }))) && add(data.myIp, purge, label)}>
+                {t("Ne plus enregistrer les visites de cette IP")}</button>
+            </>}
+        </div>
+        {!data.mine && data.list.length > 0 && <p className="muted small">{t("Votre adresse a peut-être changé (fournisseur, 4G) : excluez la nouvelle aussi.")}</p>}
+        {data.list.length > 0 && (
+          <div className="table-scroll"><table className="table small excluded-table">
+            <thead><tr><th>{t("Adresse exclue")}</th><th>{t("Étiquette")}</th><th className="hide-mobile">{t("Ajoutée le")}</th><th></th></tr></thead>
+            <tbody>{data.list.map(x => (
+              <tr key={x.ip}>
+                <td><bdi dir="ltr">{x.ip}</bdi>{x.ip === data.myIp && <span className="muted"> · {t("actuelle")}</span>}</td>
+                <td><bdi>{x.label || "—"}</bdi></td>
+                <td className="nowrap hide-mobile">{fmt(x.added_at)}</td>
+                <td><button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(x.ip)}>{t("Retirer")}</button></td>
+              </tr>))}
+            </tbody>
+          </table></div>
+        )}
+        <details className="small">
+          <summary>{t("Exclure une autre adresse")}</summary>
+          <div className="my-ip">
+            <input className="search" dir="ltr" value={other} onChange={e => setOther(e.target.value)} maxLength={45} placeholder="203.0.113.7" aria-label={t("Adresse IP")} />
+            <button className="btn btn-ghost btn-sm" disabled={busy || !other.trim()} onClick={() => add(other.trim(), false, "")}>{t("Exclure")}</button>
+          </div>
+        </details>
+      </>}
+      <div className="my-device">
+        <b>{t("Cet appareil")}</b>
+        {off
+          ? <><span className="badge-ok">✓ {t("non compté")}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => device(false)}>{t("Compter de nouveau cet appareil")}</button></>
+          : <button className="btn btn-ghost btn-sm" onClick={() => device(true)}>{t("Ne pas compter cet appareil")}</button>}
+        <p className="muted small">{t("Marche même si l’adresse IP change (téléphone en 4G). Le choix est gardé par ce navigateur, pour SmartDNA et pour le site public (une page du site s’ouvre pour l’enregistrer) ; à refaire sur chaque appareil et chaque navigateur.")}</p>
+      </div>
     </div>
   );
 }

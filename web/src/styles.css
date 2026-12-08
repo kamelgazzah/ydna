@@ -640,6 +640,13 @@ td > .site-tag:first-child { margin-inline-start: 0; }
 .purge-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .purge-row input[type="date"] { color-scheme: dark; }
 .purge-card h2 { margin-top: 0; }
+.my-addresses h2 { margin-top: 0; }
+.my-ip, .my-device { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin: .6rem 0; }
+.my-ip .search { max-width: 14rem; padding: .35rem .6rem; }
+.my-device { border-top: 1px solid var(--line); padding-top: .7rem; margin-top: .9rem; }
+.my-device p { flex-basis: 100%; margin: 0; }
+.excluded-table { margin: .4rem 0 .6rem; }
+.badge-ok { color: var(--ok, #6fd3a6); font-weight: 600; font-size: .85rem; }
 .dash > *, .dash .grid2 > * { min-width: 0; }
 .dash .table-scroll { overflow-x: auto; }
 

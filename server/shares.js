@@ -9,7 +9,7 @@ import { familiesFor, familyPayload } from "./tree/routes.js";
 import { treesFor, phyloPayload } from "./phylo/routes.js";
 import { notify, notifyAdmins } from "./signup.js";
 import { clientIp } from "./client-ip.js";
-import { appIsLocal } from "./visits.js";
+import { appIsLocal, isExcludedIp } from "./visits.js";
 import { config } from "./config.js";
 
 // V0.6.14 — shared views. A member saves the exact display of a family tree or of a Y-SNP tree (view, scope,
@@ -76,7 +76,7 @@ const MAX_STATE = 200 * 1024;            // bytes of JSON
 /** One consultation of a link (not the admin's, not a local copy) */
 async function logView(req, s, user, via) {
   await pool.query(`UPDATE app_share SET opened = opened + 1, last_opened = now() WHERE id = $1`, [s.id]);
-  if (user?.role === "admin" || appIsLocal(req)) return;
+  if (user?.role === "admin" || appIsLocal(req) || await isExcludedIp(clientIp(req))) return;   // V0.7.5: admin's IPs
   await pool.query(`INSERT INTO app_share_view (share_id, ip, user_id, via) VALUES ($1, $2, $3, $4)`,
     [s.id, String(clientIp(req) || "").slice(0, 45) || null, user?.id || null, via]);
 }

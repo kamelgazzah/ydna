@@ -35,12 +35,26 @@ const recordLimit = rateLimit({
 // text/plain too: the static site sends a "simple" request (no CORS preflight, one round trip)
 const recordBody = express.json({ type: ["application/json", "text/plain"], limit: "10kb" });
 
+// ---- V0.7.5: addresses excluded by the admin (his own: home, work…). Nothing coming from them is recorded:
+// public site, app screens (with or without an account) and shared-link views. Kept in memory, reloaded on change. ----
+let excluded = null, excludedAt = 0;
+async function excludedSet() {
+  if (!excluded || Date.now() - excludedAt > 5 * 60_000) {
+    excluded = new Set((await pool.query("SELECT ip FROM ip_excluded")).rows.map(r => r.ip));
+    excludedAt = Date.now();
+  }
+  return excluded;
+}
+const forgetExcluded = () => { excluded = null; };
+export async function isExcludedIp(ip) { return !!ip && (await excludedSet()).has(ip); }
+
 visits.options("/visits", recordCors);
 visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => {
   const d = req.body || {};
   const page = clip(d.page, 120);
   if (!/^[\w-]+\.html$/.test(page)) return res.status(400).json({ error: "invalid page" });
   if (fromLocalPage(req) || isLocalUrl(d.ref)) return res.status(204).end();   // local copy: ignored
+  if (await isExcludedIp(clientIp(req))) return res.status(202).end();         // V0.7.5: the admin's address
   await pool.query(
     "INSERT INTO visits (site, ip, page, title, lang, referrer) VALUES ('public', $1, $2, $3, $4, $5)",
     [clip(clientIp(req), 45), page, clip(d.title, 200), clip(d.lang, 10), clip(d.ref, 300)]
@@ -56,7 +70,7 @@ visits.post("/visits/app", appLimit, express.json({ limit: "2kb" }), async (req,
   if (appIsLocal(req)) return res.status(204).end();
   let user = null;
   try { user = (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user || null; } catch { /* anonymous */ }
-  if (user?.role === "admin") return res.status(204).end();
+  if (user?.role === "admin" || await isExcludedIp(clientIp(req))) return res.status(204).end();
   const page = clip(req.body?.page, 120);
   if (!/^\/[\w\-/]*$/.test(page)) return res.status(400).json({ error: "invalid page" });
   await pool.query("INSERT INTO visits (site, ip, page, lang, user_id, referrer) VALUES ('ydna', $1, $2, $3, $4, $5)",
@@ -131,6 +145,40 @@ visits.put("/visits/ip-country", requireAdmin, express.json(), async (req, res) 
   await pool.query(`INSERT INTO ip_country (ip, country, set_by) VALUES ($1, $2, $3)
     ON CONFLICT (ip) DO UPDATE SET country = EXCLUDED.country, set_by = EXCLUDED.set_by, set_at = now()`, [ip, country, req.user.email]);
   res.json({ ip, country });
+});
+
+// ---- V0.7.5: the admin's own addresses ----
+// GET → { myIp, mine: excluded?, myVisits: visits already recorded from it, list: [{ ip, label, added_by, added_at, visits }] }
+visits.get("/visits/excluded", requireAdmin, async (req, res) => {
+  const myIp = clientIp(req);
+  const { rows } = await pool.query(`SELECT e.ip, e.label, e.added_by, e.added_at,
+      (SELECT count(*)::int FROM visits v WHERE v.ip = e.ip) + (SELECT count(*)::int FROM app_share_view a WHERE a.ip = e.ip) AS visits
+    FROM ip_excluded e ORDER BY e.added_at DESC`);
+  const mine = (await pool.query(`SELECT (SELECT count(*)::int FROM visits WHERE ip = $1) + (SELECT count(*)::int FROM app_share_view WHERE ip = $1) AS n`, [myIp])).rows[0].n;
+  res.json({ myIp, mine: rows.some(r => r.ip === myIp), myVisits: mine, list: rows });
+});
+
+// { ip, label?, purge? } → excluded from now on; purge: also deletes the visits already recorded from it
+visits.post("/visits/excluded", requireAdmin, express.json(), async (req, res) => {
+  const ip = clip(req.body?.ip, 45).trim().replace(/^::ffff:/i, "");
+  if (!isIP(ip)) return res.status(400).json({ error: "Adresse IP invalide" });
+  const label = clip(req.body?.label, 60).trim() || null;
+  await pool.query(`INSERT INTO ip_excluded (ip, label, added_by) VALUES ($1, $2, $3)
+    ON CONFLICT (ip) DO UPDATE SET label = COALESCE(EXCLUDED.label, ip_excluded.label)`, [ip, label, req.user.email]);
+  forgetExcluded();
+  let deleted = 0;
+  if (req.body?.purge === true) {
+    deleted = (await pool.query("DELETE FROM visits WHERE ip = $1", [ip])).rowCount
+      + (await pool.query("DELETE FROM app_share_view WHERE ip = $1", [ip])).rowCount;
+  }
+  console.log(`[visits] IP exclue par ${req.user.email}${deleted ? ` ; ${deleted} visite(s) supprimée(s)` : ""}`);
+  res.json({ ip, label, deleted });
+});
+
+visits.delete("/visits/excluded/:ip", requireAdmin, async (req, res) => {
+  const r = await pool.query("DELETE FROM ip_excluded WHERE ip = $1", [clip(req.params.ip, 45)]);
+  forgetExcluded();
+  res.json({ removed: r.rowCount });
 });
 
 // ---- V0.7.4: country of an IP detected by ipinfo.io, only on the admin's click ----

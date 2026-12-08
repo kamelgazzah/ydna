@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.5] — 2026-12-08
+
+### Ajouté
+- **Statistiques de visites : ne plus compter ses propres visites** — carte **Mes adresses et cet appareil** : votre adresse IP publique (lue par le serveur, sans service extérieur), **Ne plus enregistrer les visites de cette IP** avec une étiquette facultative et, au choix, suppression des visites déjà enregistrées depuis elle ; liste des adresses exclues (retirer, ajouter une autre adresse à la main) ; signal quand votre adresse actuelle n’est pas exclue (fournisseur, 4G). Une adresse exclue n’est plus enregistrée nulle part : site public (ni la copie Google Sheets, ni l’appel à ipify), SmartDNA avec ou sans compte, liens partagés.
+- **Ne pas compter cet appareil** : choix gardé par le navigateur, même quand l’adresse IP change (téléphone) ; il vaut pour SmartDNA et pour le site public (une page du site s’ouvre pour l’y enregistrer, comme `?notrack`).
+- Aide : section « Exclure mon adresse IP et cet appareil » (Statistiques de visites, 3 langues).
+
 ## [0.7.4] — 2026-12-08
 
 ### Ajouté

@@ -102,6 +102,7 @@ function TrackScreens() {
   // the server keeps the IP only for visitors without an account
   useEffect(() => {
     if (isPending || user?.role === "admin" || (LOCAL.test(location.hostname) && !import.meta.env.VITE_TRACK_LOCAL)) return;
+    try { if (localStorage.getItem("smartdna.noTrack") === "1") return; } catch { /* private mode */ }   // V0.7.5: device not counted
     if (last.current === loc.pathname) return;
     const first = !last.current;
     last.current = loc.pathname;

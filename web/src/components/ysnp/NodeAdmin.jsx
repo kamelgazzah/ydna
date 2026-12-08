@@ -44,6 +44,8 @@ export function NodeAdminActions({ node, tree, onReload, admin }) {
       {msg && <p className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</p>}
       <div className="ph-admin-actions">
         {btn("add", t("+ Sous-branche"))}
+        {node.snps.length > 1 && btn("split", t("⑂ Créer une sous-branche"))}
+        {node.split && btn("unsplit", t("Annuler ce découpage"))}
         {node.manual && btn("edit", t("Modifier"))}
         {!isRoot && btn("move", t("Déplacer"))}
         {!isRoot && admin && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
@@ -51,6 +53,8 @@ export function NodeAdminActions({ node, tree, onReload, admin }) {
       </div>
       {!node.manual && <p className="muted small">{t("Branche de la source : son nom, ses âges et ses SNP d’origine reviennent à chaque import ; vous pouvez ajouter des notes, des SNP et la déplacer.")}</p>}
       {mode === "add" && <BranchForm parent={node} onCancel={() => setMode(null)} onDone={done} />}
+      {mode === "split" && <SplitForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
+      {mode === "unsplit" && <UnsplitForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "edit" && <BranchForm node={node} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "move" && <MoveForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "delete" && <DeleteForm node={node} onCancel={() => setMode(null)} onDone={done} />}
@@ -93,6 +97,114 @@ function BranchForm({ parent, node, onCancel, onDone }) {
       <div className="actions">
         <button className="btn btn-primary btn-sm" disabled={busy || !name.trim()}>{t("Enregistrer")}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+      </div>
+    </form>
+  );
+}
+
+// V0.6.19 — split: a new sub-branch directly under this one takes some of its SNPs and, optionally, some of its
+// sub-branches. Four steps, made for a phone: SNPs → sub-branches → name → comment and summary.
+const prefixOf = name => /^[^-]*-/.exec(name)?.[0] ?? "";
+const toggle = (set, id) => { const s = new Set(set); s.has(id) ? s.delete(id) : s.add(id); return s; };
+
+function SplitForm({ node, tree, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const taken = useMemo(() => new Set([...tree.byId.values()].map(n => n.name.toUpperCase())), [tree]);
+  const free = s => !taken.has((prefixOf(node.name) + s.name).toUpperCase());
+  const [step, setStep] = useState(0);
+  const [snps, setSnps] = useState(new Set());
+  const [kids, setKids] = useState(new Set());
+  const [nameSnp, setNameSnp] = useState(null);
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chosen = node.snps.filter(s => snps.has(s.id));
+  const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
+  const name = named ? prefixOf(node.name) + named.name : "";
+  const steps = [t("SNP"), ...(node.children.length ? [t("Sous-branches")] : []), t("Nom"), t("Commentaire")];
+  const key = ["snps", ...(node.children.length ? ["kids"] : []), "name", "comment"][step];
+  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, kids: true, name: Boolean(named), comment: comment.trim().length >= 3 }[key];
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      const d = await api(`/api/phylo/nodes/${node.id}/split`, { method: "POST",
+        body: { snpIds: [...snps], childIds: [...kids], nameSnpId: named.id, comment: comment.trim() } });
+      onDone(t("Sous-branche {{name}} créée.", { name: d.name }), d.id);
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="ph-edit form ph-split">
+      <p className="small">{t("Nouvelle sous-branche de")} <bdi dir="ltr"><strong>{node.name}</strong></bdi></p>
+      <ol className="ph-steps" aria-label={t("Étapes")}>{steps.map((s, i) => <li key={s} className={i === step ? "on" : i < step ? "done" : ""}>{s}</li>)}</ol>
+
+      {key === "snps" && <>
+        <p className="small">{t("Cochez les SNP qui passent à la nouvelle sous-branche ({{name}} doit en garder au moins un).", { name: node.name })}</p>
+        <div className="ph-checks" dir="ltr">{node.snps.map(s => (
+          <label key={s.id} className="ph-check"><input type="checkbox" checked={snps.has(s.id)} onChange={() => setSnps(toggle(snps, s.id))} />
+            <span>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}</span></label>))}</div>
+        <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
+      </>}
+
+      {key === "kids" && <>
+        <p className="small">{t("Facultatif : cochez les sous-branches qui passent sous la nouvelle sous-branche.")}</p>
+        <div className="ph-checks" dir="ltr">{node.children.map(c => (
+          <label key={c.id} className="ph-check"><input type="checkbox" checked={kids.has(c.id)} onChange={() => setKids(toggle(kids, c.id))} />
+            <span>{c.name}</span></label>))}</div>
+      </>}
+
+      {key === "name" && <>
+        <p className="small">{t("Choisissez le SNP qui donne son nom à la sous-branche.")}</p>
+        <div className="ph-checks" dir="ltr">{chosen.map(s => (
+          <label key={s.id} className={free(s) ? "ph-check" : "ph-check off"}><input type="radio" name="split-name" disabled={!free(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
+            <span>{prefixOf(node.name)}{s.name}{!free(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
+        {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
+      </>}
+
+      {key === "comment" && <>
+        <label>{t("Commentaire (obligatoire) : pourquoi ce découpage, quelle source")}
+          <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
+        <div className="ph-split-sum small">
+          <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP et {{k}} sous-branche(s).", { name, parent: node.name, n: snps.size, k: kids.size })}</p>
+          <p dir="ltr" className="muted">{chosen.map(s => s.name).join(", ")}</p>
+          {kids.size > 0 && <p dir="ltr" className="muted">↳ {node.children.filter(c => kids.has(c.id)).map(c => c.name).join(", ")}</p>}
+          <p className="muted">{t("Le changement est enregistré dans l’historique, daté et signé ; il est conservé lors des imports suivants.")}</p>
+        </div>
+      </>}
+
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {step > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(step - 1)}>{t("← Retour")}</button>}
+        {step < steps.length - 1
+          ? <button type="button" className="btn btn-primary btn-sm" disabled={!ok} onClick={() => setStep(step + 1)}>{t("Suivant →")}</button>
+          : <button type="button" className="btn btn-primary btn-sm" disabled={!ok || busy} onClick={save}>{t("Créer")}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+      </div>
+    </div>
+  );
+}
+
+function UnsplitForm({ node, tree, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const parent = tree.byId.get(node.parentId);
+  const undo = async e => {
+    e.preventDefault(); setError("");
+    try {
+      await api(`/api/phylo/nodes/${node.id}/unsplit`, { method: "POST", body: { comment: comment.trim() } });
+      onDone(t("Découpage annulé : {{name}} est revenue dans {{parent}}.", { name: node.name, parent: parent?.name }), node.parentId);
+    } catch (err) { setError(err.message); }
+  };
+  return (
+    <form className="confirm-box ph-unsplit" onSubmit={undo}>
+      <p>{t("Remettre les {{n}} SNP et les {{k}} sous-branche(s) de {{name}} dans {{parent}}, puis supprimer {{name}} ?",
+        { n: node.snps.length, k: node.children.length, name: node.name, parent: parent?.name })}</p>
+      <label>{t("Commentaire (obligatoire)")}<textarea rows={2} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></label>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button className="btn danger-solid btn-sm" disabled={comment.trim().length < 3}>{t("Annuler ce découpage")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Fermer")}</button>
       </div>
     </form>
   );
@@ -164,10 +276,12 @@ function DeleteForm({ node, onCancel, onDone }) {
 
 const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
-  "sample-remove": "Personne rattachée retirée", import: "Import" };
+  "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé" };
 
 function summary(h) {
   const c = h.changes || {};
+  if (h.action === "node-split" || h.action === "node-unsplit")
+    return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "snp-add") return (c.snps || []).join(", ");
   if (h.action === "snp-remove") return c.snp;
@@ -189,6 +303,7 @@ function History({ node }) {
       <li key={x.id}>
         <span className="muted">{new Date(x.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</span> — {t(ACTIONS[x.action] || x.action)}
         {summary(x) && <> : <bdi dir="ltr">{summary(x)}</bdi></>} <span className="muted">· <bdi>{x.user}</bdi></span>
+        {x.changes?.comment && <div className="ph-hist-comment">« <bdi>{x.changes.comment}</bdi> »</div>}
       </li>))}
     </ul>
   );

@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
-import { buildTree, ancestors, nameOf, lineage, searchKey, anchorOf, spousesOf } from "../lib/tree.js";
+import { buildTree, ancestors, nameOf, lineage, anchorOf, spousesOf, fatherOf } from "../lib/tree.js";
+import { queryTokens, matchChain } from "../../../server/tree/namesearch.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
@@ -218,10 +219,25 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
     stageRef.current?.requestFullscreen?.().catch(() => {});   // iPhone: no element full screen → CSS overlay only
   };
 
+  // V0.6.20: search by the chain of names (« محمد بن علي بن صالح », « Mohamed ben Ali Salah », mixed scripts)
   const results = useMemo(() => {
-    const q = searchKey(query.trim());
-    if (!t || q.length < 2) return [];
-    return [...data.persons, ...(data.spouses || [])].filter(p => !p.masked && (searchKey(p.nameAr).includes(q) || searchKey(p.nameLat).includes(q))).slice(0, 40);
+    const tokens = queryTokens(query);
+    if (!t || tokens.join("").length < 2) return [];
+    const out = [];
+    for (const p of [...data.persons, ...(data.spouses || [])]) {
+      if (p.masked) continue;
+      const levels = [[p.nameAr, p.nameLat]];
+      let cur = p;
+      while (levels.length < 5) {
+        const f = fatherOf(t, cur);
+        if (f && !f.masked) { levels.push([f.nameAr, f.nameLat]); cur = f; continue; }
+        if (!f && (cur.fatherNameAr || cur.fatherNameLat)) levels.push([cur.fatherNameAr, cur.fatherNameLat]);
+        break;
+      }
+      const s = matchChain(tokens, levels, [p.familyAr, p.familyLat, ...(p.outside ? [] : [data.family?.nameAr, data.family?.nameLat, data.family?.slug])]);
+      if (s) out.push([s, p]);
+    }
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 50).map(x => x[1]);
   }, [query, t, data]);
 
   const focus = p => {
@@ -414,7 +430,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
           {SCRIPTS.map(s => <button key={s.id} className={script === s.id ? "seg-btn active" : "seg-btn"} onClick={() => setScript(s.id)}>{s.label}</button>)}
         </div>
         <div className="tree-search">
-          <input className="search" placeholder={tt("Rechercher un prénom (arabe ou latin)…")} value={query} onChange={e => setQuery(e.target.value)} />
+          <input className="search" placeholder={tt("Rechercher : prénom, puis père, grand-père… (arabe ou latin)")} value={query} onChange={e => setQuery(e.target.value)} />
           {results.length > 0 && (
             <ul className="tree-results">
               {results.map(p => (

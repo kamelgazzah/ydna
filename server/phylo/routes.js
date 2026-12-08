@@ -51,9 +51,10 @@ export async function phyloPayload(tree, user) {
   const admin = Boolean(user) && isAdmin(user), samples = admin && config.phyloSamples;
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
-           n.manual, n.manual_parent AS "manualParent",
+           n.manual, n.manual_parent AS "manualParent", n.split,
            n.formed, n.formed_low AS "formedLow", n.formed_high AS "formedHigh", n.tmrca, n.tmrca_low AS "tmrcaLow", n.tmrca_high AS "tmrcaHigh",
-           coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual) ORDER BY s.manual, s.id)
+           coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
+                                                       'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
                        FROM phylo.snp s WHERE s.node_id = n.id), '[]') AS snps,
            coalesce((SELECT json_agg(json_build_object('source', x.source, 'name', x.ext_name, 'url', x.url, 'version', x.version)) FROM phylo.node_source x WHERE x.node_id = n.id), '[]') AS sources
       FROM phylo.node n WHERE n.tree_id = $1 ORDER BY n.id`, [tree.id]);
@@ -339,6 +340,87 @@ phylo.delete("/phylo/snps/:id", tx(async (db, req) => {
   await db.query(`DELETE FROM phylo.snp WHERE id = $1`, [s.id]);
   await log(db, s.tree_id, s.node_id, "snp-remove", { name: s.node, snp: s.name, aliases: s.aliases }, req.user.email);
   return { ok: true };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.6.19 — split a branch: a new sub-branch N directly under P takes some of P's SNPs (at least one; P keeps at
+// least one) and, optionally, some of P's direct sub-branches. N is named after one of its SNPs with P's prefix
+// (J-…). A comment is required; it is logged, dated and signed on N and on P. Source SNPs moved this way are
+// recorded in phylo.snp_move so that imports re-apply the split (see importer.js). « Annuler ce découpage » merges
+// N back into its parent.
+// ---------------------------------------------------------------------------------------------------------------
+const prefixOf = name => /^[^-]*-/.exec(name)?.[0] ?? "";
+const cleanComment = v => {
+  const c = String(v ?? "").trim();
+  if (c.length < 3) throw new Bad(400, "Commentaire obligatoire (pourquoi ce changement, quelle source)");
+  if (c.length > 2000) throw new Bad(400, "Commentaire trop long (2 000 caractères maximum)");
+  return c;
+};
+const ids = v => [...new Set((Array.isArray(v) ? v : []).map(Number).filter(Number.isInteger))];
+
+/** POST /api/phylo/nodes/:id/split { snpIds, childIds, nameSnpId, comment } */
+phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
+  const p = await getNode(db, req.params.id), b = req.body || {};
+  await mayEdit(db, req.user, p.tree_id);
+  const comment = cleanComment(b.comment);
+  const all = (await db.query(`SELECT id, name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [p.id])).rows;
+  const snpIds = ids(b.snpIds), moved = all.filter(s => snpIds.includes(s.id));
+  if (!moved.length || moved.length !== snpIds.length) throw new Bad(400, "Choisissez au moins un SNP de cette branche pour la nouvelle sous-branche");
+  if (moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
+  const named = moved.find(s => s.id === Number(b.nameSnpId));
+  if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
+  const name = cleanName(prefixOf(p.name) + named.name);
+  await nameClash(db, p.tree_id, name);
+  const kids = (await db.query(`SELECT id, name, manual, manual_parent FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [p.id])).rows;
+  const childIds = ids(b.childIds), movedKids = kids.filter(k => childIds.includes(k.id));
+  if (movedKids.length !== childIds.length) throw new Bad(400, "Sous-branche introuvable sous cette branche");
+
+  const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, split, in_source, updated_by)
+                             VALUES ($1, $2, $3, true, true, true, $4) RETURNING id`, [p.tree_id, name, p.id, req.user.email])).rows[0];
+  await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
+  // source SNPs: remember where the source puts them (a SNP moved twice keeps its first source branch)
+  for (const s of moved.filter(x => !x.manual))
+    await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [p.tree_id, s.name, p.name, n.id, req.user.email]);
+  if (movedKids.length)
+    await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
+                   [movedKids.map(k => k.id), n.id, req.user.email]);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  const changes = { name, parent: p.name, snps: moved.map(s => s.name), children: movedKids.map(k => k.name),
+                    childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), comment };
+  await log(db, p.tree_id, n.id, "node-split", { ...changes, role: "new" }, req.user.email);
+  await log(db, p.tree_id, p.id, "node-split", { ...changes, role: "parent" }, req.user.email);
+  res.status(201);
+  return { ok: true, id: n.id, name };
+}));
+
+/** POST /api/phylo/nodes/:id/unsplit { comment } — merges a branch made by a split back into its parent */
+phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id);
+  await mayEdit(db, req.user, n.tree_id);
+  const comment = cleanComment(req.body?.comment);
+  if (!n.split || !n.manual || n.parent_id == null) throw new Bad(400, "Cette branche ne vient pas d’un découpage");
+  const p = await getNode(db, n.parent_id);
+  // how the moved sub-branches stood before the split (a source branch not moved by hand goes back to manual_parent = false)
+  const before = (await db.query(`SELECT changes FROM phylo.change_log WHERE node_id = $1 AND action = 'node-split' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0]?.changes;
+  const wasManual = before?.childrenManualParent || {};
+  const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
+  const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
+  await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  // the SNPs now back on their source branch need no record; the others (split twice) now follow p
+  await db.query(`DELETE FROM phylo.snp_move WHERE node_id = $1 AND from_node = $2`, [n.id, p.name]);
+  await db.query(`UPDATE phylo.snp_move SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  for (const k of kids)
+    await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
+                   [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
+  await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
+  await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
+  const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes,
+                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
+  await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
+  await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
+  return { ok: true, parentId: p.id };
 }));
 
 /** DELETE /api/admin/phylo/nodes/:id — a branch without sub-branches, after typing « supprimer cette branche » */

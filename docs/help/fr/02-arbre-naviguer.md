@@ -4,7 +4,7 @@ title: Arbre généalogique — se déplacer et chercher
 audience: member
 page: tree
 order: 10
-keywords: arbre | famille | recherche | chercher | trouver | prénom | zoom | déplier | replier | plein écran | agrandir | téléphone | mobile | réinitialiser | centrer | hauteur
+keywords: arbre | famille | recherche | chercher | trouver | prénom | nom complet | père | grand-père | lignée | ben | bent | بن | homonyme | zoom | déplier | replier | plein écran | agrandir | téléphone | mobile | réinitialiser | centrer | hauteur
 questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l’arbre en grand ? | Comment revenir à l’affichage de départ ?
 ---
 
@@ -12,7 +12,7 @@ questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l�
 Un membre rattaché voit **tout l’arbre de sa famille**, en lecture seule. À la première ouverture, l’arbre commence à votre arrière-arrière-grand-père et votre propre fiche est sélectionnée. L’application retient ensuite votre affichage (sélection, zoom, branches ouvertes) dans ce navigateur.
 
 ## Chercher une personne
-Tapez un prénom dans le champ **Rechercher un prénom (arabe ou latin)…** : les résultats montrent la lignée (« ben … ») pour distinguer les homonymes. Un clic sélectionne la personne, ouvre les branches jusqu’à elle et centre l’arbre.
+Tapez un prénom dans le champ **Rechercher** : les résultats montrent la lignée (« ben … ») pour distinguer les homonymes. Pour aller droit à la bonne personne, continuez avec le père, puis le grand-père, comme la lignée s’affiche : « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », ou en mélangeant arabe et lettres latines (« محمد ben Ali »). « بن / بنت / ben / bent » sont facultatifs, un mot commencé suffit (« Moh », « محم »), un nom en deux mots s’écrit avec ou sans espace (« عبد الواحد » / « عبدالواحد »), et un dernier mot peut être le nom de famille. Les noms doivent venir dans l’ordre : prénom, père, grand-père. Un clic sélectionne la personne, ouvre les branches jusqu’à elle et centre l’arbre.
 
 ## Déplier, zoomer, se déplacer
 - **+ / −** sur une case : ouvrir ou fermer ses enfants. **Tout déplier** / **Replier** pour tout l’arbre.

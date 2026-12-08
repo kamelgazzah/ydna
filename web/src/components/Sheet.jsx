@@ -8,7 +8,25 @@ import { useTranslation } from "react-i18next";
 export function useSheet(key) {
   const [state, setState] = useState(key == null ? "closed" : "half");
   useEffect(() => { setState(s => (key == null ? "closed" : s === "full" ? "full" : "half")); }, [key]);
+  // V0.6.20: a form inside the card may ask for the whole screen (search with a list of results)
+  useEffect(() => {
+    const full = () => setState(s => (s === "closed" ? s : "full"));
+    window.addEventListener(SHEET_FULL, full);
+    return () => window.removeEventListener(SHEET_FULL, full);
+  }, []);
   return [state, setState];
+}
+
+const SHEET_FULL = "smartdna:sheet-full";
+/** V0.6.20 — phones: open the card panel on the whole screen and bring `el` (a search field) to its top */
+export function revealInSheet(el) {
+  if (typeof window === "undefined" || !window.matchMedia("(max-width: 900px)").matches || !el) return;
+  const sheet = el.closest(".sheet");
+  if (sheet && !sheet.classList.contains("sheet-full")) window.dispatchEvent(new Event(SHEET_FULL));
+  setTimeout(() => {
+    const box = (el.closest(".sheet-body") || sheet || document.documentElement).getBoundingClientRect();
+    if (el.getBoundingClientRect().top - Math.max(box.top, 0) > 80) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, 300);
 }
 
 // Phones: bring the view (tree, list…) to the top of the screen, so that it stays visible above the panel

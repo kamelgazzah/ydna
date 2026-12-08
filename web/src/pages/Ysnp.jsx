@@ -325,7 +325,7 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
   return (
     <div className="card ph-card">
       <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <><span className="site-tag">{t("Paragroupe")}</span><HelpLink topic="ysnp-comprendre" section={2} /></>}
-        {canEdit && node.manual && <span className="ph-badge">{t("ajout manuel")}</span>}
+        {canEdit && node.manual && <span className="ph-badge">{node.split ? t("issue d’un découpage") : t("ajout manuel")}</span>}
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
@@ -343,6 +343,7 @@ function NodeCard({ node, tree, info, admin, canEdit, focus, onNotes, onReload, 
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
         <>
           <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
+            {canEdit && s.moved && <span className="ph-badge" title={t("SNP de la source déplacé par un découpage (conservé lors des imports)")}>{t("découpage")}</span>}
             {canEdit && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}</li>)}</ul>
           {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
         </>

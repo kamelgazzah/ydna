@@ -12,7 +12,7 @@ questions: How do I add a child? | How do I delete a person? | How do I change a
 All editing buttons are on the **card** of the selected person: **Edit**, **+ Child**, **+ Brother / sister**, **+ Father**, **+ Mother**, **+ Wife** / **+ Husband**, **Change the father**, **Delete**, **History**.
 
 ## Add a person
-**+ Child** and **+ Brother / sister** create a card in the tree. For a wife, a husband or a parent: **New person** creates a card, **Existing person** reuses a person already known (search in all trees). A spouse or parent from another family joins no tree: they are shown beside their spouse.
+**+ Child** and **+ Brother / sister** create a card in the tree. For a wife, a husband or a parent: **New person** creates a card, **Existing person** reuses a person already known (search in all trees, by the first name then the father and the grandfather, in Arabic or Latin letters, e.g. « فاطمة بنت محمد بن حسن » or « Fatma Mohamed Hassen »; on a phone the card goes full screen and the results are listed under the field). A spouse or parent from another family joins no tree: they are shown beside their spouse.
 
 On the card of a husband from elsewhere, **+ Child** creates a child shared with his wife in the tree: the child is shown under the mother.
 

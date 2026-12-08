@@ -4,7 +4,7 @@ title: Family tree — moving around and searching
 audience: member
 page: tree
 order: 10
-keywords: tree | family | search | find | look for | first name | zoom | expand | collapse | full screen | enlarge | phone | mobile | reset | centre | center | height
+keywords: tree | family | search | find | look for | first name | full name | father | grandfather | lineage | ben | bent | بن | namesake | zoom | expand | collapse | full screen | enlarge | phone | mobile | reset | centre | center | height
 questions: How do I find a person in the tree? | How do I see the whole tree in large? | How do I go back to the initial display?
 ---
 
@@ -12,7 +12,7 @@ questions: How do I find a person in the tree? | How do I see the whole tree in 
 A linked member sees **the whole tree of his family**, read only. The first time, the tree starts at your great-great-grandfather and your own card is selected. The app then remembers your display (selection, zoom, open branches) in this browser.
 
 ## Search a person
-Type a first name in **Search a first name (Arabic or Latin)…**: results show the lineage (« ben … ») to tell namesakes apart. A click selects the person, opens the branches down to them and centres the tree.
+Type a first name in **Search**: results show the lineage (« ben … ») to tell namesakes apart. To go straight to the right person, go on with the father, then the grandfather, as the lineage is shown: « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », or mixing Arabic and Latin letters (« محمد ben Ali »). « بن / بنت / ben / bent » are optional, a word just begun is enough (« Moh », « محم »), a two-word name may be typed with or without the space (« عبد الواحد » / « عبدالواحد »), and a last word may be the family name. Names must come in order: first name, father, grandfather. A click selects the person, opens the branches down to them and centres the tree.
 
 ## Expand, zoom, move
 - **+ / −** on a box: open or close its children. **Expand all** / **Collapse** for the whole tree.

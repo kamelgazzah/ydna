@@ -121,5 +121,21 @@ export async function migratePhylo() {
       user_email TEXT,
       at         TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+
+    -- V0.6.19: SNPs of the source moved by hand to a sub-branch created by splitting their branch (from_node).
+    -- Re-applied after each import while the source still places the SNP on from_node; dropped when the source
+    -- itself moved it elsewhere (the source wins). A manual SNP needs no record: imports never move it.
+    CREATE TABLE IF NOT EXISTS phylo.snp_move (
+      tree_id    INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      snp_name   TEXT NOT NULL,
+      from_node  TEXT NOT NULL,
+      node_id    INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tree_id, snp_name)
+    );
+    CREATE INDEX IF NOT EXISTS phylo_snp_move_node_idx ON phylo.snp_move (node_id);
+    -- V0.6.19: branch created by splitting its parent (it can be undone: « Annuler ce découpage »)
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS split BOOLEAN NOT NULL DEFAULT false;
   `);
 }

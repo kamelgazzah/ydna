@@ -77,7 +77,10 @@ export async function analyse(p, db = pool) {
   if (tree) {
     const r = await db.query(`
       SELECT n.id, n.name, n.in_source, n.manual, n.manual_parent, pn.name AS parent, n.formed, n.formed_low, n.formed_high, n.tmrca, n.tmrca_low, n.tmrca_high,
-             coalesce((SELECT array_agg(s.name ORDER BY s.name) FROM phylo.snp s WHERE s.node_id = n.id AND NOT s.manual), '{}') AS snps
+             coalesce((SELECT array_agg(x ORDER BY x) FROM (   -- V0.6.19: a SNP moved by a split counts on its source branch
+               SELECT s.name AS x FROM phylo.snp s WHERE s.node_id = n.id AND NOT s.manual
+                  AND NOT EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = n.tree_id AND m.snp_name = s.name)
+               UNION SELECT m.snp_name FROM phylo.snp_move m WHERE m.tree_id = n.tree_id AND m.from_node = n.name) q), '{}') AS snps
         FROM phylo.node n LEFT JOIN phylo.node pn ON pn.id = n.parent_id WHERE n.tree_id = $1`, [tree.id]);
     for (const x of r.rows) existing.set(x.name, x);
   }
@@ -108,6 +111,11 @@ export async function analyse(p, db = pool) {
     const r = (await db.query(`SELECT count(*) FILTER (WHERE name = ANY($2::text[]))::int AS replaced, count(*)::int AS total
                                  FROM phylo.snp WHERE tree_id = $1 AND manual`, [tree.id, fileSnps])).rows[0];
     s.manualSnpsReplaced = r.replaced; s.keptManualSnps = r.total - r.replaced;
+    // V0.6.19: SNPs moved by a split stay on their sub-branch while the source keeps them on the branch they came from
+    const owner = new Map(p.nodes.flatMap(n => n.snps.map(x => [x.name, n.name])));
+    const moves = (await db.query(`SELECT snp_name, from_node FROM phylo.snp_move WHERE tree_id = $1`, [tree.id])).rows;
+    s.keptSnpMoves = moves.filter(x => owner.get(x.snp_name) === x.from_node).length;
+    s.droppedSnpMoves = moves.filter(x => owner.get(x.snp_name) !== x.from_node).map(x => x.snp_name).slice(0, 30);
   }
   s.warnings = p.warnings.slice(0, 30); s.warningCount = p.warnings.length;
   return s;
@@ -156,15 +164,27 @@ export async function commitImport(p, { filename, stats, userEmail }) {
           FROM unnest($2::int[], $3::text[], $4::text[]) AS x(node_id, name, aliases)`,
         [tree.id, part.map(x => x[0]), part.map(x => x[1]), part.map(x => x[2])]);
     }
+    // V0.6.19: re-apply the splits made by hand — a SNP the source still puts on the branch it was taken from goes back
+    // to the sub-branch made by the split; if the source now puts it elsewhere, the source wins and the record goes
+    const keptMoves = await client.query(`
+      UPDATE phylo.snp s SET node_id = m.node_id FROM phylo.snp_move m, phylo.node f
+       WHERE m.tree_id = $1 AND s.tree_id = $1 AND s.name = m.snp_name AND NOT s.manual
+         AND f.tree_id = $1 AND f.name = m.from_node AND s.node_id = f.id`, [tree.id]);
+    const droppedMoves = await client.query(`
+      DELETE FROM phylo.snp_move m WHERE m.tree_id = $1
+         AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.tree_id = $1 AND s.name = m.snp_name AND s.node_id = m.node_id)
+      RETURNING snp_name, from_node`, [tree.id]);
     await client.query(`
       INSERT INTO phylo.node_source (node_id, source, ext_name, url, version, retrieved_at)
       SELECT x.id, 'yfull', x.name, x.url, $3, now() FROM unnest($1::int[], $2::text[], $4::text[]) AS x(id, name, url)
       ON CONFLICT (node_id, source) DO UPDATE SET ext_name = EXCLUDED.ext_name, url = EXCLUDED.url, version = EXCLUDED.version, retrieved_at = now()`,
       [p.nodes.map(n => ids.get(n.name)), col("name"), m.version, p.nodes.map(n => yfullUrl(n.name))]);
     await client.query(`INSERT INTO phylo.change_log (tree_id, action, changes, user_email) VALUES ($1, 'import', $2, $3)`,
-      [tree.id, { batch: batch.id, version: m.version, nodes: p.nodes.length, flaggedAbsent: absent.rowCount }, userEmail]);
+      [tree.id, { batch: batch.id, version: m.version, nodes: p.nodes.length, flaggedAbsent: absent.rowCount,
+                  keptSnpMoves: keptMoves.rowCount, droppedSnpMoves: droppedMoves.rows.map(x => x.snp_name) }, userEmail]);
     await client.query("COMMIT");
-    return { treeId: tree.id, slug: m.slug, batchId: batch.id, flaggedAbsent: absent.rowCount };
+    return { treeId: tree.id, slug: m.slug, batchId: batch.id, flaggedAbsent: absent.rowCount,
+             keptSnpMoves: keptMoves.rowCount, droppedSnpMoves: droppedMoves.rows.map(x => x.snp_name) };
   } catch (e) {
     await client.query("ROLLBACK");
     throw e;

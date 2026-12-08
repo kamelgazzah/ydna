@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — contribuer (contributeur)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributeur | lecteur | rôle | modifier | éditer | ajouter | sous-branche | branche | nouvelle branche | déplacer | snp | ajouter un snp | retirer | notes | historique | import | réimport | manuel | supprimer
-questions: Comment ajouter une sous-branche ? | Comment ajouter un SNP à une branche ? | Pourquoi je ne peux pas supprimer une branche ?
+keywords: contributeur | lecteur | rôle | modifier | éditer | ajouter | sous-branche | branche | nouvelle branche | déplacer | snp | ajouter un snp | retirer | notes | historique | import | réimport | manuel | supprimer | découper | découpage | scinder | diviser | nouveau nœud | sous-groupe | annuler ce découpage | commentaire
+questions: Comment ajouter une sous-branche ? | Comment ajouter un SNP à une branche ? | Pourquoi je ne peux pas supprimer une branche ? | Comment découper une branche en créant une sous-branche avec certains de ses SNP ?
 ---
 
 ## Lecteur ou contributeur
@@ -20,6 +20,15 @@ L’administrateur donne à chaque compte un rôle par arbre Y-SNP : **Lecteur**
 
 ## Ajouter ou retirer des SNP
 **+ Ajouter des SNP** sur n’importe quelle branche. Les SNP ajoutés à la main portent la marque « main » et se retirent par ✕ ; ceux de YFull ne se retirent pas.
+
+## Découper une branche (créer une sous-branche avec ses SNP)
+**⑂ Créer une sous-branche** (branche ayant au moins 2 SNP) crée une nouvelle branche juste en dessous, en 4 étapes :
+1. cochez les **SNP** qui passent à la nouvelle sous-branche — la branche en garde au moins un ;
+2. facultatif : cochez les **sous-branches** qui passent dessous ;
+3. choisissez le SNP qui donne le **nom** (préfixe de la branche + SNP, ex. J-FT389519 ; un nom déjà pris est grisé) ;
+4. écrivez un **commentaire** obligatoire (pourquoi, quelle source), vérifiez le récapitulatif, puis **Créer**.
+
+Le découpage est inscrit, daté et signé, dans l’**Historique** des deux branches. Il est conservé lors des imports YFull ; si YFull déplace lui-même un de ces SNP, la version YFull l’emporte. Sur la branche créée, **Annuler ce découpage** (avec commentaire) remet SNP et sous-branches à leur place et supprime la branche.
 
 ## Notes
 **Ajouter des notes** / **Modifier les notes** sur la fiche : sources, remarques, histoire de la branche.

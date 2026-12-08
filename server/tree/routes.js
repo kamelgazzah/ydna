@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { requireUser, requireAdmin } from "../roles.js";
 import { cleanArabic, transliterate } from "./translit.js";
 import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
+import { queryTokens, matchChain } from "./namesearch.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Members: read the trees they were given access to (admin: every tree). V0.6.6: only a member whose request was
@@ -507,22 +508,50 @@ async function isAncestor(a, b, db = pool) {
   return r.rowCount > 0;
 }
 
-// Search persons of every tree (admin), to choose an existing spouse: names in Arabic (letters unified) or Latin
+// Search persons of every tree (admin), to choose an existing spouse or parent. V0.6.20: by the chain of names
+// (« محمد بن علي بن صالح », « Mohamed ben Ali Salah », mixed scripts, link words optional) — see namesearch.js.
+// SQL keeps the persons whose first name contains the first word; the chain is checked and ranked here.
 treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
-  const q = String(req.query.q || "").trim().slice(0, 60);
-  if (q.length < 2) return res.json({ persons: [] });
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  const tokens = queryTokens(q);
+  if (!tokens.length || tokens.join("").length < 2) return res.json({ persons: [] });
   const gender = ["M", "F"].includes(req.query.gender) ? req.query.gender : null;
-  const norm = "translate(coalesce(%s, ''), 'أإآٱةى', 'ااااهي')";
+  // same unification as searchKey(): Arabic letters and diacritics, Latin accents
+  const norm = "translate(regexp_replace(lower(coalesce(%s, '')), '[ً-ٰٟـ]', '', 'g'), 'أإآٱةىéèêëàâäîïôöûüùç', 'ااااهيeeeeaaaiioouuuc')";
   const r = await pool.query(`
     SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.gender, p.living, p.birth_year AS "birthYear",
            f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat", g.first_name_ar AS "grandAr", g.first_name_lat AS "grandLat",
-           p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+           gg.first_name_ar AS "ggAr", gg.first_name_lat AS "ggLat",
+           p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat", f.father_name_ar AS "fFatherNameAr", f.father_name_lat AS "fFatherNameLat",
+           g.father_name_ar AS "gFatherNameAr", g.father_name_lat AS "gFatherNameLat",
+           p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
            (SELECT array_agg(fa.slug ORDER BY fa.slug) FROM tree.family_person x JOIN tree.family fa ON fa.id = x.family_id WHERE x.person_id = p.id) AS families
       FROM tree.person p LEFT JOIN tree.person f ON f.id = p.father_id LEFT JOIN tree.person g ON g.id = f.father_id
+           LEFT JOIN tree.person gg ON gg.id = g.father_id
      WHERE ($2::char IS NULL OR p.gender = $2)
-       AND (${norm.replace("%s", "p.first_name_ar")} LIKE '%' || ${norm.replace("%s", "$1")} || '%' OR p.first_name_lat ILIKE '%' || $1 || '%')
-     ORDER BY p.first_name_lat NULLS LAST, p.id LIMIT 30`, [q, gender]);
-  res.json({ persons: r.rows });
+       AND (replace(${norm.replace("%s", "p.first_name_ar")}, ' ', '') LIKE '%' || $1 || '%'
+            OR replace(replace(replace(${norm.replace("%s", "p.first_name_lat")}, ' ', ''), '-', ''), '''', '') LIKE '%' || $1 || '%')
+     LIMIT 5000`, [tokens[0], gender]);
+  const scored = [];
+  for (const x of r.rows) {
+    // levels: the person, then the father in the tree or, beyond the known ancestors, the father's name typed by hand
+    const levels = [[x.nameAr, x.nameLat]];
+    if (x.fatherAr || x.fatherLat) {
+      levels.push([x.fatherAr, x.fatherLat]);
+      if (x.grandAr || x.grandLat) {
+        levels.push([x.grandAr, x.grandLat]);
+        if (x.ggAr || x.ggLat) levels.push([x.ggAr, x.ggLat]);
+        else if (x.gFatherNameAr || x.gFatherNameLat) levels.push([x.gFatherNameAr, x.gFatherNameLat]);
+      } else if (x.fFatherNameAr || x.fFatherNameLat) levels.push([x.fFatherNameAr, x.fFatherNameLat]);
+    } else if (x.fatherNameAr || x.fatherNameLat) levels.push([x.fatherNameAr, x.fatherNameLat]);
+    const s = matchChain(tokens, levels, [x.familyAr, x.familyLat, ...(x.families || [])]);
+    if (s) scored.push([s, x]);
+  }
+  scored.sort((a, b) => b[0] - a[0] || String(a[1].nameLat || "").localeCompare(String(b[1].nameLat || "")) || a[1].id - b[1].id);
+  res.json({ persons: scored.slice(0, 50).map(([, x]) => {
+    const { ggAr, ggLat, fFatherNameAr, fFatherNameLat, gFatherNameAr, gFatherNameLat, ...rest } = x;   // eslint-disable-line no-unused-vars
+    return rest;
+  }) });
 });
 
 treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {

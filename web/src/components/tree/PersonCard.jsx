@@ -5,6 +5,7 @@ import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
 import { lineage, nameOf, searchKey, spousesOf, motherOf, fatherOf } from "../../lib/tree.js";
 import { locale } from "../../i18n/index.js";
+import { revealInSheet } from "../Sheet.jsx";
 
 const LIVING = { unknown: "Inconnu (masqué)", living: "Vivant", deceased: "Décédé" };
 
@@ -353,6 +354,16 @@ function History({ p, onClose }) {
 const END = { divorce: "divorcés", widowhood: "veuvage" };
 const GENDER_OPPOSITE = Object.fromEntries([["M", "F"], ["F", "M"]]);
 
+/** V0.6.20: « Fatma bent Ali ben Salah » — a result of the persons search, up to the grandfather */
+function searchLabel(x, script) {
+  const ar = script === "ar";
+  const chain = [ar ? x.nameAr || x.nameLat : x.nameLat || x.nameAr, ar ? x.fatherAr || x.fatherNameAr : x.fatherLat || x.fatherNameLat || x.fatherAr || x.fatherNameAr, ar ? x.grandAr : x.grandLat || x.grandAr].filter(Boolean);
+  const link = " " + (ar ? (x.gender === "F" ? "بنت" : "بن") : (x.gender === "F" ? "bent" : "ben")) + " ";
+  return chain[0] + (chain[1] ? link + chain[1] : "") + (chain[2] ? (ar ? " بن " : " ben ") + chain[2] : "");
+}
+/** V0.6.20: on a phone, the card takes the whole screen and the search field goes to its top (keyboard below) */
+const revealSearch = e => revealInSheet(e.currentTarget);
+
 function OutsideNote({ p, families, spouse, mother, script }) {
   const { t } = useTranslation();
   const mine = (p.families || []).filter(slug => families.some(f => f.slug === slug));
@@ -493,12 +504,7 @@ function SpouseForm({ p, t: tree, script, onCancel, onDone }) {
       .then(d => setFound(d.persons.filter(x => x.id !== p.id && !spousesOf(tree, p.id).some(s => s.person.id === x.id)))).catch(e => setMsg(e.message)), 250);
     return () => clearTimeout(id);
   }, [q, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const label = x => {
-    const ar = script === "ar";
-    const chain = [ar ? x.nameAr : x.nameLat || x.nameAr, ar ? x.fatherAr || x.fatherNameAr : x.fatherLat || x.fatherNameLat || x.fatherAr || x.fatherNameAr, ar ? x.grandAr : x.grandLat || x.grandAr].filter(Boolean);
-    const link = " " + (ar ? (x.gender === "F" ? "بنت" : "بن") : (x.gender === "F" ? "bent" : "ben")) + " ";
-    return chain[0] + (chain[1] ? link + chain[1] : "") + (chain[2] ? (ar ? " بن " : " ben ") + chain[2] : "");
-  };
+  const label = x => searchLabel(x, script);
   const send = async body => {
     setBusy(true); setMsg("");
     try { onDone(await api(`/api/admin/tree/persons/${p.id}/marriages`, { method: "POST", body: { ...body, year } })); }
@@ -512,10 +518,11 @@ function SpouseForm({ p, t: tree, script, onCancel, onDone }) {
         <button type="button" className={tab === "existing" ? "seg-btn active" : "seg-btn"} onClick={() => setTab("existing")}>{t("Personne existante")}</button>
         <button type="button" className={tab === "new" ? "seg-btn active" : "seg-btn"} onClick={() => setTab("new")}>{t("Nouvelle personne")}</button>
       </div>
-      <label>{t("Année du mariage (facultatif)")}<input inputMode="numeric" dir="ltr" value={year} onChange={e => setYear(e.target.value)} /></label>
-      {tab === "existing" ? (
-        <div className="tree-search">
-          <input className="search" autoFocus placeholder={t("Rechercher dans tous les arbres (arabe ou latin)…")} value={q} onChange={e => setQ(e.target.value)} />
+      {tab === "existing" && (
+        // V0.6.20: the search comes first and its results stay in the page (no floating list cut by the screen)
+        <div className="tree-search inline">
+          <input className="search" autoFocus placeholder={t("Prénom, puis père, grand-père… (arabe ou latin)")} value={q}
+                 onChange={e => { setQ(e.target.value); revealSearch(e); }} onFocus={revealSearch} />
           {found.length > 0 && (
             <ul className="tree-results">
               {found.map(x => <li key={x.id}><button disabled={busy} onClick={() => send({ spouseId: x.id })}>
@@ -524,8 +531,11 @@ function SpouseForm({ p, t: tree, script, onCancel, onDone }) {
               </button></li>)}
             </ul>
           )}
+          {q.trim().length >= 2 && !found.length && <p className="muted small">{t("Aucun résultat : essayez le prénom seul, ou le prénom et le père.")}</p>}
         </div>
-      ) : (
+      )}
+      <label>{t("Année du mariage (facultatif)")}<input inputMode="numeric" dir="ltr" value={year} onChange={e => setYear(e.target.value)} /></label>
+      {tab === "existing" ? null : (
         <form onSubmit={e => { e.preventDefault(); send({ spouse: { ...f, gender: want } }); }} className="form">
           <div className="row2">
             <label>{t("Prénom (arabe)")}<input dir="rtl" required value={f.nameAr} onChange={set("nameAr")} autoFocus /></label>
@@ -613,17 +623,18 @@ function ParentForm({ p, role, father, script, onCancel, onDone }) {
         <button type="button" className={tab === "existing" ? "seg-btn active" : "seg-btn"} onClick={() => setTab("existing")}>{t("Personne existante")}</button>
       </div>
       {tab === "existing" ? (
-        <div className="tree-search">
-          <input className="search" autoFocus placeholder={t("Rechercher dans tous les arbres (arabe ou latin)…")} value={q} onChange={e => setQ(e.target.value)} />
+        <div className="tree-search inline">
+          <input className="search" autoFocus placeholder={t("Prénom, puis père, grand-père… (arabe ou latin)")} value={q}
+                 onChange={e => { setQ(e.target.value); revealSearch(e); }} onFocus={revealSearch} />
           {found.length > 0 && (
             <ul className="tree-results">
               {found.map(x => <li key={x.id}><button disabled={busy} onClick={() => send({ personId: x.id })}>
-                <bdi dir="auto">{script === "ar" ? x.nameAr : x.nameLat || x.nameAr}</bdi>
-                {(x.fatherAr || x.fatherLat || x.fatherNameAr || x.fatherNameLat) && <bdi dir="auto" className="muted"> {script === "ar" ? (x.gender === "F" ? "بنت" : "بن") + " " + (x.fatherAr || x.fatherNameAr || x.fatherLat) : (x.gender === "F" ? "bent" : "ben") + " " + (x.fatherLat || x.fatherNameLat || x.fatherAr || x.fatherNameAr)}</bdi>}
+                <bdi dir="auto">{searchLabel(x, script)}</bdi>
                 <span className="muted small"> · {(x.families || []).join(", ") || t("hors arbre")}{x.birthYear ? ` · ${x.birthYear}` : ""}</span>
               </button></li>)}
             </ul>
           )}
+          {q.trim().length >= 2 && !found.length && <p className="muted small">{t("Aucun résultat : essayez le prénom seul, ou le prénom et le père.")}</p>}
           {role === "father" && <p className="muted small">{t("Si ce père fait partie d’un arbre, {{name}} y est ajouté(e) parmi ses enfants.", { name: who })}</p>}
         </div>
       ) : (

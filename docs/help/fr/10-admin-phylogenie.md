@@ -16,7 +16,7 @@ Administration → **Phylogénie** → « Importer un arbre YFull » :
 Seuls les branches, les SNP et les âges sont gardés, jamais d’échantillon.
 
 ## Mettre à jour
-Refaites l’import quand YFull publie une nouvelle version. L’analyse indique les branches nouvelles, déplacées, absentes et les âges modifiés. Vos notes et vos ajouts manuels sont gardés ; une branche absente de la nouvelle version est signalée, pas supprimée.
+Refaites l’import quand YFull publie une nouvelle version. L’analyse indique les branches nouvelles, déplacées, absentes et les âges modifiés. Vos notes et vos ajouts manuels sont gardés ; une branche absente de la nouvelle version est signalée, pas supprimée. Les **découpages** (⑂ Créer une sous-branche) sont gardés ; si YFull a lui-même déplacé un SNP pris par un découpage, la version YFull l’emporte et l’analyse le signale.
 
 ## Accès des membres
 Bloc **Accès des membres** : choisissez le membre, l’arbre et le rôle (**Lecteur** ou **Contributeur**), puis **Donner l’accès**. La colonne **Rôle** change le rôle ensuite ; **Retirer** supprime l’accès. Le rôle se choisit aussi à la validation d’une demande d’inscription.

@@ -203,6 +203,8 @@ function Importer({ onDone }) {
               <li>{t("Conservé : {{n}} branche(s) ajoutée(s) à la main, {{m}} branche(s) déplacée(s) à la main, {{s}} SNP ajouté(s) à la main.", { n: preview.keptManualNodes, m: preview.keptMoved, s: preview.keptManualSnps })}</li>}
             {(preview.manualNowInSource > 0 || preview.manualSnpsReplaced > 0) &&
               <li>{t("La source contient désormais {{n}} branche(s) et {{s}} SNP ajoutés à la main : la version de la source les remplace.", { n: preview.manualNowInSource, s: preview.manualSnpsReplaced })}</li>}
+            {preview.keptSnpMoves > 0 && <li>{t("Découpages conservés : {{n}} SNP restent dans les sous-branches créées à la main.", { n: preview.keptSnpMoves })}</li>}
+            {preview.droppedSnpMoves?.length > 0 && <li className="warn">{t("La source a elle-même déplacé {{n}} SNP pris par un découpage : la source l’emporte", { n: preview.droppedSnpMoves.length })} : <bdi dir="ltr">{preview.droppedSnpMoves.join(", ")}</bdi></li>}
           </ul>
           {preview.warningCount > 0 && <div className="warn">{t("{{n}} avertissement(s) :", { n: preview.warningCount })}<ul className="small">{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
         </div>

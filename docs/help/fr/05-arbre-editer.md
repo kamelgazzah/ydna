@@ -12,7 +12,7 @@ questions: Comment ajouter un enfant ? | Comment supprimer une personne ? | Comm
 Tous les boutons d’édition sont sur la **fiche** de la personne sélectionnée : **Modifier**, **+ Enfant**, **+ Frère / sœur**, **+ Père**, **+ Mère**, **+ Épouse** / **+ Époux**, **Changer le père**, **Supprimer**, **Historique**.
 
 ## Ajouter une personne
-**+ Enfant** et **+ Frère / sœur** créent une fiche dans l’arbre. Pour une épouse, un époux ou un parent : **Nouvelle personne** crée une fiche, **Personne existante** reprend une personne déjà connue (recherche dans tous les arbres). Un conjoint ou un parent venu d’une autre famille n’entre dans aucun arbre : il s’affiche à côté de son conjoint.
+**+ Enfant** et **+ Frère / sœur** créent une fiche dans l’arbre. Pour une épouse, un époux ou un parent : **Nouvelle personne** crée une fiche, **Personne existante** reprend une personne déjà connue (recherche dans tous les arbres, par le prénom puis le père et le grand-père, en arabe ou en lettres latines, par ex. « فاطمة بنت محمد بن حسن » ou « Fatma Mohamed Hassen » ; sur téléphone, la fiche passe en plein écran et la liste des résultats s’affiche sous le champ). Un conjoint ou un parent venu d’une autre famille n’entre dans aucun arbre : il s’affiche à côté de son conjoint.
 
 Sur la fiche d’un époux venu d’ailleurs, **+ Enfant** crée un enfant commun avec son épouse de l’arbre : l’enfant s’affiche sous sa mère.
 

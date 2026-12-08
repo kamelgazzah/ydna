@@ -225,6 +225,11 @@ code.copy { display: block; margin: .4rem 0; padding: .45rem .6rem; background: 
   background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
 .tree-results button { width: 100%; text-align: start; background: none; border: 0; color: var(--text); padding: .45rem .6rem; border-radius: 8px; cursor: pointer; font: inherit; }
 .tree-results button:hover { background: rgba(255,255,255,.06); }
+/* V0.6.20 — search inside a form (spouse, parent): results in the page, scrolling inside, never cut by the screen */
+.tree-search.inline, .person-edit .tree-search.inline { flex: none; min-width: 0; order: 0; display: grid; gap: .35rem; scroll-margin-top: .5rem; }
+.tree-search.inline .search { scroll-margin-top: .5rem; }
+.tree-search.inline .tree-results { position: static; max-height: min(45vh, 22rem); border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 10px; }
+.tree-search.inline .tree-results button { overflow-wrap: anywhere; min-height: 2.5rem; }
 .tree-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1rem; align-items: start; }
 .tree-box { overflow-x: auto; max-height: 75vh; overflow-y: auto; }
 .tree-side { position: sticky; top: 80px; }
@@ -801,6 +806,26 @@ button.ph-tog:hover { color: var(--text); }
 .ph-hist { font-size: .8rem; max-height: 14rem; overflow: auto; }
 .ph-hist li { margin: .2rem 0; }
 .ph-search-results { display: grid; gap: .2rem; max-height: 12rem; overflow: auto; }
+/* V0.6.19 — split a branch (4 steps, thumb-sized choices) */
+.ph-split { grid-template-columns: minmax(0, 1fr); }
+.ph-steps { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; counter-reset: st; font-size: .8rem; }
+.ph-steps li { counter-increment: st; padding: .15rem .55rem; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.15)); opacity: .6; }
+.ph-steps li::before { content: counter(st) ". "; }
+.ph-steps li.on { opacity: 1; border-color: #ffd27a; font-weight: 600; }
+.ph-steps li.done { opacity: .85; }
+.ph-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .3rem; max-height: 18rem; overflow: auto; }
+.ph-edit .ph-check { display: flex; flex-direction: row; align-items: center; gap: .55rem; min-height: 2.5rem; padding: .3rem .6rem; border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 10px; cursor: pointer; overflow-wrap: anywhere; }
+.ph-edit .ph-check input { width: 1.15rem; height: 1.15rem; min-width: 0; flex: none; margin: 0; padding: 0; }
+.ph-unsplit { grid-template-columns: minmax(0, 1fr); }
+.ph-unsplit label { display: grid; gap: .3rem; font-size: .85rem; }
+.ph-unsplit textarea { width: 100%; box-sizing: border-box; min-height: 3.6rem; font: inherit; }
+.ph-unsplit p { overflow-wrap: anywhere; }
+.ph-edit .ph-check.off { opacity: .55; cursor: not-allowed; }
+.ph-check:has(input:checked) { border-color: #ffd27a; background: rgba(255,200,90,.1); }
+.ph-split-sum { padding: .5rem .7rem; border-radius: 10px; background: rgba(127,127,127,.1); }
+.ph-split-sum p { margin: .2rem 0; overflow-wrap: anywhere; }
+.ph-hist-comment { margin: .1rem 0 .3rem; padding-inline-start: 1rem; font-style: italic; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .ph-checks { grid-template-columns: minmax(0, 1fr); max-height: 50vh; } .ph-split .actions .btn { flex: 1; } }
 
 /* V0.6.10 — roles in haplogroup trees */
 .row4 { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: .9rem; }
@@ -886,7 +911,8 @@ button.ph-tog:hover { color: var(--text); }
 /* Above an open bottom card (phones, tablets) */
 @media (max-width: 900px) {
   body:has(.sheet.sheet-half) .help-fab { bottom: calc(45vh + .8rem); }
-  body:has(.sheet.sheet-full) .help-fab { bottom: calc(88vh + .8rem); }
+  /* V0.6.20: no room above a full-screen card (it covered the account badge): the ? links of the card stay */
+  body:has(.sheet.sheet-full) .help-fab { display: none; }
   body:has(.sheet.sheet-min) .help-fab { bottom: calc(3.6rem + env(safe-area-inset-bottom)); }
 }
 @media print { .help-fab, .help-panel, .help-backdrop { display: none !important; } }

@@ -7,6 +7,21 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.6.20] — 2026-12-08
+
+### Modifié
+- **Recherche d'une personne par la chaîne des noms**, comme elle s'affiche dans les résultats : « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », ou un mélange (« فاطمة bent Mohamed »). Mot 1 = prénom, mot 2 = père (dans l'arbre, ou nom du père saisi pour une personne hors arbre), mot 3 = grand-père… ; un mot peut aussi être le nom de famille. بن / بنت / ben / bent / ibn sont facultatifs, un mot commencé suffit, un nom en deux mots (« عبد الواحد », « Abdel wahed ») s'écrit avec ou sans espace, lettres arabes unifiées et chadda / voyelles ignorées, accents latins ignorés. Résultats classés du plus proche au moins proche (50 au plus). Dans la **barre de recherche de l'arbre** et dans les recherches **Personne existante** (épouse / époux, père / mère d'un conjoint, personne rattachée à une branche Y-SNP). Code commun `server/tree/namesearch.js` (serveur et navigateur).
+- **Recherche « Personne existante » sur téléphone** : le champ est placé juste sous les onglets (avant l'année du mariage), la liste des résultats s'affiche dans la fiche et défile à l'intérieur au lieu de flotter, coupée par le bas de l'écran ; en touchant le champ, la fiche passe en plein écran et le champ remonte en haut, au-dessus du clavier. Message quand rien ne correspond.
+- Sur téléphone, le bouton d'aide **?** est masqué quand la fiche occupe tout l'écran (il recouvrait le badge du compte) ; les **?** de la fiche restent.
+
+## [0.6.19] — 2026-12-08
+
+### Ajouté
+- **Arbre Y-SNP : découper une branche** — sur la fiche d'une branche, **⑂ Créer une sous-branche** (administrateur et contributeurs de l'arbre) crée une nouvelle branche juste en dessous. Panneau en 4 étapes, adapté au téléphone : 1. les **SNP** qui passent à la nouvelle sous-branche (la branche en garde au moins un) ; 2. les **sous-branches** qui passent dessous (facultatif) ; 3. le **nom**, pris parmi les SNP choisis avec le préfixe de la branche (ex. J-FT389519), un nom déjà pris étant grisé ; 4. un **commentaire obligatoire** et le récapitulatif. Une seule opération côté serveur.
+- Le découpage est inscrit dans l'**historique** de la nouvelle branche et de sa branche mère : date, auteur, SNP, sous-branches, commentaire (le commentaire s'affiche désormais dans l'historique).
+- **Annuler ce découpage** (sur la branche créée, commentaire obligatoire) : SNP et sous-branches reviennent dans la branche mère, à leur position d'origine, et la branche créée est supprimée.
+- **Imports YFull** : le découpage est conservé (nouvelle table `phylo.snp_move`, colonne `phylo.node.split`). Si YFull a lui-même déplacé un SNP pris par un découpage, la source l'emporte ; l'analyse avant import l'indique (« Découpages conservés », « La source a elle-même déplacé… »). Badges « issue d'un découpage » et « découpage » sur la branche et ses SNP.
+
 ## [0.6.18] — 2026-12-08
 
 ### Modifié

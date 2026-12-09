@@ -5,6 +5,7 @@ import { parseExtract, analyse, commitImport, yfullUrl } from "./importer.js";
 import { diffUpdate, applyUpdate } from "./updater.js";
 import { config } from "../config.js";
 import { YFULL_RAW, YFULL_REPO, extractSubtree } from "./yfull-extract.js";
+import { journal, phyloSpec } from "../changelog.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -45,6 +46,14 @@ phylo.get("/phylo/trees/:slug", async (req, res) => {
       : res.status(404).json({ error: isAdmin(req.user) ? "Arbre introuvable : il n’a pas encore été importé (Administration → Phylogénie)." : "Arbre introuvable." });
   }
   res.json(await phyloPayload(tree, req.user));
+});
+
+/** GET /api/phylo/trees/:slug/log — V0.7.12 journal of the whole tree (admin or contributor of this tree) */
+phylo.get("/phylo/trees/:slug/log", async (req, res) => {
+  const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
+  if (!tree) return res.status(404).json({ error: "Arbre introuvable" });
+  if (!(isAdmin(req.user) || tree.role === "contributor")) return res.status(403).json({ error: "Journal réservé à l’administrateur et aux contributeurs de cet arbre" });
+  res.json(await journal(pool, phyloSpec(tree.id), req.query, isAdmin(req.user)));
 });
 
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */

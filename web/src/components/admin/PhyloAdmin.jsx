@@ -41,7 +41,8 @@ export default function PhyloAdmin() {
                 <td className="small">{fmt(x.importedAt)}</td>
                 <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
                   {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
-                  <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button></td>
+                  <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button>
+                  {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(x.slug)}?journal=1`}>🕘 {t("Journal")}</Link></td>
               </tr>
             ))}</tbody>
           </table></div>

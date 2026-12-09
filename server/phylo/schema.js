@@ -151,5 +151,7 @@ export async function migratePhylo() {
       PRIMARY KEY (node_id, country)
     );
     CREATE INDEX IF NOT EXISTS phylo_node_country_tree_idx ON phylo.node_country (tree_id);
+    -- V0.7.12: journal of a whole tree (newest first)
+    CREATE INDEX IF NOT EXISTS phylo_change_log_tree_at_idx ON phylo.change_log (tree_id, at DESC);
   `);
 }

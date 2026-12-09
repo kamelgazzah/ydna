@@ -321,7 +321,7 @@ function FatherPicker({ p, t: tree, script, onCancel, onSubmit }) {
   );
 }
 
-const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression", reorder: "Ordre parmi les frères et sœurs", reimport: "Réimport",
+export const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression", reorder: "Ordre parmi les frères et sœurs", reimport: "Réimport",
                   "marriage-add": "Mariage ajouté", "marriage-update": "Mariage modifié", "marriage-remove": "Mariage retiré",
                   "parent-add": "Parent ajouté", "parent-remove": "Parent retiré" };
 

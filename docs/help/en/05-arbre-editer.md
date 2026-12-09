@@ -4,8 +4,8 @@ title: Family tree — editing (administrator)
 audience: admin
 page: tree
 order: 13
-keywords: edit | modify | add | child | brother | sister | father | mother | wife | husband | marriage | spouse | delete | remove | erase | move | change the father | order | before | after | deceased | hide | history | log | existing person | supprimer cette personne
-questions: How do I add a child? | How do I delete a person? | How do I change a person's father?
+keywords: edit | modify | add | child | brother | sister | father | mother | wife | husband | marriage | spouse | delete | remove | erase | move | change the father | order | before | after | deceased | hide | history | log | existing person | supprimer cette personne | journal | change log | log of changes | who changed | latest changes | recent changes | csv export
+questions: How do I add a child? | How do I delete a person? | How do I change a person's father? | Who changed the family trees, and when?
 ---
 
 ## Where the buttons are
@@ -33,3 +33,6 @@ Only a person **without children**. **Delete** opens a box: the **Delete permane
 - **Hide this person from members**: for a person who objects to appearing (GDPR).
 - **History**: every change to the card, with its author and date.
 - **Proposals** (Administration → Proposals, and the bell): changes suggested by members and by visitors of public links. Each card shows the person, the author (and their e-mail without an account), before / after and the source. **Approve** applies the change like a normal edit (history included); **Edit, then approve** lets you correct first (the first name in Arabic is required for an addition); **Ask for details** sends a question to the author; **Refuse**. A warning shows if the card changed since it was sent. A deletion still asks you to type « supprimer cette personne ».
+
+## Trees log: recent changes, who and when
+To see who changed the family tree and when, or the recent changes of the families: the **🕘 Log** button (tree toolbar, admin only) gathers the changes of every family, newest first: date, author, action, person (first name and father) and detail (before → after). Filters on one row: period (30 days by default, 7 days, 12 months, all or dates), author, type (additions, edits, deletions, marriages, parents, imports), family and a search on a name in Arabic or Latin script; **Load more** shows the next 50, **Export CSV** saves the filtered list. A click on a person closes the log and opens their card (in their family if needed); a deleted person is struck through, their name stays readable.

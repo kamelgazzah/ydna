@@ -4,6 +4,7 @@ import { requireUser, requireAdmin } from "../roles.js";
 import { cleanArabic, transliterate } from "./translit.js";
 import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
 import { queryTokens, matchChain } from "./namesearch.js";
+import { journal, treeSpec } from "../changelog.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Members: read the trees they were given access to (admin: every tree). V0.6.6: only a member whose request was
@@ -482,6 +483,14 @@ treeAdmin.post("/admin/tree/persons/:id/deceased-up", async (req, res) => {
                      [id, { ids: r.rows.map(x => x.id) }, req.user.email]);
   }
   res.json({ updated: r.rows.map(x => x.id) });
+});
+
+/** GET /api/admin/tree/log?family=slug — V0.7.12 journal of the family trees (admin) */
+treeAdmin.get("/admin/tree/log", async (req, res) => {
+  const slug = req.query.family ? String(req.query.family) : null;
+  const families = (await pool.query(`SELECT slug, name_ar AS "nameAr", name_lat AS "nameLat" FROM tree.family ORDER BY slug`)).rows;
+  if (slug && !families.some(f => f.slug === slug)) return res.status(404).json({ error: "Famille introuvable" });
+  res.json({ ...(await journal(pool, treeSpec(slug), req.query, true)), families });
 });
 
 treeAdmin.get("/admin/tree/persons/:id/history", async (req, res) => {

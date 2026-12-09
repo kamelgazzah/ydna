@@ -107,5 +107,8 @@ export async function migrateTree() {
       user_email TEXT,
       at         TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- V0.7.12: journal of the family trees (newest first)
+    CREATE INDEX IF NOT EXISTS tree_change_log_at_idx ON tree.change_log (at DESC);
+    CREATE INDEX IF NOT EXISTS tree_change_log_person_idx ON tree.change_log (person_id);
   `);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useParams, Link, useNavigate } from "react-router-dom";
+import { Navigate, useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
+import ChangeJournal from "../components/ChangeJournal.jsx";
 import { store, snapshot } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SharedBar from "../components/SharedBar.jsx";
@@ -121,6 +122,10 @@ export function PhyloTree({ slug, shared = null }) {
   // V0.7.11: full screen (as in the family tree, V0.5.2): tabs, toolbar, tree and card; native when the browser allows
   // it, a fixed overlay otherwise (iPhone). Échap or the button leaves it.
   const fullRef = useRef(null);
+  // V0.7.12: journal of the whole tree (admin, contributors); /ysnp/<slug>?journal=1 opens it (Administration → Phylogénie)
+  const [params, setParams] = useSearchParams();
+  const [journal, setJournal] = useState(() => params.get("journal") === "1");
+  const closeJournal = () => { setJournal(false); if (params.get("journal")) { params.delete("journal"); setParams(params, { replace: true }); } };
   const [full, setFull] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => window.dispatchEvent(new Event("resize")), 120);
@@ -307,6 +312,8 @@ export function PhyloTree({ slug, shared = null }) {
           {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
         </div>
         <div className="actions">
+          {data.canEdit && !shared && <button className="btn btn-ghost btn-sm jr-btn" onClick={() => setJournal(true)} aria-pressed={journal}
+            title={t("Toutes les modifications de cet arbre")}>🕘 <span className="btn-label">{t("Journal")}</span></button>}
           {(view !== "path" || full) && <button className="btn btn-ghost btn-sm full-btn ph-full-btn" onClick={toggleFull} aria-pressed={full}
             title={full ? t("Quitter le plein écran") : t("Plein écran")}>{full ? "⤡" : "⛶"} <span className="btn-label">{full ? t("Quitter le plein écran") : t("Plein écran")}</span></button>}
           {view !== "path" && !sharedScoped.current && <button className="btn btn-ghost btn-sm root-btn" onClick={goRoot}
@@ -397,6 +404,8 @@ export function PhyloTree({ slug, shared = null }) {
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
+      {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
+        onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} />}
       </div>
 
       <Attribution info={info} flags={flags.any} />

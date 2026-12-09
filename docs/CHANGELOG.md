@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.12] — 2026-12-09
+
+### Ajouté
+- **Journal des modifications d’un arbre** — bouton « 🕘 Journal » : toutes les modifications d’un arbre Y-SNP (administrateur et contributeurs de l’arbre ; aussi depuis Administration → Phylogénie) ou de tous les arbres généalogiques (administrateur seulement), les plus récentes en premier : date, auteur, action, branche ou personne, détail avant → après. Une opération qui touche plusieurs branches (insertion, découpage, mise à jour YFull) tient sur une ligne qui se déplie (« ▸ N changements », rôle de chaque branche). Filtres sur une ligne : période (30 jours par défaut, 7 jours, 12 mois, tout, dates), auteur, type d’action, recherche d’une branche / d’un SNP ou d’un nom, famille ; pages de 50 (« Charger plus ») ; un clic ouvre la fiche, une branche ou une personne supprimée est barrée avec son nom. Export CSV (administrateur). Les contributeurs ne voient jamais l’e-mail des auteurs.
+- Routes `GET /api/phylo/trees/:slug/log` et `GET /api/admin/tree/log` (`from`, `to`, `user`, `type`, `q`, `family`, `before`, `limit`, `all`) ; module serveur partagé `server/changelog.js` ; index additifs sur les journaux.
+- Aide (3 langues) : « Journal de l’arbre » (contribuer, Y-SNP) et « Journal des arbres » (modifier, arbre généalogique).
+
 ## [0.7.11] — 2026-12-09
 
 ### Ajouté

@@ -10,6 +10,7 @@ import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
+import ChangeJournal from "../components/ChangeJournal.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
 import ProposeSheet from "../components/tree/ProposeSheet.jsx";
@@ -52,6 +53,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
   const [script, setScript] = useState(() => store.get("tree.script") || "both");
   const [expanded, setExpanded] = useState(new Set());
   const [selected, setSelected] = useState(null);
+  const [journal, setJournal] = useState(false);   // V0.7.12: journal of the family trees (admin)
   const [sheet, setSheet] = useSheet(selected);   // V0.6.8: card as a bottom panel on phones
   const [query, setQuery] = useState("");
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === store.get("tree.view")) ? store.get("tree.view") : "graph"));
@@ -467,6 +469,8 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
             <input type="checkbox" checked={showInLaws} onChange={e => setShowInLaws(e.target.checked)} /> {tt("Parents des conjoints")}
           </label>
         )}
+        {data?.admin && !shared && <button className="btn btn-ghost btn-sm full-btn jr-btn" onClick={() => setJournal(true)} aria-pressed={journal}
+          title={tt("Toutes les modifications des arbres généalogiques")}>🕘<span className="btn-label"> {tt("Journal")}</span></button>}
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         {t && !pubData && <ShareButton kind="tree" target={slug} defaultLabel={sel ? nameOf(sel, script === "ar" ? "ar" : "lat") : ""} getState={() => ({ store: snapshot(TREE_PREFS, treeKeys(slug)) })} />}
@@ -540,6 +544,13 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
           {!shared && <aside className={`tree-side sheet sheet-${sel ? sheet : "closed"}`}>{sel && <SheetBar state={sheet} setState={setSheet} title={nameOf(sel, script === "ar" ? "ar" : "lat")} />}{scopeBtns}{card}</aside>}
         </div>
       )}
+      {journal && data?.admin && !shared && <ChangeJournal kind="tree" url={`/api/admin/tree/log`} title={tt("Arbres généalogiques")} admin families={families}
+        onClose={() => setJournal(false)} onOpen={r => {
+          const id = r.personId, p = t?.all.get(id);
+          if (p) { setJournal(false); focus(p); return; }
+          const f = r.person?.families?.[0];
+          if (f) window.location.assign(`/tree?f=${encodeURIComponent(f)}&p=${id}`);
+        }} />}
       </div>
     </section>
   );

@@ -527,12 +527,12 @@ function DeleteForm({ node, onCancel, onDone }) {
   );
 }
 
-const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
+export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
   "country-add": "Pays ajouté", "country-remove": "Pays retiré" };
 
-function summary(h) {
+export function summary(h) {
   const c = h.changes || {};
   const st = c.paragroups && [...(c.paragroups.added || []).map(x => `+ ${x}`), ...(c.paragroups.removed || []).map(x => `− ${x}`)].join(", ");
   const main = summaryOf(h, c);

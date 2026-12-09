@@ -4,8 +4,8 @@ title: Arbre généalogique — modifier (administrateur)
 audience: admin
 page: tree
 order: 13
-keywords: modifier | ajouter | enfant | frère | sœur | père | mère | épouse | époux | mariage | conjoint | supprimer | effacer | déplacer | changer le père | ordre | avant | après | décédé | masquer | historique | journal | personne existante | supprimer cette personne
-questions: Comment ajouter un enfant ? | Comment supprimer une personne ? | Comment changer le père d’une personne ?
+keywords: modifier | ajouter | enfant | frère | sœur | père | mère | épouse | époux | mariage | conjoint | supprimer | effacer | déplacer | changer le père | ordre | avant | après | décédé | masquer | historique | journal | personne existante | supprimer cette personne | journal des modifications | journal des arbres | qui a modifié | dernières modifications | export csv
+questions: Comment ajouter un enfant ? | Comment supprimer une personne ? | Comment changer le père d’une personne ? | Qui a modifié les arbres généalogiques, et quand ?
 ---
 
 ## Où se trouvent les boutons
@@ -33,3 +33,6 @@ Seulement une personne **sans enfants**. **Supprimer** ouvre un encadré : le bo
 - **Masquer cette personne aux membres** : pour une personne qui s’oppose à apparaître (RGPD).
 - **Historique** : toutes les modifications de la fiche, avec leur auteur et leur date.
 - **Propositions** (Administration → Propositions, et la cloche) : les changements proposés par les membres et par les visiteurs des liens publics. Chaque carte montre la personne, l’auteur (et son e-mail sans compte), l’avant / après et la source. **Valider** applique le changement comme une modification normale (historique compris) ; **Modifier puis valider** permet de corriger d’abord (le prénom en arabe est obligatoire pour un ajout) ; **Demander une précision** envoie une question à l’auteur ; **Refuser**. Un avertissement s’affiche si la fiche a changé depuis l’envoi. Une suppression demande toujours de taper « supprimer cette personne ».
+
+## Journal des arbres : dernières modifications, qui et quand
+Pour savoir qui a modifié l’arbre généalogique et quand, ou voir les dernières modifications des familles : le bouton **🕘 Journal** (barre de l’arbre, administrateur seulement) réunit les modifications de toutes les familles, les plus récentes en premier : date, auteur, action, personne (prénom et père) et détail (avant → après). Filtres sur une ligne : période (30 jours par défaut, 7 jours, 12 mois, tout ou dates), auteur, type (ajouts, modifications, suppressions, mariages, parents, imports), famille et recherche d’un nom en arabe ou en latin ; **Charger plus** affiche les 50 suivantes, **Exporter CSV** enregistre la liste filtrée. Un clic sur une personne ferme le journal et ouvre sa fiche (dans sa famille si besoin) ; une personne supprimée est barrée, son nom reste lisible.

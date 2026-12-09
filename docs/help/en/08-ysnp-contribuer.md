@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — contributing (contributor)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion | add a country | remove a country | country source
-questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one? | How do I add a country to a branch?
+keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion | add a country | remove a country | country source | journal | change log | log of changes | who changed | latest changes | recent changes | csv export
+questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one? | How do I add a country to a branch? | Who changed the Y-SNP tree, and when?
 ---
 
 ## Reader or contributor
@@ -53,3 +53,6 @@ The insertion is recorded, dated and signed, in the **History** of the new branc
 
 ## Countries of a branch
 On the card, **Country** block → **+ Country**: type the first letters (accents and case ignored, ISO code accepted), ↑ ↓ then Enter; the field stays open to add several, a country already assigned is greyed with ✓. **Published source** (optional): article, project, website, recorded with each country added. ✕ removes a country. Each addition or removal is in the **History**. Enter only countries taken from published sources, never a country known from a single identifiable tester. The countries of a branch are kept by YFull imports; undoing a split or an insertion moves them to the parent branch.
+
+## Tree log: who changed what and when
+To see who changed the Y-SNP tree and when, or the recent changes: the **🕘 Log** button (tree toolbar, admin and contributors) opens every change made to the tree, newest first: date, author, action, branch and detail (before → after). An operation that touches several branches (insertion, split, YFull update) fits on one line: **▸ N changes** unfolds it. Filters on one row: period (30 days by default, 7 days, 12 months, all or dates), author, type of action and a search on a branch or SNP; the counter gives the number of operations, **Load more** shows the next 50. A click on a branch closes the log and opens its card; a deleted branch is struck through. Contributors see the authors' names, never their e-mail. The admin can **Export CSV** (with the filters) and also opens the log from Administration → Phylogeny.

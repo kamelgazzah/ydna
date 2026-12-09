@@ -35,6 +35,10 @@ export default function Notifications() {
   };
 
   const view = n => {
+    // V0.8.3: stories
+    if (n.kind === "story-review") return { text: t("Récit à valider : « {{title}} »", { title: n.data.title }), sub: n.data.name, to: `/library/stories/${n.data.storyId}` };
+    if (n.kind === "story-decision") return { text: n.data.status === "published" ? t("Votre récit « {{title}} » est publié.", { title: n.data.title }) : t("Votre récit « {{title}} » vous est renvoyé avec un commentaire.", { title: n.data.title }),
+      sub: n.data.note, to: `/library/stories/${n.data.storyId}` };
     if (n.kind === "signup-request") return { text: t("Nouvelle demande d’inscription : {{name}}", { name: n.data.name }), sub: n.data.lineage, to: "/admin#signups" };
     if (n.kind === "signup-approved") return { text: n.data.decision === "linked" ? t("Votre compte est validé et rattaché à l’arbre généalogique.") : t("Votre compte est validé (invité)."), to: "/me" };
     if (n.kind === "share-comment") return { text: t("Nouveau commentaire à valider : {{name}}", { name: n.data.name }), sub: n.data.label || n.data.target,

@@ -80,3 +80,12 @@ export function applyStore(kind, target, entries) {
   for (const k of Object.keys(localStorage).filter(own)) localStorage.removeItem(k);
   for (const [k, v] of Object.entries(entries || {})) if (own(k) && typeof v === "string") { try { localStorage.setItem(k, v); } catch { /* full */ } }
 }
+
+/** V0.8.1 — the remembered display of one tree (its own keys only), e.g. to give it back after a saved view is closed */
+export function treeEntries(kind, target) {
+  flushSaves();
+  const exact = kind === "tree" ? TREE_PREFS : ysnpKeys(target), prefixes = kind === "tree" ? treeKeys(target) : [];
+  const out = {};
+  for (const k of Object.keys(localStorage)) if (exact.includes(k) || prefixes.some(p => k.startsWith(p))) out[k] = localStorage.getItem(k);
+  return out;
+}

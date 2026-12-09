@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { lineage, nameOf, searchKey, spousesOf, motherOf, fatherOf } from "../../lib/tree.js";
 import { locale } from "../../i18n/index.js";
 import { revealInSheet } from "../Sheet.jsx";
+import { StoriesOf } from "../library/Stories.jsx";
 
 const LIVING = { unknown: "Inconnu (masqué)", living: "Vivant", deceased: "Décédé" };
 
@@ -113,6 +114,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         onCancel={() => setMode(null)} onSubmit={body => create({ ...body, fatherId: p.fatherId ?? null }, "sibling")} />}
       {admin && mode === "father" && <FatherPicker p={p} t={t} script={scr} onCancel={() => setMode(null)}
         onSubmit={async fatherId => { const d = await api(`/api/admin/tree/persons/${p.id}`, { method: "PATCH", body: { fatherId } }); onSaved(d.person, true); setMode(null); }} />}
+      {slug && <StoriesOf kind="person" refId={p.id} />}   {/* only deceased persons can be linked (checked by the server) */}
       {admin && mode === "history" && <History p={p} onClose={() => setMode(null)} />}
       {admin && (mode === "rm-father" || mode === "rm-mother") && <RemoveParent p={p} role={mode === "rm-father" ? "father" : "mother"} open setOpen={o => !o && setMode(null)} onDone={onParents} />}
       {admin && mode === "spouse" && <SpouseForm p={p} t={t} script={scr} onCancel={() => setMode(null)}

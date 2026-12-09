@@ -7,6 +7,48 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.5] — 2026-12-09
+
+### Ajouté
+- **Vues enregistrées : enregistrer une vue ouverte** — dans « ☆ Vues », la vue ouverte (celle du bandeau ★) est rappelée en tête avec **Enregistrer les modifications** (remplace cette vue par l’affichage actuel, même nom, après confirmation) et **Enregistrer sous un autre nom** (« nom (2) » proposé dans le champ ; l’ancienne vue reste intacte, le bandeau prend le nouveau nom). Taper le nom d’une vue existante change le bouton en **Remplacer « nom »** avec confirmation ; en refusant, rien n’est enregistré. Une vue qu’on vient d’enregistrer devient la vue ouverte ; renommer ou supprimer la vue ouverte met à jour le bandeau.
+- Le serveur refuse deux vues de même nom dans un même arbre (majuscules et espaces ignorés) : `POST /api/views` et `PATCH /api/views/:id` répondent 409 « Une vue porte déjà ce nom ».
+- **Vues : une adresse par vue, partageable** — une vue ouverte garde son adresse (`/tree?f=…&view=<id>`, `/ysnp/<arbre>?view=<id>`) : rafraîchir la page laisse dans la vue avec ses changements non enregistrés, et le bandeau ★ indique « modifiée (non enregistrée) ». Ouvrir la vue (☆ Vues, Mon espace, son lien collé) remet l’affichage enregistré.
+- **Fermer une vue** — ✕ sur le bandeau ★ : l’adresse revient à celle de l’arbre et l’affichage d’avant la vue est rétabli ; confirmation si la vue a des changements non enregistrés (ils ne sont pas gardés). Supprimer la vue ouverte la ferme aussi.
+- **Copier le lien d’une vue** — 🔗 sur le bandeau ou « Copier le lien » dans la liste. Un membre connecté qui a accès à l’arbre l’ouvre (bandeau « de *auteur* ») ; il ne peut ni la modifier ni la supprimer, seulement « Enregistrer sous un autre nom » dans ses vues. La liste des vues reste visible du seul auteur ; sans compte ou sans accès à l’arbre, le lien est refusé.
+- Arbre Y-SNP : hors de toute vue, la sélection, les branches ouvertes et les options sont retrouvées après un rafraîchissement (comme pour l’arbre généalogique).
+- Aide (3 langues) : sections « Modifier une vue ouverte » et « L’adresse d’une vue : rafraîchir, fermer, envoyer le lien ».
+- **Bibliothèque : tribus et lieux (V0.8.2)** — nouvelle page **Bibliothèque** (`/library`, menu du haut et menu du compte), onglets **Tribus** et **Lieux** : nom arabe, nom latin, variantes d’écriture, note ; pour un lieu, pays, région, coordonnées, population, source. Tout membre connecté consulte et cherche ; l’administrateur ajoute, modifie, **fusionne les doublons** (les noms de l’entrée supprimée deviennent des variantes de l’entrée gardée) et supprime, avec un historique par fiche.
+- **Recherche par premières lettres**, en arabe ou en lettres latines, sans tenir compte des accents, des signes diacritiques, des lettres doublées ni des voyelles (« ghaz » trouve Gazzah, « مساكن » trouve Msaken) ; noms qui commencent par la saisie d’abord, puis lieux les plus peuplés ; filtre par pays. Pendant la saisie d’une nouvelle entrée, les entrées proches sont rappelées ; un nom déjà présent est refusé (« L’ouvrir » ou « Enregistrer quand même »).
+- **Import GeoNames** (administrateur) : les lieux habités d’un pays sont téléchargés depuis geonames.org (données libres, licence CC BY 4.0, mentionnée sur la page) avec noms arabes et latins, région et coordonnées ; l’import se relance sans doublon, ne touche pas un lieu modifié à la main et ne réimporte pas un lieu supprimé ou fusionné. Tunisie : 1 812 lieux en environ 1 s.
+- **Petite carte** d’un pays dessinée avec les lieux de la Bibliothèque (un point par lieu, aucun fond de carte chargé d’un autre site) : le lieu ouvert est entouré, un clic ouvre le lieu le plus proche ; dans le formulaire, un clic donne la latitude et la longitude. Lien « Voir sur OpenStreetMap ».
+- Aide (3 langues) : rubrique « Bibliothèque : tribus et lieux ».
+- **Récits (V0.8.3)** — onglet **Récits** de la Bibliothèque : histoires d’une tribu, d’un lieu, d’une famille, d’une migration, en français, anglais ou arabe, avec résumé, période (années), sources et **liens** vers les tribus, lieux, branches Y-SNP, familles et **personnes décédées** (une personne vivante est refusée par le serveur). L’administrateur et les **contributeurs** d’un arbre Y-SNP écrivent ; tout membre connecté lit les récits publiés.
+- **Éditeur** : texte et aperçu côte à côte (onglets Texte / Aperçu sur téléphone), **Mettre en forme** (titres, listes, citations, paragraphes d’un texte collé → Markdown), barre H2 / gras / italique / liste / citation, **Proposer des mots-clés** (tribus et lieux de la Bibliothèque, branches et SNP, familles, années et siècles trouvés dans le texte ; un clic les lie, un autre remplit la période), recherche d’une tribu, d’un lieu ou d’une personne décédée, sources, note de version.
+- **Validation** : le récit d’un contributeur est un brouillon visible de lui seul ; **Envoyer à l’administrateur** le passe « à valider » (notification) ; l’administrateur **publie** ou **renvoie à l’auteur** avec un commentaire (notification) ; publié, seul l’administrateur le modifie, le retire ou le supprime. Chaque enregistrement crée une **version** : lecture et **restauration** d’une ancienne version.
+- **Recherche** des récits : plein texte PostgreSQL dans la langue du récit (titre, résumé, texte, liens), orthographe voisine des noms, filtres langue, période, statut ; les récits publiés s’affichent aussi sur la fiche de la tribu, du lieu, de la branche Y-SNP et de la personne liés.
+- Aide (3 langues) : rubrique « Récits : l’histoire des familles, des tribus et des lieux ».
+- **Import de documents (V0.8.4)** — **Importer un fichier** dans l’éditeur d’un récit : texte (.txt : UTF-8, UTF-16, anciens codages Windows français et arabe), **Word** (.docx : titres, listes à puces et numérotées, gras, italique, citations, liens http(s), tableaux, images) ou **PDF** (paragraphes reconstitués, lignes en grands caractères → titres, listes, mots coupés en fin de ligne recollés, numéros de page et en-têtes / pieds répétés retirés). Le fichier est lu dans le navigateur ; un panneau montre côte à côte le texte lu et le récit après conversion, puis **Remplacer le texte** ou **Ajouter à la fin**. Messages clairs pour un PDF scanné (sans texte) et un ancien .doc.
+- **Fichiers joints** à un récit : images d’un document Word et, si l’auteur le demande, le **fichier d’origine** (5 Mo au plus par fichier, 20 Mo par récit), lisibles selon les droits du récit (brouillon : auteur et administrateur ; publié : tout membre) ; téléchargement du document d’origine depuis le récit ; suppression d’un fichier dans l’éditeur.
+- Sous la liste des récits, l’administrateur voit la **place prise** par les fichiers joints et par la base de données.
+- Aide (3 langues) : section « Un récit tiré d’un fichier : texte, Word ou PDF ».
+- **Articles scientifiques et site public (V0.8.5)** — onglet **Articles** de la Bibliothèque : titre, auteurs, revue, année, DOI, adresse, résumé et langue de l’article, **liens** vers les branches Y-SNP, tribus, lieux et récits ; recherche (titre, auteurs, revue, DOI, orthographe voisine) ; les articles liés s’affichent sur la fiche de la tribu, du lieu, de la branche et du récit. Tables `lib.article`, `lib.article_link` (schéma additif).
+- **Remplir depuis le DOI** (administrateur) : titre, auteurs, revue, année, adresse et résumé lus chez **Crossref** (seul le DOI est envoyé, agent « SmartDNA library » sans donnée personnelle ; `CROSSREF_URL` pour les tests) ; un même DOI n’entre pas deux fois (409).
+- **Site public** : un article coché « site public » est ajouté à la page « Articles scientifiques » (rubrique choisie, ou « Autres études ») à chaque publication ; un récit publié coché **Montrer ce récit sur le site public** paraît sur la nouvelle page « Récits » du site (`stories_*.html`, 5 langues, recherche dans la page), sans nom d’auteur, sans images ni liens vers SmartDNA. Ces contenus sont produits à chaque publication et ne sont jamais écrits dans `content/site.json`. Retirer la publication d’un récit le retire aussi du site. L’aperçu de publication indique combien d’articles et de récits viennent de la Bibliothèque.
+- Aide (3 langues) : rubrique « Articles scientifiques de la Bibliothèque » ; compléments dans « Bibliothèque » et « Administration — site public ».
+
+### Modifié
+- Menu du haut : une ligne par lien (le sous-titre et « Site public » se masquent sous 1280 px).
+- Les champs de texte sur plusieurs lignes ne prennent plus la forme d’une pilule (coins arrondis ordinaires).
+- Traductions anglaise et arabe de 46 messages d’erreur du serveur qui s’affichaient en français (arbres Y-SNP, site public, vues) ; `npm run i18n:check` contrôle désormais aussi les messages `new Bad(…)`.
+- `GET /api/views/:id` ouvre la vue d’un autre membre s’il a accès à l’arbre (`mine`, `author`) ; `PATCH` et `DELETE` restent réservés à l’auteur. `?view=` n’est plus retiré de l’adresse.
+
+### Feuille de route
+- Les étapes prévues V0.8.1 à V0.8.11 deviennent V0.8.2 à V0.8.12 (Bibliothèque en V0.8.2).
+- V0.8.2 (Bibliothèque — tribus et lieux) faite ; suivante : V0.8.3, récits.
+- V0.8.3 (Bibliothèque — récits) faite ; suivante : V0.8.4, import de documents.
+- V0.8.4 (Bibliothèque — import de documents) faite ; suivante : V0.8.5, articles scientifiques et site public.
+- V0.8.5 (Bibliothèque — articles scientifiques et site public) faite.
+
 ## [0.8.0] — 2026-12-09
 
 ### Ajouté

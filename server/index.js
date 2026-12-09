@@ -22,6 +22,9 @@ import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, c
 import { proposals, proposalsAdmin, migrateProposals, proposalHandler, proposalLimit } from "./proposals.js";
 import { migrateSite } from "./site/schema.js";
 import { siteAdmin } from "./site/routes.js";
+import { library, libraryAdmin, migrateLibrary } from "./library.js";
+import { articles, articlesAdmin, migrateArticles } from "./articles.js";
+import { stories, migrateStories, createStoryHandler, updateStoryHandler, uploadFileHandler, MAX_FILE } from "./stories.js";
 
 checkConfig();
 
@@ -47,6 +50,13 @@ app.patch("/api/views/:id", requireUser, express.json({ limit: "256kb" }), updat
 app.post("/api/public/shares/:id/comments", commentLimit, express.json({ limit: "16kb" }), commentHandler);   // V0.6.14 public, rate-limited
 app.post("/api/proposals", proposalLimit, express.json({ limit: "16kb" }), proposalHandler);   // V0.6.17 tree changes proposed (public links too)
 
+// V0.8.3 stories: long texts (1 MB), signed-in check inside the handlers
+app.post("/api/stories", requireUser, express.json({ limit: "1mb" }), createStoryHandler);
+app.patch("/api/stories/:id", requireUser, express.json({ limit: "1mb" }), updateStoryHandler);
+app.post("/api/stories/suggest", requireUser, express.json({ limit: "1mb" }), (req, _res, next) => next());
+// V0.8.4 files of a story (original document, images): raw bytes, 5 MB
+app.post("/api/library/files", requireUser, express.raw({ type: () => true, limit: MAX_FILE }), uploadFileHandler);
+app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0.8.5 summaries of a few thousand characters
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
@@ -65,6 +75,11 @@ app.use("/api", shares);                                        // V0.6.14 /api/
 app.use("/api", views);                                         // V0.8.0 /api/views/* (signed in, own views only)
 app.use("/api", proposalsAdmin);                                // V0.6.17 /api/admin/proposals (Administration → Propositions)
 app.use("/api", proposals);                                     // V0.6.17 /api/me/proposals (Mon espace)
+app.use("/api", articlesAdmin);                                 // V0.8.5 /api/admin/library/articles|doi, stories/:id/public
+app.use("/api", libraryAdmin);                                  // V0.8.2 /api/admin/library/* (tribes, places, GeoNames import)
+app.use("/api", stories);                                       // V0.8.3 /api/stories/*, V0.8.4 /api/library/files/* (before /library/:entity/:id)
+app.use("/api", articles);                                      // V0.8.5 /api/library/articles, /api/library/branches
+app.use("/api", library);                                       // V0.8.2 /api/library/*
 app.use("/api", phylo);                                         // /api/me/modules, /api/phylo/* (signed in)
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
@@ -74,9 +89,11 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
 app.get("/{*any}", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 
 // Errors: never leak internals
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   const status = err.status >= 400 && err.status < 500 ? err.status : 500;  // e.g. 400 bad JSON, 413 too large
   if (status === 500) console.error(err);
+  // V0.8.4 a file of a story over 5 MB: a message the author understands
+  if (status === 413 && req.path === "/api/library/files") return res.status(413).json({ error: "Fichier trop gros (5 Mo au plus)" });
   res.status(status).json({ error: status === 500 ? "server error" : "bad request" });
 });
 
@@ -91,6 +108,9 @@ await migrateShares();
 await migrateViews();
 await migrateProposals();
 await migrateSite();
+await migrateLibrary();
+await migrateStories();
+await migrateArticles();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

@@ -17,6 +17,8 @@
 //   L = { en, fr, ar, cn, tur } or one string for every language. French is required for new texts; a missing
 //   language falls back to English, then French (and the text is then marked with its own language).
 
+import { renderStories } from "./library.js";
+
 export const LANGS = ["en", "fr", "ar", "cn", "tur"];
 export const START = "<!-- smartdna:content -->";
 export const END = "<!-- /smartdna:content -->";
@@ -114,7 +116,7 @@ const newestFirst = items => items.map((it, k) => ({ it, k }))
 export const shown = it => !it.status || it.status === "published";
 export const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** words searched (all languages: a visitor may type the English title on the French page) */
-const searchText = (it, site) => escAttr([...(site.langs || LANGS).flatMap(l => [pick(it.title, l), pick(it.label, l), pick(it.sum, l), pick(it.tag, l)]), it.url || ""]
+const searchText = (it, site) => escAttr([...new Set([...(site.langs || LANGS).flatMap(l => [pick(it.title, l), pick(it.label, l), pick(it.sum, l), pick(it.tag, l)]), it.url || ""])]
   .join(" ").replace(/\s+/g, " ").trim().toLowerCase());
 const newBadge = (it, ui, lang, now) => (isNew(it.added, now) ? ` <em class="res-new" data-added="${escAttr(it.added)}">${T(ui.isNew, lang)}</em>` : "");
 const dateLine = (it, ui, lang) => (it.added ? `<small class="res-date">${T(ui.added, lang)} ${fmtDate(it.added, lang)}</small>` : "");
@@ -180,6 +182,7 @@ ${recent.map(it => linkLi(it, site, lang, ui, now)).join("\n")}
 
 /** Region of a page whatever its layout */
 export function renderPage(site, page, lang, now) {
+  if (page.layout === "stories") return renderStories(site, page, lang);       // V0.8.5 stories of the Library
   return page.layout === "resources" ? renderResources(site, page, lang, now) : renderRegion(site, page, lang);
 }
 

@@ -135,6 +135,7 @@ export default function SiteAdmin() {
             {pub.files.length === 0 ? <p>{t("Rien n’a changé depuis la dernière publication.")}</p> : <>
               <p><strong>{t("{{n}} fichier(s) seront mis à jour", { n: pub.files.length })}</strong> {t("({{p}} publiée(s), {{h}} masquée(s), {{a}} archivée(s))", { p: pub.counts.published || 0, h: pub.counts.hidden || 0, a: pub.counts.archived || 0 })} :</p>
               <ul className="small" dir="ltr">{pub.files.map(f => <li key={f}><code>{f}</code></li>)}</ul>
+              {pub.library && <p className="small muted">📚 {t("Depuis la Bibliothèque : {{a}} article(s) et {{s}} récit(s) publics", { a: pub.library.articles, s: pub.library.stories })}</p>}
               {pub.edited.length > 0 && <div className="error small">
                 <p>{t("Ces pages ont été modifiées hors de SmartDNA depuis la dernière publication ; publier remplacera ces modifications :")} <span dir="ltr">{pub.edited.join(", ")}</span></p>
                 <label className="check"><input type="checkbox" checked={pub.overwrite} onChange={e => setPub({ ...pub, overwrite: e.target.checked })} /> {t("Je confirme : remplacer ces modifications")}</label>

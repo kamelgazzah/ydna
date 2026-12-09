@@ -6,6 +6,8 @@ import crypto from "node:crypto";
 import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 import { LANGS, renderAll, spliceRegion, readRegion, host } from "./render.js";
+import { withLibrary } from "./library.js";
+import { publicLibrary } from "../articles.js";
 import { targetInfo, readFiles, writeFiles, readSiteJson, PublishError } from "./target.js";
 
 export const siteAdmin = Router();
@@ -274,7 +276,9 @@ siteAdmin.post("/admin/site/check-links", tx(async db => {
 async function preparePublish(db) {
   const model = await buildModel(db);
   if (!model.pages.length) throw new Bad(400, "Rien à publier : importez d’abord le contenu actuel du site");
-  const pages = renderAll(model);
+  // V0.8.5 the public articles and stories of the Library are added at each publication (never into site.json)
+  const lib = await publicLibrary(db);
+  const pages = renderAll(withLibrary(model, lib));
   const json = JSON.stringify(model, null, 2) + "\n";
   const paths = [...pages.map(p => p.file), "content/site.json"];
   const { head, files } = await readFiles(paths);
@@ -289,17 +293,17 @@ async function preparePublish(db) {
   }
   if (missing.length) throw new Bad(400, `Fichier(s) absent(s) du dépôt : ${missing.join(", ")}`);
   if ((files["content/site.json"] || "").replace(/\r\n/g, "\n") !== json) changed["content/site.json"] = json;
-  return { head, pages, changed, edited, model };
+  return { head, pages, changed, edited, model, library: { articles: lib.articles.length, stories: lib.stories.length } };
 }
 
 /** POST /api/admin/site/publish { commit, overwrite, confirm } — commit=false → preview (files that change) */
 siteAdmin.post("/admin/site/publish", tx(async (db, req) => {
-  const { head, pages, changed, edited, model } = await preparePublish(db);
+  const { head, pages, changed, edited, model, library } = await preparePublish(db);
   const files = Object.keys(changed);
   const t = targetInfo();
   const counts = { published: 0, hidden: 0, archived: 0 };
   for (const p of model.pages) for (const b of p.blocks || []) for (const i of b.items || []) counts[i.status] = (counts[i.status] || 0) + 1;
-  if (!req.body?.commit) return { target: t, files, edited, counts };
+  if (!req.body?.commit) return { target: t, files, edited, counts, library };
   if (req.body.confirm !== true) throw new Bad(400, "Confirmation manquante");
   if (!files.length) throw new Bad(400, "Rien n’a changé depuis la dernière publication");
   if (edited.length && req.body.overwrite !== true) throw new Bad(409, "Des pages ont été modifiées hors de SmartDNA depuis la dernière publication", { edited });

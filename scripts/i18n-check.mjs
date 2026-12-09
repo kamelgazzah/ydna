@@ -47,6 +47,7 @@ for (const file of walk(join(root, "web", "src"), /\.(jsx?|mjs)$/)) {
 for (const file of walk(join(root, "server"), /\.js$/)) {
   const s = readFileSync(file, "utf8"), rel = file.slice(root.length + 1);
   for (const m of s.matchAll(new RegExp(String.raw`\berror:\s*` + STR, "g"))) add(unescape(m[1]), rel, false);
+  for (const m of s.matchAll(new RegExp(String.raw`\bnew Bad\(\s*\d+,\s*` + STR, "g"))) add(unescape(m[1]), rel, true);   // V0.8.2: Bad(status, "…")
 }
 
 const load = async lng => (await import(pathToFileURL(join(root, "web", "src", "i18n", `${lng}.js`)).href)).default;

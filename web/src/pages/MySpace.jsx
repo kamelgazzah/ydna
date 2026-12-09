@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { KINDS, FIELDS, STATUS, showValue } from "../lib/proposals.js";
-import { viewPath } from "../components/SavedViews.jsx";
+import { viewUrl, openSavedView } from "../components/SavedViews.jsx";
 
 // V0.6.0 — "Mon espace": the user's dashboard. Result of the sign-up request: linked to a person of the tree
 // (with his line of ancestors and a link to his card) or guest; the lineage he entered; the trees he can open.
@@ -90,6 +90,7 @@ export default function MySpace() {
 // a tree no longer accessible stays listed, greyed, and can be deleted
 function MyViews() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();   // a click opens the saved view again, even when it is the one open in this tab
   const [list, setList] = useState(null);
   const [families, setFamilies] = useState([]);   // names of the families (the admin sees them all)
   const [error, setError] = useState("");
@@ -114,7 +115,7 @@ function MyViews() {
     if (!confirm(t("Supprimer la vue « {{name}} » ?", { name: v.name }))) return;
     try { await api(`/api/views/${v.id}`, { method: "DELETE" }); load(); } catch (e) { setError(e.message); }
   };
-  const href = v => `${viewPath(v.kind, v.target)}${v.kind === "tree" ? "&" : "?"}view=${encodeURIComponent(v.id)}`;
+  const href = v => viewUrl(v.kind, v.target, v.id);
   return (
     <div className="card my-views" id="views">
       <h2>☆ {t("Mes vues")}</h2>
@@ -126,7 +127,7 @@ function MyViews() {
           <ul className="plain sv-mine">
             {g.views.map(v => (
               <li key={v.id} className={v.reachable ? "" : "sv-off"}>
-                {v.reachable ? <Link to={href(v)}><bdi>{v.name}</bdi></Link> : <span><bdi>{v.name}</bdi> <span className="muted small">· {t("arbre non accessible")}</span></span>}
+                {v.reachable ? <Link to={href(v)} onClick={e => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openSavedView(v.id, navigate).catch(() => navigate(href(v))); }}><bdi>{v.name}</bdi></Link> : <span><bdi>{v.name}</bdi> <span className="muted small">· {t("arbre non accessible")}</span></span>}
                 {v.note && <span className="muted small" dir="auto"> — {v.note}</span>}
                 <span className="muted small"> · {date(v.updatedAt)}</span>
                 <button type="button" className="link-btn danger small" onClick={() => remove(v)} aria-label={`${t("Supprimer")} ${v.name}`}>{t("Supprimer")}</button>

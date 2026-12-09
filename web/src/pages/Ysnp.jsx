@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import ChangeJournal from "../components/ChangeJournal.jsx";
-import { store, snapshot, ysnpKeys } from "../lib/viewstate.js";
+import { store, snapshot, ysnpKeys, saveJson } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SavedViewsButton, { useViewRemount } from "../components/SavedViews.jsx";
 import SharedBar from "../components/SharedBar.jsx";
@@ -18,6 +18,8 @@ import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloVi
 import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp/NodeAdmin.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
+import { StoriesOf } from "../components/library/Stories.jsx";
+import { ArticlesOf } from "../components/library/Articles.jsx";
 
 // V0.6.3 (lot Y1) — Y-SNP phylogeny of a haplogroup (J-SK1382 first), imported from the YFull YTree (CC BY 4.0).
 // Collapsible tree, search by branch or SNP (aliases included), card of a branch: SNPs, ages, path, sources, notes.
@@ -174,8 +176,9 @@ function PhyloTreePage({ slug, shared = null }) {
     else if (e.key === "Home" || e.key === "Escape") setTreeH(null);
   };
 
+  const liveReady = useRef(null);       // V0.8.1: slug whose remembered display has been read
   useEffect(() => {
-    setData(null); setError("");
+    setData(null); setError(""); liveReady.current = null;
     (shared?.viaPublic ? Promise.resolve(shared.data) : api(`/api/phylo/trees/${encodeURIComponent(slug)}`)).then(d => {   // V0.6.14 public link: its own data
       setData(d);
       const { byId, root } = buildTree(d.nodes, d.tree.root);
@@ -184,10 +187,10 @@ function PhyloTreePage({ slug, shared = null }) {
       let saved = null;
       try { saved = JSON.parse(store.get(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
       if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); sharedWide.current = saved.wide || null; sharedScoped.current = !!shared; } else setScopeRaw(null);
-      // a shared link: selection, open branches and filter as they were shared; the graphical views centre on the selection
+      // selection, open branches and filter as they were left (V0.8.1: remembered in this browser, like the family trees),
+      // as they were shared, or as a saved view keeps them; the graphical views centre on the selection
       let live = null;
       try { live = JSON.parse(store.get(`ysnp.live.${slug}`) || "null"); } catch { /* ignore */ }
-      if (!shared) store.remove(`ysnp.live.${slug}`);   // V0.8.0: written by a saved view just opened, read once
       if (live) {
         if (Array.isArray(live.open)) setOpen(new Set(live.open.filter(id => byId.has(id))));
         if (byId.has(live.sel)) setSel(live.sel);
@@ -196,9 +199,17 @@ function PhyloTreePage({ slug, shared = null }) {
         if (typeof live.flags === "boolean") setShowFlags(live.flags);
         setFocusN(n => n + 1);
       }
+      liveReady.current = slug;
     }).catch(e => setError(e.message));
   }, [slug]);
+  // V0.8.1: the display is remembered as it changes (nothing is written before it has been read back)
+  useEffect(() => {
+    if (!data || liveReady.current !== slug) return;
+    saveJson(`ysnp.live.${slug}`, { sel, open: [...open], hidePara, country, flags: showFlags });
+  }, [sel, open, hidePara, country, showFlags, data, slug]);
 
+  // « Partager » / « Vues »: the display of this tree as it is now (the live state written first)
+  const liveState = () => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); return { store: snapshot([], ysnpKeys(slug)) }; };
   const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
   const tv = useMemo(() => (tree ? scoped(tree, data.nodes, scope) : null), [tree, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
   const results = useMemo(() => {
@@ -346,9 +357,9 @@ function PhyloTreePage({ slug, shared = null }) {
             : <CountryPicker className="country-filter" keepOpen={false} onPick={pickCountry} placeholder={t("Pays…")} label={t("Mettre en lumière les branches trouvées dans un pays")} />}
         </>}
         {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
-          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); const s = snapshot([], ysnpKeys(slug)); if (!shared) store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
+          getState={liveState} />}
         {!shared && <SavedViewsButton kind="phylo" target={slug} defaultName={node ? node.name : ""}
-          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); const s = snapshot([], ysnpKeys(slug)); store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
+          getState={liveState} />}
       </div>
 
       {scopeAt && (
@@ -411,7 +422,7 @@ function PhyloTreePage({ slug, shared = null }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
+          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
@@ -438,7 +449,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
+function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
@@ -463,6 +474,8 @@ function NodeCard({ node, tree, info, onCountry, admin, canEdit, focus, onNotes,
         <Age label={t("Formation")} v={node.formed} low={node.formedLow} high={node.formedHigh} />
         <Age label={t("Ancêtre commun (TMRCA)")} v={node.tmrca} low={node.tmrcaLow} high={node.tmrcaHigh} />
       </div>
+      {!shared && <StoriesOf kind="branch" refId={node.id} />}
+      {!shared && <ArticlesOf kind="branch" refId={node.id} />}
 
       <CountriesBlock node={node} canEdit={canEdit} onReload={onReload} onFilter={onCountry} />
 

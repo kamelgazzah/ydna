@@ -9,7 +9,7 @@ import { Bad, wrap } from "./shares.js";
 // V0.8.0 — saved views. Like a shared link (V0.6.14) but for oneself: a member saves the display of a family tree or
 // of a Y-SNP tree (view, scope, selection, open branches, zoom and position, options) under a name, on the server, and
 // opens it again later, on any device. Only display settings are kept (ids of persons / branches), never tree data.
-// Each member sees only his own views (the admin does not see the others'). Access to the tree is checked again on
+// Each member lists only his own views (the admin does not list the others'); a view's address can be shared (V0.8.1). Access to the tree is checked again on
 // every opening; persons or branches deleted since are ignored by the page and counted (« missing ») for a warning.
 export async function migrateViews() {
   await pool.query(`
@@ -34,6 +34,14 @@ const MAX_STATE = 200 * 1024;                // bytes of JSON (same as a shared 
 const KINDS = ["tree", "phylo"];
 
 const cleanName = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 80) : "");
+// V0.8.1: two views of one tree never share a name (case and spaces ignored) — « replace » is an update of the existing one
+// (names are stored cleaned by cleanName: single spaces, trimmed)
+async function nameTaken(userId, kind, target, name, exceptId = null) {
+  const r = await pool.query(`SELECT id FROM app_view WHERE user_id = $1 AND kind = $2 AND target = $3 AND lower(name) = lower($4) AND id IS DISTINCT FROM $5 LIMIT 1`,
+    [userId, kind, target, name, exceptId]);
+  return r.rows[0]?.id || null;
+}
+const takenError = () => new Bad(409, "Une vue porte déjà ce nom");
 const cleanNote = v => (typeof v === "string" ? v.trim().slice(0, 300) || null : null);
 function checkState(state) {
   if (!state || typeof state !== "object" || Array.isArray(state) || !state.store || typeof state.store !== "object") throw new Bad(400, "État d’affichage manquant");
@@ -88,6 +96,8 @@ export const createViewHandler = wrap(async (req, res) => {
   if (!name) throw new Bad(400, "Donnez un nom à la vue");
   checkState(state);
   await allowed(req.user, kind, target);
+  const taken = await nameTaken(req.user.id, kind, target, name);
+  if (taken) throw takenError(taken);
   const n = (await pool.query(`SELECT count(*)::int AS n FROM app_view WHERE user_id = $1 AND kind = $2 AND target = $3`, [req.user.id, kind, target])).rows[0].n;
   if (n >= MAX_VIEWS) throw new Bad(409, `${MAX_VIEWS} vues au plus par arbre : supprimez-en une`);
   const id = crypto.randomBytes(9).toString("base64url");
@@ -103,6 +113,8 @@ export const updateViewHandler = wrap(async (req, res) => {
   const b = req.body || {};
   const name = "name" in b ? cleanName(b.name) : v.name;
   if (!name) throw new Bad(400, "Donnez un nom à la vue");
+  const taken = name !== v.name && await nameTaken(req.user.id, v.kind, v.target, name, v.id);
+  if (taken) throw takenError(taken);
   const note = "note" in b ? cleanNote(b.note) : v.note;
   let state = v.state;
   if ("state" in b) { checkState(b.state); await allowed(req.user, v.kind, v.target); state = b.state; }
@@ -122,12 +134,17 @@ views.get("/views", wrap(async (req, res) => {
 }));
 
 /** GET /api/views/:id → the view with its state (owner + access to the tree) and the number of persons / branches gone */
+// V0.8.1: a view has a unique address (/tree?f=…&view=<id>, /ysnp/<tree>?view=<id>) that can be shared: any signed-in
+// member allowed to see that tree opens it (read-only for him: he may keep a copy under his own name); only its
+// author lists, renames, updates or deletes it.
 views.get("/views/:id", wrap(async (req, res) => {
-  const v = (await pool.query(`SELECT * FROM app_view WHERE id = $1 AND user_id = $2`, [req.params.id, req.user.id])).rows[0];
-  if (!v) throw new Bad(404, "Vue introuvable");
+  if (!/^[\w-]{6,40}$/.test(req.params.id)) throw new Bad(404, "Vue introuvable");
+  const v = (await pool.query(`SELECT v.*, u.name AS author FROM app_view v LEFT JOIN "user" u ON u.id = v.user_id WHERE v.id = $1`, [req.params.id])).rows[0];
+  if (!v) throw new Bad(404, "Vue introuvable ou supprimée");
   await allowed(req.user, v.kind, v.target);
-  await pool.query(`UPDATE app_view SET opened_at = now() WHERE id = $1`, [v.id]);
-  res.json({ ...out(v), state: v.state, missing: await missingOf(v) });
+  const mine = v.user_id === req.user.id;
+  if (mine) await pool.query(`UPDATE app_view SET opened_at = now() WHERE id = $1`, [v.id]);
+  res.json({ ...out(v), state: v.state, missing: await missingOf(v), mine, author: mine ? null : v.author || null });
 }));
 
 /** DELETE /api/views/:id — its owner */

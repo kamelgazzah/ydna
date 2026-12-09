@@ -26,6 +26,10 @@ export const config = {
   // V0.7.4 country of an IP, asked to ipinfo.io only when the admin clicks « Détecter » ({ip} is replaced).
   // IP_LOOKUP_URL is for tests only (e.g. data:text/plain,TN: nothing leaves the machine).
   ipLookupUrl: process.env.IP_LOOKUP_URL || "https://ipinfo.io/{ip}/country",
+  // V0.8.2 — GeoNames exports (free data, CC BY 4.0), downloaded only when the admin imports the places of a country
+  // V0.8.5 — DOI lookup for the Library articles: only the DOI is sent ({doi} is replaced). CROSSREF_URL is for tests.
+  crossrefUrl: process.env.CROSSREF_URL || "https://api.crossref.org/works/{doi}",
+  geonamesUrl: (process.env.GEONAMES_URL || "https://download.geonames.org/export/dump/").replace(/\/?$/, "/"),
   // V0.7.0 public static site (repository dna on GitHub Pages) published from Administration → Site public.
   // GITHUB_DNA_TOKEN: fine-grained token limited to that repository, « Contents: read and write ». SITE_LOCAL_DIR:
   // publish into a local copy instead (tests only: ignored in production and on Render).

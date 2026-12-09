@@ -6,7 +6,7 @@ import { auth } from "./auth.js";
 import { pool } from "./db.js";
 import { requireUser } from "./roles.js";
 import { familiesFor, familyPayload } from "./tree/routes.js";
-import { treesFor, phyloPayload } from "./phylo/routes.js";
+import { treesFor, phyloPayload, publicMap } from "./phylo/routes.js";
 import { notify, notifyAdmins } from "./signup.js";
 import { clientIp } from "./client-ip.js";
 import { appIsLocal, isExcludedIp } from "./visits.js";
@@ -243,6 +243,7 @@ sharesPublic.get("/public/shares/:id", wrap(async (req, res) => {
         (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes, NULL AS role FROM phylo.tree t WHERE t.slug = $1`, [s.target])).rows[0];
     if (!t) throw new Bad(404, "Lien de partage introuvable ou supprimé");
     data = await phyloPayload(t, null);
+    if (s.state?.store?.["ysnp.view"] === "map") data.publicMap = await publicMap(t.id);   // V0.8.11 public map: aggregated
     tree = { nameLat: t.root, nameAr: null };
   }
   await logView(req, s, await optionalUser(req), "public");

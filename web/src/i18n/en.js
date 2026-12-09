@@ -2157,4 +2157,9 @@ export default {
   "Membres importés sans branche": "Members imported without a branch",
   "Cochez au moins un membre": "Check at least one member",
   "Haplogroupe manquant": "Haplogroup missing",
+  // Y-SNP: bulk STR import, members to classify (V0.8.11 shared map)
+  "carte créée le {{date}} par {{name}}": "map created on {{date}} by {{name}}",
+  "{{n}} membre(s) visibles (public, regroupés par ville)": "{{n}} visible member(s) (public, grouped by town)",
+  "{{name}} — carte des membres": "{{name}} — map of the members",
+  "Carte : un lien privé montre à chaque personne connectée les membres qu’elle a le droit de voir. Un lien public (administrateur) ne montre que les membres dont la visibilité est « Public », comptés par ville et par branche, sans nom, kit, point exact ni STR, et les récits publiés sur le site public.": "Map: a private link shows each signed-in person the members they may see. A public link (administrator) shows only the members whose visibility is « Public », counted by town and branch, without name, kit, exact point or STR, and the stories published on the public site.",
 };

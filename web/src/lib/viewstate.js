@@ -67,7 +67,7 @@ export function forgetKeys(keys) {
 // « live » state (selection, open branches, paragroups, country, flags) written only at the moment of saving
 export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient"];
 export const treeKeys = slug => [`tree.state.${slug}`, `tree.view.${slug}.`, `tree.public.hidden.${slug}.`, `tree.public.scroll.${slug}.`];
-export const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`];
+export const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`, `ysnp.map.${slug}`];   // V0.8.11: + map display
 
 /**
  * V0.8.0 — open a saved view: the remembered display of that tree is replaced by the saved one (keys of the tree only;

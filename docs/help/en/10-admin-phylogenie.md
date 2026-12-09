@@ -5,7 +5,7 @@ audience: admin
 page: admin ysnp
 order: 31
 keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche | update from yfull | compare | apply | branch address
-questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree?
+questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree? | How do I delete a branch?
 ---
 
 ## Import from YFull

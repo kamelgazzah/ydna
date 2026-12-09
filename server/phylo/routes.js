@@ -62,6 +62,11 @@ phylo.get("/phylo/trees/:slug/log", async (req, res) => {
 phylo.get("/phylo/trees/:slug/map-stories", async (req, res) => {
   const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
   if (!tree) return res.status(404).json({ error: "Arbre introuvable" });
+  res.json({ stories: await mapStories(tree.id) });
+});
+
+/** V0.8.9 places of the published stories, with the branches of this tree they speak of */
+export async function mapStories(treeId, onlyPublic = false) {
   const r = await pool.query(`
     SELECT s.id, s.title, s.lang, s.period_from AS "periodFrom", s.period_to AS "periodTo",
            json_agg(DISTINCT jsonb_build_object('id', p.id, 'name', p.name_lat, 'nameAr', p.name_ar, 'country', p.country, 'lat', p.lat, 'lng', p.lng)) AS places,
@@ -69,10 +74,21 @@ phylo.get("/phylo/trees/:slug/map-stories", async (req, res) => {
                       WHERE b.story_id = s.id), '[]') AS branches
       FROM lib.story s JOIN lib.story_link l ON l.story_id = s.id AND l.kind = 'place'
       JOIN lib.place p ON p.id::text = l.ref AND p.lat IS NOT NULL AND p.lng IS NOT NULL
-     WHERE s.status = 'published'
-     GROUP BY s.id ORDER BY s.id`, [tree.id]);
-  res.json({ stories: r.rows });
-});
+     WHERE s.status = 'published' ${onlyPublic ? "AND s.public" : ""}
+     GROUP BY s.id ORDER BY s.id`, [treeId]);
+  return r.rows;
+}
+
+/** V0.8.11 — a PUBLIC shared map: only the members whose visibility is « public » (consent date given), counted by branch
+ *  and by town of the Library — never a name, a kit, an exact point or a STR value */
+export async function publicMap(treeId) {
+  const places = (await pool.query(`
+    SELECT s.node_id AS "nodeId", p.id AS "placeId", p.name_lat AS name, p.name_ar AS "nameAr", p.country, p.lat, p.lng, count(*)::int AS n
+      FROM phylo.sample s JOIN lib.place p ON p.id = s.place_id AND p.lat IS NOT NULL AND p.lng IS NOT NULL
+     WHERE s.tree_id = $1 AND s.node_id IS NOT NULL AND s.visibility = 'public' AND s.consent_at IS NOT NULL
+     GROUP BY s.node_id, p.id ORDER BY p.id, s.node_id`, [treeId])).rows;
+  return { places, stories: await mapStories(treeId, true) };   // stories: only those also published on the public site
+}
 
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
 export async function phyloPayload(tree, user) {

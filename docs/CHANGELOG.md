@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.11] — 2026-12-09
+
+### Ajouté
+- **Partage d’une carte Y-SNP (V0.8.11)** — dans la vue Carte, **Partager** crée un lien qui ouvre la carte comme elle est affichée (branche, filtres, zoom et position, mémorisés sous `ysnp.map.<arbre>`). Titre proposé : l’haplogroupe (« J-L192 — carte des membres »). La barre du lien montre le logo **SmartDNA by Kamel El Gazzah**, le titre et la date de création ; le visiteur peut changer la langue, suggérer un changement et **créer un compte**. Lien **privé** : chaque personne connectée voit les membres qu’elle a le droit de voir (jamais le point exact). Lien **public** (administrateur) : uniquement les membres de visibilité « Public » avec consentement, **comptés par ville et par branche** — ni nom, ni kit, ni point exact, ni STR — et les récits ouverts aux visiteurs (`lib.story.public`). Pas d’export d’image sur une carte.
+- `publicMap` / `mapStories` (`server/phylo/routes.js`) ; `data.publicMap` dans `GET /api/public/shares/:id` quand le lien vient de la vue Carte.
+- Aide : rubrique « carte » réécrite étape par étape (3 langues), section « Partager une carte (privé ou public) » ; listes numérotées dans l’aide.
+
+### Modifié
+- Feuille de route : menu « Carte » en V0.8.12, droits d’accès de la carte en V0.8.13, correspondance STR V0.8.14, prédiction V0.8.15, Contributions V0.8.16, Arbre 3 et 4 V0.8.17.
+
 ## [0.8.10] — 2026-12-09
 
 ### Ajouté

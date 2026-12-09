@@ -2157,4 +2157,9 @@ export default {
   "Membres importés sans branche": "أعضاء مستوردون دون فرع",
   "Cochez au moins un membre": "حدّد عضوًا واحدًا على الأقل",
   "Haplogroupe manquant": "المجموعة الهابلوية غائبة",
+  // Y-SNP: bulk STR import, members to classify (V0.8.11 shared map)
+  "carte créée le {{date}} par {{name}}": "خريطة أُنشئت في {{date}} بواسطة {{name}}",
+  "{{n}} membre(s) visibles (public, regroupés par ville)": "{{n}} عضو ظاهر (عام، مجمّع حسب المدينة)",
+  "{{name}} — carte des membres": "{{name}} — خريطة الأعضاء",
+  "Carte : un lien privé montre à chaque personne connectée les membres qu’elle a le droit de voir. Un lien public (administrateur) ne montre que les membres dont la visibilité est « Public », comptés par ville et par branche, sans nom, kit, point exact ni STR, et les récits publiés sur le site public.": "الخريطة: يعرض الرابط الخاص لكل شخص متصل الأعضاء الذين يحق له رؤيتهم. ولا يعرض الرابط العام (المسؤول) إلا الأعضاء الذين ظهورهم «عام»، معدودين حسب المدينة والفرع، دون اسم أو عُدّة أو نقطة دقيقة أو STR، والقصص المنشورة على الموقع العام.",
 };

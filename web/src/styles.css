@@ -1621,6 +1621,12 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .cls-table select { max-width: 8rem; }
 .cls-table tr.cls-done td { opacity: .7; }
 .cls-act { white-space: nowrap; }
+/* V0.8.11: shared map — brand in the title bar */
+.shared-brand { display: inline-flex; align-items: center; gap: .4rem; font-family: var(--font-title, inherit); font-size: .95rem; color: var(--text); }
+.shared-brand b { color: var(--teal-2); }
+.shared-brand small { color: var(--muted); font-size: .75rem; }
+@media (max-width: 700px) { .shared-bar-title .shared-date { display: inline; } }
+.share-note { background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
 .cls-btn .ph-badge { margin: 0; }
 @media (max-width: 700px) { .cls-btn .btn-label { display: none; } .tree-toolbar .actions { flex-wrap: wrap; } }
 .str-ch { color: var(--gold); }

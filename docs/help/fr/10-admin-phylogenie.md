@@ -5,7 +5,7 @@ audience: admin
 page: admin ysnp
 order: 31
 keywords: phylogénie | yfull | import | importer | télécharger | json | current_tree | extrait | haplogroupe | mise à jour | nouvelle version | analyser | accès | rôle | membre | lecteur | contributeur | zone danger | supprimer un arbre | personnes rattachées | échantillons | verrouillé | rgpd | supprimer une branche | supprimer cette branche | mettre à jour depuis yfull | comparer | appliquer | adresse de branche
-questions: Comment importer un arbre depuis YFull ? | Comment mettre à jour l’arbre avec une nouvelle version YFull ? | Comment supprimer un arbre SNP ?
+questions: Comment importer un arbre depuis YFull ? | Comment mettre à jour l’arbre avec une nouvelle version YFull ? | Comment supprimer un arbre SNP ? | Comment supprimer une branche ?
 ---
 
 ## Importer depuis YFull

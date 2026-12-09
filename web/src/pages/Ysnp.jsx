@@ -120,10 +120,10 @@ function PhyloTreePage({ slug, shared = null }) {
   const [country, setCountry] = useState(null);
   useEffect(() => { store.set("ysnp.flags", showFlags ? "1" : "0"); }, [showFlags]);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) && !(shared && store.get("ysnp.view") === "map") ? store.get("ysnp.view") : "list"));
+  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) ? store.get("ysnp.view") : "list"));
   // V0.6.15: a shared page offers only Liste, Arbre, Chronogramme and Chemin de lignée (plus the view of the link)
   const sharedFirstView = useRef(view);
-  const shownViews = shared ? VIEWS.filter(([v]) => v !== "map" && (SHARED_VIEWS.includes(v) || v === sharedFirstView.current)) : VIEWS;   // never the map on a shared link (members)
+  const shownViews = shared ? VIEWS.filter(([v]) => SHARED_VIEWS.includes(v) || v === sharedFirstView.current) : VIEWS;   // V0.8.11: the map only on a link shared from the map
   const [focusN, setFocusN] = useState(0);
   const [scope, setScopeRaw] = useState(null);
   const sharedWide = useRef(null);       // V0.6.16: on a shared link, the display never widens beyond this
@@ -308,7 +308,7 @@ function PhyloTreePage({ slug, shared = null }) {
         </div>
       </div>
 
-      {shared && <SharedBar share={shared} title={info.root} onExport={format => {
+      {shared && <SharedBar share={shared} title={info.root} map={view === "map"} onExport={view === "map" ? null : format => {
         // V0.6.14: image of the shared display; the list (no drawing) shows the "Arbre" view first
         const file = `${fileSafe(info.root)}-${fileSafe(shared.label) || "partage"}.${format}`;
         const box = () => document.querySelector(".ysnp-layout");
@@ -364,8 +364,8 @@ function PhyloTreePage({ slug, shared = null }) {
               </span>
             : <CountryPicker className="country-filter" keepOpen={false} onPick={pickCountry} placeholder={t("Pays…")} label={t("Mettre en lumière les branches trouvées dans un pays")} />}
         </>}
-        {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
-          getState={liveState} />}
+        {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={view === "map" ? t("{{name}} — carte des membres", { name: (node || tv.root).name }) : node ? node.name : ""}
+          getState={liveState} note={view === "map" ? t("Carte : un lien privé montre à chaque personne connectée les membres qu’elle a le droit de voir. Un lien public (administrateur) ne montre que les membres dont la visibilité est « Public », comptés par ville et par branche, sans nom, kit, point exact ni STR, et les récits publiés sur le site public.") : null} />}
         {!shared && <SavedViewsButton kind="phylo" target={slug} defaultName={node ? node.name : ""}
           getState={liveState} />}
       </div>
@@ -392,7 +392,8 @@ function PhyloTreePage({ slug, shared = null }) {
         {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
         {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
-        {view === "map" && !shared && <Suspense fallback={<p className="muted">…</p>}><PhyloMap tree={tv} sel={sel} slug={slug} admin={data.admin} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
+        {view === "map" && <Suspense fallback={<p className="muted">…</p>}><PhyloMap tree={tv} sel={sel} slug={slug} admin={data.admin && !shared}
+          pub={shared?.viaPublic ? shared.data.publicMap || { places: [], stories: [] } : null} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
         {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>

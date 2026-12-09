@@ -194,14 +194,19 @@ const inline = s => esc(s).replace(/\\\*/g, "&#42;").replace(/`([^`]+)`/g, "<cod
   .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 export function mdToHtml(md) {
   const out = [];
-  let list = null;
+  let list = null, tag = "ul";                       // V0.8.11: « 1. » lines make a numbered list (steps)
+  const close = () => { if (list) out.push(`<${tag}>${list.join("")}</${tag}>`); list = null; };
   for (const line of md.split("\n")) {
-    const li = line.match(/^\s*[-*] (.*)$/);
-    if (li) { (list ||= []).push(`<li>${inline(li[1])}</li>`); continue; }
-    if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
+    const li = line.match(/^\s*[-*] (.*)$/), ol = line.match(/^\s*\d+\. (.*)$/);
+    if (li || ol) {
+      const want = ol ? "ol" : "ul";
+      if (list && tag !== want) close();
+      tag = want; (list ||= []).push(`<li>${inline((li || ol)[1])}</li>`); continue;
+    }
+    close();
     if (line.trim()) out.push(`<p>${inline(line.trim())}</p>`);
   }
-  if (list) out.push(`<ul>${list.join("")}</ul>`);
+  close();
   return out.join("");
 }
 

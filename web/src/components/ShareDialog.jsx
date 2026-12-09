@@ -14,7 +14,7 @@ export const shareUrl = (kind, id) => `${location.origin}/${kind === "phylo" ? "
 
 const CONFIRM_NAMES = "Je confirme pouvoir rendre publics les noms affichés (les personnes masquées aux membres restent masquées).";
 
-export default function ShareButton({ kind, target, getState, defaultLabel }) {
+export default function ShareButton({ kind, target, getState, defaultLabel, note }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
@@ -25,12 +25,12 @@ export default function ShareButton({ kind, target, getState, defaultLabel }) {
         </svg>
         <span className="btn-label"> {t("Partager")}</span>
       </button>
-      {open && <ShareDialog kind={kind} target={target} getState={getState} defaultLabel={defaultLabel} onClose={() => setOpen(false)} />}
+      {open && <ShareDialog kind={kind} target={target} getState={getState} defaultLabel={defaultLabel} note={note} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ShareDialog({ kind, target, getState, defaultLabel, onClose }) {
+function ShareDialog({ kind, target, getState, defaultLabel, note, onClose }) {
   const { t } = useTranslation();
   const { data: session } = authClient.useSession();
   const admin = session?.user?.role === "admin";
@@ -92,6 +92,7 @@ function ShareDialog({ kind, target, getState, defaultLabel, onClose }) {
         </div>
         <p className="muted small">{t("Le lien ouvre exactement cet affichage (vue, personne ou branche sélectionnée, partie de l’arbre, branches ouvertes, zoom et position), en lecture seule. Seules les personnes connectées et autorisées à voir cet arbre peuvent l’ouvrir. Le lien n’expire pas ; vous pouvez le supprimer.")}</p>
 
+        {note && <p className="small share-note">ℹ️ {note}</p>}
         {!link ? (
           <div className="share-form">
             <label className="small muted" htmlFor="share-label">{t("Titre (facultatif)")}</label>

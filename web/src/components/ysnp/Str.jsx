@@ -26,7 +26,24 @@ const REASONS = [
   "pays non reconnu", // i18n
 ];
 void REASONS;
-const ROLE_LABELS = { "@kit": "Code du kit", "@nameLat": "Nom (lettres latines)", "@nameAr": "Nom (arabe)", "@country": "Pays", "@haplogroup": "Haplogroupe ou SNP", "@ignore": "Ignorer cette colonne" };
+const ROLE_LABELS = { "@kit": "Code du kit", "@nameLat": "Nom (lettres latines)", "@firstName": "Prénom", "@familyName": "Nom de famille", "@nameAr": "Nom (arabe)",
+  "@country": "Pays", "@region": "Région", "@place": "Ville ou village", "@tribe": "Tribu", "@lab": "Laboratoire", "@haplogroup": "Haplogroupe ou SNP", "@ignore": "Ignorer cette colonne" };
+const FIELD_LABELS = {
+  label: "Nom (lettres latines)", // i18n
+  first_name: "Prénom", // i18n
+  family_name: "Nom de famille", // i18n
+  name_ar: "Nom (arabe)", // i18n
+  country: "Pays", // i18n
+  region: "Région", // i18n
+  place: "Ville (texte)", // i18n
+  place_id: "Ville de la Bibliothèque", // i18n
+  tribe: "Tribu (texte)", // i18n
+  tribe_id: "Tribu de la Bibliothèque", // i18n
+  lab: "Laboratoire", // i18n
+  haplo_declared: "Haplogroupe déclaré", // i18n
+};
+/** Opens the « À classer » panel of the Y-SNP page (V0.8.10) */
+export const openClassify = () => window.dispatchEvent(new Event("ysnp:classify"));
 const LAYOUT_LABELS = {
   "": "Détection automatique", // i18n
   rows: "Un kit par ligne (en-tête de marqueurs)", // i18n
@@ -271,6 +288,8 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   const [mapping, setMapping] = useState({});
   const [rowsNode, setRowsNode] = useState({});
   const [mode, setMode] = useState("complete");
+  const [fallback, setFallback] = useState(member ? "default" : "unassigned");
+  const [open, setOpen] = useState(() => new Set());
   const [prev, setPrev] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -279,7 +298,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   const byName = useMemo(() => new Map([...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id])), [tree]);
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
-    memberId: member?.id, nodeId: node.id, lab: lab || undefined, mapping, rows: rowsNode, ...extra });
+    memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode, ...extra });
   const preview = async (extra = {}) => {
     setBusy(true); setError(""); setDone(null);
     try { setPrev(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/preview`, { method: "POST", body: body(extra) })); }
@@ -300,7 +319,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
     r.readAsText(f);
   };
   // reset the preview when the source changes
-  useEffect(() => { setPrev(null); }, [text, layout, panel]);
+  useEffect(() => { setPrev(null); }, [text, layout, panel, fallback]);
   const mapTo = (header, target) => setMapping(m => ({ ...m, [header]: target }));
   const addMarker = async header => {
     const name = prompt(t("Nom du nouveau marqueur (ex. DYS518)"), header.replace(/\s+/g, ""));
@@ -315,7 +334,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
     <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Importer des STR")} dir={i18n.dir()}>
         <div className="jr-head">
-          <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : <bdi dir="ltr" className="muted">{node.name}</bdi>}<HelpLink topic="ysnp-str" section={2} /></h2>
+          <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : node ? <bdi dir="ltr" className="muted">{node.name}</bdi> : null}<HelpLink topic="ysnp-str" section={2} /></h2>
           <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
         </div>
         <p className="muted small">🔒 {t("Données génétiques : n’importez que des résultats dont les personnes ont donné leur accord. Les nouveaux membres sont privés.")}</p>
@@ -327,6 +346,12 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             <label>{t("Disposition")}<select value={layout} onChange={e => setLayout(e.target.value)}>{LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
           </div>
           {file && <p className="small muted">📄 <bdi>{file}</bdi></p>}
+          <p className="muted small">{t("Limites : 2 000 lignes, 400 colonnes et 2 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.")}</p>
+          {node && !member && <fieldset className="str-mode">
+            <legend className="small">{t("Lignes dont l’haplogroupe est absent ou inconnu dans l’arbre")}</legend>
+            <label className="check small"><input type="radio" name="str-fb" checked={fallback === "unassigned"} onChange={() => setFallback("unassigned")} /> {t("Les importer « à classer » (branche choisie ensuite)")}</label>
+            <label className="check small"><input type="radio" name="str-fb" checked={fallback === "default"} onChange={() => setFallback("default")} /> {t("Les rattacher à la branche ouverte")} <bdi dir="ltr">{node.name}</bdi></label>
+          </fieldset>}
           {layout === "values" && <div className="ph-m-grid">
             <label>{t("Panel (ordre des valeurs)")}<select value={panel} onChange={e => setPanel(e.target.value)}>{ref?.standard.map(p => <option key={p} value={p}>{p}</option>)}{ref?.panels.map(p => <option key={p.id} value={`c:${p.id}`}>{p.name}</option>)}</select></label>
             {!member && <label>{t("Code du kit (membre existant ou nouveau)")}<input value={kit} maxLength={40} onChange={e => setKit(e.target.value)} dir="ltr" /></label>}
@@ -336,44 +361,36 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
         </div>
         {error && <p className="error small">{error}</p>}
         {done && <p className="ok">{t("Import terminé : {{c}} membre(s) créé(s), {{u}} complété(s), {{v}} valeur(s) enregistrée(s).", { c: done.created, u: done.updated, v: done.values })}
-          {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`} <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
+          {done.infos > 0 && ` ${t("{{n}} information(s) mise(s) à jour.", { n: done.infos })}`}
+          {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`}
+          {done.unassigned > 0 && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
+          {" "}<button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
         {prev && <div className="str-prev">
           <p className="small"><strong>{t("Disposition lue")} :</strong> {t(LAYOUTS.find(([k]) => k === prev.layout)?.[1] || prev.layout)}</p>
-          {prev.columns.length > 0 && <div className="str-cols">
+          {prev.columns.length > 0 && <>
+            <p className="small"><strong>{t("Colonnes du fichier")}</strong> — {t("vérifiez et corrigez ce que l’application a reconnu (le choix est retenu pour les prochains fichiers).")}</p>
+            <div className="str-cols">
             {prev.columns.map(c => (
-              <span key={c.index} className={`str-col ${c.target ? (c.target === IGNORE ? "ign" : "") : "unk"}`}>
-                <bdi dir="ltr">{c.header || "—"}</bdi> → {c.target && c.known && !Object.hasOwn(mapping, c.header) ? <bdi dir="ltr">{c.target.startsWith("@") ? t(ROLE_LABELS[c.target]) : c.target}</bdi> : (
+              <span key={c.index} className={`str-col ${!c.target ? "unk" : c.target === IGNORE ? "ign" : c.target !== c.auto ? "chg" : ""}`}>
+                <bdi dir="ltr">{c.header || "—"}</bdi> →
                   <select value={c.target || ""} onChange={e => (e.target.value === "+" ? addMarker(c.header) : mapTo(c.header, e.target.value ? e.target.value : IGNORE))} aria-label={c.header}>
                     <option value="">{t("? à choisir")}</option>
                     {Object.entries(ROLE_LABELS).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
                     <option value="+">＋ {t("Nouveau marqueur…")}</option>
                     {ref?.markers.filter(m => m.kind !== "computed").map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
-                  </select>)}
-                {!c.target && c.sample && <small className="muted" dir="ltr"> « {c.sample} »</small>}
+                  </select>
+                {c.sample && <small className="muted" dir="auto"> « {c.sample} »</small>}
               </span>))}
-          </div>}
+            </div>
+          </>}
           {prev.columns.some(c => !c.target) && <p className="warn small">{t("Colonnes inconnues : choisissez un marqueur, un rôle ou « ignorer » (le choix est retenu pour les prochains fichiers).")}</p>}
           <p className="small">{t("{{c}} nouveau(x) membre(s), {{u}} existant(s), {{r}} ligne(s) refusée(s) · valeurs : {{n}} nouvelles, {{ch}} différentes, {{s}} identiques, {{rv}} refusées",
-            { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}</p>
+            { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}{S.unassigned > 0 && ` · ${t("{{n}} à classer", { n: S.unassigned })}`}</p>
           <div className="str-scroll small">
             <table className="table str-prev-table">
               <thead><tr><th>#</th><th>{t("Membre")}</th><th>{t("Action")}</th><th>{t("Branche")}</th><th>{t("Valeurs")}</th></tr></thead>
-              <tbody>{prev.rows.map(r => (
-                <tr key={r.line} className={`act-${r.action}`}>
-                  <td>{r.line}</td>
-                  <td><bdi>{r.name || "—"}</bdi>{r.kit && <small className="muted" dir="ltr"> #{r.kit}</small>}</td>
-                  <td>{t(ACTIONS[r.action])}{r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map(w => <small key={w} className="warn"><br />{t(w)}</small>)}</td>
-                  <td>{r.action === "create" || r.reason === "choisissez la branche du nouveau membre"
-                    ? <input className="str-branch" list="str-branches" dir="ltr" defaultValue={r.nodeName || ""} placeholder={t("Branche…")}
-                        onBlur={e => { const id = byName.get(e.target.value.trim().toLowerCase()); if (id && id !== r.nodeId) setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } })); }} />
-                    : <bdi dir="ltr">{r.nodeName}</bdi>}</td>
-                  <td dir="ltr">
-                    {r.values.filter(v => v.status === "new").length > 0 && <span className="str-n">+{r.values.filter(v => v.status === "new").length}</span>}
-                    {r.values.filter(v => v.status === "same").length > 0 && <span className="muted"> ={r.values.filter(v => v.status === "same").length}</span>}
-                    {r.values.filter(v => v.status === "changed").map(v => <span key={v.marker} className="str-ch"> {v.marker} {v.old}→{v.value}</span>)}
-                    {r.values.filter(v => v.status === "refused").map(v => <span key={v.marker} className="error" title={t(v.reason)}> {v.marker} «{v.raw}» ✕</span>)}
-                  </td>
-                </tr>))}</tbody>
+              <tbody>{prev.rows.map(r => <PreviewRow key={r.line} r={r} open={open.has(r.line)} onToggle={() => setOpen(o => { const n = new Set(o); n.has(r.line) ? n.delete(r.line) : n.add(r.line); return n; })}
+                byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } }))} />)}</tbody>
             </table>
             <datalist id="str-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
           </div>
@@ -389,6 +406,47 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
         </div>}
       </section>
     </div>, document.body);
+}
+
+/** One line of the import preview: member, information, branch (or « à classer » with a suggestion), values and the STR already there */
+function PreviewRow({ r, open, onToggle, byName, onNode }) {
+  const { t } = useTranslation();
+  const loc = locale();
+  const cnt = st => r.values.filter(v => v.status === st).length;
+  const info = r.info || {};
+  const facts = [r.place || info.place, r.tribe || info.tribe, info.country && countryName(info.country, loc), info.haplo_declared && `${t("haplogroupe")} ${info.haplo_declared}`].filter(Boolean);
+  const branchEditable = r.action === "create" || (r.action === "update" && !r.nodeId) || !!r.assign;
+  const all = [...new Set([...Object.keys(r.oldValues || {}), ...r.values.map(v => v.marker)])];
+  const byM = new Map(r.values.map(v => [v.marker, v]));
+  return (<>
+    <tr className={`act-${r.action}`}>
+      <td>{r.line}</td>
+      <td><bdi>{r.name || "—"}</bdi>{r.kit && <small className="muted" dir="ltr"> #{r.kit}</small>}
+        {r.action === "create" && facts.length > 0 && <><br /><small className="muted"><bdi>{facts.join(" · ")}</bdi></small></>}
+        {r.fields?.length > 0 && <ul className="plain str-fields">{r.fields.map(f => <li key={f.field}><small>{t(FIELD_LABELS[f.field] || f.field)} : <bdi className="muted">{f.old ?? "—"}</bdi> → <bdi>{f.field === "place_id" ? r.place : f.field === "tribe_id" ? r.tribe : f.value}</bdi></small></li>)}</ul>}</td>
+      <td>{t(ACTIONS[r.action])}{r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map(w => <small key={w} className="warn"><br />{t(w)}</small>)}</td>
+      <td>{branchEditable && r.action !== "refused" ? <>
+          {!r.nodeId && <span className="ph-badge str-todo">{t("À classer")}</span>}
+          <input className="str-branch" list="str-branches" dir="ltr" defaultValue={r.nodeName || ""} placeholder={t("Branche…")} aria-label={t("Branche")}
+            onBlur={e => { const id = byName.get(e.target.value.trim().toLowerCase()); if (id && id !== r.nodeId) onNode(id); }} />
+          {r.suggestion && !r.nodeId && <button type="button" className="link-btn small" onClick={() => onNode(r.suggestion.id)}>{t("Suggestion")} : <bdi dir="ltr">{r.suggestion.name}</bdi></button>}
+        </> : <bdi dir="ltr">{r.nodeName || (r.action === "update" ? t("À classer") : "")}</bdi>}</td>
+      <td dir="ltr">
+        {cnt("new") > 0 && <span className="str-n">+{cnt("new")}</span>}
+        {cnt("same") > 0 && <span className="muted"> ={cnt("same")}</span>}
+        {r.values.filter(v => v.status === "changed").map(v => <span key={v.marker} className="str-ch"> {v.marker} {v.old}→{v.value}</span>)}
+        {r.values.filter(v => v.status === "refused").map(v => <span key={v.marker} className="error" title={t(v.reason)}> {v.marker} «{v.raw}» ✕</span>)}
+        {all.length > 0 && <> <button type="button" className="link-btn small" aria-expanded={open} onClick={onToggle}>{open ? t("Masquer") : r.oldValues ? t("Comparer aux STR existantes") : t("Détail")}</button></>}
+      </td>
+    </tr>
+    {open && <tr className="str-detail"><td /><td colSpan={4}>
+      <table className="str-cmp" dir="ltr"><tbody>
+        <tr><th />{all.map(m => <th key={m}>{m}</th>)}</tr>
+        {r.oldValues && <tr><th>{t("Existantes")}</th>{all.map(m => <td key={m}>{r.oldValues[m] ?? ""}</td>)}</tr>}
+        <tr><th>{t("Fichier")}</th>{all.map(m => { const v = byM.get(m); return <td key={m} className={v?.status === "changed" ? "str-ch" : v?.status === "refused" ? "error" : v?.status === "new" ? "str-n" : ""}>{v ? v.value ?? v.raw : ""}</td>; })}</tr>
+      </tbody></table>
+    </td></tr>}
+  </>);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

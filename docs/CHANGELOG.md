@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.10] — 2026-12-09
+
+### Ajouté
+- **Import en masse de STR et membres à classer (V0.8.10)** — l’import accepte jusqu’à 2 000 lignes, 400 colonnes et 2 Mo (limites affichées). La première ligne nomme les colonnes : marqueurs et informations sur la personne, toutes facultatives (kit, nom complet, **prénom**, **nom de famille**, nom arabe, pays, **région**, **ville**, **tribu**, laboratoire, haplogroupe). Chaque colonne a sa liste pour corriger ce qui a été reconnu (rôle, marqueur, nouveau marqueur, ignorer) ; une correction est retenue. Ville et tribu reliées à la Bibliothèque quand le nom y est unique, sinon gardées en texte ; même nom sans kit signalé, jamais fusionné. Haplogroupe absent ou inconnu : le membre est importé **à classer** (sans branche), ou rattaché à la branche ouverte si on le choisit ; suggestion de branche quand un SNP de l’haplogroupe est reconnu. L’aperçu montre les informations qui changent et compare aux STR existantes ; « Compléter » remplit aussi les informations vides, « Remplacer » les écrase.
+- **Membres à classer** (administrateur et contributeurs) : bouton « À classer (n) » de la barre d’outils Y-SNP ; haplogroupes déclarés avec branche suggérée, **Classer et retenir** (correspondance haplogroupe → branche gardée pour les prochains imports, liste et oubli), tableau entièrement modifiable (kit, prénom, nom, noms latin et arabe, pays, région, ville, tribu, haplogroupe déclaré, branche, grille STR), classement en masse des lignes cochées, **lots d’import** (fichier, date, membres).
+- Schéma additif : `phylo.sample.node_id` peut être vide ; colonnes `first_name`, `family_name`, `haplo_declared`, `assign_source`, `assign_score`, `assigned_at`, `assigned_by`, `batch_id` ; tables `phylo.str_batch` et `phylo.haplo_alias`. Routes `GET /api/phylo/trees/:slug/classify`, `POST …/assign`, `POST|DELETE …/haplo-alias` ; `unassigned` dans `GET /api/phylo/trees/:slug` (éditeurs). Ces champs préparent la prédiction de branche (source et score du classement).
+- Aide (3 langues) : rubrique STR mise à jour et section « Membres à classer et lots d’import ».
+
+### Modifié
+- Feuille de route : la correspondance STR passe en V0.8.11, la prédiction de branche en V0.8.12, les Contributions en V0.8.13, Arbre 3 et 4 en V0.8.14.
+
 ## [0.8.9] — 2026-12-09
 
 ### Ajouté

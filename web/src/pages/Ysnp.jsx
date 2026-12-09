@@ -19,6 +19,7 @@ import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloVi
 import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
+import Classify from "../components/ysnp/Classify.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { StoriesOf } from "../components/library/Stories.jsx";
@@ -139,6 +140,8 @@ function PhyloTreePage({ slug, shared = null }) {
   // V0.7.12: journal of the whole tree (admin, contributors); /ysnp/<slug>?journal=1 opens it (Administration → Phylogénie)
   const [params, setParams] = useSearchParams();
   const [journal, setJournal] = useState(() => params.get("journal") === "1");
+  const [classify, setClassify] = useState(false);   // V0.8.10: members imported without a branch
+  useEffect(() => { const o = () => setClassify(true); window.addEventListener("ysnp:classify", o); return () => window.removeEventListener("ysnp:classify", o); }, []);
   const closeJournal = () => { setJournal(false); if (params.get("journal")) { params.delete("journal"); setParams(params, { replace: true }); } };
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -336,6 +339,8 @@ function PhyloTreePage({ slug, shared = null }) {
           {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
         </div>
         <div className="actions">
+          {data.canEdit && !shared && data.unassigned > 0 && <button className="btn btn-ghost btn-sm cls-btn" onClick={() => setClassify(true)}
+            title={t("Membres importés sans branche")}>📥 <span className="btn-label">{t("À classer")}</span> <span className="ph-badge">{data.unassigned}</span></button>}
           {data.canEdit && !shared && <button className="btn btn-ghost btn-sm jr-btn" onClick={() => setJournal(true)} aria-pressed={journal}
             title={t("Toutes les modifications de cet arbre")}>🕘 <span className="btn-label">{t("Journal")}</span></button>}
           {(view !== "path" || full) && <button className="btn btn-ghost btn-sm full-btn ph-full-btn" onClick={toggleFull} aria-pressed={full}
@@ -431,6 +436,7 @@ function PhyloTreePage({ slug, shared = null }) {
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
+      {classify && data.canEdit && !shared && <Classify slug={slug} tree={tree} onClose={() => setClassify(false)} onReload={() => reload(sel)} />}
       {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
         onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} />}
       </div>

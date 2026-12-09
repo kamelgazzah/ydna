@@ -23,7 +23,7 @@ export function memberName(m) {
     const first = m.personLat || m.personAr || "", father = m.fatherLat || m.fatherAr || "", fam = m.familyLat || m.familyAr || "";
     return [first, father && `ben ${father}`, fam].filter(Boolean).join(" ");
   }
-  return m.nameLat || m.nameAr || (m.kit ? `#${m.kit}` : "—");
+  return m.nameLat || [m.firstName, m.familyName].filter(Boolean).join(" ") || m.nameAr || (m.kit ? `#${m.kit}` : "—");
 }
 const placeOf = m => m.placeName || m.placeNameAr || m.place || "";
 const tribeOf = m => m.tribeLat || m.tribeAr || m.tribe || "";

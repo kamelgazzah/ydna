@@ -24,6 +24,36 @@ export async function migrateMembers() {
     ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS consent_note TEXT;
     ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS story_id   INT REFERENCES lib.story(id) ON DELETE SET NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS phylo_sample_kit ON phylo.sample (tree_id, lower(kit)) WHERE kit IS NOT NULL;
+    -- V0.8.10 bulk import: a member may wait « à classer » (no branch yet); names in parts; the haplogroup as written
+    -- in the file, where the branch comes from (file | alias | manual | predicted, with a score) and the import batch
+    CREATE TABLE IF NOT EXISTS phylo.str_batch (
+      id         SERIAL PRIMARY KEY,
+      tree_id    INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      file_name  TEXT,
+      rows       INT NOT NULL DEFAULT 0,
+      created    INT NOT NULL DEFAULT 0,
+      updated    INT NOT NULL DEFAULT 0,
+      unassigned INT NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+    ALTER TABLE phylo.sample ALTER COLUMN node_id DROP NOT NULL;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS first_name     TEXT;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS family_name    TEXT;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS haplo_declared TEXT;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS assign_source  TEXT;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS assign_score   REAL;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS assigned_at    TIMESTAMPTZ;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS assigned_by    TEXT;
+    ALTER TABLE phylo.sample ADD COLUMN IF NOT EXISTS batch_id       INT REFERENCES phylo.str_batch(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS phylo_sample_unassigned ON phylo.sample (tree_id) WHERE node_id IS NULL;
+    -- a haplogroup name written in files → the branch of the tree it means (remembered for the next imports)
+    CREATE TABLE IF NOT EXISTS phylo.haplo_alias (
+      tree_id    INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      alias      TEXT NOT NULL,
+      node_id    INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tree_id, alias));
   `);
 }
 
@@ -35,7 +65,8 @@ const SELECT = `
   SELECT s.id, s.tree_id AS "treeId", s.node_id AS "nodeId", s.person_id AS "personId", s.kit, s.label AS "nameLat", s.name_ar AS "nameAr",
          s.country, s.region, s.place, s.tribe, s.source, s.notes, s.place_id AS "placeId", s.tribe_id AS "tribeId", s.lat, s.lng,
          s.evidence, s.lab, s.test, s.visibility, to_char(s.consent_at, 'YYYY-MM-DD') AS "consentAt", s.consent_note AS "consentNote", s.story_id AS "storyId",
-         s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+         s.created_at AS "createdAt", s.updated_at AS "updatedAt", s.first_name AS "firstName", s.family_name AS "familyName",
+         s.haplo_declared AS "haploDeclared", s.assign_source AS "assignSource", s.batch_id AS "batchId",
          (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS "strCount",
          p.first_name_ar AS "personAr", p.first_name_lat AS "personLat", f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat",
          p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
@@ -53,7 +84,7 @@ function shape(m, user, editor) {
   if (isAdmin(user)) { out.lat = m.lat; out.lng = m.lng; }
   if (m.storyStatus !== "published" && !editor) { out.storyId = null; out.storyTitle = null; }
   delete out.storyStatus;
-  if (!editor) for (const k of ["kit", "notes", "source", "consentAt", "consentNote", "personId", "treeId"]) delete out[k];
+  if (!editor) for (const k of ["kit", "notes", "source", "consentAt", "consentNote", "personId", "treeId", "haploDeclared", "assignSource", "batchId"]) delete out[k];
   return out;
 }
 
@@ -76,6 +107,9 @@ async function memberInput(db, b, old, user, treeId) {
   const v = {
     kit: pick("kit", x => text(x, 40)),
     label: pick("nameLat", x => text(x, 120), "label"),
+    first_name: pick("firstName", x => text(x, 80), "first_name"),
+    family_name: pick("familyName", x => text(x, 80), "family_name"),
+    haplo_declared: pick("haploDeclared", x => text(x, 80), "haplo_declared"),
     name_ar: pick("nameAr", x => text(x, 120), "name_ar"),
     country: pick("country", x => (x ? String(x).trim().toUpperCase().slice(0, 2) : null)),
     region: pick("region", x => text(x, 120)),
@@ -105,6 +139,7 @@ async function memberInput(db, b, old, user, treeId) {
     else v.person_id = b.personId ? Number(b.personId) || 0 : null;
   }
   if (v.person_id && !(await db.query(`SELECT 1 FROM tree.person WHERE id = $1`, [v.person_id])).rowCount) throw new Bad(400, "Personne introuvable");
+  if (!v.label && (v.first_name || v.family_name)) v.label = [v.first_name, v.family_name].filter(Boolean).join(" ");
   if (!v.person_id && !v.label && !v.name_ar && !v.kit) throw new Bad(400, "Donnez un nom (arabe ou latin), un code de kit, ou choisissez une personne de l’arbre");
   if (!EVIDENCE.includes(v.evidence)) throw new Bad(400, "Niveau de preuve invalide");
   if (!VISIBILITY.includes(v.visibility)) throw new Bad(400, "Visibilité invalide");
@@ -126,22 +161,27 @@ async function memberInput(db, b, old, user, treeId) {
   }
   return v;
 }
-const COLS = ["kit", "label", "name_ar", "country", "region", "place", "tribe", "source", "notes", "place_id", "tribe_id", "lat", "lng", "evidence", "lab", "test",
+const COLS = ["kit", "label", "first_name", "family_name", "haplo_declared", "name_ar", "country", "region", "place", "tribe", "source", "notes", "place_id", "tribe_id", "lat", "lng", "evidence", "lab", "test",
   "visibility", "consent_at", "consent_note", "story_id", "person_id"];
 
-export async function insertMember(db, node, body, user) {
+/** node: a branch row, or { tree_id, id: null } for a member « à classer » (V0.8.10); extra: assign_source, batch_id… */
+export async function insertMember(db, node, body, user, extra = {}) {
   const v = await memberInput(db, body, null, user, node.tree_id);
-  const s = (await db.query(`INSERT INTO phylo.sample (tree_id, node_id, ${COLS.join(", ")}, created_by, updated_by)
-                             VALUES ($1, $2, ${COLS.map((_, i) => `$${i + 3}`).join(", ")}, $${COLS.length + 3}, $${COLS.length + 3}) RETURNING id`,
-                            [node.tree_id, node.id, ...COLS.map(c => v[c]), user.email])).rows[0];
+  const more = Object.keys(extra);
+  const s = (await db.query(`INSERT INTO phylo.sample (tree_id, node_id, ${[...COLS, ...more].join(", ")}, created_by, updated_by${node.id ? ", assigned_at, assigned_by" : ""})
+                             VALUES ($1, $2, ${[...COLS, ...more].map((_, i) => `$${i + 3}`).join(", ")}, $${COLS.length + more.length + 3}, $${COLS.length + more.length + 3}${node.id ? `, now(), $${COLS.length + more.length + 3}` : ""}) RETURNING id`,
+                            [node.tree_id, node.id, ...COLS.map(c => v[c]), ...more.map(k => extra[k]), user.email])).rows[0];
   await log(db, node.tree_id, node.id, "sample-add", { sampleId: s.id }, user.email);
   return s.id;
 }
-export async function updateMember(db, old, body, user, nodeId = old.node_id) {
+export async function updateMember(db, old, body, user, nodeId = old.node_id, source = "manual") {
   const v = await memberInput(db, body, old, user, old.tree_id);
+  const moved = nodeId !== old.node_id;
   await db.query(`UPDATE phylo.sample SET ${COLS.map((c, i) => `${c} = $${i + 2}`).join(", ")}, node_id = $${COLS.length + 2},
-                         updated_at = now(), updated_by = $${COLS.length + 3} WHERE id = $1`, [old.id, ...COLS.map(c => v[c]), nodeId, user.email]);
-  await log(db, old.tree_id, nodeId, "sample-edit", { sampleId: old.id, ...(nodeId !== old.node_id ? { fromNode: old.node_id } : {}) }, user.email);
+                         updated_at = now(), updated_by = $${COLS.length + 3}
+                         ${moved ? `, assign_source = $${COLS.length + 4}, assign_score = NULL, assigned_at = now(), assigned_by = $${COLS.length + 3}` : ""}
+                   WHERE id = $1`, [old.id, ...COLS.map(c => v[c]), nodeId, user.email, ...(moved ? [nodeId ? source : null] : [])]);
+  await log(db, old.tree_id, nodeId, "sample-edit", { sampleId: old.id, ...(moved ? { fromNode: old.node_id } : {}) }, user.email);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

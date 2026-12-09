@@ -1591,7 +1591,7 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .d-x { background: rgba(190, 120, 230, .4); }
 .str-legend { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0; }
 .str-sw { display: inline-block; min-width: 1.8rem; text-align: center; border-radius: 4px; padding: 0 .25rem; color: var(--text); }
-.str-import { width: min(1100px, 100%); overflow: auto; }
+.str-import { width: min(1100px, 100%); min-width: 0; max-width: 100%; overflow: auto; }
 .str-src textarea { font: .85rem ui-monospace, monospace; }
 .str-lab { max-width: 22rem; }
 .str-cols { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0; }
@@ -1603,6 +1603,26 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .str-prev-table tr.act-refused { opacity: .75; }
 .str-branch { width: 9rem; font-size: .8rem; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .35rem; }
 .str-n { color: var(--teal-2); font-weight: 600; }
+/* V0.8.10: bulk import — corrected columns, « à classer », comparison with the STR already there, Classify panel */
+.str-col.chg { border-color: var(--teal-2); }
+.str-todo { background: rgba(212, 175, 55, .18); border-color: var(--gold); color: var(--gold); margin-inline-end: .3rem; }
+.str-fields { margin: .2rem 0 0; padding: 0; list-style: none; }
+.str-cmp { border-collapse: collapse; font-size: .75rem; }
+.str-cmp th, .str-cmp td { border: 1px solid var(--line); padding: .1rem .3rem; text-align: center; white-space: nowrap; }
+.str-cmp th { font-weight: 600; color: var(--muted); }
+.cls-panel { width: min(1400px, 100%); }
+.cls-panel .str-scroll { max-width: 100%; overflow-x: auto; }
+.cls-top select { font-size: .8rem; background: var(--ink-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .3rem; max-width: 100%; }
+.cls-block td bdi { white-space: nowrap; }
+.cls-top, .cls-bulk { align-items: center; gap: .5rem; flex-wrap: wrap; margin: .4rem 0; }
+.cls-block { margin: .5rem 0; }
+.cls-table td { vertical-align: top; }
+.cls-table input:not([type="checkbox"]), .cls-table select { font-size: .78rem; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .12rem .3rem; max-width: 12rem; }
+.cls-table select { max-width: 8rem; }
+.cls-table tr.cls-done td { opacity: .7; }
+.cls-act { white-space: nowrap; }
+.cls-btn .ph-badge { margin: 0; }
+@media (max-width: 700px) { .cls-btn .btn-label { display: none; } .tree-toolbar .actions { flex-wrap: wrap; } }
 .str-ch { color: var(--gold); }
 .str-mode { border: 1px solid var(--line); border-radius: 10px; margin: .6rem 0; display: grid; gap: .3rem; }
 @media (max-width: 700px) {

@@ -94,7 +94,10 @@ export async function phyloPayload(tree, user) {
     for (const n of r.rows) n.members = by.get(n.id) || [];
   }
   // V0.6.10: canEdit = admin or contributor of this tree (reader: read only)
-  return { tree, admin, canEdit: Boolean(user) && (admin || tree.role === "contributor"), nodes: r.rows };
+  const canEdit = Boolean(user) && (admin || tree.role === "contributor");
+  // V0.8.10: members imported without a branch yet (« à classer »), for the editors
+  const unassigned = canEdit ? (await pool.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id = $1 AND node_id IS NULL`, [tree.id])).rows[0].n : 0;
+  return { tree, admin, canEdit, unassigned, nodes: r.rows };
 }
 
 

@@ -58,6 +58,22 @@ phylo.get("/phylo/trees/:slug/log", async (req, res) => {
   res.json(await journal(pool, phyloSpec(tree.id), req.query, isAdmin(req.user)));
 });
 
+/** GET /api/phylo/trees/:slug/map-stories — V0.8.9 places of the published stories (map layer), with the branches of this tree they speak of */
+phylo.get("/phylo/trees/:slug/map-stories", async (req, res) => {
+  const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
+  if (!tree) return res.status(404).json({ error: "Arbre introuvable" });
+  const r = await pool.query(`
+    SELECT s.id, s.title, s.lang, s.period_from AS "periodFrom", s.period_to AS "periodTo",
+           json_agg(DISTINCT jsonb_build_object('id', p.id, 'name', p.name_lat, 'nameAr', p.name_ar, 'country', p.country, 'lat', p.lat, 'lng', p.lng)) AS places,
+           coalesce((SELECT json_agg(n.id) FROM lib.story_link b JOIN phylo.node n ON b.kind = 'branch' AND n.id::text = b.ref AND n.tree_id = $1
+                      WHERE b.story_id = s.id), '[]') AS branches
+      FROM lib.story s JOIN lib.story_link l ON l.story_id = s.id AND l.kind = 'place'
+      JOIN lib.place p ON p.id::text = l.ref AND p.lat IS NOT NULL AND p.lng IS NOT NULL
+     WHERE s.status = 'published'
+     GROUP BY s.id ORDER BY s.id`, [tree.id]);
+  res.json({ stories: r.rows });
+});
+
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
 export async function phyloPayload(tree, user) {
   const admin = Boolean(user) && isAdmin(user);

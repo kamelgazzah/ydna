@@ -1609,3 +1609,21 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
   .str-grid { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); }
   .str-table .str-sticky { max-width: 8.5rem; }
 }
+
+/* V0.8.9 — map of a Y-SNP tree (MapLibre + OpenStreetMap) */
+.ph-map-wrap { display: grid; gap: .5rem; }
+.ph-map-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
+.ph-map.viz { background: #dfe6ea; border-radius: 12px; overflow: hidden; touch-action: none; }
+.ph-map-period { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); }
+.ph-map-period input { width: 5.2rem; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 999px; color: var(--text); padding: .3rem .6rem; font: .85rem var(--font); }
+.ph-map-n { pointer-events: none; color: #fff; font: 700 .72rem var(--font); text-shadow: 0 0 3px rgba(0, 0, 0, .8); }
+.ph-map-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 0; }
+.ph-map-legend li, .ph-map-pick li { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.ph-map-pick li { display: flex; }
+.ph-map-dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid #fff; flex: none; }
+.ph-map-dot.ring { background: transparent; border: 3px solid #b8860b; }
+.ph-map-dot.cl { background: #0b6e64; }
+.ph-map-pick { padding: .7rem 1rem; }
+.ph-map-pick h3 { margin: 0; flex: 1; }
+.ph-map-list ul { display: grid; gap: .2rem; margin: .4rem 0 0; max-height: 14rem; overflow: auto; }
+.ph-map .maplibregl-ctrl-attrib { font-size: .7rem; color: #333; }

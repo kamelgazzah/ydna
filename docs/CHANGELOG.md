@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.9] — 2026-12-09
+
+### Ajouté
+- **Carte Y-SNP (V0.8.9, lot Y4)** — nouvelle vue **Carte** de la page Y-SNP (comptes connectés, jamais sur un lien partagé) : MapLibre GL (chargé seulement avec cette vue) sur fond OpenStreetMap. Les membres de la branche sélectionnée et de ses sous-branches sont placés à leur ville ou village de la Bibliothèque ; le point exact n’est montré qu’à l’administrateur. Regroupement numéroté au dézoom (clic = zoom), couleur des trois sous-branches les plus fournies (les autres en gris) avec légende cliquable, lieux des récits publiés en anneau doré (ceux de ces branches, ou tous), filtres tribu / pays / période des récits, fiche du lieu cliqué (membres avec leur branche, récits), **liste des lieux** sans carte. Les lecteurs ne voient que les membres partagés.
+- Route `GET /api/phylo/trees/:slug/map-stories` : lieux des récits publiés et branches de l’arbre auxquelles ils sont liés.
+- Aide (3 langues) : rubrique « Phylogénie Y-SNP — carte des membres et des récits ». Politique de confidentialité du site (5 langues) : tuiles OpenStreetMap.
+
 ## [0.8.8] — 2026-12-09
 
 ### Ajouté

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import ChangeJournal from "../components/ChangeJournal.jsx";
 import { store, snapshot, ysnpKeys, saveJson } from "../lib/viewstate.js";
@@ -14,6 +14,7 @@ import { locale } from "../i18n/index.js";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
+const PhyloMap = lazy(() => import("../components/ysnp/PhyloMap.jsx"));   // V0.8.9: MapLibre loaded with the map only
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
 import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
@@ -29,7 +30,7 @@ import { ArticlesOf } from "../components/library/Articles.jsx";
 // V0.6.12: as in the family tree, « From this branch » (the branch and all its sub-branches, + n branches above) and
 // « Up to this branch » (the path from the root): every view shows only that part.
 // V0.6.13: four phylogenetic views — Chronogram, SNP phylogram, Circular tree, Lineage path (components/ysnp/PhyloViews.jsx)
-const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"], ["chrono", "Chronogramme"], ["phylo", "Phylogramme SNP"], ["radial", "Circulaire"], ["path", "Chemin de lignée"]];
+const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"], ["chrono", "Chronogramme"], ["phylo", "Phylogramme SNP"], ["radial", "Circulaire"], ["path", "Chemin de lignée"], ["map", "Carte"]];
 
 export default function Ysnp() {
   const { slug } = useParams();
@@ -118,10 +119,10 @@ function PhyloTreePage({ slug, shared = null }) {
   const [country, setCountry] = useState(null);
   useEffect(() => { store.set("ysnp.flags", showFlags ? "1" : "0"); }, [showFlags]);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) ? store.get("ysnp.view") : "list"));
+  const [view, setView] = useState(() => (VIEWS.some(([v]) => v === store.get("ysnp.view")) && !(shared && store.get("ysnp.view") === "map") ? store.get("ysnp.view") : "list"));
   // V0.6.15: a shared page offers only Liste, Arbre, Chronogramme and Chemin de lignée (plus the view of the link)
   const sharedFirstView = useRef(view);
-  const shownViews = shared ? VIEWS.filter(([v]) => SHARED_VIEWS.includes(v) || v === sharedFirstView.current) : VIEWS;
+  const shownViews = shared ? VIEWS.filter(([v]) => v !== "map" && (SHARED_VIEWS.includes(v) || v === sharedFirstView.current)) : VIEWS;   // never the map on a shared link (members)
   const [focusN, setFocusN] = useState(0);
   const [scope, setScopeRaw] = useState(null);
   const sharedWide = useRef(null);       // V0.6.16: on a shared link, the display never widens beyond this
@@ -386,6 +387,7 @@ function PhyloTreePage({ slug, shared = null }) {
         {view === "graph" && <PhyloGraph key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); if (window.matchMedia("(max-width: 900px)").matches) { revealAboveSheet(".ysnp-layout"); setFocusN(n => n + 1); } }} focusN={focusN} hidePara={hidePara} info={info} />}
         {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
+        {view === "map" && !shared && <Suspense fallback={<p className="muted">…</p>}><PhyloMap tree={tv} sel={sel} slug={slug} admin={data.admin} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
         {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>

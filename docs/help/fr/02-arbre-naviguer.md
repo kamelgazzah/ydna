@@ -5,7 +5,7 @@ audience: member
 page: tree
 order: 10
 keywords: arbre | famille | recherche | chercher | trouver | prénom | nom complet | père | grand-père | lignée | ben | bent | بن | homonyme | zoom | déplier | replier | plein écran | agrandir | téléphone | mobile | réinitialiser | centrer | hauteur | racine | revenir au début | première personne | ancêtre
-questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l’arbre en grand ? | Comment revenir à l’affichage de départ ?
+questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l’arbre en grand ? | Comment revenir à l’affichage de départ ? | Comment afficher l’arbre généalogique en plein écran ?
 ---
 
 ## Ce que vous voyez

@@ -118,6 +118,24 @@ export function PhyloTree({ slug, shared = null }) {
   const cardRef = useRef(null);
   // V0.6.21: enlarging the tree window, as in the family tree (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
   const stageRef = useRef(null);
+  // V0.7.11: full screen (as in the family tree, V0.5.2): tabs, toolbar, tree and card; native when the browser allows
+  // it, a fixed overlay otherwise (iPhone). Échap or the button leaves it.
+  const fullRef = useRef(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => window.dispatchEvent(new Event("resize")), 120);
+    if (!full) return () => clearTimeout(id);
+    const onKey = e => { if (e.key === "Escape" && !document.fullscreenElement) setFull(false); };
+    const onFs = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("keydown", onKey); document.addEventListener("fullscreenchange", onFs);
+    document.body.classList.add("no-scroll");
+    return () => { clearTimeout(id); document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); document.body.classList.remove("no-scroll"); };
+  }, [full]);
+  const toggleFull = () => {
+    if (full) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false); return; }
+    setFull(true);
+    fullRef.current?.requestFullscreen?.().catch(() => {});   // iPhone: no element full screen → CSS overlay only
+  };
   const [treeH, setTreeH] = useState(() => Number(store.get("ysnp.height")) || null);
   const [wide, setWide] = useState(() => store.get("ysnp.wide") === "1");
   useEffect(() => { treeH ? store.set("ysnp.height", String(treeH)) : store.remove("ysnp.height"); }, [treeH]);
@@ -267,6 +285,7 @@ export function PhyloTree({ slug, shared = null }) {
         return new Promise(done => setTimeout(() => { exportStage(box(), file, format); done(); }, 1500));
       }} />}
 
+      <div ref={fullRef} className={["ph-full", full && "full"].filter(Boolean).join(" ")}>
       <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
         {shownViews.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
         <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
@@ -288,11 +307,13 @@ export function PhyloTree({ slug, shared = null }) {
           {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
         </div>
         <div className="actions">
+          {(view !== "path" || full) && <button className="btn btn-ghost btn-sm full-btn ph-full-btn" onClick={toggleFull} aria-pressed={full}
+            title={full ? t("Quitter le plein écran") : t("Plein écran")}>{full ? "⤡" : "⛶"} <span className="btn-label">{full ? t("Quitter le plein écran") : t("Plein écran")}</span></button>}
           {view !== "path" && !sharedScoped.current && <button className="btn btn-ghost btn-sm root-btn" onClick={goRoot}
             title={t("Revenir à la racine : arbre entier, la racine et ses sous-branches directes")}>⤒ {t("Racine")}</button>}
           <button className="btn btn-ghost btn-sm" onClick={() => all(true)}>{t("Tout déplier")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => all(false)}>{t("Tout replier")}</button>
-          {!shared && <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}
+          {!shared && !full && <button className="btn btn-ghost btn-sm wide-btn hide-mobile" onClick={() => setWide(w => !w)} aria-pressed={wide}
             title={wide ? t("Revenir à la largeur normale") : t("Afficher l’arbre sur toute la largeur de la fenêtre")}>
             {wide ? "⇥⇤" : "⇤⇥"} {wide ? t("Réduire") : t("Agrandir")}</button>}
         </div>
@@ -352,7 +373,7 @@ export function PhyloTree({ slug, shared = null }) {
             </div>
           ))}
         </div>}
-        {!shared && view !== "path" && (
+        {!shared && !full && view !== "path" && (
           <div className="tree-resize-row">
             <div className="tree-resize" role="separator" aria-orientation="horizontal" tabIndex={0}
                  aria-label={t("Hauteur de l’arbre : tirer vers le bas pour agrandir")} title={t("Tirer pour changer la hauteur · double-clic : taille par défaut")}
@@ -376,6 +397,7 @@ export function PhyloTree({ slug, shared = null }) {
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
+      </div>
 
       <Attribution info={info} flags={flags.any} />
     </section>

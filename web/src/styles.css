@@ -1298,3 +1298,20 @@ img.flag.below { opacity: .5; outline: 1px dotted rgba(255, 255, 255, .55); outl
 @media (max-width: 600px) {
   .tree-toolbar .country-filter { min-width: 0; flex: 1 1 9rem; }
 }
+
+/* V0.7.11 — Y-SNP tree in full screen (tabs, toolbar, tree and card; native or fixed overlay on iPhone) */
+.ph-full.full { position: fixed; inset: 0; z-index: 300; overflow: auto; padding: .6rem .8rem; background: var(--ink, #071422); }
+.ph-full:fullscreen { padding: .6rem .8rem; background: var(--ink, #071422); overflow: auto; }
+.ph-full.full .tree-views { margin-bottom: .4rem; }
+.ph-full.full .tree-toolbar { margin-bottom: .5rem; padding: .5rem .7rem; }
+.ph-full.full .ysnp-layout { grid-template-columns: minmax(0, 1fr) 380px; }
+.ph-full.full .viz, .ph-full.full .ph-stage.sized .viz { height: calc(100vh - 210px); max-height: none; min-height: 0; }
+.ph-full.full .ph-tree, .ph-full.full .ph-tl-scroll, .ph-full.full .ph-stage.sized .ph-tree, .ph-full.full .ph-stage.sized .ph-tl-scroll { height: auto; max-height: calc(100vh - 200px); }
+.ph-full.full .ph-card { top: 0; max-height: calc(100vh - 1.2rem); }
+.ph-full-btn { font-weight: 600; }
+@media (max-width: 900px) {
+  .ph-full.full .ysnp-layout { grid-template-columns: minmax(0, 1fr); }
+  .ph-full.full .tree-toolbar .tree-search { flex: 1 1 100%; }
+  .ph-full-btn .btn-label { display: none; }
+  .ph-full.full .viz { height: calc(100vh - 230px); }
+}

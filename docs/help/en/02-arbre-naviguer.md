@@ -5,7 +5,7 @@ audience: member
 page: tree
 order: 10
 keywords: tree | family | search | find | look for | first name | full name | father | grandfather | lineage | ben | bent | بن | namesake | zoom | expand | collapse | full screen | enlarge | phone | mobile | reset | centre | center | height | root | back to the start | first person | ancestor
-questions: How do I find a person in the tree? | How do I see the whole tree in large? | How do I go back to the initial display?
+questions: How do I find a person in the tree? | How do I see the whole tree in large? | How do I go back to the initial display? | How do I show the family tree in full screen?
 ---
 
 ## What you see

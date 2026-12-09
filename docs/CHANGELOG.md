@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.7.11] — 2026-12-09
+
+### Ajouté
+- **Arbres Y-SNP : plein écran** — bouton « ⛶ Plein écran » dans la barre d’outils (toutes les vues) : onglets, barre d’outils, arbre et fiche occupent tout l’écran (plein écran du navigateur ; sur iPhone, l’arbre couvre toute la fenêtre). Échap ou « Quitter le plein écran » en sort ; « Agrandir » et la poignée de hauteur sont masqués pendant ce temps.
+- Aide (3 langues) : plein écran de l’arbre Y-SNP ; question « Comment afficher l’arbre généalogique en plein écran ? » (fr, en).
+
+### Feuille de route
+- Plan décidé le 2026-12-09 : journal par arbre (V0.7.12), vues enregistrées (V0.8.0), **Bibliothèque** — tribus et lieux (V0.8.1), récits saisis et transformés en Markdown (V0.8.2), import texte / PDF / Word → Markdown (V0.8.3), articles scientifiques et publication sur le site public (V0.8.4) —, membres rattachés à une branche (V0.8.5), carte (V0.8.6), STR (V0.8.7), correspondance STR (V0.8.8), prédiction de branche par les STR (V0.8.9) ; Contributions et Arbre 3 + 4 décalés en V0.8.10 et V0.8.11. Les données génétiques (membres, STR) restent verrouillées en production jusqu’à la V0.11.
+
 ## [0.7.10] — 2026-12-08
 
 ### Ajouté

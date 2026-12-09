@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.7] — 2026-12-09
+
+### Ajouté
+- **Valeurs STR des membres (V0.8.7)** — référence des marqueurs dans l’ordre FTDNA jusqu’au Y-111 (alias : DYS19/DYS394, DYS385a/b, Y-GATA-H4, DYS389i/ii…), marqueurs à plusieurs copies (`11-14`, `15-16-17-17`, rangés par ordre croissant), valeurs décimales (`13.2`), DYS389ii-i calculé ; aucun marqueur obligatoire.
+- **Grille STR d’un membre** : bouton **STR** dans la liste des membres, rangée par panel (Y-12 à Y-111, autres marqueurs) ; saisie par l’administrateur et les contributeurs, lecture par les lecteurs quand le membre leur est partagé ; une case vide efface la valeur ; **Coller une ligne de valeurs** (copie FTDNA ou YSEQ).
+- **Import souple** : texte collé ou fichier CSV / TSV / TXT, un ou plusieurs kits ; disposition détectée (un kit par ligne, un marqueur par ligne, valeurs seules dans l’ordre d’un panel) ; colonnes Kit, Nom, Pays (code ou nom en fr / en / ar), Haplogroupe reconnues ; colonnes inconnues associées à un marqueur, un rôle, un nouveau marqueur ou ignorées (choix mémorisé) ; membres retrouvés par le code du kit ou créés (privés) sur la branche de la colonne haplogroupe, sinon sur la branche ouverte, modifiable ligne par ligne ; **aperçu** ligne par ligne (nouvelles valeurs, identiques, différentes, refusées avec la raison), puis **Compléter** ou **Remplacer**.
+- **Tableau STR d’une branche** (sous-branches comprises au choix) : une ligne par membre, colonnes groupées par panel, **valeur modale** en tête, écarts colorés avec leur valeur (−2, −1, +1, +2, ≠ pour un nombre de copies différent), colonne « Écart », tri par colonne, filtres panel / sous-branche / pays / tribu ; **export CSV** réservé à l’administrateur. Les valeurs suivent la visibilité du membre.
+- **Marqueurs et panels** (administrateur) : panels personnalisés (nom et suite ordonnée de marqueurs), suppression d’un marqueur créé à la main sans valeur ; les contributeurs créent un marqueur absent pendant un import.
+- Aide (3 langues) : rubrique « Phylogénie Y-SNP — valeurs STR des membres ».
+
 ## [0.8.6] — 2026-12-09
 
 ### Ajouté

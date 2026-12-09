@@ -36,6 +36,7 @@ const SELECT = `
          s.country, s.region, s.place, s.tribe, s.source, s.notes, s.place_id AS "placeId", s.tribe_id AS "tribeId", s.lat, s.lng,
          s.evidence, s.lab, s.test, s.visibility, to_char(s.consent_at, 'YYYY-MM-DD') AS "consentAt", s.consent_note AS "consentNote", s.story_id AS "storyId",
          s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+         (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS "strCount",
          p.first_name_ar AS "personAr", p.first_name_lat AS "personLat", f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat",
          p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
          lp.name_lat AS "placeName", lp.name_ar AS "placeNameAr", lp.lat AS "cityLat", lp.lng AS "cityLng",

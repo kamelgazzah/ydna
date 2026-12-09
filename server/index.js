@@ -17,6 +17,7 @@ import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, pu
 import { requireUser } from "./roles.js";
 import { migratePhylo } from "./phylo/schema.js";
 import { members, migrateMembers } from "./phylo/members.js";
+import { str, migrateStr, strPreviewHandler, strImportHandler } from "./phylo/str.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
 import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, commentHandler, commentLimit, purgeOldShareViews } from "./shares.js";
@@ -57,6 +58,9 @@ app.patch("/api/stories/:id", requireUser, express.json({ limit: "1mb" }), updat
 app.post("/api/stories/suggest", requireUser, express.json({ limit: "1mb" }), (req, _res, next) => next());
 // V0.8.4 files of a story (original document, images): raw bytes, 5 MB
 app.post("/api/library/files", requireUser, express.raw({ type: () => true, limit: MAX_FILE }), uploadFileHandler);
+// V0.8.7 STR import: a whole file of kits (2 MB), editors of the tree checked inside
+app.post("/api/phylo/trees/:slug/str/preview", requireUser, express.json({ limit: "2mb" }), strPreviewHandler);
+app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit: "2mb" }), strImportHandler);
 app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0.8.5 summaries of a few thousand characters
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
@@ -81,6 +85,7 @@ app.use("/api", libraryAdmin);                                  // V0.8.2 /api/a
 app.use("/api", stories);                                       // V0.8.3 /api/stories/*, V0.8.4 /api/library/files/* (before /library/:entity/:id)
 app.use("/api", articles);                                      // V0.8.5 /api/library/articles, /api/library/branches
 app.use("/api", library);                                       // V0.8.2 /api/library/*
+app.use("/api", str);                                           // V0.8.7 /api/phylo/str/*, members/:id/str, nodes/:id/str
 app.use("/api", members);                                       // V0.8.6 /api/phylo/nodes/:id/members, /api/phylo/members/:id
 app.use("/api", phylo);                                         // /api/me/modules, /api/phylo/* (signed in)
 app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
@@ -114,6 +119,7 @@ await migrateLibrary();
 await migrateStories();
 await migrateArticles();
 await migrateMembers();
+await migrateStr();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

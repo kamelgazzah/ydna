@@ -1557,3 +1557,53 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .ph-m-vis .check { display: flex; gap: .4rem; align-items: center; }
 .ph-m-hist { margin: .3rem 0 0; }
 @media (max-width: 640px) { .ph-m-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* V0.8.7 — Y-STR: grid of a member, table of a branch (modal, differences), import */
+.ph-m-str { margin-inline-start: .4rem; }
+.str-grid-box { flex-basis: 100%; margin: .4rem 0 .6rem; }
+.str-grid { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .6rem .6rem; margin: 0 0 .5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: .35rem .5rem; }
+.str-grid legend { color: var(--muted); padding: 0 .3rem; }
+.str-grid label { display: grid; gap: .1rem; font-size: .72rem; color: var(--muted); }
+.str-grid input, .str-grid output { width: 100%; font: .9rem var(--font); color: var(--text); background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .35rem; min-height: 1.7rem; }
+.str-grid output { background: transparent; border-color: transparent; padding-inline: 0; }
+.str-grid label.bad input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.ph-str .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.str-panel { width: min(1400px, 100%); }
+.str-scroll { overflow: auto; max-height: 64vh; border: 1px solid var(--line); border-radius: 10px; }
+.str-table { border-collapse: separate; border-spacing: 0; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.str-table th, .str-table td { padding: .25rem .45rem; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: center; }
+.str-table thead th { position: sticky; top: 0; background: var(--ink-2); z-index: 2; font-weight: 500; color: var(--muted); }
+.str-table thead tr:nth-child(2) th { top: 1.75rem; }
+.str-table thead tr.str-modal > * { top: 3.6rem; position: sticky; background: #173350; color: var(--gold); font-weight: 600; z-index: 2; }
+.str-table .str-sticky { position: sticky; inset-inline-start: 0; background: var(--ink-2); text-align: start; z-index: 1; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.str-table thead .str-sticky { z-index: 3; }
+.str-table tbody th { font-weight: 500; color: var(--text); }
+.str-table .str-group { border-inline-start: 1px solid var(--line); color: var(--teal-2); }
+.str-table .str-mk .link-btn { font-size: .74rem; writing-mode: vertical-rl; transform: rotate(180deg); padding: .1rem 0; }
+.str-table td[data-d] { position: relative; font-weight: 600; padding-inline-end: .85rem; }
+.str-table td[data-d]::after { content: attr(data-d); position: absolute; inset-block-start: 0; inset-inline-end: 1px; font-size: .55rem; font-weight: 400; opacity: .85; }
+.d-p1 { background: rgba(243, 160, 90, .22); }
+.d-p2 { background: rgba(243, 120, 60, .5); }
+.d-m1 { background: rgba(90, 160, 243, .22); }
+.d-m2 { background: rgba(60, 120, 243, .5); }
+.d-x { background: rgba(190, 120, 230, .4); }
+.str-legend { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0; }
+.str-sw { display: inline-block; min-width: 1.8rem; text-align: center; border-radius: 4px; padding: 0 .25rem; color: var(--text); }
+.str-import { width: min(1100px, 100%); overflow: auto; }
+.str-src textarea { font: .85rem ui-monospace, monospace; }
+.str-lab { max-width: 22rem; }
+.str-cols { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0; }
+.str-col { border: 1px solid var(--line); border-radius: 999px; padding: .15rem .55rem; font-size: .78rem; display: inline-flex; gap: .3rem; align-items: center; }
+.str-col.unk { border-color: var(--gold); }
+.str-col.ign { opacity: .55; }
+.str-col select { font-size: .78rem; background: var(--ink-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; max-width: 11rem; }
+.str-prev-table td { vertical-align: top; }
+.str-prev-table tr.act-refused { opacity: .75; }
+.str-branch { width: 9rem; font-size: .8rem; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .35rem; }
+.str-n { color: var(--teal-2); font-weight: 600; }
+.str-ch { color: var(--gold); }
+.str-mode { border: 1px solid var(--line); border-radius: 10px; margin: .6rem 0; display: grid; gap: .3rem; }
+@media (max-width: 700px) {
+  .str-grid { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); }
+  .str-table .str-sticky { max-width: 8.5rem; }
+}

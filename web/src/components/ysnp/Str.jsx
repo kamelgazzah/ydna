@@ -1,0 +1,432 @@
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { api } from "../../lib/api.js";
+import { locale } from "../../i18n/index.js";
+import { countryName } from "../../lib/countries.js";
+import { flagUrl } from "./Flags.jsx";
+import { HelpLink } from "../help/Help.jsx";
+import { memberName, membersUnder } from "./Members.jsx";
+
+// V0.8.7 — Y-STR values: grid of one member, STR table of a branch (modal value, differences), flexible import.
+// GENETIC DATA: values follow the visibility of the member (the server only sends what this account may see).
+const OTHER = "Autres";
+const IGNORE = "@ignore", FIRST_PANEL = "Y-37";
+const ACTIONS = { create: "Nouveau membre", update: "Membre existant", refused: "Refusé", nothing: "Rien à importer" };
+const REASONS = [
+  "valeur calculée, non importée", // i18n
+  "valeur non numérique", // i18n
+  "plusieurs valeurs pour un marqueur simple", // i18n
+  "trop de copies", // i18n
+  "marqueur inconnu", // i18n
+  "kit en double dans le fichier", // i18n
+  "ni kit ni nom pour créer le membre", // i18n
+  "choisissez la branche du nouveau membre", // i18n
+  "haplogroupe inconnu dans cet arbre", // i18n
+  "pays non reconnu", // i18n
+];
+void REASONS;
+const ROLE_LABELS = { "@kit": "Code du kit", "@nameLat": "Nom (lettres latines)", "@nameAr": "Nom (arabe)", "@country": "Pays", "@haplogroup": "Haplogroupe ou SNP", "@ignore": "Ignorer cette colonne" };
+const LAYOUT_LABELS = {
+  "": "Détection automatique", // i18n
+  rows: "Un kit par ligne (en-tête de marqueurs)", // i18n
+  columns: "Un marqueur par ligne (tableau transposé)", // i18n
+  values: "Valeurs seules, dans l’ordre d’un panel", // i18n
+};
+const LAYOUTS = Object.entries(LAYOUT_LABELS);
+
+let refPromise = null;
+/** The marker reference (cached; reset after a marker or a panel is added) */
+export function useStrRef() {
+  const [ref, setRef] = useState(null);
+  useEffect(() => {
+    let live = true;
+    (refPromise ||= api("/api/phylo/str/markers").catch(e => { refPromise = null; throw e; })).then(r => live && setRef(r)).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const reload = async () => { refPromise = null; const r = await (refPromise = api("/api/phylo/str/markers")); setRef(r); return r; };
+  return [ref, reload];
+}
+const groupsOf = ref => {
+  const g = [...ref.standard.map(p => [p, ref.markers.filter(m => m.panel === p)]), [OTHER, ref.markers.filter(m => !m.panel)]];
+  return g.filter(([, l]) => l.length);
+};
+const num = v => v.split("-").map(Number);
+/** Difference with the modal value: a number (sum of the copies), or "x" when the number of copies differs */
+export function diffOf(v, mod) {
+  if (v == null || mod == null || v === mod) return 0;
+  const a = num(v), b = num(mod);
+  if (a.length !== b.length) return "x";
+  return Math.round(a.reduce((s, x, i) => s + (x - b[i]), 0) * 10) / 10;
+}
+const dist = (v, mod) => { const d = diffOf(v, mod); return d === "x" ? 1 : Math.abs(d); };
+const computed = (m, values) => {
+  if (m.kind !== "computed" || !m.formula) return null;
+  const [a, b] = m.formula.split("-");
+  return values[a] != null && values[b] != null && !values[a].includes("-") ? String(Number(values[a]) - Number(values[b])) : null;
+};
+const cls = d => (d === "x" ? "d-x" : d > 0 ? (d >= 2 ? "d-p2" : "d-p1") : d < 0 ? (d <= -2 ? "d-m2" : "d-m1") : "");
+const sign = d => (d === "x" ? "≠" : d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "");
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Grid of the STR values of one member (editors type them; readers see them) */
+export function StrGrid({ member, canEdit, tree, slug, onSaved }) {
+  const { t } = useTranslation();
+  const [ref] = useStrRef();
+  const [values, setValues] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [upto, setUpto] = useState(null);
+  const [invalid, setInvalid] = useState([]);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const load = () => api(`/api/phylo/members/${member.id}/str`).then(r => { setValues(r.values); setDraft({}); }).catch(e => setError(e.message));
+  useEffect(() => { load(); }, [member.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ref || !values) return <p className="muted small">{error || "…"}</p>;
+  const groups = groupsOf(ref);
+  const hasIn = ([, list]) => list.some(m => values[m.name] != null);
+  const last = Math.max(canEdit ? 2 : 0, ...groups.map((g, i) => (hasIn(g) ? i : -1)));
+  const shownUpto = upto ?? last;
+  const val = m => (Object.hasOwn(draft, m.name) ? draft[m.name] : values[m.name] ?? "");
+  const dirty = Object.keys(draft).filter(k => (draft[k] || "") !== (values[k] || ""));
+  const save = async () => {
+    setBusy(true); setError(""); setMsg(""); setInvalid([]);
+    try {
+      const r = await api(`/api/phylo/members/${member.id}/str`, { method: "PUT", body: { values: Object.fromEntries(dirty.map(k => [k, draft[k]])) } });
+      setValues(r.values); setDraft({}); setMsg(t("{{n}} valeur(s) enregistrée(s)", { n: r.changed })); onSaved?.();
+    } catch (e) { setError(e.message); setInvalid(e.data?.invalid || []); }
+    setBusy(false);
+  };
+  const count = Object.keys(values).length;
+  if (!canEdit && !count) return <p className="muted small">{t("Aucune valeur STR.")}</p>;
+  return (
+    <div className="str-grid-box">
+      {groups.map(([p, list], i) => {
+        if (i > shownUpto && !hasIn([p, list])) return null;
+        const cells = canEdit ? list : list.filter(m => values[m.name] != null || computed(m, values) != null);
+        if (!cells.length) return null;
+        return (
+          <fieldset key={p} className="str-grid">
+            <legend className="small">{p === OTHER ? t("Autres marqueurs") : p}</legend>
+            {cells.map(m => (
+              <label key={m.name} className={invalid.includes(m.name) ? "bad" : ""} title={m.aliases.length ? `${t("Alias")} : ${m.aliases.join(", ")}` : undefined}>
+                <span dir="ltr">{m.name}</span>
+                {m.kind === "computed" ? <output dir="ltr" className="muted">{computed(m, { ...values, ...draft }) ?? "—"}</output>
+                  : canEdit ? <input value={val(m)} dir="ltr" inputMode="decimal" maxLength={40} placeholder={m.kind === "multi" ? Array(m.copies).fill("·").join("-") : ""}
+                      onChange={e => setDraft(d => ({ ...d, [m.name]: e.target.value }))} aria-label={m.name} />
+                  : <output dir="ltr">{values[m.name]}</output>}
+              </label>))}
+          </fieldset>);
+      })}
+      <div className="actions small">
+        {canEdit && shownUpto < groups.length - 1 && <button type="button" className="link-btn" onClick={() => setUpto(groups.length - 1)}>{t("Afficher tous les marqueurs")}</button>}
+        {canEdit && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !dirty.length} onClick={save}>{t("Enregistrer les STR")}{dirty.length ? ` (${dirty.length})` : ""}</button>}
+        {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setImporting(true)}>{t("Coller une ligne de valeurs")}</button>}
+        {msg && <span className="ok">{msg}</span>}
+      </div>
+      {error && <p className="error small">{error}</p>}
+      {importing && <StrImport slug={slug} tree={tree} node={member.branch} member={member} onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); onSaved?.(); }} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Block of the branch card: how many members have values; opens the table and the import */
+export function StrBlock({ node, tree, slug, canEdit, admin, onReload }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [refOpen, setRefOpen] = useState(false);
+  const withStr = useMemo(() => membersUnder(node, true).filter(m => m.strCount > 0).length, [node]);
+  if (!node.members || (!canEdit && !withStr)) return null;
+  return (
+    <div className="ph-str">
+      <h3>{t("Valeurs STR")} <small className="muted">{t("{{n}} membre(s) avec des STR", { n: withStr })}</small><HelpLink topic="ysnp-str" section={0} /></h3>
+      <div className="actions">
+        {withStr > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>▦ {t("Tableau STR de la branche")}</button>}
+        {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setImporting(true)}>⇪ {t("Importer des STR")}</button>}
+        {admin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefOpen(true)}>⚙ {t("Marqueurs et panels")}</button>}
+      </div>
+      {refOpen && <StrReference onClose={() => setRefOpen(false)} />}
+      {open && <StrTable node={node} tree={tree} canEdit={canEdit} admin={admin} onClose={() => setOpen(false)} />}
+      {importing && <StrImport slug={slug} tree={tree} node={node} onClose={() => setImporting(false)} onDone={() => { setImporting(false); onReload(node.id); }} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Table of a branch: one row per member, one column per marker, modal on top, differences coloured */
+function StrTable({ node, canEdit, admin, onClose }) {
+  const { t, i18n } = useTranslation();
+  const loc = locale();
+  const [ref] = useStrRef();
+  const [kids, setKids] = useState(true);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [panel, setPanel] = useState("");
+  const [country, setCountry] = useState("");
+  const [tribe, setTribe] = useState("");
+  const [branch, setBranch] = useState("");
+  const [sort, setSort] = useState({ by: "branch", dir: 1 });
+  useEffect(() => {
+    setData(null);
+    api(`/api/phylo/nodes/${node.id}/str?kids=${kids ? 1 : 0}`).then(setData).catch(e => setError(e.message));
+  }, [node.id, kids]);
+  useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const rows0 = data?.members || [];
+  const rows = rows0.filter(m => (!country || m.country === country) && (!tribe || m.tribe === tribe) && (!branch || m.branch === branch));
+  const columns = useMemo(() => {
+    if (!ref || !data) return [];
+    let list = ref.markers;
+    if (panel.startsWith("c:")) { const c = ref.panels.find(p => `c:${p.id}` === panel); list = c ? c.markers.map(n => ref.markers.find(m => m.name === n)).filter(Boolean) : []; }
+    else if (panel) { const upto = ref.standard.slice(0, ref.standard.indexOf(panel) + 1); list = list.filter(m => upto.includes(m.panel)); }
+    return list.filter(m => (m.kind === "computed" ? rows0.some(x => computed(m, x.values) != null) : rows0.some(x => x.values[m.name] != null)));
+  }, [ref, data, panel, rows0]);
+  const mod = useMemo(() => {
+    const out = { ...(data?.modal || {}) };
+    for (const m of columns) if (m.kind === "computed") out[m.name] = computed(m, out);
+    return out;
+  }, [data, columns]);
+  const valueOf = (x, m) => (m.kind === "computed" ? computed(m, x.values) : x.values[m.name]);
+  const distance = x => columns.reduce((s, m) => s + (m.kind === "computed" || x.values[m.name] == null ? 0 : dist(x.values[m.name], mod[m.name])), 0);
+  const sorted = useMemo(() => {
+    const key = sort.by === "name" ? x => memberName(x).toLowerCase() : sort.by === "branch" ? x => x.branch + " " + memberName(x).toLowerCase()
+      : sort.by === "distance" ? distance : x => { const v = valueOf(x, columns.find(m => m.name === sort.by) || {}); return v == null ? Infinity : num(v).reduce((a, b) => a * 1000 + b, 0); };
+    return [...rows].sort((a, b) => { const p = key(a), q = key(b); return (p < q ? -1 : p > q ? 1 : 0) * sort.dir; });
+  }, [rows, sort, columns, mod]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const by = k => setSort(s => ({ by: k, dir: s.by === k ? -s.dir : 1 }));
+  const arrow = k => (sort.by === k ? (sort.dir > 0 ? " ▲" : " ▼") : "");
+  const groups = [];
+  for (const m of columns) { const g = m.panel || OTHER; if (groups.at(-1)?.[0] === g) groups.at(-1)[1]++; else groups.push([g, 1]); }
+  const uniq = f => [...new Set(rows0.map(f).filter(Boolean))].sort();
+  return createPortal(
+    <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="jr-panel card str-panel" role="dialog" aria-modal="true" aria-label={t("Tableau STR de la branche")} dir={i18n.dir()}>
+        <div className="jr-head">
+          <h2>{t("Tableau STR")} <bdi dir="ltr">{node.name}</bdi><HelpLink topic="ysnp-str" section={1} /></h2>
+          <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
+        </div>
+        <div className="jr-filters">
+          <label className="check small"><input type="checkbox" checked={kids} onChange={e => setKids(e.target.checked)} /> {t("Inclure les sous-branches")}</label>
+          <select value={panel} onChange={e => setPanel(e.target.value)} aria-label={t("Panel")}>
+            <option value="">{t("Tous les marqueurs")}</option>
+            {ref?.standard.map(p => <option key={p} value={p}>{p}</option>)}
+            {ref?.panels.map(p => <option key={p.id} value={`c:${p.id}`}>{p.name}</option>)}
+          </select>
+          {kids && uniq(x => x.branch).length > 1 && <select value={branch} onChange={e => setBranch(e.target.value)} aria-label={t("Sous-branche")}><option value="">{t("Toutes les branches")}</option>{uniq(x => x.branch).map(b => <option key={b} value={b}>{b}</option>)}</select>}
+          {uniq(x => x.country).length > 0 && <select value={country} onChange={e => setCountry(e.target.value)} aria-label={t("Pays")}><option value="">{t("Tous les pays")}</option>{uniq(x => x.country).map(c => <option key={c} value={c}>{countryName(c, loc)}</option>)}</select>}
+          {uniq(x => x.tribe).length > 0 && <select value={tribe} onChange={e => setTribe(e.target.value)} aria-label={t("Tribu")}><option value="">{t("Toutes les tribus")}</option>{uniq(x => x.tribe).map(c => <option key={c} value={c}>{c}</option>)}</select>}
+          {admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/nodes/${node.id}/str.csv?kids=${kids ? 1 : 0}`} download>⤓ {t("Exporter en CSV")}</a>}
+        </div>
+        <p className="muted small str-legend">{t("Première ligne : valeur modale (la plus fréquente). Écarts :")} <span className="str-sw d-m2">−2</span><span className="str-sw d-m1">−1</span><span className="str-sw d-p1">+1</span><span className="str-sw d-p2">+2</span><span className="str-sw d-x">≠</span> {t("(nombre de copies différent)")}</p>
+        {error ? <p className="error">{error}</p> : !data || !ref ? <p className="muted">…</p> : !rows.length ? <p className="muted">{t("Aucun membre avec des valeurs STR.")}</p> : (
+          <div className="str-scroll" dir="ltr">
+            <table className="str-table">
+              <thead>
+                <tr><th colSpan={3} />{groups.map(([g, n], i) => <th key={i} colSpan={n} className="str-group">{g === OTHER ? t("Autres") : g}</th>)}</tr>
+                <tr>
+                  <th className="str-sticky"><button type="button" className="link-btn" onClick={() => by("name")}>{t("Membre")}{arrow("name")}</button></th>
+                  <th><button type="button" className="link-btn" onClick={() => by("branch")}>{t("Branche")}{arrow("branch")}</button></th>
+                  <th title={t("Somme des écarts au modal (un pas par répétition)")}><button type="button" className="link-btn" onClick={() => by("distance")}>{t("Écart")}{arrow("distance")}</button></th>
+                  {columns.map(m => <th key={m.name} className="str-mk"><button type="button" className="link-btn" onClick={() => by(m.name)} title={m.aliases.join(", ")}>{m.name}{arrow(m.name)}</button></th>)}
+                </tr>
+                <tr className="str-modal">
+                  <th className="str-sticky" dir="auto">{t("Modal")} <small className="muted">({rows0.length})</small></th><th /><th />
+                  {columns.map(m => <td key={m.name}>{mod[m.name] ?? ""}</td>)}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map(x => (
+                  <tr key={x.id}>
+                    <th className="str-sticky" dir="auto">
+                      {x.country && <img className="lib-flag" src={flagUrl(x.country)} alt={countryName(x.country, loc)} width="16" height="12" />} <bdi>{memberName(x)}</bdi>
+                      {canEdit && x.kit && <small className="muted"> #{x.kit}</small>}
+                    </th>
+                    <td className="small">{x.branch}</td>
+                    <td className="small">{distance(x)}</td>
+                    {columns.map(m => { const v = valueOf(x, m), d = v == null ? 0 : diffOf(v, mod[m.name]);
+                      return <td key={m.name} className={cls(d)} data-d={sign(d) || undefined} title={d ? `${m.name} : ${v} (${t("modal")} ${mod[m.name]})` : undefined}>{v ?? ""}</td>; })}
+                  </tr>))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="muted small">{t("{{n}} membre(s) affiché(s)", { n: rows.length })}{!canEdit && ` · ${t("Seuls les membres partagés avec les membres de l’arbre sont affichés.")}`}</p>
+      </section>
+    </div>, document.body);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Import of STR values: a file or pasted text, one or many kits, preview line by line, then « compléter » or « remplacer » */
+export function StrImport({ slug, tree, node, member, onClose, onDone }) {
+  const { t, i18n } = useTranslation();
+  const [ref, reloadRef] = useStrRef();
+  const [text, setText] = useState("");
+  const [file, setFile] = useState("");
+  const [layout, setLayout] = useState(member ? "values" : "");
+  const [panel, setPanel] = useState(FIRST_PANEL);
+  const [kit, setKit] = useState("");
+  const [lab, setLab] = useState("");
+  const [mapping, setMapping] = useState({});
+  const [rowsNode, setRowsNode] = useState({});
+  const [mode, setMode] = useState("complete");
+  const [prev, setPrev] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  const names = useMemo(() => [...tree.byId.values()].map(n => n.name).sort(), [tree]);
+  const byName = useMemo(() => new Map([...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id])), [tree]);
+  useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
+    memberId: member?.id, nodeId: node.id, lab: lab || undefined, mapping, rows: rowsNode, ...extra });
+  const preview = async (extra = {}) => {
+    setBusy(true); setError(""); setDone(null);
+    try { setPrev(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/preview`, { method: "POST", body: body(extra) })); }
+    catch (e) { setError(e.message + (e.data?.expected ? ` (${t("{{n}} attendues", { n: e.data.expected })}, ${t("{{n}} lues", { n: e.data.got })})` : "")); setPrev(null); }
+    setBusy(false);
+  };
+  const apply = async () => {
+    setBusy(true); setError("");
+    try { setDone(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/import`, { method: "POST", body: body({ mode }) })); setPrev(null); }
+    catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const readFile = f => {
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { setError(t("Fichier trop grand (2 Mo au plus)")); return; }
+    const r = new FileReader();
+    r.onload = () => { setText(String(r.result)); setFile(f.name); setPrev(null); };
+    r.readAsText(f);
+  };
+  // reset the preview when the source changes
+  useEffect(() => { setPrev(null); }, [text, layout, panel]);
+  const mapTo = (header, target) => setMapping(m => ({ ...m, [header]: target }));
+  const addMarker = async header => {
+    const name = prompt(t("Nom du nouveau marqueur (ex. DYS518)"), header.replace(/\s+/g, ""));
+    if (!name) return;
+    const copies = Number(prompt(t("Nombre de copies (1 pour un marqueur simple)"), "1")) || 1;
+    try { await api("/api/phylo/str/markers", { method: "POST", body: { name, copies, aliases: name.toLowerCase() === header.toLowerCase() ? [] : [header] } }); await reloadRef(); mapTo(header, name); }
+    catch (e) { setError(e.message); }
+  };
+  useEffect(() => { if (prev) preview(); }, [mapping, rowsNode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const S = prev?.summary;
+  return createPortal(
+    <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Importer des STR")} dir={i18n.dir()}>
+        <div className="jr-head">
+          <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : <bdi dir="ltr" className="muted">{node.name}</bdi>}<HelpLink topic="ysnp-str" section={2} /></h2>
+          <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
+        </div>
+        <p className="muted small">🔒 {t("Données génétiques : n’importez que des résultats dont les personnes ont donné leur accord. Les nouveaux membres sont privés.")}</p>
+        <div className="form str-src">
+          <label>{t("Coller les valeurs (Excel, FTDNA, YSEQ…)")}<textarea rows={member ? 3 : 6} value={text} onChange={e => { setText(e.target.value); setFile(""); }} dir="ltr" spellCheck={false}
+            placeholder={member ? "13 24 14 11 11-14 12 12 12 13 13 29" : "Kit, Name, Haplogroup, DYS393, DYS390, DYS19, DYS385…"} /></label>
+          <div className="ph-m-grid">
+            <label>{t("… ou choisir un fichier (CSV, TSV, TXT)")}<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={e => readFile(e.target.files[0])} /></label>
+            <label>{t("Disposition")}<select value={layout} onChange={e => setLayout(e.target.value)}>{LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+          </div>
+          {file && <p className="small muted">📄 <bdi>{file}</bdi></p>}
+          {layout === "values" && <div className="ph-m-grid">
+            <label>{t("Panel (ordre des valeurs)")}<select value={panel} onChange={e => setPanel(e.target.value)}>{ref?.standard.map(p => <option key={p} value={p}>{p}</option>)}{ref?.panels.map(p => <option key={p.id} value={`c:${p.id}`}>{p.name}</option>)}</select></label>
+            {!member && <label>{t("Code du kit (membre existant ou nouveau)")}<input value={kit} maxLength={40} onChange={e => setKit(e.target.value)} dir="ltr" /></label>}
+          </div>}
+          {!member && <label className="str-lab">{t("Laboratoire des nouveaux membres (facultatif)")}<select value={lab} onChange={e => setLab(e.target.value)}><option value="">—</option>{["FTDNA", "YSEQ", "YFull", "Nebula", "FGC"].map(l => <option key={l}>{l}</option>)}</select></label>}
+          <div className="actions"><button type="button" className="btn btn-primary btn-sm" disabled={busy || !text.trim()} onClick={() => preview()}>{t("Analyser")}</button></div>
+        </div>
+        {error && <p className="error small">{error}</p>}
+        {done && <p className="ok">{t("Import terminé : {{c}} membre(s) créé(s), {{u}} complété(s), {{v}} valeur(s) enregistrée(s).", { c: done.created, u: done.updated, v: done.values })}
+          {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`} <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
+        {prev && <div className="str-prev">
+          <p className="small"><strong>{t("Disposition lue")} :</strong> {t(LAYOUTS.find(([k]) => k === prev.layout)?.[1] || prev.layout)}</p>
+          {prev.columns.length > 0 && <div className="str-cols">
+            {prev.columns.map(c => (
+              <span key={c.index} className={`str-col ${c.target ? (c.target === IGNORE ? "ign" : "") : "unk"}`}>
+                <bdi dir="ltr">{c.header || "—"}</bdi> → {c.target && c.known && !Object.hasOwn(mapping, c.header) ? <bdi dir="ltr">{c.target.startsWith("@") ? t(ROLE_LABELS[c.target]) : c.target}</bdi> : (
+                  <select value={c.target || ""} onChange={e => (e.target.value === "+" ? addMarker(c.header) : mapTo(c.header, e.target.value ? e.target.value : IGNORE))} aria-label={c.header}>
+                    <option value="">{t("? à choisir")}</option>
+                    {Object.entries(ROLE_LABELS).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
+                    <option value="+">＋ {t("Nouveau marqueur…")}</option>
+                    {ref?.markers.filter(m => m.kind !== "computed").map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
+                  </select>)}
+                {!c.target && c.sample && <small className="muted" dir="ltr"> « {c.sample} »</small>}
+              </span>))}
+          </div>}
+          {prev.columns.some(c => !c.target) && <p className="warn small">{t("Colonnes inconnues : choisissez un marqueur, un rôle ou « ignorer » (le choix est retenu pour les prochains fichiers).")}</p>}
+          <p className="small">{t("{{c}} nouveau(x) membre(s), {{u}} existant(s), {{r}} ligne(s) refusée(s) · valeurs : {{n}} nouvelles, {{ch}} différentes, {{s}} identiques, {{rv}} refusées",
+            { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}</p>
+          <div className="str-scroll small">
+            <table className="table str-prev-table">
+              <thead><tr><th>#</th><th>{t("Membre")}</th><th>{t("Action")}</th><th>{t("Branche")}</th><th>{t("Valeurs")}</th></tr></thead>
+              <tbody>{prev.rows.map(r => (
+                <tr key={r.line} className={`act-${r.action}`}>
+                  <td>{r.line}</td>
+                  <td><bdi>{r.name || "—"}</bdi>{r.kit && <small className="muted" dir="ltr"> #{r.kit}</small>}</td>
+                  <td>{t(ACTIONS[r.action])}{r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map(w => <small key={w} className="warn"><br />{t(w)}</small>)}</td>
+                  <td>{r.action === "create" || r.reason === "choisissez la branche du nouveau membre"
+                    ? <input className="str-branch" list="str-branches" dir="ltr" defaultValue={r.nodeName || ""} placeholder={t("Branche…")}
+                        onBlur={e => { const id = byName.get(e.target.value.trim().toLowerCase()); if (id && id !== r.nodeId) setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } })); }} />
+                    : <bdi dir="ltr">{r.nodeName}</bdi>}</td>
+                  <td dir="ltr">
+                    {r.values.filter(v => v.status === "new").length > 0 && <span className="str-n">+{r.values.filter(v => v.status === "new").length}</span>}
+                    {r.values.filter(v => v.status === "same").length > 0 && <span className="muted"> ={r.values.filter(v => v.status === "same").length}</span>}
+                    {r.values.filter(v => v.status === "changed").map(v => <span key={v.marker} className="str-ch"> {v.marker} {v.old}→{v.value}</span>)}
+                    {r.values.filter(v => v.status === "refused").map(v => <span key={v.marker} className="error" title={t(v.reason)}> {v.marker} «{v.raw}» ✕</span>)}
+                  </td>
+                </tr>))}</tbody>
+            </table>
+            <datalist id="str-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
+          </div>
+          <fieldset className="str-mode">
+            <legend className="small">{t("Valeurs déjà présentes et différentes")}</legend>
+            <label className="check small"><input type="radio" name="str-mode" checked={mode === "complete"} onChange={() => setMode("complete")} /> {t("Compléter : ajouter les valeurs manquantes, garder celles déjà saisies")}</label>
+            <label className="check small"><input type="radio" name="str-mode" checked={mode === "replace"} onChange={() => setMode("replace")} /> {t("Remplacer : le fichier l’emporte sur les valeurs déjà saisies")}</label>
+          </fieldset>
+          <div className="actions">
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !(S.create + S.update)} onClick={apply}>{t("Importer")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("Annuler")}</button>
+          </div>
+        </div>}
+      </section>
+    </div>, document.body);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Administrator: custom panels (named lists of markers) and the markers added outside the FTDNA reference */
+function StrReference({ onClose }) {
+  const { t, i18n } = useTranslation();
+  const [ref, reloadRef] = useStrRef();
+  const [name, setName] = useState("");
+  const [list, setList] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const run = async f => { setError(""); try { await f(); await reloadRef(); } catch (e) { setError(e.message + (e.data?.unknown ? ` : ${e.data.unknown.join(", ")}` : "")); } };
+  const addPanel = e => { e.preventDefault(); run(async () => { await api("/api/phylo/str/panels", { method: "POST", body: { name, markers: list } }); setName(""); setList(""); }); };
+  const added = ref?.markers.filter(m => !m.builtin) || [];
+  return createPortal(
+    <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Marqueurs et panels")} dir={i18n.dir()}>
+        <div className="jr-head">
+          <h2>{t("Marqueurs et panels")}<HelpLink topic="ysnp-str" section={3} /></h2>
+          <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
+        </div>
+        <p className="muted small">{t("Référence : ordre FTDNA jusqu’au Y-111 ({{n}} marqueurs). Aucun marqueur n’est obligatoire.", { n: ref ? ref.markers.filter(m => m.builtin && m.kind !== "computed").length : "…" })}</p>
+        <h3>{t("Panels personnalisés")}</h3>
+        {ref?.panels.length ? <ul className="plain small">{ref.panels.map(p => <li key={p.id}><strong><bdi>{p.name}</bdi></strong> <span className="muted" dir="ltr">({p.markers.length}) {p.markers.slice(0, 12).join(", ")}{p.markers.length > 12 ? "…" : ""}</span>{" "}
+          <button type="button" className="link-btn danger" onClick={() => confirm(t("Supprimer ce panel ?")) && run(() => api(`/api/phylo/str/panels/${p.id}`, { method: "DELETE" }))}>{t("Supprimer")}</button></li>)}</ul>
+          : <p className="muted small">{t("Aucun panel personnalisé.")}</p>}
+        <form className="form" onSubmit={addPanel}>
+          <div className="ph-m-grid">
+            <label>{t("Nom du panel")}<input value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="YSEQ Alpha" dir="auto" /></label>
+            <label>{t("Marqueurs, dans l’ordre (séparés par des virgules ou des espaces)")}<input value={list} onChange={e => setList(e.target.value)} dir="ltr" placeholder="DYS393, DYS390, DYS19…" /></label>
+          </div>
+          <div className="actions"><button className="btn btn-primary btn-sm" disabled={!name.trim() || !list.trim()}>{t("Créer le panel")}</button></div>
+        </form>
+        <h3>{t("Marqueurs ajoutés")}</h3>
+        {added.length ? <ul className="plain small">{added.map(m => <li key={m.name}><strong dir="ltr">{m.name}</strong>{m.copies > 1 && <span className="muted"> ×{m.copies}</span>}{m.aliases.length > 0 && <span className="muted" dir="ltr"> ({m.aliases.join(", ")})</span>}{" "}
+          <button type="button" className="link-btn danger" onClick={() => confirm(t("Supprimer ce marqueur ?")) && run(() => api(`/api/phylo/str/markers/${encodeURIComponent(m.name)}`, { method: "DELETE" }))}>{t("Supprimer")}</button></li>)}</ul>
+          : <p className="muted small">{t("Aucun marqueur ajouté : ils s’ajoutent pendant un import (colonne inconnue → « Nouveau marqueur… »).")}</p>}
+        {error && <p className="error small">{error}</p>}
+      </section>
+    </div>, document.body);
+}

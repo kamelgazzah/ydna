@@ -17,6 +17,7 @@ import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
 import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
+import { StrBlock } from "../components/ysnp/Str.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { StoriesOf } from "../components/library/Stories.jsx";
@@ -504,7 +505,8 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
       </ul>
 
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
-      {!shared && <Members node={node} tree={tree} canEdit={canEdit} admin={admin} onReload={onReload} />}
+      {!shared && <Members node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
+      {!shared && <StrBlock node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
       {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
     </div>
   );

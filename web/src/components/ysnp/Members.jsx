@@ -7,6 +7,7 @@ import { countryList, countryName } from "../../lib/countries.js";
 import { flagUrl } from "./Flags.jsx";
 import { HelpLink } from "../help/Help.jsx";
 import { LinkSearch } from "../library/Stories.jsx";
+import { StrGrid } from "./Str.jsx";
 
 // V0.8.6 — members attached to a branch (table phylo.sample). GENETIC DATA (GDPR art. 9): « private » by default
 // (admin and contributors of the tree), « members » / « public » need a dated consent. Editors (admin, contributors)
@@ -37,12 +38,13 @@ export function membersUnder(node, withKids) {
   return out;
 }
 
-export function Members({ node, tree, canEdit, admin, onReload }) {
+export function Members({ node, tree, slug, canEdit, admin, onReload }) {
   const { t } = useTranslation();
   const loc = locale();
   const [edit, setEdit] = useState(null);          // null | "new" | member
   const [kids, setKids] = useState(false);
-  useEffect(() => { setEdit(null); }, [node.id]);
+  const [strOf, setStrOf] = useState(null);         // V0.8.7 member whose STR grid is open
+  useEffect(() => { setEdit(null); setStrOf(null); }, [node.id]);
   const own = node.members?.length || 0;
   const all = useMemo(() => membersUnder(node, true), [node]);
   const shown = kids ? all : membersUnder(node, false);
@@ -68,6 +70,9 @@ export function Members({ node, tree, canEdit, admin, onReload }) {
               <span className="muted small ph-m-meta">{dots([placeOf(m), m.country && !placeOf(m) ? countryName(m.country, loc) : "", tribeOf(m), [m.lab, m.test].filter(Boolean).join(" ")])}
                 {m.storyId && <> · 📖 <Link to={`/library/stories/${m.storyId}`}><bdi>{m.storyTitle}</bdi></Link></>}</span>
               {canEdit && <button type="button" className="link-btn" onClick={() => setEdit(edit?.id === m.id ? null : m)}>{t("Modifier")}</button>}
+              {(canEdit || m.strCount > 0) && <button type="button" className="link-btn ph-m-str" aria-expanded={strOf === m.id} onClick={() => setStrOf(strOf === m.id ? null : m.id)}>
+                STR{m.strCount > 0 ? ` (${m.strCount})` : ""}</button>}
+              {strOf === m.id && <StrGrid member={m} canEdit={canEdit} tree={tree} slug={slug} onSaved={() => onReload(node.id)} />}
               {edit?.id === m.id && <MemberForm key={m.id} m={m} node={m.branch} tree={tree} admin={admin} onCancel={() => setEdit(null)} onDone={() => { setEdit(null); onReload(node.id); }} />}
             </li>
           ))}

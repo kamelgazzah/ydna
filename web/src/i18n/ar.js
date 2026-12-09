@@ -2070,4 +2070,17 @@ export default {
   "Donnez la liste des marqueurs du panel, dans l’ordre": "أدخل قائمة واسمات اللوحة بالترتيب",
   "Ce panel existe déjà": "هذه اللوحة موجودة مسبقًا",
   "Valeurs STR refusées : corrigez les cases en rouge": "قيم STR مرفوضة: صحّح الخانات الحمراء",
+  // V0.8.8 — Render deploys
+  "État des déploiements sur Render": "حالة عمليات النشر على Render",
+  "Masquer": "إخفاء",
+  "Comment configurer ?": "كيف يُضبط ذلك؟",
+  "Ouvrez Render (dashboard.render.com), cliquez sur votre avatar en haut à droite puis sur « Account Settings ».": "افتح Render ‏(dashboard.render.com)، وانقر على صورتك في أعلى اليمين ثم على «Account Settings».",
+  "Dans la section « API Keys », cliquez sur « Create API Key », nommez-la « SmartDNA », puis copiez la clé : Render ne l’affiche qu’une fois.": "في قسم «API Keys» انقر على «Create API Key» وسمّه «SmartDNA» ثم انسخ المفتاح: لا يعرضه Render إلا مرة واحدة.",
+  "Ouvrez le service de l’application": "افتح خدمة التطبيق",
+  "lien direct": "رابط مباشر",
+  "puis le menu « Environment ».": "ثم قائمة «Environment».",
+  "Cliquez sur « Add Environment Variable » : clé RENDER_API_KEY, valeur = la clé copiée. Enregistrez (« Save Changes ») : Render redéploie l’application en 2 à 3 minutes.": "انقر على «Add Environment Variable»: المفتاح RENDER_API_KEY والقيمة = المفتاح المنسوخ. احفظ («Save Changes»): يعيد Render نشر التطبيق خلال دقيقتين إلى ثلاث.",
+  "Rien d’autre à saisir : Render fournit lui-même RENDER_SERVICE_ID à l’application.": "لا شيء آخر لإدخاله: يوفّر Render بنفسه RENDER_SERVICE_ID للتطبيق.",
+  "Après le redéploiement, revenez ici et cliquez sur « Actualiser ».": "بعد إعادة النشر، عُد إلى هنا وانقر على «تحديث».",
+  "Cette clé donne accès à tout votre compte Render : ne la mettez que dans les variables de Render, jamais dans le code, un fichier ou un message.": "يمنح هذا المفتاح وصولًا إلى حسابك كله على Render: لا تضعه إلا في متغيرات Render، وليس في الشيفرة أو ملف أو رسالة أبدًا.",
 };

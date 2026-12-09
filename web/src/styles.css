@@ -475,6 +475,8 @@ body.no-scroll { overflow: hidden; }
 .status-line.good > span { background: #0aac23; } .status-line.warning > span { background: #d28e05; } .status-line.critical > span { background: #eb6263; }
 .sys-official { margin: .8rem 0; border-top: 1px solid var(--line); padding-top: .6rem; }
 .sys-official summary { cursor: pointer; color: var(--muted); font-size: .9rem; margin-bottom: .5rem; }
+.sys-setup ol { margin: .3rem 0 .5rem; padding-inline-start: 1.3rem; display: grid; gap: .3rem; }
+.sys-setup .warn { margin: 0; }
 .sys-tables tr.sel td { background: rgba(18,165,148,.12); }
 .sys-tables .link-btn { font-size: .9rem; padding: 0; }
 .sys-data { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }

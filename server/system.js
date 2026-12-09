@@ -93,6 +93,9 @@ async function neonFigures() {
     return { configured: true, error: e.name === "TimeoutError" ? "Neon API : délai dépassé" : "Neon API injoignable" };
   }
 }
+// V0.8.8 — page « Events » of the Render service (deploy history); RENDER_SERVICE_ID is set by Render itself
+const RENDER_SERVICE_DEFAULT = "srv-dca5duek1f9s738rck9g";
+const renderEventsUrl = () => `https://dashboard.render.com/web/${encodeURIComponent(process.env.RENDER_SERVICE_ID || RENDER_SERVICE_DEFAULT)}/events`;
 async function renderFigures() {
   const key = process.env.RENDER_API_KEY, service = process.env.RENDER_SERVICE_ID;
   if (!key || !service) return { configured: false };
@@ -132,7 +135,7 @@ system.get("/admin/system", async (_req, res) => {
       memoryMb: Math.round(mem.rss / 1048576), heapMb: Math.round(mem.heapUsed / 1048576), systemMemoryMb: Math.round(os.totalmem() / 1048576),
       onRender: Boolean(process.env.RENDER), service: process.env.RENDER_SERVICE_NAME || null,
       commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : null,
-      url: process.env.RENDER_EXTERNAL_URL || null, region: process.env.RENDER_REGION || null,
+      url: process.env.RENDER_EXTERNAL_URL || null, deploysUrl: renderEventsUrl(), region: process.env.RENDER_REGION || null,
       env: process.env.NODE_ENV || "development",
     },
     neon, render, seeds, seedsCheckedAt: lastSeedRun.at,

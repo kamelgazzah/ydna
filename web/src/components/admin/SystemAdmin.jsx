@@ -68,7 +68,9 @@ export default function SystemAdmin() {
             <dt>{t("Environnement")}</dt><dd dir="ltr">{info.app.env}</dd>
           </dl>
           <p className="muted small">{t("Offre gratuite Render : mise en veille après 15 min sans visite (réveil en 30 à 60 s), 750 h d’exécution par mois, 512 Mo de mémoire.")}</p>
-          <Official title={t("Dernier déploiement (Render)")} data={info.render} hint={t("Ajouter RENDER_API_KEY dans les variables de Render pour l’afficher.")}>
+          {info.app.deploysUrl && <p className="small"><a className="link" href={info.app.deploysUrl} target="_blank" rel="noopener noreferrer">{t("État des déploiements sur Render")} ↗</a></p>}
+          <Official title={t("Dernier déploiement (Render)")} data={info.render} hint={t("Ajouter RENDER_API_KEY dans les variables de Render pour l’afficher.")}
+            setup={<RenderSetup url={info.app.deploysUrl} />}>
             {r => (<>
               <dt>{t("État")}</dt><dd>{r.status === "live" ? "✓ " + t("en ligne") : r.status}</dd>
               <dt>{t("Date")}</dt><dd>{fmtDate(r.finishedAt || r.createdAt)}</dd>
@@ -127,12 +129,16 @@ export default function SystemAdmin() {
   );
 }
 
-function Official({ title, data, hint, children }) {
+function Official({ title, data, hint, setup, children }) {
   const { t } = useTranslation();
+  const [how, setHow] = useState(false);
   return (
     <details className="sys-official">
       <summary>{title}</summary>
-      {!data?.configured ? <p className="muted small">{t("Non configuré.")} {hint}</p>
+      {!data?.configured ? <>
+          <p className="muted small">{t("Non configuré.")} {hint}{setup && <> <button type="button" className="link-btn" aria-expanded={how} onClick={() => setHow(!how)}>{how ? t("Masquer") : t("Comment configurer ?")}</button></>}</p>
+          {how && setup}
+        </>
         : data.error ? <p className="error small">{data.error}</p>
           : <dl className="kv">{children(data)}</dl>}
     </details>
@@ -183,6 +189,24 @@ function TableData({ id, onClose }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// V0.8.8 — step by step: show the last Render deploy here (RENDER_API_KEY; RENDER_SERVICE_ID is given by Render)
+function RenderSetup({ url }) {
+  const { t } = useTranslation();
+  return (
+    <div className="sys-setup small">
+      <ol>
+        <li>{t("Ouvrez Render (dashboard.render.com), cliquez sur votre avatar en haut à droite puis sur « Account Settings ».")}</li>
+        <li>{t("Dans la section « API Keys », cliquez sur « Create API Key », nommez-la « SmartDNA », puis copiez la clé : Render ne l’affiche qu’une fois.")}</li>
+        <li>{t("Ouvrez le service de l’application")} {url && <a className="link" href={url.replace(/\/events$/, "/env")} target="_blank" rel="noopener noreferrer">({t("lien direct")} ↗)</a>} {t("puis le menu « Environment ».")}</li>
+        <li>{t("Cliquez sur « Add Environment Variable » : clé RENDER_API_KEY, valeur = la clé copiée. Enregistrez (« Save Changes ») : Render redéploie l’application en 2 à 3 minutes.")}</li>
+        <li>{t("Rien d’autre à saisir : Render fournit lui-même RENDER_SERVICE_ID à l’application.")}</li>
+        <li>{t("Après le redéploiement, revenez ici et cliquez sur « Actualiser ».")}</li>
+      </ol>
+      <p className="warn">🔒 {t("Cette clé donne accès à tout votre compte Render : ne la mettez que dans les variables de Render, jamais dans le code, un fichier ou un message.")}</p>
     </div>
   );
 }

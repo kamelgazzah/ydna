@@ -2070,4 +2070,17 @@ export default {
   "Donnez la liste des marqueurs du panel, dans l’ordre": "Give the list of the markers of the panel, in order",
   "Ce panel existe déjà": "This panel already exists",
   "Valeurs STR refusées : corrigez les cases en rouge": "STR values refused: correct the boxes in red",
+  // V0.8.8 — Render deploys
+  "État des déploiements sur Render": "Deploy status on Render",
+  "Masquer": "Hide",
+  "Comment configurer ?": "How to set it up?",
+  "Ouvrez Render (dashboard.render.com), cliquez sur votre avatar en haut à droite puis sur « Account Settings ».": "Open Render (dashboard.render.com), click your avatar at the top right, then “Account Settings”.",
+  "Dans la section « API Keys », cliquez sur « Create API Key », nommez-la « SmartDNA », puis copiez la clé : Render ne l’affiche qu’une fois.": "In the “API Keys” section, click “Create API Key”, name it “SmartDNA”, then copy the key: Render shows it only once.",
+  "Ouvrez le service de l’application": "Open the service of the app",
+  "lien direct": "direct link",
+  "puis le menu « Environment ».": "then the “Environment” menu.",
+  "Cliquez sur « Add Environment Variable » : clé RENDER_API_KEY, valeur = la clé copiée. Enregistrez (« Save Changes ») : Render redéploie l’application en 2 à 3 minutes.": "Click “Add Environment Variable”: key RENDER_API_KEY, value = the copied key. Save (“Save Changes”): Render redeploys the app in 2 to 3 minutes.",
+  "Rien d’autre à saisir : Render fournit lui-même RENDER_SERVICE_ID à l’application.": "Nothing else to type: Render itself gives RENDER_SERVICE_ID to the app.",
+  "Après le redéploiement, revenez ici et cliquez sur « Actualiser ».": "After the redeploy, come back here and click “Refresh”.",
+  "Cette clé donne accès à tout votre compte Render : ne la mettez que dans les variables de Render, jamais dans le code, un fichier ou un message.": "This key gives access to your whole Render account: only put it in the Render variables, never in the code, a file or a message.",
 };

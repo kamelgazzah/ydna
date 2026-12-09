@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.8] — 2026-12-09
+
+### Ajouté
+- **Administration → Base de données et application** : lien **État des déploiements sur Render** (page « Events » du service, construite avec `RENDER_SERVICE_ID` que Render fournit à l’application) ; à côté de « Non configuré » du dernier déploiement Render, **Comment configurer ?** déroule les étapes pour créer la clé `RENDER_API_KEY` et l’ajouter aux variables du service (avec un lien direct vers « Environment »).
+
+### Modifié
+- Feuille de route : la carte passe en V0.8.9, la correspondance STR en V0.8.10, la prédiction de branche en V0.8.11, les Contributions en V0.8.12.
+
 ## [0.8.7] — 2026-12-09
 
 ### Ajouté

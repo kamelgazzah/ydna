@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.6] — 2026-12-09
+
+### Ajouté
+- **Membres rattachés aux branches Y-SNP (V0.8.6)** — section **Membres** de la fiche d’une branche : nom en lettres latines et en arabe, ou personne de l’arbre généalogique (administrateur) ; **code du kit** (unique dans l’arbre) ; pays, région, **ville ou village** et **tribu** choisis dans la Bibliothèque (ou écrits) ; **point exact** réservé à l’administrateur (les autres voient la ville) ; **niveau de preuve** (déclaré, SNP testé, prédit par les STR), laboratoire, test, source, récit lié, notes. Les **contributeurs** de l’arbre rattachent et modifient aussi les membres ; seul l’administrateur relie une personne de l’arbre généalogique. Déplacer un membre vers une autre branche ; **Historique** (le journal ne garde que l’identifiant). Les membres des sous-branches s’affichent sur demande ; la liste des sous-branches indique 👤 leur nombre.
+- **Visibilité** : privé (administrateur et contributeurs, par défaut), membres de l’arbre (sans kit, notes, source ni consentement), public agrégé (pour la future carte) ; toute visibilité autre que « privé » exige la **date du consentement**. Un lien partagé ne montre jamais de membre.
+- Aide (3 langues) : rubrique « Phylogénie Y-SNP — membres rattachés aux branches ».
+
+### Modifié
+- **Plus de verrou en production** pour les personnes rattachées aux branches (`PHYLO_SAMPLES` supprimé), à la demande de l’administrateur. Routes `POST /api/phylo/nodes/:id/members`, `PATCH`/`DELETE /api/phylo/members/:id`, `GET /api/phylo/members/:id/history` (anciennes routes `/api/admin/phylo/…/samples` retirées).
+- Feuille de route : V0.8.7 devient STR (saisie, import souple, tableau des valeurs), la carte passe en V0.8.8 et la correspondance STR en V0.8.9.
+
 ## [0.8.5] — 2026-12-09
 
 ### Ajouté

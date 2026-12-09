@@ -32,4 +32,4 @@ Sur la fiche de la branche (page de l’arbre) : **Supprimer**, seulement sans s
 En bas de l’onglet : choisissez l’arbre et tapez **exactement** le nom de sa racine (ex. J-SK1382) pour activer **Supprimer définitivement cet arbre**. Branches, SNP, notes, ajouts manuels et accès sont effacés ; l’historique est gardé et l’arbre peut être réimporté. Faites d’abord un export de la base.
 
 ## Personnes rattachées aux branches
-Rattacher des personnes à une branche revient à enregistrer des **données génétiques** (RGPD art. 9) : la fonction est **verrouillée** en production jusqu’à la mise en conformité (V0.11).
+Rattacher des personnes à une branche revient à enregistrer des **données génétiques** (RGPD art. 9) : un membre est privé par défaut et ne devient visible qu’avec la date de son consentement (voir l’aide « membres rattachés aux branches »).

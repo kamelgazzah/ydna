@@ -15,7 +15,8 @@ import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
-import { NodeAdminActions, SnpAdd, removeSnp, Samples } from "../components/ysnp/NodeAdmin.jsx";
+import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
+import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { StoriesOf } from "../components/library/Stories.jsx";
@@ -422,7 +423,7 @@ function PhyloTreePage({ slug, shared = null }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload} samplesEnabled={data.samplesEnabled && !shared}
+          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
@@ -449,7 +450,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload, samplesEnabled }) {
+function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload }) {
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
@@ -492,7 +493,7 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
 
       {node.children.length > 0 && <>
         <h3>{t("Sous-branches")} <small className="muted">{node.children.length}</small></h3>
-        <ul className="ph-kids">{node.children.map(c => <li key={c.id}><button className={c.paragroup ? "link-btn muted" : "link-btn"} onClick={() => focus(c.id)}><bdi dir="ltr">{c.name}</bdi></button></li>)}</ul>
+        <ul className="ph-kids">{node.children.map(c => <li key={c.id}><button className={c.paragroup ? "link-btn muted" : "link-btn"} onClick={() => focus(c.id)}><bdi dir="ltr">{c.name}</bdi></button>{(() => { const k = membersUnder(c, true).length; return k > 0 ? <span className="muted small" title={t("Membres rattachés (sous-branches comprises)")}> · 👤 {k}</span> : null; })()}</li>)}</ul>
       </>}
 
       <h3>{t("Sources")}</h3>
@@ -503,7 +504,7 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
       </ul>
 
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
-      {admin && <Samples node={node} enabled={samplesEnabled} onReload={onReload} />}
+      {!shared && <Members node={node} tree={tree} canEdit={canEdit} admin={admin} onReload={onReload} />}
       {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
     </div>
   );

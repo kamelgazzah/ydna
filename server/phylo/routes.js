@@ -6,6 +6,8 @@ import { diffUpdate, applyUpdate } from "./updater.js";
 import { config } from "../config.js";
 import { YFULL_RAW, YFULL_REPO, extractSubtree } from "./yfull-extract.js";
 import { journal, phyloSpec } from "../changelog.js";
+import { Bad, log, tx, getNode, mayEdit } from "./common.js";
+import { membersOf } from "./members.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -58,7 +60,7 @@ phylo.get("/phylo/trees/:slug/log", async (req, res) => {
 
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
 export async function phyloPayload(tree, user) {
-  const admin = Boolean(user) && isAdmin(user), samples = admin && config.phyloSamples;
+  const admin = Boolean(user) && isAdmin(user);
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
            n.manual, n.manual_parent AS "manualParent", n.split, n.inserted,
@@ -70,24 +72,15 @@ export async function phyloPayload(tree, user) {
            coalesce((SELECT json_agg(json_build_object('code', c.country, 'source', c.source) ORDER BY c.added_at, c.country)
                        FROM phylo.node_country c WHERE c.node_id = n.id), '[]') AS countries
       FROM phylo.node n WHERE n.tree_id = $1 ORDER BY n.id`, [tree.id]);
-  if (samples) {
-    // V0.6.9 — persons attached to branches: admin only, and only where the lock allows it (never in production before V0.11)
-    const byNode = new Map();
-    for (const s of (await pool.query(`${SAMPLE_SELECT} WHERE s.tree_id = $1 ORDER BY s.id`, [tree.id])).rows) {
-      if (!byNode.has(s.nodeId)) byNode.set(s.nodeId, []);
-      byNode.get(s.nodeId).push(s);
-    }
-    for (const n of r.rows) n.samples = byNode.get(n.id) || [];
+  // V0.8.6 members attached to the branches (what this user may see; none on a public shared link)
+  if (user) {
+    const by = await membersOf(tree.id, user, tree.role);
+    for (const n of r.rows) n.members = by.get(n.id) || [];
   }
   // V0.6.10: canEdit = admin or contributor of this tree (reader: read only)
-  return { tree, admin, canEdit: Boolean(user) && (admin || tree.role === "contributor"), nodes: r.rows, ...(admin ? { samplesEnabled: config.phyloSamples } : {}) };
+  return { tree, admin, canEdit: Boolean(user) && (admin || tree.role === "contributor"), nodes: r.rows };
 }
 
-const SAMPLE_SELECT = `
-  SELECT s.id, s.node_id AS "nodeId", s.person_id AS "personId", s.label, s.country, s.region, s.place, s.tribe, s.source, s.notes,
-         p.first_name_ar AS "personAr", p.first_name_lat AS "personLat", f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat",
-         p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat"
-    FROM phylo.sample s LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id`;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Admin: import, member access, notes
@@ -127,7 +120,7 @@ phyloAdmin.get("/admin/phylo/overview", async (_req, res) => {
              b.stats->>'nodes' AS nodes, b.stats->>'kind' AS kind, b.stats->>'scope' AS scope, b.stats->'applied' AS applied
         FROM phylo.import_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id ORDER BY b.created_at DESC LIMIT 10`),
   ]);
-  res.json({ trees: trees.rows, grants: grants.rows, batches: batches.rows, samplesEnabled: config.phyloSamples });
+  res.json({ trees: trees.rows, grants: grants.rows, batches: batches.rows });
 });
 
 phyloAdmin.post("/admin/phylo/access", async (req, res) => {
@@ -188,7 +181,6 @@ const SNP_RE = /^[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}$/u;
 const AGES = ["formed", "formedLow", "formedHigh", "tmrca", "tmrcaLow", "tmrcaHigh"];
 const AGE_COL = { formed: "formed", formedLow: "formed_low", formedHigh: "formed_high", tmrca: "tmrca", tmrcaLow: "tmrca_low", tmrcaHigh: "tmrca_high" };
 
-class Bad extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
 
 /** "Y13969/FGC30642, Y14000" → [{ name: "Y13969", aliases: ["FGC30642"] }, { name: "Y14000", aliases: [] }] */
 function parseSnps(text) {
@@ -223,37 +215,9 @@ const cleanName = v => {
   return name;
 };
 
-const log = (db, treeId, nodeId, action, changes, email) =>
-  db.query(`INSERT INTO phylo.change_log (tree_id, node_id, action, changes, user_email) VALUES ($1, $2, $3, $4, $5)`,
-           [treeId, nodeId, action, changes, email]);
 
-/** Runs fn in a transaction; Bad errors become JSON answers */
-const tx = fn => async (req, res) => {
-  const db = await pool.connect();
-  try {
-    await db.query("BEGIN");
-    const out = await fn(db, req, res);
-    await db.query("COMMIT");
-    if (!res.headersSent) res.json(out);
-  } catch (e) {
-    await db.query("ROLLBACK").catch(() => {});
-    if (!(e instanceof Bad)) throw e;
-    res.status(e.status).json({ error: e.message, ...(e.extra || {}) });
-  } finally { db.release(); }
-};
 
-async function getNode(db, id) {
-  const n = (await db.query(`SELECT * FROM phylo.node WHERE id = $1 FOR UPDATE`, [Number(id) || 0])).rows[0];
-  if (!n) throw new Bad(404, "Branche introuvable");
-  return n;
-}
 
-/** V0.6.10: the admin, or a contributor of this tree */
-async function mayEdit(db, user, treeId) {
-  if (isAdmin(user)) return;
-  const r = await db.query(`SELECT 1 FROM phylo.member_access WHERE user_id = $1 AND tree_id = $2 AND role = 'contributor'`, [user.id, treeId]);
-  if (!r.rowCount) throw new Bad(403, "Vous n’êtes pas contributeur de cet arbre");
-}
 
 /** SNP names already used in the tree (a SNP belongs to one branch only) */
 async function snpClash(db, treeId, snps) {
@@ -789,60 +753,6 @@ phylo.get("/phylo/nodes/:id/history", tx(async (db, req) => {
   const r = await db.query(`SELECT id, action, changes, user_email AS "user", at FROM phylo.change_log WHERE node_id = $1 ORDER BY at DESC, id DESC LIMIT 100`,
                              [n.id]);
   return { history: r.rows };
-}));
-
-// ---------------------------------------------------------------------------------------------------------------
-// Persons attached to a branch ("samples"). GENETIC DATA (GDPR art. 9): locked unless config.phyloSamples
-// (PHYLO_SAMPLES=on on a server that is neither in production nor on Render). Fictitious persons only until V0.11.
-// The change log keeps only the sample id, never its content.
-// ---------------------------------------------------------------------------------------------------------------
-const LOCKED = "Fonction verrouillée jusqu’à la conformité (V0.11)";
-const samplesLock = (_req, res, next) => (config.phyloSamples ? next() : res.status(403).json({ error: LOCKED, locked: true }));
-phyloAdmin.use("/admin/phylo/samples", samplesLock);
-phyloAdmin.use("/admin/phylo/nodes/:id/samples", samplesLock);
-
-const SAMPLE_FIELDS = ["label", "country", "region", "place", "tribe", "source", "notes"];
-async function sampleBody(db, b) {
-  const v = {};
-  for (const k of SAMPLE_FIELDS) v[k] = String(b?.[k] ?? "").trim().slice(0, k === "notes" ? 2000 : 120) || null;
-  v.person_id = b?.personId ? Number(b.personId) || 0 : null;
-  if (v.person_id && !(await db.query(`SELECT 1 FROM tree.person WHERE id = $1`, [v.person_id])).rowCount) throw new Bad(400, "Personne introuvable");
-  if (!v.person_id && !v.label) throw new Bad(400, "Choisir une personne de l’arbre ou écrire un nom");
-  return v;
-}
-
-phyloAdmin.post("/admin/phylo/nodes/:id/samples", tx(async (db, req, res) => {
-  const n = await getNode(db, req.params.id), v = await sampleBody(db, req.body);
-  const cols = ["person_id", ...SAMPLE_FIELDS];
-  const s = (await db.query(`INSERT INTO phylo.sample (tree_id, node_id, ${cols.join(", ")}, created_by, updated_by)
-                             VALUES ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(", ")}, $${cols.length + 3}, $${cols.length + 3}) RETURNING id`,
-                            [n.tree_id, n.id, ...cols.map(c => v[c]), req.user.email])).rows[0];
-  await log(db, n.tree_id, n.id, "sample-add", { sampleId: s.id }, req.user.email);
-  res.status(201);
-  return { ok: true, id: s.id };
-}));
-
-phyloAdmin.patch("/admin/phylo/samples/:id", tx(async (db, req) => {
-  const old = (await db.query(`SELECT * FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
-  if (!old) throw new Bad(404, "Personne rattachée introuvable");
-  const v = await sampleBody(db, req.body), cols = ["person_id", ...SAMPLE_FIELDS];
-  let nodeId = old.node_id;
-  if (req.body?.nodeId && Number(req.body.nodeId) !== old.node_id) {
-    const n = await getNode(db, req.body.nodeId);
-    if (n.tree_id !== old.tree_id) throw new Bad(400, "Branche introuvable dans cet arbre");
-    nodeId = n.id;
-  }
-  await db.query(`UPDATE phylo.sample SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")}, node_id = $${cols.length + 2},
-                         updated_at = now(), updated_by = $${cols.length + 3} WHERE id = $1`, [old.id, ...cols.map(c => v[c]), nodeId, req.user.email]);
-  await log(db, old.tree_id, nodeId, "sample-edit", { sampleId: old.id, ...(nodeId !== old.node_id ? { fromNode: old.node_id } : {}) }, req.user.email);
-  return { ok: true };
-}));
-
-phyloAdmin.delete("/admin/phylo/samples/:id", tx(async (db, req) => {
-  const s = (await db.query(`DELETE FROM phylo.sample WHERE id = $1 RETURNING id, tree_id, node_id`, [Number(req.params.id) || 0])).rows[0];
-  if (!s) throw new Bad(404, "Personne rattachée introuvable");
-  await log(db, s.tree_id, s.node_id, "sample-remove", { sampleId: s.id }, req.user.email);
-  return { ok: true };
 }));
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -53,7 +53,6 @@ export default function PhyloAdmin() {
       </div>
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
-      {ov && !ov.samplesEnabled && <p className="muted small">🔒 {t("Personnes rattachées aux branches : fonction verrouillée jusqu’à la conformité (V0.11).")}</p>}
       {ov?.batches?.length > 0 && (
         <div className="card">
           <h2>{t("Derniers imports")}</h2>

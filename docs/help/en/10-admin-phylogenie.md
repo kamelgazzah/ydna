@@ -32,4 +32,4 @@ On the branch card (tree page): **Delete**, only without sub-branches or attache
 At the bottom of the tab: choose the tree and type **exactly** the name of its root (e.g. J-SK1382) to enable **Delete this tree permanently**. Branches, SNPs, notes, manual additions and access are erased; the history is kept and the tree can be imported again. Export the database first.
 
 ## Persons attached to branches
-Attaching persons to a branch means recording **genetic data** (GDPR art. 9): the feature is **locked** in production until compliance (V0.11).
+Attaching persons to a branch means recording **genetic data** (GDPR art. 9): a member is private by default and becomes visible only with the date of his consent (see the help « members attached to branches »).

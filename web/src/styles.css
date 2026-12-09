@@ -1540,3 +1540,20 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .ar-public label.check { display: flex; gap: .4rem; align-items: flex-start; }
 .st-public { margin: .8rem 0 0; }
 .st-public .check { display: inline-flex; gap: .4rem; align-items: center; }
+
+/* V0.8.6 — members attached to a Y-SNP branch */
+.ph-members { margin-top: .6rem; }
+.ph-members-list li { margin: .45rem 0; padding: .4rem .55rem; border-radius: 10px; background: rgba(255, 255, 255, .03); overflow-wrap: anywhere; }
+.ph-members-list li.on { outline: 1px solid var(--line); }
+.ph-m-name { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.ph-m-meta { display: block; }
+.ph-ev { font-size: .72rem; padding: .02rem .45rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.ph-ev.ev-snp { color: var(--teal, #5eead4); border-color: rgba(94, 234, 212, .45); }
+.ph-ev.ev-str { color: var(--gold); border-color: rgba(243, 208, 138, .5); }
+.ph-m-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
+.ph-m-grid > label, .ph-m-pick { display: grid; gap: .2rem; min-width: 0; }
+.ph-m-grid input, .ph-m-grid select, .ph-m-pick input { min-width: 0; width: 100%; box-sizing: border-box; }
+.ph-m-vis { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .7rem; display: grid; gap: .3rem; min-width: 0; }
+.ph-m-vis .check { display: flex; gap: .4rem; align-items: center; }
+.ph-m-hist { margin: .3rem 0 0; }
+@media (max-width: 640px) { .ph-m-grid { grid-template-columns: minmax(0, 1fr); } }

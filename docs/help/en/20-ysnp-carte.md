@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — map of the members and stories
 audience: member
 page: ysnp
 order: 25
-keywords: map | geography | location | where | town | village | place | point | coordinates | openstreetmap | osm | maplibre | zoom | group | cluster | colour | legend | sub-branches | story | stories | period | tribe | country | list of places | exact point | share | sharing | link | public | private | public link | title | haplogroup | create an account
-questions: How do I see the members of a branch on a map? | What do the colours of the map mean? | Why is a member not on the map? | Who sees the exact point of a member? | How do I show the places of the stories on the map? | How do I share a map? | How do I make a map public? | What does a visitor see on a public map?
+keywords: map | geography | location | where | town | village | place | point | coordinates | openstreetmap | osm | maplibre | zoom | group | cluster | colour | legend | sub-branches | story | stories | period | tribe | country | list of places | exact point | share | sharing | link | public | private | public link | title | haplogroup | create an account | map menu | map page | add a person | add here | click on the map | place | move | without a position | nearby town
+questions: How do I see the members of a branch on a map? | What do the colours of the map mean? | Why is a member not on the map? | Who sees the exact point of a member? | How do I show the places of the stories on the map? | How do I share a map? | How do I make a map public? | What does a visitor see on a public map? | How do I add a person by clicking on the map? | How do I place a member without a position? | How do I show the map of a haplogroup?
 ---
 
 ## The Map view
@@ -21,3 +21,11 @@ A reader sees only the members shared with the members of the tree. The map reme
 
 ## Sharing a map (private or public)
 In the Map view, **Share** creates a link that opens the map exactly as it is shown: branch, filters, zoom and position. The proposed title is the haplogroup (« J-L192 — map of the members ») and can be changed. A **private** link opens only with an account allowed to see the tree: everyone sees the members they may see. Only the administrator can make a link **public**: it then opens without an account and shows only the members whose visibility is « Public » (consent given), **counted by town and branch, without name, kit, exact point or STR**, and the stories open to visitors without an account. The bar of the link shows the **SmartDNA by Kamel El Gazzah** logo, the title and the creation date; the visitor can change the language (FR, EN, ع), suggest a change and **create an account** to ask to join the application. Links are managed like the others (Share, Administration → Shares).
+
+## The Map page: choosing a haplogroup and adding persons
+The **Map** link of the header (and of the menu of your badge) opens the map on a full page:
+1. Type the **haplogroup** in the search (branch or SNP name, e.g. J-L192 or FGC30642) and choose it. **Include the sub-branches** (ticked by default) adds their members; ↑ goes up to the parent branch, ⤒ back to the root. The haplogroup is kept in the address of the page.
+2. The map shows the persons who have a position; **Members without a position** lists the others.
+3. Administrator and contributors: **＋ Add a person here**, then click on the map where the person lives. The application proposes the **towns or villages of the Library within 10 km**, the nearest first. Fill in the short form (first name, family name, Arabic name, kit, tribe); the **branch** is the one shown, or leave it empty for « to classify ». The person is created **private**; complete their card (consent, visibility, STR) from the branch.
+4. **Place on the map** (list of members without a position) or **Change place** (card of a place): click on the map, choose the town proposed, then **Place here**.
+Only the administrator can keep the **exact point** clicked (visible to the administrator only); with no known town within 10 km, a contributor must first have the town added to the Library (GeoNames import of the country). **Share** makes a link to this map (see above).

@@ -1626,6 +1626,16 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .shared-brand b { color: var(--teal-2); }
 .shared-brand small { color: var(--muted); font-size: .75rem; }
 @media (max-width: 700px) { .shared-bar-title .shared-date { display: inline; } }
+/* V0.8.12: « Carte » page, adding / placing a person on the map */
+.map-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: .6rem; margin-bottom: .6rem; }
+.map-head h1 { margin: 0; }
+.map-pickbar { gap: .6rem; }
+.map-trees { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ph-map-bar .ph-map-add { margin-inline-start: auto; }
+.ph-map-hint { background: rgba(212, 175, 55, .12); border: 1px solid var(--gold); border-radius: 8px; padding: .35rem .6rem; color: var(--text); }
+.ph-map-spot .ph-m-grid { margin-top: .4rem; }
+.ph-map-spot label { font-size: .82rem; }
+.ph-map-noplace { margin-top: .4rem; }
 .share-note { background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
 .cls-btn .ph-badge { margin: 0; }
 @media (max-width: 700px) { .cls-btn .btn-label { display: none; } .tree-toolbar .actions { flex-wrap: wrap; } }

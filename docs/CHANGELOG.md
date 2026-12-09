@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.12] — 2026-12-09
+
+### Ajouté
+- **Menu « Carte » (V0.8.12)** — lien **Carte** dans l’en-tête et le menu du badge (comptes ayant accès à un arbre Y-SNP) : page `/map` (choix de l’arbre s’il y en a plusieurs) puis `/map/<arbre>?branche=<haplogroupe>`. Recherche de l’haplogroupe par nom de branche ou de SNP, **Inclure les sous-branches**, branche parente, racine, haplogroupe gardé dans l’adresse, **Partager** (ouvre la vue Carte de la page Y-SNP sur cette branche), lien vers l’arbre. **Membres sans position** listés sous la carte.
+- **Ajouter une personne en cliquant sur la carte** (administrateur et contributeurs, aussi dans la vue Carte de la page Y-SNP) : les villes et villages de la Bibliothèque à moins de 10 km sont proposés, le plus proche en premier ; fiche courte (prénom, nom de famille, nom arabe, kit, tribu, branche affichée ou « à classer ») ; membre créé **privé**. **Placer sur la carte** un membre sans position, **Changer de lieu** depuis la fiche d’un lieu. Seul l’administrateur garde le point exact cliqué ; sans ville proche, un contributeur ne peut pas ajouter.
+- Routes `GET /api/library/places-near?lat=&lng=&km=` (lieux les plus proches, distance en km) et `POST /api/phylo/trees/:slug/members` (membre sur une branche ou « à classer »).
+- Aide (3 langues) : section « La page Carte : choisir un haplogroupe et ajouter des personnes ».
+
 ## [0.8.11] — 2026-12-09
 
 ### Ajouté

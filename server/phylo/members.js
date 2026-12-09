@@ -196,6 +196,22 @@ members.post("/phylo/nodes/:id/members", tx(async (db, req, res) => {
   return { ok: true, id };
 }));
 
+/** V0.8.12 POST /api/phylo/trees/:slug/members { nodeId?, … } — a member added from the map: on a branch, or « à classer » */
+members.post("/phylo/trees/:slug/members", tx(async (db, req, res) => {
+  const t = (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [String(req.params.slug)])).rows[0];
+  if (!t) throw new Bad(404, "Arbre introuvable");
+  await mayEdit(db, req.user, t.id);
+  let node = { tree_id: t.id, id: null };
+  if (req.body?.nodeId) {
+    const n = await getNode(db, req.body.nodeId);
+    if (n.tree_id !== t.id) throw new Bad(400, "Branche introuvable dans cet arbre");
+    node = n;
+  }
+  const id = await insertMember(db, node, req.body || {}, req.user, node.id ? { assign_source: "manual" } : {});
+  res.status(201);
+  return { ok: true, id };
+}));
+
 async function loadMember(db, id, user) {
   const old = (await db.query(`SELECT * FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(id) || 0])).rows[0];
   if (!old) throw new Bad(404, "Membre introuvable");

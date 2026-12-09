@@ -28,7 +28,9 @@ const tribeOf = m => m.tribeLat || m.tribeAr || m.tribe || "";
 // V0.8.11 — pub: the data of a PUBLIC shared map ({ places: [{ nodeId, name, lat, lng, n }], stories }): members are only
 // counts by branch and town (visibility « public »), no name. The display (filters, zoom, position) is remembered under
 // ysnp.map.<slug>, so a shared link opens the map exactly as it was shared.
-export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null }) {
+// V0.8.12 — editors (canEdit) add a person by clicking a place of the map, or place a member already there: the nearest
+// towns of the Library are proposed; only the administrator may keep the exact point clicked. withKids=false: the branch alone.
+export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null, canEdit = false, onReload, withKids = true }) {
   const { t, i18n } = useTranslation();
   const loc = locale();
   const KEY = `ysnp.map.${slug}`;
@@ -45,6 +47,11 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
   const [from, setFrom] = useState(saved.from || "");
   const [to, setTo] = useState(saved.to || "");
   const [picked, setPicked] = useState(null);
+  const [mode, setMode] = useState(null);           // { kind: "add" } | { kind: "place", member }
+  const [spot, setSpot] = useState(null);           // { lat, lng, near }
+  const [msg, setMsg] = useState("");
+  const modeRef = useRef(null), spotMarker = useRef(null);
+  modeRef.current = mode;
   const cam = useRef(saved.center ? { center: saved.center, zoom: saved.zoom } : null);
   const focus = sel != null && tree.byId.has(sel) ? tree.byId.get(sel) : tree.root;
   const keepCam = useRef(cam.current ? focus.id : null);   // the remembered position wins until another branch is chosen
@@ -58,7 +65,7 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
     api(`/api/phylo/trees/${encodeURIComponent(slug)}/map-stories`).then(d => setStories(d.stories)).catch(() => {});
   }, [slug, pub]);
 
-  const ids = useMemo(() => { const s = new Set(); const st = [focus]; while (st.length) { const n = st.pop(); s.add(n.id); st.push(...n.children); } return s; }, [focus]);
+  const ids = useMemo(() => { const s = new Set(); const st = [focus]; while (st.length) { const n = st.pop(); s.add(n.id); if (withKids) st.push(...n.children); } return s; }, [focus, withKids]);
   const groupOf = b => { let g = b; while (g.id !== focus.id && g.parentId !== focus.id) g = tree.byId.get(g.parentId) || focus; return g; };
   // members of the branch, their group (sub-branch of the focus they belong to) and their point; public: counts per town
   const all = useMemo(() => (pub
@@ -66,7 +73,7 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
       const b = tree.byId.get(x.nodeId);
       return { id: `${x.nodeId}-${x.placeId}`, agg: true, count: x.n, branch: b, group: groupOf(b), pt: [x.lng, x.lat], country: x.country, placeName: x.name, placeNameAr: x.nameAr };
     })
-    : membersUnder(focus, true).map(m => {
+    : membersUnder(focus, withKids).map(m => {
       const exact = admin && m.lat != null && m.lng != null;
       const pt = exact ? [m.lng, m.lat] : m.cityLng != null && m.cityLat != null ? [m.cityLng, m.cityLat] : null;
       return { ...m, group: groupOf(m.branch), pt, exact };
@@ -112,6 +119,7 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
       map.touchZoomRotate.disableRotation();
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
       mapRef.current = { map, maplibregl };
+      box.current.__map = map;   // read by the UI tests (click at a given place)
       map.on("load", () => {
         map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 42, clusterMaxZoom: 11,
           clusterProperties: { n: ["+", ["get", "n"]], s: ["+", ["get", "s"]] } });
@@ -124,9 +132,11 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
         map.addLayer({ id: "members", type: "circle", source: "places", filter: ["all", ["!", ["has", "point_count"]], [">", ["get", "n"], 0]],
           paint: { "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2,
                    "circle-radius": ["+", 6, ["min", 8, ["get", "n"]]] } });
-        const pick = e => { const f = e.features?.[0]; if (f) setPicked(f.properties.key); };
+        const pick = e => { if (modeRef.current) return; const f = e.features?.[0]; if (f) setPicked(f.properties.key); };
+        map.on("click", e => { if (modeRef.current) onSpotRef.current?.(e.lngLat.lat, e.lngLat.lng); });
         for (const l of ["members", "stories"]) { map.on("click", l, pick); map.on("mouseenter", l, () => { map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", l, () => { map.getCanvas().style.cursor = ""; }); }
         map.on("click", "clusters", async e => {
+          if (modeRef.current) return;
           const f = e.features[0];
           const z = await map.getSource("places").getClusterExpansionZoom(f.properties.cluster_id);
           map.easeTo({ center: f.geometry.coordinates, zoom: z + .2 });
@@ -151,6 +161,19 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
     }).catch(e => setError(e.message));
     return () => { live = false; for (const l of labels.current) l.remove(); labels.current = []; map?.remove(); mapRef.current = null; };
   }, []);
+
+  // V0.8.12 a point clicked while adding or placing: the nearest towns of the Library
+  const onSpotRef = useRef(null);
+  onSpotRef.current = (lat, lng) => {
+    setSpot({ lat, lng, near: null }); setPicked(null); setMsg("");
+    const mm = mapRef.current;
+    if (mm) { spotMarker.current?.remove(); spotMarker.current = new mm.maplibregl.Marker({ color: "#d4af37" }).setLngLat([lng, lat]).addTo(mm.map); }
+    api(`/api/library/places-near?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&km=10&limit=6`).then(r => setSpot(x => (x && x.lat === lat ? { ...x, near: r.items } : x)))
+      .catch(e => setSpot(x => (x ? { ...x, near: [], error: e.message } : x)));
+  };
+  const stop = () => { setMode(null); setSpot(null); spotMarker.current?.remove(); spotMarker.current = null; };
+  useEffect(() => { const c = mapRef.current?.map.getCanvas(); if (c) c.style.cursor = mode ? "crosshair" : ""; }, [mode, ready]);
+  useEffect(() => () => spotMarker.current?.remove(), []);
 
   // data → map, and zoom on what is shown when the branch changes
   const fitted = useRef(null);
@@ -187,7 +210,12 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
         <strong><bdi dir="ltr">{focus.name}</bdi></strong>
         <span className="muted small">{t(pub ? "{{n}} membre(s) visibles (public, regroupés par ville)" : "{{n}} membre(s) visibles", { n: sum(all) })}{noPlace > 0 && ` · ${t("{{n}} sans lieu", { n: noPlace })}`}</span>
         <HelpLink topic="ysnp-carte" section={0} />
+        {canEdit && !pub && (mode
+          ? <button type="button" className="btn btn-ghost btn-sm" onClick={stop}>✕ {t("Annuler")}</button>
+          : <button type="button" className="btn btn-primary btn-sm ph-map-add" onClick={() => { setMode({ kind: "add" }); setPicked(null); setMsg(""); }}>＋ {t("Ajouter une personne ici")}</button>)}
       </div>
+      {mode && !spot && <p className="ph-map-hint small">🎯 {mode.kind === "add" ? t("Cliquez sur la carte à l’endroit où vit la personne.") : t("Cliquez sur la carte à l’endroit où placer {{name}}.", { name: memberName(mode.member) })}</p>}
+      {msg && <p className="ok small">{msg}</p>}
       <div className="jr-filters ph-map-filters">
         <label className="check small"><input type="checkbox" checked={showMembers} onChange={e => setShowMembers(e.target.checked)} /> {t("Membres")}</label>
         <label className="check small"><input type="checkbox" checked={showStories} onChange={e => setShowStories(e.target.checked)} /> {t("Récits")}</label>
@@ -207,16 +235,25 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
         <li><span className="ph-map-dot cl" />{t("Regroupement (cliquer pour zoomer)")}</li>
       </ul>
       {admin && <p className="muted small">{t("Les points exacts ne sont visibles que par vous ; les autres comptes voient la ville.")}</p>}
+      {spot && mode && <SpotPanel spot={spot} mode={mode} admin={admin} tree={tree} focus={focus} slug={slug} onCancel={stop}
+        onDone={text => { stop(); setMsg(text); onReload?.(); }} />}
       {p && (
         <div className="card ph-map-pick" dir={i18n.dir()}>
           <div className="jr-head"><h3><bdi>{p.name || "—"}</bdi></h3><button type="button" className="help-close" onClick={() => setPicked(null)} aria-label={t("Fermer")}>✕</button></div>
           {p.members.length > 0 && <ul className="plain small">{p.members.map(m => (
             <li key={m.id}><span className="ph-map-dot" style={{ background: colorOf(m) }} />{m.agg ? t("{{n}} membre(s)", { n: m.count }) : <bdi>{memberName(m)}</bdi>} · <button type="button" className="link-btn" onClick={() => onSelect(m.branch.id)}><bdi dir="ltr">{m.branch.name}</bdi></button>
-              {tribeOf(m) && <span className="muted"> · <bdi>{tribeOf(m)}</bdi></span>}{m.exact && <span className="muted"> · 📍 {t("point exact")}</span>}</li>))}</ul>}
+              {tribeOf(m) && <span className="muted"> · <bdi>{tribeOf(m)}</bdi></span>}{m.exact && <span className="muted"> · 📍 {t("point exact")}</span>}
+              {canEdit && !m.agg && <> <button type="button" className="link-btn" onClick={() => { setMode({ kind: "place", member: m }); setPicked(null); setMsg(""); }}>{t("Changer de lieu")}</button></>}</li>))}</ul>}
           {p.stories.length > 0 && <ul className="plain small">{p.stories.map(s => (
             <li key={s.id}>📖 {pub ? <bdi>{s.title}</bdi> : <Link to={`/library/stories/${s.id}`}><bdi>{s.title}</bdi></Link>}{(s.periodFrom != null || s.periodTo != null) && <span className="muted"> · {[s.periodFrom, s.periodTo].filter(x => x != null).join(" – ")}</span>}</li>))}</ul>}
         </div>
       )}
+      {noPlace > 0 && <details className="ph-map-list ph-map-noplace small">
+        <summary>{t("Membres sans position ({{n}})", { n: noPlace })}</summary>
+        <ul className="plain">{all.filter(m => !m.pt).map(m => (
+          <li key={m.id}><bdi>{memberName(m)}</bdi> · <bdi dir="ltr" className="muted">{m.branch.name}</bdi>
+            {canEdit && <> <button type="button" className="link-btn" onClick={() => { setMode({ kind: "place", member: m }); setPicked(null); setMsg(""); box.current?.scrollIntoView({ block: "center" }); }}>📍 {t("Placer sur la carte")}</button></>}</li>))}</ul>
+      </details>}
       <details className="ph-map-list small">
         <summary>{t("Liste des lieux ({{n}})", { n: places.size })}</summary>
         <ul className="plain">{[...places.values()].sort((a, b) => sum(b.members) - sum(a.members) || String(a.name).localeCompare(String(b.name))).map(x => (
@@ -225,4 +262,80 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null 
       </details>
     </div>
   );
+}
+
+const EMPTY_ADD = { firstName: "", familyName: "", nameLat: "", nameAr: "", kit: "", tribe: "" };
+/** The point clicked: choose the town (nearest of the Library) or, administrator only, keep the exact point; then the new
+ *  person (short form, private, on the branch shown or « à classer ») or the member placed */
+function SpotPanel({ spot, mode, admin, tree, focus, slug, onCancel, onDone }) {
+  const { t, i18n } = useTranslation();
+  const [placeId, setPlaceId] = useState(null);
+  const [exact, setExact] = useState(false);
+  const [v, setV] = useState(EMPTY_ADD);
+  const [branch, setBranch] = useState(mode.kind === "add" ? focus.name : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const names = useMemo(() => [...tree.byId.values()].map(n => n.name).sort(), [tree]);
+  const card = useRef(null);
+  useEffect(() => { card.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [spot.lat, spot.lng]);   // on a phone the card is below the map
+  const near = spot.near;
+  useEffect(() => { setPlaceId(near?.[0]?.id ?? null); setExact(admin && near && !near.length); }, [near, admin]);
+  const place = near?.find(x => x.id === placeId) || null;
+  const nf = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
+  const ok = !!near && (place || (admin && exact));
+  const where = exact ? { lat: +spot.lat.toFixed(6), lng: +spot.lng.toFixed(6) } : admin ? { lat: null, lng: null } : {};
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      const at = { placeId: place?.id ?? null, ...(place ? { place: "", country: place.country } : {}), ...where };
+      if (mode.kind === "add") {
+        const name = branch.trim();
+        const nodeId = name ? [...tree.byId.values()].find(n => n.name.toLowerCase() === name.toLowerCase())?.id : null;
+        if (name && !nodeId) throw new Error(t("Branche introuvable dans cet arbre"));
+        const body = { ...v, ...at, nodeId };
+        await api(`/api/phylo/trees/${encodeURIComponent(slug)}/members`, { method: "POST", body });
+        onDone(nodeId ? t("Personne ajoutée (privée).") : t("Personne ajoutée (privée), à classer."));
+      } else {
+        await api(`/api/phylo/members/${mode.member.id}`, { method: "PATCH", body: at });
+        onDone(t("{{name}} placé(e) sur la carte.", { name: memberName(mode.member) }));
+      }
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const set = (k, x) => setV(o => ({ ...o, [k]: x }));
+  return (
+    <div ref={card} className="card ph-map-pick ph-map-spot" dir={i18n.dir()}>
+      <div className="jr-head"><h3>{mode.kind === "add" ? t("Ajouter une personne ici") : <>{t("Placer")} <bdi>{memberName(mode.member)}</bdi></>}</h3>
+        <button type="button" className="help-close" onClick={onCancel} aria-label={t("Fermer")}>✕</button></div>
+      {!near ? <p className="muted small">{t("Recherche des villes proches…")}</p> : <>
+        {near.length > 0 ? <fieldset className="str-mode">
+          <legend className="small">{t("Ville ou village (Bibliothèque, à moins de 10 km)")}</legend>
+          {near.map(x => <label key={x.id} className="check small"><input type="radio" name="ph-spot" checked={!exact && placeId === x.id} onChange={() => { setPlaceId(x.id); setExact(false); }} />
+            <bdi>{x.nameLat || x.nameAr}</bdi>{x.region && <span className="muted"> · <bdi>{x.region}</bdi></span>} <span className="muted">· {nf.format(x.km)} km</span></label>)}
+        </fieldset> : <p className="warn small">{admin ? t("Aucune ville de la Bibliothèque à moins de 10 km : le point exact sera gardé.") : t("Aucune ville connue ici : ajoutez-la dans la Bibliothèque (import GeoNames du pays), ou demandez à l’administrateur.")}</p>}
+        {admin && near.length > 0 && <label className="check small"><input type="checkbox" checked={exact} onChange={e => setExact(e.target.checked)} /> 📍 {t("Garder le point exact cliqué (visible par vous seul)")}</label>}
+        {mode.kind === "add" && <div className="ph-spot-form">
+          <div className="ph-m-grid">
+            <label>{t("Prénom")}<input value={v.firstName} maxLength={80} onChange={e => set("firstName", e.target.value)} dir="auto" /></label>
+            <label>{t("Nom de famille")}<input value={v.familyName} maxLength={80} onChange={e => set("familyName", e.target.value)} dir="auto" /></label>
+          </div>
+          <div className="ph-m-grid">
+            <label>{t("Nom (arabe)")}<input value={v.nameAr} maxLength={120} onChange={e => set("nameAr", e.target.value)} dir="rtl" /></label>
+            <label>{t("Code du kit (facultatif)")}<input value={v.kit} maxLength={40} onChange={e => set("kit", e.target.value)} dir="ltr" /></label>
+          </div>
+          <div className="ph-m-grid">
+            <label>{t("Tribu")}<input value={v.tribe} maxLength={120} onChange={e => set("tribe", e.target.value)} dir="auto" /></label>
+            <label>{t("Branche")}<input value={branch} onChange={e => setBranch(e.target.value)} list="ph-spot-branches" dir="ltr" placeholder={t("À classer")} /></label>
+            <datalist id="ph-spot-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
+          </div>
+          <p className="muted small">🔒 {t("La personne est créée privée ; complétez sa fiche (consentement, visibilité, STR) depuis la branche.")}</p>
+        </div>}
+        {error && <p className="error small">{error}</p>}
+        <div className="actions">
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy || !ok || (mode.kind === "add" && !v.firstName.trim() && !v.familyName.trim() && !v.nameAr.trim() && !v.kit.trim())} onClick={save}>
+            {mode.kind === "add" ? t("Ajouter") : t("Placer ici")}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+        </div>
+      </>}
+    </div>);
 }

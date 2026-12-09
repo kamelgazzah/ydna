@@ -17,6 +17,7 @@ import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
 import Start from "./pages/Start.jsx";
 import Ysnp from "./pages/Ysnp.jsx";
+import MapPage from "./pages/MapPage.jsx";
 import Library from "./pages/Library.jsx";
 import StoryPage from "./components/library/Stories.jsx";
 import SharedView from "./pages/SharedView.jsx";
@@ -60,7 +61,7 @@ function Header() {
           <img className="brand-logo" src="/favicon.svg" alt="" width="38" height="38" />
           <span className="brand-text">
             <span className="brand-title" dir="ltr">Smart<span className="brand-dna">DNA</span></span>
-            <span className="brand-sub">{t("Kamel El Gazzah")} · {inYsnp ? t("Y-SNP") : t("Généalogie")}</span>
+            <span className="brand-sub">{t("Kamel El Gazzah")} · {inYsnp || loc.pathname.startsWith("/map") ? t("Y-SNP") : t("Généalogie")}</span>
           </span>
         </Link>
         {bare ? <nav className="topnav"><LangSwitch /></nav> : <nav className="topnav">
@@ -69,6 +70,7 @@ function Header() {
           {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
           {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"} className={inYsnp ? "nav-ysnp active" : "nav-ysnp"}>
             <bdi dir="ltr">{phylo.length === 1 ? phylo[0].root : t("Phylogénie Y-SNP")}</bdi></Link>}
+          {phylo.length > 0 && <Link to="/map" className={loc.pathname.startsWith("/map") ? "nav-map active" : "nav-map"}>{t("Carte")}</Link>}
           {user && <Link to="/library" className={loc.pathname.startsWith("/library") ? "active" : undefined}>{t("Bibliothèque")}</Link>}
           {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
           {user?.role === "admin" && <Link to="/admin">{t("Administration")}</Link>}
@@ -141,6 +143,8 @@ export default function App() {
           <Route path="/start" element={<Protected><Start /></Protected>} />
           <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
           <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />
+          <Route path="/map" element={<Protected><MapPage /></Protected>} />
+          <Route path="/map/:slug" element={<Protected><MapPage /></Protected>} />
           <Route path="/library" element={<Protected><Library /></Protected>} />
           <Route path="/library/stories/new" element={<Protected><StoryPage edit /></Protected>} />
           <Route path="/library/stories/:id" element={<Protected><StoryPage /></Protected>} />

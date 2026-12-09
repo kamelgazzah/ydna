@@ -64,7 +64,7 @@ function TreeList() {
 const nf = n => new Intl.NumberFormat(locale()).format(n);
 const ROUND = n => Math.round(n / 100) * 100;
 
-function buildTree(nodes, rootName) {
+export function buildTree(nodes, rootName) {
   const byId = new Map(nodes.map(n => [n.id, { ...n, children: [] }]));
   let root = null;
   for (const n of byId.values()) {
@@ -393,7 +393,7 @@ function PhyloTreePage({ slug, shared = null }) {
         {(view === "chrono" || view === "phylo") && <PhyloElbow key={view + (scope ? `-${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "")} mode={view} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "map" && <Suspense fallback={<p className="muted">…</p>}><PhyloMap tree={tv} sel={sel} slug={slug} admin={data.admin && !shared}
-          pub={shared?.viaPublic ? shared.data.publicMap || { places: [], stories: [] } : null} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
+          pub={shared?.viaPublic ? shared.data.publicMap || { places: [], stories: [] } : null} canEdit={data.canEdit && !shared} onReload={() => reload(sel)} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
         {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>

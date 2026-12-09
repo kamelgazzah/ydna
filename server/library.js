@@ -214,6 +214,19 @@ library.get("/library/stats", wrap(async (_req, res) => {
   res.json({ tribes: t.rows[0].n, places: p.rows[0].n, countries: c.rows, geonames: g.rows[0].n, stories: st.rows[0].n, articles: ar.rows[0].n });
 }));
 
+// V0.8.12 the places of the Library nearest to a point clicked on a map (within km, 10 by default), nearest first
+library.get("/library/places-near", wrapX(async (req, res) => {
+  const lat = Number(req.query.lat), lng = Number(req.query.lng);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || req.query.lat === "" || req.query.lng === "") throw new Bad(400, "Coordonnées invalides");
+  const km = Math.min(Math.max(Number(req.query.km) || 10, 1), 50), limit = Math.min(Math.max(Number(req.query.limit) || 6, 1), 20);
+  const dLat = km / 111, dLng = km / (111 * Math.max(Math.cos(lat * Math.PI / 180), .05));
+  const r = await pool.query(`
+    SELECT * FROM (SELECT ${PLACE_COLS}, 6371 * 2 * asin(sqrt(power(sin(radians(lat - $1) / 2), 2) + cos(radians($1)) * cos(radians(lat)) * power(sin(radians(lng - $2) / 2), 2))) AS km
+                     FROM lib.place WHERE lat BETWEEN $1 - $3 AND $1 + $3 AND lng BETWEEN $2 - $4 AND $2 + $4) x
+     WHERE km <= $5 ORDER BY km, population DESC NULLS LAST LIMIT ${limit}`, [lat, lng, dLat, dLng, km]);
+  res.json({ items: r.rows.map(x => ({ ...placeOut(x), km: Math.round(x.km * 10) / 10 })) });
+}));
+
 library.get("/library/:entity", wrapX(async (req, res) => {
   const entity = entityOf(req);
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200), offset = Math.max(Number(req.query.offset) || 0, 0);

@@ -8,17 +8,17 @@ import { queryTokens, matchChain } from "../../../server/tree/namesearch.js";
 import PersonCard from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
-import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot } from "../lib/viewstate.js";
+import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot, TREE_PREFS, treeKeys } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
+import SavedViewsButton, { useViewRemount } from "../components/SavedViews.jsx";
 import ChangeJournal from "../components/ChangeJournal.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
 import ProposeSheet from "../components/tree/ProposeSheet.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
 
-// V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family
-export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient"];
-const treeKeys = slug => [`tree.state.${slug}`, `tree.view.${slug}.`, `tree.public.hidden.${slug}.`, `tree.public.scroll.${slug}.`];
+// V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family (TREE_PREFS,
+// treeKeys: lib/viewstate.js since V0.8.0, shared with the saved views)
 
 // Graphical views are loaded on demand (d3; three.js only for the galaxy)
 const GraphView = lazy(() => import("../components/tree/GraphView.jsx"));
@@ -41,7 +41,16 @@ const VIEWS = [
 
 const SHARED_VIEWS = ["graph", "lineage", "list"];
 
-export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared link opened (read-only display of that state)
+// V0.8.0: a saved view opened (menu « Vues », or /tree?view=<id>) mounts the page again on its display
+export default function Tree(props) {
+  return props.shared ? <TreePage {...props} /> : <TreeWithViews {...props} />;
+}
+function TreeWithViews(props) {
+  const { n, ready, error } = useViewRemount();
+  return ready ? <>{error && <p className="error container">{error}</p>}<TreePage key={n} {...props} /></> : <div className="center muted">…</div>;
+}
+
+function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened (read-only display of that state)
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -474,6 +483,7 @@ export default function Tree({ shared = null }) {   // V0.6.14 shared: a shared 
         <button className="btn btn-ghost btn-sm full-btn" onClick={toggleFull} aria-pressed={full} title={full ? tt("Quitter le plein écran") : tt("Plein écran")}>
           {full ? "✕" : "⛶"}<span className="btn-label"> {full ? tt("Quitter le plein écran") : tt("Plein écran")}</span></button>
         {t && !pubData && <ShareButton kind="tree" target={slug} defaultLabel={sel ? nameOf(sel, script === "ar" ? "ar" : "lat") : ""} getState={() => ({ store: snapshot(TREE_PREFS, treeKeys(slug)) })} />}
+        {t && !shared && <SavedViewsButton kind="tree" target={slug} defaultName={sel ? nameOf(sel, script === "ar" ? "ar" : "lat") : ""} getState={() => ({ store: snapshot(TREE_PREFS, treeKeys(slug)) })} />}
         {view !== "lineage" && !sharedScoped.current && <button className="btn btn-ghost btn-sm full-btn root-btn" onClick={goRoot} disabled={!t}
           title={tt("Revenir à la racine : arbre entier, la première personne et ses enfants")}>⤒<span className="btn-label"> {tt("Racine")}</span></button>}
         {!shared && <button className="btn btn-ghost btn-sm full-btn" onClick={resetView} disabled={!t} title={tt("Remettre à zéro sélections, zooms, positions et branches ouvertes de tous les arbres")}>

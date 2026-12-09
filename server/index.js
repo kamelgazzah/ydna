@@ -17,6 +17,7 @@ import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, pu
 import { requireUser } from "./roles.js";
 import { migratePhylo } from "./phylo/schema.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
+import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
 import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, commentHandler, commentLimit, purgeOldShareViews } from "./shares.js";
 import { proposals, proposalsAdmin, migrateProposals, proposalHandler, proposalLimit } from "./proposals.js";
 import { migrateSite } from "./site/schema.js";
@@ -40,6 +41,9 @@ app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" })
 app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
 // V0.6.14 shared views: the display state (open branches of a big tree) can exceed 10 kB; signed in first
 app.post("/api/shares", requireUser, express.json({ limit: "256kb" }), createShareHandler);
+// V0.8.0 saved views: same body size as a shared link
+app.post("/api/views", requireUser, express.json({ limit: "256kb" }), createViewHandler);
+app.patch("/api/views/:id", requireUser, express.json({ limit: "256kb" }), updateViewHandler);
 app.post("/api/public/shares/:id/comments", commentLimit, express.json({ limit: "16kb" }), commentHandler);   // V0.6.14 public, rate-limited
 app.post("/api/proposals", proposalLimit, express.json({ limit: "16kb" }), proposalHandler);   // V0.6.17 tree changes proposed (public links too)
 
@@ -58,6 +62,7 @@ app.use("/api", tree);
 app.use("/api", sharesPublic);                                  // V0.6.14 /api/public/shares/* (no account; public links only)
 app.use("/api", sharesAdmin);                                   // V0.6.14 /api/admin/shares/* (Administration → Partages)
 app.use("/api", shares);                                        // V0.6.14 /api/shares/* (signed in)
+app.use("/api", views);                                         // V0.8.0 /api/views/* (signed in, own views only)
 app.use("/api", proposalsAdmin);                                // V0.6.17 /api/admin/proposals (Administration → Propositions)
 app.use("/api", proposals);                                     // V0.6.17 /api/me/proposals (Mon espace)
 app.use("/api", phylo);                                         // /api/me/modules, /api/phylo/* (signed in)
@@ -83,6 +88,7 @@ await runSeeds();                     // one-time data imports (guarded: never i
 await migrateSignup();
 await migratePhylo();
 await migrateShares();
+await migrateViews();
 await migrateProposals();
 await migrateSite();
 await purgeRejected().catch(console.error);

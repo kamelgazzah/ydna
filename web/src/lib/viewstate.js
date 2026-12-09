@@ -61,3 +61,22 @@ export function clearAllTreeState() {
 export function forgetKeys(keys) {
   for (const k of keys) { clearTimeout(timers.get(k)); timers.delete(k); pending.delete(k); store.remove(k); }
 }
+
+// V0.8.0 — keys of the display of one tree, as saved by « Partager » (V0.6.14) and by the saved views
+// family tree: display preferences + every remembered key of that family; Y-SNP tree: view, orientation, scope and the
+// « live » state (selection, open branches, paragroups, country, flags) written only at the moment of saving
+export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient"];
+export const treeKeys = slug => [`tree.state.${slug}`, `tree.view.${slug}.`, `tree.public.hidden.${slug}.`, `tree.public.scroll.${slug}.`];
+export const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`];
+
+/**
+ * V0.8.0 — open a saved view: the remembered display of that tree is replaced by the saved one (keys of the tree only;
+ * the other trees and the language are untouched). The page is then mounted again and reads it as usual.
+ */
+export function applyStore(kind, target, entries) {
+  flushSaves();
+  const exact = kind === "tree" ? TREE_PREFS : ysnpKeys(target), prefixes = kind === "tree" ? treeKeys(target) : [];
+  const own = k => exact.includes(k) || prefixes.some(p => k.startsWith(p));
+  for (const k of Object.keys(localStorage).filter(own)) localStorage.removeItem(k);
+  for (const [k, v] of Object.entries(entries || {})) if (own(k) && typeof v === "string") { try { localStorage.setItem(k, v); } catch { /* full */ } }
+}

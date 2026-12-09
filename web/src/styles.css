@@ -1350,3 +1350,23 @@ img.flag.below { opacity: .5; outline: 1px dotted rgba(255, 255, 255, .55); outl
   .jr-table td.jr-when, .jr-table td.jr-who { display: inline-block; width: auto; font-size: .8rem; }
   .jr-items { margin: -.6rem 0 .6rem; }
 }
+
+/* V0.8.0 — saved views (« ☆ Vues », « Mes vues ») */
+.sv-banner { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .82rem; padding: .25rem .6rem; border: 1px solid rgba(240, 196, 92, .45); border-radius: 999px; color: var(--text); background: rgba(240, 196, 92, .08); }
+.sv-banner .sv-missing { color: #f0c45c; }
+.sv-banner .link-btn { padding: 0 .15rem; }
+.sv-dialog { width: min(640px, calc(100vw - 1.6rem)); }
+.sv-form .sv-note { flex-basis: 100%; }
+.sv-list li > div { gap: .1rem; }
+.sv-actions { display: flex; flex-wrap: wrap; gap: .3rem; flex-basis: 100%; }
+.sv-edit { display: flex; flex-wrap: wrap; gap: .4rem; width: 100%; }
+.sv-edit input { flex: 1 1 12rem; min-width: 0; }
+.sv-link { flex-basis: 100%; margin: .3rem 0 0; }
+.my-views .sv-group h3 { font-size: 1rem; margin: .8rem 0 .3rem; }
+.sv-mine li { padding: .25rem 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; }
+.sv-mine li .link-btn { margin-inline-start: auto; }
+.sv-off { opacity: .6; }
+@media (max-width: 700px) {
+  .sv-dialog { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; }
+  .sv-actions .btn { flex: 1 1 45%; }
+}

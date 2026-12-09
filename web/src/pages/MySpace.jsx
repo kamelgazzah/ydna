@@ -5,6 +5,7 @@ import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { KINDS, FIELDS, STATUS, showValue } from "../lib/proposals.js";
+import { viewPath } from "../components/SavedViews.jsx";
 
 // V0.6.0 — "Mon espace": the user's dashboard. Result of the sign-up request: linked to a person of the tree
 // (with his line of ancestors and a link to his card) or guest; the lineage he entered; the trees he can open.
@@ -79,8 +80,62 @@ export default function MySpace() {
           )}
         </div>
       )}
+      <MyViews />
       <MyProposals />
     </section>
+  );
+}
+
+// V0.8.0 — « Mes vues »: the saved views of every tree (opened by /tree?view=<id> or /ysnp/<slug>?view=<id>); a view of
+// a tree no longer accessible stays listed, greyed, and can be deleted
+function MyViews() {
+  const { t, i18n } = useTranslation();
+  const [list, setList] = useState(null);
+  const [families, setFamilies] = useState([]);   // names of the families (the admin sees them all)
+  const [error, setError] = useState("");
+  const load = () => api("/api/views").then(d => setList(d.views)).catch(e => { setList([]); setError(e.message); });
+  useEffect(() => { load(); api("/api/tree/families").then(d => setFamilies(d.families || [])).catch(() => {}); }, []);
+  if (!list || (!list.length && !error)) return null;
+  const ar = i18n.language === "ar";
+  const treeName = v => {
+    if (v.kind === "phylo") return `${t("Arbre Y-SNP")} ${v.target.toUpperCase()}`;
+    const f = families.find(x => x.slug === v.target);
+    return `${t("Arbre généalogique")} ${f ? (ar ? f.nameAr || f.nameLat : f.nameLat || f.nameAr) || f.slug : v.target}`;
+  };
+  const groups = [];
+  for (const v of list) {
+    const k = `${v.kind}:${v.target}`;
+    let g = groups.find(x => x.k === k);
+    if (!g) groups.push(g = { k, name: treeName(v), views: [] });
+    g.views.push(v);
+  }
+  const date = d => new Date(d).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+  const remove = async v => {
+    if (!confirm(t("Supprimer la vue « {{name}} » ?", { name: v.name }))) return;
+    try { await api(`/api/views/${v.id}`, { method: "DELETE" }); load(); } catch (e) { setError(e.message); }
+  };
+  const href = v => `${viewPath(v.kind, v.target)}${v.kind === "tree" ? "&" : "?"}view=${encodeURIComponent(v.id)}`;
+  return (
+    <div className="card my-views" id="views">
+      <h2>☆ {t("Mes vues")}</h2>
+      <p className="muted small">{t("Les affichages que vous avez enregistrés avec le bouton « Vues » d’un arbre. Vous seul les voyez.")}</p>
+      {error && <p className="error small">{error}</p>}
+      {groups.map(g => (
+        <div key={g.k} className="sv-group">
+          <h3>{g.name}</h3>
+          <ul className="plain sv-mine">
+            {g.views.map(v => (
+              <li key={v.id} className={v.reachable ? "" : "sv-off"}>
+                {v.reachable ? <Link to={href(v)}><bdi>{v.name}</bdi></Link> : <span><bdi>{v.name}</bdi> <span className="muted small">· {t("arbre non accessible")}</span></span>}
+                {v.note && <span className="muted small" dir="auto"> — {v.note}</span>}
+                <span className="muted small"> · {date(v.updatedAt)}</span>
+                <button type="button" className="link-btn danger small" onClick={() => remove(v)} aria-label={`${t("Supprimer")} ${v.name}`}>{t("Supprimer")}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 

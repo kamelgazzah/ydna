@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import ChangeJournal from "../components/ChangeJournal.jsx";
-import { store, snapshot } from "../lib/viewstate.js";
+import { store, snapshot, ysnpKeys } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
+import SavedViewsButton, { useViewRemount } from "../components/SavedViews.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
 import { exportStage, fileSafe } from "../lib/treeviz.js";
@@ -88,11 +89,19 @@ function scoped(tree, nodes, scope) {
 }
 
 // V0.6.14: « Partager » saves the view, the scope, the orientation and the live state (selection, open branches, filter)
-const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`];
 
 const SHARED_VIEWS = ["list", "graph", "chrono", "path"];
 
-export function PhyloTree({ slug, shared = null }) {
+// V0.8.0: a saved view opened (menu « Vues », or /ysnp/<slug>?view=<id>) mounts the page again on its display
+export function PhyloTree(props) {
+  return props.shared ? <PhyloTreePage {...props} /> : <PhyloWithViews {...props} />;
+}
+function PhyloWithViews(props) {
+  const { n, ready, error } = useViewRemount();
+  return ready ? <>{error && <p className="error container">{error}</p>}<PhyloTreePage key={`${props.slug}#${n}`} {...props} /></> : <div className="center muted">…</div>;
+}
+
+function PhyloTreePage({ slug, shared = null }) {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const [data, setData] = useState(null);
@@ -178,6 +187,7 @@ export function PhyloTree({ slug, shared = null }) {
       // a shared link: selection, open branches and filter as they were shared; the graphical views centre on the selection
       let live = null;
       try { live = JSON.parse(store.get(`ysnp.live.${slug}`) || "null"); } catch { /* ignore */ }
+      if (!shared) store.remove(`ysnp.live.${slug}`);   // V0.8.0: written by a saved view just opened, read once
       if (live) {
         if (Array.isArray(live.open)) setOpen(new Set(live.open.filter(id => byId.has(id))));
         if (byId.has(live.sel)) setSel(live.sel);
@@ -337,6 +347,8 @@ export function PhyloTree({ slug, shared = null }) {
         </>}
         {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={node ? node.name : ""}
           getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); const s = snapshot([], ysnpKeys(slug)); if (!shared) store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
+        {!shared && <SavedViewsButton kind="phylo" target={slug} defaultName={node ? node.name : ""}
+          getState={() => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); const s = snapshot([], ysnpKeys(slug)); store.remove(`ysnp.live.${slug}`); return { store: s }; }} />}
       </div>
 
       {scopeAt && (

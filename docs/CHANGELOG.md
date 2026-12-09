@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.0] — 2026-12-09
+
+### Ajouté
+- **Vues enregistrées (« Mes vues »)** — bouton « ☆ Vues » dans la barre de l’arbre généalogique et de l’arbre Y-SNP : enregistrer l’affichage du moment sous un nom (note facultative) — vue, partie de l’arbre, personne ou branche sélectionnée, branches ouvertes, zoom et position, options — sur le serveur, pour le rouvrir plus tard sur n’importe quel appareil. Rouvrir (bandeau ★ avec le nom ; personnes ou branches supprimées depuis ignorées et signalées), renommer, mettre à jour avec l’affichage actuel, supprimer, créer un lien de partage depuis une vue. 50 vues au plus par arbre. Chaque membre ne voit que ses vues ; une vue d’un arbre devenu inaccessible ne s’ouvre plus.
+- **Mon espace → Mes vues** : toutes les vues, par arbre, avec un lien direct (`/tree?f=…&view=<id>`, `/ysnp/<arbre>?view=<id>`).
+- Table additive `app_view` ; routes `GET/POST /api/views`, `GET/PATCH/DELETE /api/views/:id` (`server/views.js`).
+- Aide (3 langues) : nouvelle rubrique « Vues enregistrées ».
+
 ## [0.7.12] — 2026-12-09
 
 ### Ajouté

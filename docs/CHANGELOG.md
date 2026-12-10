@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.17] — 2026-12-10
+
+### Corrigé
+- Vue « Éventail » (descendants des filles) : quand le mari d’une femme est dans l’arbre (autre branche), leurs enfants et petits-enfants s’affichent aussi dans la branche de la grand-mère ; la branche du grand-père est inchangée.
+
 ## [0.8.16] — 2026-12-10
 
 ### Ajouté

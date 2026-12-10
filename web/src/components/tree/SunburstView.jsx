@@ -18,7 +18,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
   useEffect(() => {
     const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
-    const root = toHierarchy(t, family, { maternal: girls }).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
+    const root = toHierarchy(t, family, { maternal: girls, maternalAll: girls }).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
     partition().size([2 * Math.PI, root.height + 1])(root);
     root.each(d => (d.current = d));
 

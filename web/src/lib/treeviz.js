@@ -19,7 +19,12 @@ const LOOSE = "Non rattachés"; // i18n
  * d3 hierarchy with a virtual root (the family) above the main roots, and optionally a group of loose persons.
  * expanded: Set of person ids whose children are shown (undefined = everything).
  */
-export function toHierarchy(t, family, { expanded, includeLoose = false, personRoot = false, maternal = false } = {}) {
+export function toHierarchy(t, family, { expanded, includeLoose = false, personRoot = false, maternal = false, maternalAll = false } = {}) {
+  // V0.8.17 (fan view): maternalAll = under a woman, ALL her children and their whole line, even when the father is in
+  // this tree too (they then also stay in their father's branch)
+  const byPar = maternalAll ? new Map() : null;
+  if (byPar) for (const p of t.all.values()) for (const k of new Set([p.fatherId, p.motherId])) if (k != null) (byPar.get(k) || byPar.set(k, []).get(k)).push(p);
+  if (byPar) for (const l of byPar.values()) l.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   const root = { id: "root", virtual: true, nameAr: family?.nameAr || "", nameLat: family?.nameLat || family?.slug || "" };
   const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, nameAr: "غير مرتبطين", nameLat: LOOSE } : null;
   // personRoot: a tree with a single root starts at that person, like the public site (no family box above him)
@@ -28,6 +33,10 @@ export function toHierarchy(t, family, { expanded, includeLoose = false, personR
     if (d.id === "root") return loose ? [...t.roots, loose] : t.roots;
     if (d.id === "loose") return t.loose;
     if (expanded && !expanded.has(d.id)) return null;
+    if (byPar && (d.mat || (!t.children.has(d.id) && t.byId.get(d.id)?.gender === "F"))) {
+      const k = byPar.get(d.id);
+      return k?.length ? k.map(x => ({ ...x, mat: true, matOf: d.id })) : null;
+    }
     // a child shown under his mother: one generation only (his own line is under his father), unless he belongs to no tree (V0.8.13)
     if (d.mat) { const k = d.families?.length ? null : t.okids?.get(d.id); return k?.length ? k.map(x => ({ ...x, mat: true, matOf: d.id })) : null; }
     const c = t.children.get(d.id) || (maternal && t.byId.get(d.id)?.gender === "F" ? t.mkids?.get(d.id)?.map(k => ({ ...k, mat: true, matOf: d.id })) : null);

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.14] — 2026-12-10
+
+### Corrigé
+- Vue « Arbre » : une personne hors arbre affichée sous sa grand-mère (enfant d’une femme de l’arbre) reste dépliée après un ajout ou un rechargement ; son enfant ne disparaît plus. Centrer sur une telle personne déplie ses parents.
+
 ## [0.8.13] — 2026-12-10
 
 ### Corrigé

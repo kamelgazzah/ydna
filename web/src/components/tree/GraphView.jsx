@@ -25,13 +25,13 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     // V0.5.5: open branches remembered in the browser (persons deleted since then are ignored)
     const saved = stateKey && loadJson(stateKey);
     const expanded = saved?.expanded
-      ? new Set(saved.expanded.filter(id => t.byId.has(id)))
+      ? new Set(saved.expanded.filter(id => (t.byId.has(id) || t.all.has(id))))
       : new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
     state.current = { saved, t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
     const oldTop = state.current.t.roots[0];
     state.current.t = t;
-    for (const id of state.current.expanded) if (!t.byId.has(id)) state.current.expanded.delete(id);
+    for (const id of state.current.expanded) if (!t.byId.has(id) && !t.all.has(id)) state.current.expanded.delete(id);
     // V0.6.5: ONLY when a generation was added above ("from" a person, ↥): open the path from the new top ancestor
     // down to the previous top. Any other rebuild (edit, marriage, children attached…) keeps the display as it was.
     const top = t.roots[0];
@@ -344,7 +344,14 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     // a partial line "up to a person" is framed whole (fit), not centred on the person
     if (firstFocus.current) { firstFocus.current = false; if (openAll) return; }
     if (!focus?.id) return;
-    const p = t.byId.get(focus.id);
+    let p = t.byId.get(focus.id);
+    // V0.8.14: a person outside the tree shown under a grandmother: open his parents up to the tree
+    for (let q = p ? null : t.all.get(focus.id), n = 0; q && !p && n < 40; n++) {
+      const par = [q.motherId, q.fatherId].map(id => t.all.get(id)).find(x => x && ([...(t.okids?.get(x.id) || []), ...(t.mkids?.get(x.id) || [])].some(k => k.id === q.id)));
+      if (!par) break;
+      state.current.expanded.add(par.id);
+      if (t.byId.has(par.id)) p = par; else q = par;
+    }
     if (!p) return;
     for (const a of ancestors(t.byId, p)) state.current.expanded.add(a.id);
     if (focus.open) state.current.expanded.add(focus.open);     // V0.6.5: a child shown under his mother

@@ -12,10 +12,13 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   const ref = useRef(null), tip = useRef(null), api = useRef({});
   const [focusName, setFocusName] = useState("");
   const [legend, setLegend] = useState([]);
+  // V0.8.16: descendants of the daughters (children of a woman of the tree, father outside it) shown or not; total at the bottom
+  const [girls, setGirls] = useState(() => localStorage.getItem("tree.fan.girls") === "1");
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
-    const root = toHierarchy(t, family).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
+    const root = toHierarchy(t, family, { maternal: girls }).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
     partition().size([2 * Math.PI, root.height + 1])(root);
     root.each(d => (d.current = d));
 
@@ -72,12 +75,16 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
     const centre = svg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
     centre.append("circle").attr("r", ring).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
-    const cName = centre.append("text").attr("class", "sb-centre").attr("text-anchor", "middle").attr("dy", "-0.2em");
-    const cSub = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "1.3em");
+    const cName = centre.append("text").attr("class", "sb-centre").attr("text-anchor", "middle").attr("dy", "-0.5em");
+    const cSp = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "0.9em");
+    const cSub = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "2.3em");
 
     function setCentre(p) {
       const ls = lines(p.data, script);
       cName.text(clip(ls[0], 16));
+      const sp = p.data.virtual ? [] : (t.spouses.get(p.data.id) || []).map(x => x.person).filter(x => x && !x.masked);
+      cSp.text(sp.length ? "∞ " + clip(sp.map(x => lines(x, script === "both" ? "ar" : script)[0]).join(", "), 20) : "");
+      setTotal(p.value - (p.data.virtual ? 0 : 1));
       cSub.text(p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : ""));
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
     }
@@ -117,7 +124,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
     api.current = { root, zoomTo, focus: root };
     setCentre(root);
-  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language, girls]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
   useEffect(() => {
@@ -134,6 +141,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
           const n = api.current.root.descendants().find(d => d.data.id === selected);
           if (n) api.current.zoomTo(n.children ? n : n.parent);
         }}>{tt("Zoomer sur la sélection")}</button>}
+        <label className="small"><input type="checkbox" checked={girls} onChange={e => { localStorage.setItem("tree.fan.girls", e.target.checked ? "1" : "0"); setGirls(e.target.checked); }} /> {tt("Descendants des filles")}</label>
         {focusName && <span className="muted small">{tt("Centre :")} <bdi>{focusName}</bdi></span>}
       </div>
       <svg ref={ref} className="viz sb" role="img" aria-label={tt("Éventail solaire de la descendance")} />
@@ -143,6 +151,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
           {legend.map((l, i) => <li key={i}><span className="sw" style={{ background: l.color }} /><bdi dir="auto">{l.name}</bdi> <span className="muted">{l.n}</span></li>)}
         </ul>
       )}
+      <p className="sb-total"><strong>{tt("Total : {{n}} descendant(s)", { n: total })}</strong></p>
       <p className="viz-hint muted small">{tt("Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre")}</p>
     </div>
   );

@@ -330,6 +330,8 @@ export default {
   "Glisser pour se déplacer · molette ou pincement pour zoomer · « + » pour déplier · survol : lignée en doré": "Drag to move · wheel or pinch to zoom · “+” to expand · hover: lineage in gold",
   "Autres ({{n}})": "Others ({{n}})",
   "{{n}} personnes": "{{n}} persons",
+  "Descendants des filles": "Daughters’ descendants",
+  "Total : {{n}} descendant(s)": "Total: {{n}} descendant(s)",
   "{{n}} descendants": "{{n}} descendants",
   "{{n}} descendant(s) · génération {{g}}": "{{n}} descendant(s) · generation {{g}}",
   "Vue d’ensemble": "Overview",

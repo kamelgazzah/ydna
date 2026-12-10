@@ -312,6 +312,7 @@ code.copy { display: block; margin: .4rem 0; padding: .45rem .6rem; background: 
 .sb-lat { fill: #fff; font-size: 10px; }
 .sb-centre { fill: var(--gold); font-family: "Amiri", "Noto Naskh Arabic", var(--serif); font-size: 17px; }
 .sb-centre-sub { fill: var(--muted); font-size: 11px; }
+.sb-total { text-align: center; margin: 6px 0 0; }
 
 /* poster */
 .ps-ar { fill: var(--text); font-family: "Amiri", "Noto Naskh Arabic", serif; font-size: 11px; }

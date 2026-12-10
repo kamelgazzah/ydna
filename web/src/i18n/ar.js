@@ -330,6 +330,8 @@ export default {
   "Glisser pour se déplacer · molette ou pincement pour zoomer · « + » pour déplier · survol : lignée en doré": "اسحب للتنقّل · العجلة أو القرص للتكبير · «+» للتوسيع · المرور بالمؤشر: النسب باللون الذهبي",
   "Autres ({{n}})": "آخرون ({{n}})",
   "{{n}} personnes": "{{n}} شخصًا",
+  "Descendants des filles": "ذرية البنات",
+  "Total : {{n}} descendant(s)": "المجموع: {{n}} من الذرية",
   "{{n}} descendants": "{{n}} من الذرية",
   "{{n}} descendant(s) · génération {{g}}": "{{n}} من الذرية · الجيل {{g}}",
   "Vue d’ensemble": "نظرة شاملة",

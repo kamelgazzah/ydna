@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.16] — 2026-12-10
+
+### Ajouté
+- Vue « Éventail » : nom de l’épouse (ou des épouses) de la personne au centre ; case « Descendants des filles » (afficher / cacher) ; nombre total de descendants affiché en bas.
+
 ## [0.8.15] — 2026-12-10
 
 ### Corrigé

@@ -50,9 +50,16 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
   }
   // V0.6.8: order chosen by the admin (↑ Avant / ↓ Après), then year of birth, then creation
   for (const list of mkids.values()) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
+  // V0.8.13: children of two persons outside this tree (descendants of a woman of this tree whose line is in no tree)
+  const okids = new Map();
+  for (const p of all.values()) {
+    if (byId.has(p.id)) continue;
+    for (const par of new Set([p.fatherId, p.motherId])) if (par != null && !byId.has(par)) (okids.get(par) || okids.set(par, []).get(par)).push(p);
+  }
+  for (const list of okids.values()) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
-  return { byId, all, spouses, children, mkids, roots: main, loose, desc };
+  return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc };
 }
 
 /** V0.6.4: spouses of a person, in order (rank, then year) — [{ marriage, person }] */

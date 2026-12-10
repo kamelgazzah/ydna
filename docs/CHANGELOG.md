@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.13] — 2026-12-10
+
+### Corrigé
+- Arbre généalogique : les enfants d’une femme de l’arbre dont le mari n’appartient à aucun arbre gardent leur propre lignée (épouses, enfants, petits-enfants…) ; l’épouse et les enfants ajoutés à un tel enfant ne disparaissent plus.
+
 ## [0.8.12] — 2026-12-09
 
 ### Ajouté

@@ -79,7 +79,19 @@ export async function familyPayload(fam, user) {
     SELECT DISTINCT id FROM up`, [spouseIds])).rows.map(x => x.id).filter(id => !inTree.has(id)) : [];
   // V0.6.5: children of the women of this tree (mother_id), recorded elsewhere — shown under their mother on demand
   const known0 = new Set(outside);
-  for (const x of (await pool.query(`SELECT id FROM tree.person WHERE mother_id = ANY($1::int[])`, [ids])).rows) if (!inTree.has(x.id) && !known0.has(x.id)) outside.push(x.id);
+  const mk = [];
+  for (const x of (await pool.query(`SELECT id FROM tree.person WHERE mother_id = ANY($1::int[])`, [ids])).rows) if (!inTree.has(x.id)) { mk.push(x.id); if (!known0.has(x.id)) outside.push(x.id); }
+  // V0.8.13: when such a child belongs to no tree (his father is in none), his own line is nowhere else: load his spouses,
+  // children, their spouses… (every generation), so that they stay under their grandmother
+  const seen = new Set([...ids, ...outside]);
+  for (let front = mk, depth = 0; front.length && depth < 40; depth++) {
+    const free = (await pool.query(`SELECT id FROM tree.person p WHERE id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)`, [front])).rows.map(x => x.id);
+    if (!free.length) break;
+    front = (await pool.query(`SELECT id FROM tree.person WHERE father_id = ANY($1::int[]) OR mother_id = ANY($1::int[])
+                               UNION SELECT CASE WHEN husband_id = ANY($1::int[]) THEN wife_id ELSE husband_id END FROM tree.marriage
+                                WHERE husband_id = ANY($1::int[]) OR wife_id = ANY($1::int[])`, [free])).rows.map(x => x.id).filter(id => !seen.has(id));
+    for (const id of front) { seen.add(id); outside.push(id); }
+  }
   if (outside.length > spouseIds.length) {
     // marriages between these ancestors (father ∞ mother of a spouse…)
     const known = new Set(marriages.map(m => m.id)), both = [...ids, ...outside];

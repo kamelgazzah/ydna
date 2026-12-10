@@ -28,7 +28,8 @@ export function toHierarchy(t, family, { expanded, includeLoose = false, personR
     if (d.id === "root") return loose ? [...t.roots, loose] : t.roots;
     if (d.id === "loose") return t.loose;
     if (expanded && !expanded.has(d.id)) return null;
-    if (d.mat) return null;      // a child shown under his mother: one generation only (his own line is under his father)
+    // a child shown under his mother: one generation only (his own line is under his father), unless he belongs to no tree (V0.8.13)
+    if (d.mat) { const k = d.families?.length ? null : t.okids?.get(d.id); return k?.length ? k.map(x => ({ ...x, mat: true, matOf: d.id })) : null; }
     const c = t.children.get(d.id) || (maternal && t.byId.get(d.id)?.gender === "F" ? t.mkids?.get(d.id)?.map(k => ({ ...k, mat: true, matOf: d.id })) : null);
     return c && c.length ? c : null;
   });

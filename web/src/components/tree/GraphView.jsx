@@ -80,7 +80,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const toScreen = (u, v) => (orient === "h" ? [dir * v, u] : [dir * u, v]);
 
   // "+" on a card: children in this tree (father), or children of a woman of this tree recorded elsewhere (V0.6.5)
-  const hasKids = id => t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id));
+  const hasKids = id => t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
 
   function layout() {
     const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true, maternal: true });

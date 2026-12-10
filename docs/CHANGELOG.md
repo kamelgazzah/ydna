@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.15] — 2026-12-10
+
+### Corrigé
+- Vue « Arbre » : l’enfant d’une femme de l’arbre (mari hors arbre) affiche le nombre de ses descendants et le bouton +/− ; ses enfants s’affichent au clic, comme pour un petit-fils paternel.
+
 ## [0.8.14] — 2026-12-10
 
 ### Corrigé

@@ -57,6 +57,9 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
     for (const par of new Set([p.fatherId, p.motherId])) if (par != null && !byId.has(par)) (okids.get(par) || okids.set(par, []).get(par)).push(p);
   }
   for (const list of okids.values()) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
+  // V0.8.15: their descendant count (shown on the card, like for the persons of the tree)
+  const odesc = (id, seen = new Set()) => (okids.get(id) || []).reduce((n, c) => (seen.has(c.id) ? n : (seen.add(c.id), n + 1 + odesc(c.id, seen))), 0);
+  for (const id of okids.keys()) if (!desc.has(id)) desc.set(id, odesc(id));
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
   return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc };

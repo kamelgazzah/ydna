@@ -221,7 +221,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .call(g => { g.append("circle").attr("r", TOUCH ? 12 : 9); g.append("text").attr("text-anchor", "middle").attr("y", 4).text("↥"); g.append("title").text(tt("+1 génération au-dessus")); });
     all.select("g.tog").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
-      if (d.data.virtual || d.data.mat || !hasKids(d.data.id)) return;
+      if (d.data.virtual || (d.data.mat && !t.okids?.has(d.data.id)) || !hasKids(d.data.id)) return;
       const open = st.expanded.has(d.data.id);
       const R = TOUCH ? 12 : 8;
       const [x, y] = orient === "h" ? [dir * (W / 2 + R + 2), 0] : [0, H / 2 + R + 2];

@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.31] — 2026-12-13
+
+### Corrigé
+- Arbre généalogique : les personnes sans aucun lien dans un arbre (ni père, ni enfant, ni conjoint) ne sont plus masquées quand il y en a plusieurs ; toutes les vues (Arbre, Site public, Éventail, Poster, Liste) les montrent dans un groupe « Non rattachés (n) ».
+
+### Ajouté
+- Pastille « n non rattaché(s) » dans la barre de l’arbre : liste de ces personnes, un clic ouvre leur fiche pour les rattacher.
+- Administration → Arbres : colonne « Non rattachées » (nombre de personnes seules par arbre).
+
 ## [0.8.30] — 2026-12-13
 
 ### Ajouté

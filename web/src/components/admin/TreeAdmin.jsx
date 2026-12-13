@@ -80,7 +80,7 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
       <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
       {!ov ? <p className="muted">{t("Chargement…")}</p> : ov.families.length === 0 ? <p className="muted">{t("Aucun arbre : importez le premier ci-dessous.")}</p> : (
         <div className="table-scroll"><table className="table">
-          <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th className="num" title={t("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{t("Non rattachées")}</th><th></th></tr></thead>
           <tbody>{ov.families.map(f => (
             <tr key={f.id}>
               <td>{edit?.from === f.slug
@@ -96,7 +96,7 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
                 : <><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi>{" "}
                     <button type="button" className="link-btn small" onClick={() => { setDel(null); setEdit({ from: f.slug, slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat }); }} title={t("Modifier le nom de famille ou l’identifiant de l’arbre")} aria-label={t("Modifier le nom de famille ou l’identifiant de l’arbre")}>✎</button>
                     <br /><span className="muted small" dir="ltr">{f.slug}</span></>}</td>
-              <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td>
+              <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td><td className="num">{f.loose ? <span className="warn-num">{f.loose}</span> : 0}</td>
               <td className="fam-actions"><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
                 <button type="button" className="link-btn danger small" onClick={() => askDelete(f)}>{t("Supprimer")}</button></td>
             </tr>

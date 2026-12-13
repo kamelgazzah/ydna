@@ -16,17 +16,20 @@ export const SURFACE = "#0b1a2a";
 const LOOSE = "Non rattachés"; // i18n
 
 /**
- * d3 hierarchy with a virtual root (the family) above the main roots, and optionally a group of loose persons.
+ * d3 hierarchy with a virtual root (the family) above the main roots, and a group of loose persons.
+ * V0.8.31: the loose persons (alone in this tree: no father, no child, no spouse of the tree) are shown in every view
+ * (includeLoose is true by default), so that nobody of the tree is left out; a tree with one person and nothing else
+ * starts at that person.
  * expanded: Set of person ids whose children are shown (undefined = everything).
  */
-export function toHierarchy(t, family, { expanded, includeLoose = false, personRoot = false, maternal = false, maternalAll = false } = {}) {
+export function toHierarchy(t, family, { expanded, includeLoose = true, personRoot = false, maternal = false, maternalAll = false } = {}) {
   // V0.8.17 (fan view): maternalAll = under a woman, ALL her children and their whole line, even when the father is in
   // this tree too (they then also stay in their father's branch)
   const byPar = maternalAll ? new Map() : null;
   if (byPar) for (const p of t.all.values()) for (const k of new Set([p.fatherId, p.motherId])) if (k != null) (byPar.get(k) || byPar.set(k, []).get(k)).push(p);
   if (byPar) for (const l of byPar.values()) l.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   const root = { id: "root", virtual: true, nameAr: family?.nameAr || "", nameLat: family?.nameLat || family?.slug || "" };
-  const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, nameAr: "غير مرتبطين", nameLat: LOOSE } : null;
+  const loose = includeLoose && t.loose.length ? { id: "loose", virtual: true, group: true, count: t.loose.length, nameAr: "غير مرتبطين", nameLat: LOOSE } : null;
   // personRoot: a tree with a single root starts at that person, like the public site (no family box above him)
   const top = personRoot && !loose && t.roots.length === 1 ? t.roots[0] : root;
   return hierarchy(top, d => {
@@ -47,8 +50,9 @@ export function toHierarchy(t, family, { expanded, includeLoose = false, personR
 /** Text of a node for the chosen script ("ar" | "lat" | "both" → array of lines). */
 export function lines(d, script) {
   if (d.virtual) {
-    const lat = d.group ? tr(d.nameLat) : d.nameLat;
-    return script === "lat" ? [lat] : script === "ar" ? [d.nameAr || lat] : [d.nameAr, lat].filter(Boolean);
+    const n = d.count ? ` (${d.count})` : "";
+    const lat = d.group ? tr(d.nameLat) + n : d.nameLat, ar = d.nameAr && d.group ? d.nameAr + n : d.nameAr;
+    return script === "lat" ? [lat] : script === "ar" ? [ar || lat] : [ar, lat].filter(Boolean);
   }
   if (d.masked) return [script === "ar" ? MASKED.ar : script === "lat" ? tr(MASKED.lat) : "👤 " + MASKED.ar];
   if (script === "both") return [d.nameAr || d.nameLat, d.nameLat].filter(Boolean);

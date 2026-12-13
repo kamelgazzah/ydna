@@ -2344,4 +2344,8 @@ export default {
   "{{n}} personne(s) retirée(s) de l’arbre « {{from}} ».": "{{n}} person(s) taken out of the tree “{{from}}”.",
   "{{n}} proposition(s) de modification (historique compris)": "{{n}} change proposal(s) (history included)",
   "{{n}} vue(s) enregistrée(s) et {{s}} lien(s) de partage de cet arbre": "{{n}} saved view(s) and {{s}} shared link(s) of this tree",
+  "Non rattachées": "Unattached",
+  "Ouvrez la fiche pour la rattacher : « Changer le père », « + Épouse / + Époux » ou « Arbres… ».": "Open the card to link them: “Change the father”, “+ Wife / + Husband” or “Trees…”.",
+  "Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre": "Persons alone in this tree: no father, no child and no spouse in this tree",
+  "{{n}} non rattaché(s)": "{{n}} unattached",
 };

@@ -2344,4 +2344,8 @@ export default {
   "{{n}} personne(s) retirée(s) de l’arbre « {{from}} ».": "أُخرج {{n}} شخصًا من شجرة « {{from}} ».",
   "{{n}} proposition(s) de modification (historique compris)": "{{n}} اقتراح تعديل (مع السجل)",
   "{{n}} vue(s) enregistrée(s) et {{s}} lien(s) de partage de cet arbre": "{{n}} عرضًا محفوظًا و{{s}} رابط مشاركة لهذه الشجرة",
+  "Non rattachées": "غير مرتبطين",
+  "Ouvrez la fiche pour la rattacher : « Changer le père », « + Épouse / + Époux » ou « Arbres… ».": "افتح البطاقة لربط الشخص: « تغيير الأب » أو « + زوجة / + زوج » أو « الأشجار… ».",
+  "Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre": "أشخاص منفردون في هذه الشجرة: بلا أب ولا أبناء ولا زوج فيها",
+  "{{n}} non rattaché(s)": "{{n}} غير مرتبط",
 };

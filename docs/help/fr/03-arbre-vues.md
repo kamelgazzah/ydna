@@ -34,6 +34,9 @@ L’arbre sous forme de liste dépliable, pratique sur petit écran.
 ## Avec ou sans épouses
 **Sans épouses | Avec épouses** : avec, chaque personne a ses épouses ou époux à côté de sa case (homme en bleu, femme en rose). **Parents des conjoints** affiche aussi le père et la mère d’un conjoint venu d’une autre famille.
 
+## Personnes non rattachées
+Un arbre peut contenir des personnes encore sans lien avec les autres (ni père, ni enfant, ni conjoint dans cet arbre). Elles ne sont plus masquées : dans toutes les vues, elles apparaissent dans un groupe **Non rattachés (n)**, à côté des familles. La pastille **n non rattaché(s)** de la barre d’outils les liste ; un clic ouvre la fiche de la personne, d’où l’on peut la rattacher avec **Changer le père**, **+ Épouse / + Époux** ou **Arbres…**. Dans Administration → Arbres, la colonne **Non rattachées** en donne le nombre pour chaque arbre.
+
 ## À partir de / jusqu’à une personne
 Sur la fiche d’une personne : **À partir de cette personne** n’affiche qu’elle et sa descendance ; **Jusqu’à cette personne** n’affiche que la lignée de ses ancêtres jusqu’à elle. Le bandeau propose alors **Sélection** (l’affichage limité), **Branches voisines** (ajoute les frères, oncles et cousins le long de la lignée) et **Tout l’arbre** (la personne reste sélectionnée, sa lignée en doré) ; **✕** enlève la limite.
 

@@ -515,6 +515,20 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
             </ul>
           )}
         </div>
+        {/* V0.8.31: persons alone in this tree (no father, no child, no spouse here): shown in every view in « Non rattachés »;
+            the list leads to them (their card gives « Changer le père », « + Épouse » or « Arbres… » to link them) */}
+        {t && t.loose.length > 0 && (
+          <details className="loose-chip">
+            <summary title={tt("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{tt("{{n}} non rattaché(s)", { n: t.loose.length })}</summary>
+            <div className="loose-pop card">
+              {data?.admin && !shared && <p className="muted small">{tt("Ouvrez la fiche pour la rattacher : « Changer le père », « + Épouse / + Époux » ou « Arbres… ».")}</p>}
+              <ul>{t.loose.map(p => (
+                <li key={p.id}><button type="button" className="link-btn" onClick={e => { e.currentTarget.closest("details").open = false; focus(p); }}>
+                  <bdi dir="auto">{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>{p.birthYear ? <span className="muted small"> · {p.birthYear}</span> : null}</button></li>
+              ))}</ul>
+            </div>
+          </details>
+        )}
         {(view === "graph" || view === "list") && (
           <div className="seg spouse-seg" role="group" aria-label={tt("Afficher les épouses et les époux à côté de chaque personne")}>
             <button className={showSpouses ? "seg-btn" : "seg-btn active"} aria-pressed={!showSpouses} onClick={() => setShowSpouses(false)}>{tt("Sans épouses")}</button>

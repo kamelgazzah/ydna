@@ -35,6 +35,11 @@ export default function PublicView({ t, full, family, script, selected, onSelect
   useEffect(() => { if (!Treant) loadTreant().then(T => setTreant(() => T)).catch(() => setFailed(true)); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const lookup = full || t;                       // father / grandfather even outside a partial view
   const root = t.roots[0];
+  // V0.8.31: several lines with no link between them, or persons alone in this tree: a box of the family above them
+  // (and a box « Non rattachés (n) » above the persons alone), so that nobody of the tree is left out
+  const tops = [...t.roots, ...t.loose];
+  const multi = tops.length > 1;
+  const topIds = new Set(tops.map(p => p.id));
   const storeKey = `tree.public.hidden.${family?.slug}.${scopeKey}`;
   const scrollKey = `tree.public.scroll.${family?.slug}.${scopeKey}`;
   const scrollRestored = useRef(false);   // V0.5.5: the remembered scroll position is restored once, after the first drawing
@@ -46,7 +51,7 @@ export default function PublicView({ t, full, family, script, selected, onSelect
       if (Array.isArray(s)) return new Set(s.filter(id => t.byId.has(id)));   // [] = everything unfolded
     } catch { /* ignore */ }
     // like the site: every person folded except the root
-    return new Set([...t.byId.keys()].filter(id => id !== root?.id));
+    return new Set([...t.byId.keys()].filter(id => !topIds.has(id)));
   });
   useEffect(() => { store.set(storeKey, JSON.stringify([...hidden])); }, [hidden, storeKey]);
 
@@ -121,7 +126,13 @@ export default function PublicView({ t, full, family, script, selected, onSelect
           },
         },
       },
-      nodeStructure: build(root),
+      nodeStructure: multi ? {
+        text: { name: (script === "lat" ? family?.nameLat || family?.nameAr : family?.nameAr || family?.nameLat) || family?.slug || "" },
+        HTMLclass: "node family", HTMLid: `${boxId}-family`,
+        children: [...t.roots.map(r => build(r)), ...(t.loose.length ? [{
+          text: { name: `${script === "lat" ? tt("Non rattachés") : "غير مرتبطين"} (${t.loose.length})` },
+          HTMLclass: "node family loose", HTMLid: `${boxId}-loose`, children: t.loose.map(r => build(r)) }] : [])],
+      } : build(root),
     });
     return () => { try { chart.destroy(); } catch { /* already gone */ } };
   }, [t, hidden, script, boxId, Treant]);
@@ -156,7 +167,7 @@ export default function PublicView({ t, full, family, script, selected, onSelect
     saveJson(scrollKey, { left: w.scrollLeft, top: w.scrollTop, innerLeft: inner?.scrollLeft || 0, innerTop: inner?.scrollTop || 0 });
   };
   const unfoldAll = () => setHidden(new Set());
-  const foldAll = () => setHidden(new Set([...t.byId.keys()].filter(id => id !== root?.id)));
+  const foldAll = () => setHidden(new Set([...t.byId.keys()].filter(id => !topIds.has(id))));
 
   if (failed) return <div className="card error">{tt("Cette vue n’a pas pu s’afficher.")}</div>;
   const pp = popup?.p, father = pp && lookup.byId.get(pp.fatherId), grand = father && lookup.byId.get(father.fatherId);

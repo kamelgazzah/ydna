@@ -206,6 +206,23 @@ treeAdmin.get("/admin/tree/overview", async (_req, res) => {
         FROM tree.import_batch b LEFT JOIN tree.family f ON f.id = b.family_id
        ORDER BY b.created_at DESC LIMIT 10`),
   ]);
+  // V0.8.31: persons alone in each tree (no father, no child, no spouse with a father in it), counted like the tree page
+  // (buildTree: when no line has children, the first person is the root and the others are « non rattachées »)
+  const roots = (await pool.query(`
+    SELECT fp.family_id AS id,
+           count(*) FILTER (WHERE NOT k.kids)::int AS alone, count(*) FILTER (WHERE k.kids)::int AS lines
+      FROM tree.family_person fp JOIN tree.person p ON p.id = fp.person_id
+      CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM tree.person c JOIN tree.family_person y ON y.person_id = c.id AND y.family_id = fp.family_id
+                                          WHERE c.father_id = p.id) AS kids) k
+     WHERE NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.family_id = fp.family_id AND x.person_id = p.father_id)
+       AND NOT EXISTS (SELECT 1 FROM tree.marriage m
+                         JOIN tree.person s ON s.id = CASE WHEN m.husband_id = p.id THEN m.wife_id ELSE m.husband_id END
+                         JOIN tree.family_person sx ON sx.person_id = s.id AND sx.family_id = fp.family_id
+                         JOIN tree.family_person sf ON sf.person_id = s.father_id AND sf.family_id = fp.family_id
+                        WHERE m.husband_id = p.id OR m.wife_id = p.id)
+     GROUP BY fp.family_id`)).rows;
+  const loose = new Map(roots.map(r => [r.id, Math.max(0, r.alone - (r.lines === 0 ? 1 : 0))]));
+  for (const f of families.rows) f.loose = loose.get(f.id) || 0;
   res.json({ families: families.rows, grants: grants.rows, batches: batches.rows });
 });
 

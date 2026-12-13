@@ -15,8 +15,13 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   // V0.8.16: descendants of the daughters (children of a woman of the tree, father outside it) shown or not; total at the bottom
   const [girls, setGirls] = useState(() => localStorage.getItem("tree.fan.girls") === "1");
   const [total, setTotal] = useState(0);
+  // V0.8.21: the centre survives a change of option (daughters, script, language), a reload of the tree and a change of
+  // view: kept per tree for the session as the path centre → root (ids), restored on the nearest one still present
+  const focusKey = `tree.fan.focus.${family || ""}`;
 
   useEffect(() => {
+    let keep = [];
+    try { keep = JSON.parse(sessionStorage.getItem(focusKey) || "[]"); } catch { keep = []; }
     const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
     const root = toHierarchy(t, family, { maternal: girls, maternalAll: girls }).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
     partition().size([2 * Math.PI, root.height + 1])(root);
@@ -89,9 +94,10 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
     }
 
-    function zoomTo(p) {
+    function zoomTo(p, instant) {
       if (!p) return;
       api.current.focus = p;
+      try { sessionStorage.setItem(focusKey, JSON.stringify(p.ancestors().map(d => d.data.id).filter(x => x != null))); } catch { /* private mode */ }
       recolor(p);
       setCentre(p);
       root.each(d => (d.target = {
@@ -100,7 +106,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
         y0: Math.max(0, d.y0 - p.depth),
         y1: Math.max(0, d.y1 - p.depth),
       }));
-      const tr = svg.transition().duration(750);
+      const tr = svg.transition().duration(instant ? 0 : 750);
       path.transition(tr)
         .tween("data", d => { const i = interpolate(d.current, d.target); return s => (d.current = i(s)); })
         .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
@@ -124,6 +130,12 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
     api.current = { root, zoomTo, focus: root };
     setCentre(root);
+    // back to the previous centre (or its nearest ancestor still in the fan), without animation
+    if (keep.length) {
+      const byId = new Map(root.descendants().filter(d => d.data.id != null).map(d => [d.data.id, d]));
+      const n = keep.map(id => byId.get(id)).find(Boolean);
+      if (n && n !== root) zoomTo(n, true);
+    }
   }, [t, family, script, i18n.language, girls]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch

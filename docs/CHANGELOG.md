@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.21] — 2026-12-13
+
+### Corrigé
+- Arbre, vue **Éventail** : le centre choisi est conservé quand on coche « Descendants des filles », change d’écriture ou de langue, passe à une autre vue puis revient, ou recharge la page (mémorisé par arbre pour la session) ; si la personne au centre disparaît, l’éventail se centre sur son plus proche ancêtre encore affiché.
+
 ## [0.8.20] — 2026-12-13
 
 ### Ajouté

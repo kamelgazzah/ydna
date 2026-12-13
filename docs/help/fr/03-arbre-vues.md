@@ -18,7 +18,7 @@ Cases reliées, horizontales ou verticales (**Orientation**). Survoler une case 
 La même présentation que l’arbre du site public msaken.
 
 ## Éventail
-Cercles concentriques : le centre est l’ancêtre, chaque anneau une génération. Cliquez sur un secteur pour zoomer sur cette branche.
+Cercles concentriques : le centre est l’ancêtre, chaque anneau une génération. Cliquez sur un secteur pour zoomer sur cette branche. Le centre choisi reste en place quand vous changez une option (descendants des filles, écriture, langue), passez à une autre vue puis revenez, ou rechargez la page ; **Vue d’ensemble** revient à l’ancêtre.
 
 ## Ma lignée et lien de parenté
 **Ma lignée** affiche la lignée de la personne choisie, de l’ancêtre fondateur jusqu’à elle, génération par génération. Choisissez une **deuxième personne** : l’application trace le chemin par leur ancêtre commun le plus proche et nomme le lien de parenté (par exemple cousin germain).

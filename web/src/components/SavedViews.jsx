@@ -33,6 +33,19 @@ const isOpenId = id => Object.values(readOpen()).some(v => v.id === id);
 const sig = state => JSON.stringify(Object.entries(state?.store || {}).filter(([k]) => !k.startsWith("tree.public.scroll.")).sort(([a], [b]) => (a < b ? -1 : 1)));
 // names compared as the server does: spaces folded, case ignored
 const norm = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+// V0.8.29 — versions of a view: « nom v2 », « nom v3 »… (a final « vN » of the name is dropped first; first free number)
+export function nextVersionName(names, name) {
+  const base = String(name || "").replace(/\s+/g, " ").trim().replace(/\s+v\d+$/i, "") || "Vue";
+  const taken = new Set(names.map(norm));
+  let i = 2;
+  while (taken.has(norm(`${base} v${i}`))) i += 1;
+  const sfx = ` v${i}`;
+  return base.slice(0, 80 - sfx.length) + sfx;
+}
+// V0.8.29 — automatic saving of the open view: « same » (changes saved in the view) or « new » (first change → a new version)
+const MODE = "smartdna.view.autosave";
+const readMode = () => { try { return localStorage.getItem(MODE) === "new" ? "new" : "same"; } catch { return "same"; } };
+const QUIET = 3000;                    // ms without a new change before saving
 export const viewPath = (kind, target) => (kind === "phylo" ? `/ysnp/${encodeURIComponent(target)}` : `/tree?f=${encodeURIComponent(target)}`);
 /** The unique address of a view (it can be shared with members allowed to see that tree) */
 export const viewUrl = (kind, target, id) => `${viewPath(kind, target)}${kind === "phylo" ? "?" : "&"}view=${encodeURIComponent(id)}`;
@@ -120,27 +133,80 @@ function Banner({ kind, target, getState }) {
     window.addEventListener(CURRENT, on);
     return () => window.removeEventListener(CURRENT, on);
   }, [kind, target]);
-  // « modifiée (non enregistrée) »: the display compared with the one the view was opened with (or last saved)
+  // V0.8.29 — « Même version | Nouvelle version » and the state of the automatic saving
+  const [mode, setModeState] = useState(readMode);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  // choosing a mode starts again: with « Nouvelle version », the next change makes a version even of a view just created
+  const setMode = m => {
+    setModeState(m); modeRef.current = m;
+    try { localStorage.setItem(MODE, m); } catch { /* private mode */ }
+    const c = getCurrent(kind, target);
+    if (c?.fresh) setCurrent(kind, target, { ...c, fresh: false });
+  };
+  const [status, setStatus] = useState(null);        // null | { k: "saving" | "saved" | "version" | "error", name?, msg? }
+  const busy = useRef(false);
+  const seen = useRef({ s: null, at: 0 });           // last signature seen and when it changed
+  // save the display now: in the open view (same version, or a version created in this tab), or as a new version
+  const saveNow = async (copy = false) => {
+    const c = getCurrent(kind, target);
+    if (!c?.id || busy.current) return false;
+    const state = gs.current(), s = sig(state);
+    busy.current = true; setStatus({ k: "saving" });
+    try {
+      if (c.mine && !copy && (modeRef.current === "same" || c.fresh)) {
+        await api(`/api/views/${c.id}`, { method: "PATCH", body: { state } });
+        setCurrent(kind, target, { ...getCurrent(kind, target), base: s });
+        setStatus({ k: "saved" });
+      } else {
+        const list = (await api(`/api/views?kind=${kind}&target=${encodeURIComponent(target)}`)).views || [];
+        const name = nextVersionName(list.map(v => v.name), c.name);
+        const r = await api("/api/views", { method: "POST", body: { kind, target, name, state } });
+        setCurrent(kind, target, { id: r.id, name, mine: true, author: null, missing: 0, base: s, fresh: true });
+        setStatus({ k: "version", name });
+      }
+      return true;
+    } catch (e) {
+      setStatus({ k: "error", msg: e.message });
+      return false;
+    } finally { busy.current = false; }
+  };
+  const saveRef = useRef(saveNow);
+  saveRef.current = saveNow;
+  // the display compared with the one the view was opened with (or last saved); one's own view is saved after a pause
   useEffect(() => {
     if (!b?.id) { setModified(false); return; }
+    seen.current = { s: null, at: 0 };
     const tick = () => {
       const c = getCurrent(kind, target);
       if (!c) return;
       const s = sig(gs.current());
       if (c.base == null) { setCurrent(kind, target, { ...c, base: s }); return; }
-      setModified(s !== c.base);
+      const changed = s !== c.base;
+      setModified(changed);
+      if (s !== seen.current.s) seen.current = { s, at: Date.now() };
+      if (changed && c.mine && !busy.current && Date.now() - seen.current.at >= QUIET) saveRef.current();
     };
-    const first = setTimeout(tick, 1200), every = setInterval(tick, 1500);
+    const first = setTimeout(tick, 1200), every = setInterval(tick, 1000);
     return () => { clearTimeout(first); clearInterval(every); };
   }, [b?.id, b?.base, kind, target]);
+  useEffect(() => {                                  // « ✓ enregistrée » fades after a while
+    if (status?.k !== "saved" && status?.k !== "version") return;
+    const id = setTimeout(() => setStatus(null), status.k === "version" ? 6000 : 2500);
+    return () => clearTimeout(id);
+  }, [status]);
   // the address shows the open view (a refresh, a link to the tree without it, stays in the view)
   const [params] = useSearchParams();
   useEffect(() => {
     if (b?.id && params.get("view") !== b.id) navigate(viewUrl(kind, target, b.id), { replace: true });
   }, [b?.id, params, kind, target]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!b) return null;
-  const close = () => {
-    if (modified && !confirm(t("La vue « {{name}} » a des modifications non enregistrées. La fermer quand même ?", { name: b.name }))) return;
+  const close = async () => {
+    // one's own view: the last changes are saved first (as set: same or new version); asked only if that fails
+    const c = getCurrent(kind, target);
+    const changed = modified || (c?.base != null && sig(gs.current()) !== c.base);   // a change of the last second too
+    const ok = !changed || (b.mine && await saveNow());
+    if (!ok && !confirm(t("La vue « {{name}} » a des modifications non enregistrées. La fermer quand même ?", { name: b.name }))) return;
     closeView(kind, target, navigate);
   };
   const copy = async () => { if (await copyText(location.origin + viewUrl(kind, target, b.id))) { setCopied(true); setTimeout(() => setCopied(false), 2000); } };
@@ -148,7 +214,18 @@ function Banner({ kind, target, getState }) {
     <span className="sv-banner" role="status">
       ★ {t("Vue")} « <bdi>{b.name}</bdi> »
       {!b.mine && b.author && <span className="muted"> · {t("de {{name}}", { name: b.author })}</span>}
-      {modified && <span className="sv-mod"> · {t("modifiée (non enregistrée)")}</span>}
+      {b.mine && (
+        <span className="seg sv-mode" role="group" aria-label={t("Enregistrement automatique des changements")} title={t("Enregistrement automatique des changements")}>
+          <button type="button" className={mode === "same" ? "seg-btn active" : "seg-btn"} aria-pressed={mode === "same"} onClick={() => setMode("same")} title={t("Les changements sont enregistrés dans cette vue")}>{t("Même version")}</button>
+          <button type="button" className={mode === "new" ? "seg-btn active" : "seg-btn"} aria-pressed={mode === "new"} onClick={() => setMode("new")} title={t("Le premier changement crée une nouvelle version (v2, v3…) ; la vue d’origine reste intacte")}>{t("Nouvelle version")}</button>
+        </span>
+      )}
+      {status?.k === "saving" && <span className="muted sv-status"> · {t("enregistrement…")}</span>}
+      {status?.k === "saved" && <span className="success sv-status"> · ✓ {t("enregistrée")}</span>}
+      {status?.k === "version" && <span className="success sv-status"> · ✓ {t("nouvelle version « {{name}} »", { name: status.name })}</span>}
+      {status?.k === "error" && <span className="error sv-status"> · ⚠ {t("non enregistrée : {{msg}}", { msg: status.msg })}</span>}
+      {modified && !b.mine && <span className="sv-mod"> · {t("modifiée (non enregistrée)")}</span>}
+      {!b.mine && <button type="button" className="link-btn sv-keep" onClick={() => saveNow(true)} title={t("Enregistrer une copie de cette vue dans vos vues (v2, v3…)")}>{t("Enregistrer une copie")}</button>}
       {b.missing > 0 && <span className="sv-missing"> · ⚠ {kind === "phylo" ? t("{{n}} branche(s) supprimée(s) depuis : ignorée(s)", { n: b.missing }) : t("{{n}} personne(s) supprimée(s) depuis : ignorée(s)", { n: b.missing })}</span>}
       <button type="button" className="link-btn sv-copy" onClick={copy} title={t("Copier le lien de cette vue")} aria-label={t("Copier le lien de cette vue")}>{copied ? "✓" : "🔗"}</button>
       <button type="button" className="link-btn sv-close" onClick={close} aria-label={t("Fermer la vue")} title={t("Fermer la vue : revenir à l’affichage d’avant")}>✕</button>
@@ -223,16 +300,13 @@ function SavedViewsDialog({ kind, target, getState, defaultName, onClose }) {
       const r = await api("/api/views", { method: "POST", body: { kind, target, name, note, state: getState() } });
       // the view saved is now the open one (the display before it is kept for « Fermer la vue » if no view was open)
       if (!getCurrent(kind, target)) { try { localStorage.setItem(BEFORE + `${kind}:${target}`, JSON.stringify(treeEntries(kind, target))); } catch { /* full */ } }
-      setCurrent(kind, target, { id: r.id, name: name.replace(/\s+/g, " ").trim(), mine: true, author: null, missing: 0, base: sig(getState()) });
+      setCurrent(kind, target, { id: r.id, name: name.replace(/\s+/g, " ").trim(), mine: true, author: null, missing: 0, base: sig(getState()), fresh: true });
       setName(""); setNote("");
     }, t("Vue enregistrée."));
   };
-  // « Enregistrer sous un autre nom »: a free name proposed (« nom (2) »), the field ready to be changed
+  // « Enregistrer sous un autre nom »: a free name proposed (« nom v2 », V0.8.29), the field ready to be changed
   const saveAs = () => {
-    const base = current.name.replace(/\s*\(\d+\)$/, "");
-    let i = 2;
-    while (list.some(v => norm(v.name) === norm(`${base} (${i})`))) i += 1;
-    setName(`${base} (${i})`.slice(0, 80)); setDone(""); setError("");
+    setName(nextVersionName(list.map(v => v.name), current.name)); setDone(""); setError("");
     setTimeout(() => { nameRef.current?.focus(); nameRef.current?.select(); }, 0);
   };
   const openView = v => run(async () => { await openSavedView(v.id, navigate); onClose(); });

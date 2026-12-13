@@ -1403,6 +1403,12 @@ img.flag.below { opacity: .5; outline: 1px dotted rgba(255, 255, 255, .55); outl
 .sv-banner .sv-mod { color: #f0c45c; font-style: italic; }
 .sv-banner .sv-copy, .sv-banner .sv-close { min-width: 1.6rem; min-height: 1.6rem; border-radius: 999px; line-height: 1; }
 .sv-banner .sv-close { font-weight: 700; }
+/* V0.8.29 — automatic saving of the open view */
+.sv-banner .sv-mode { margin: 0 .15rem; }
+.sv-banner .sv-mode .seg-btn { padding: .05rem .5rem; font-size: .75rem; }
+.sv-banner .sv-status { font-size: .78rem; }
+.sv-banner .sv-status.success, .sv-banner .sv-status.error { border: 0; background: none; padding: 0; margin: 0; }
+.sv-banner .sv-keep { font-size: .78rem; text-decoration: underline; }
 .sv-banner .sv-copy:hover, .sv-banner .sv-close:hover { background: rgba(240, 196, 92, .18); }
 /* V0.8.2 — Library: tribes and places */
 .topnav a.active:not(.btn) { color: var(--text); text-decoration: underline; text-underline-offset: .3em; }

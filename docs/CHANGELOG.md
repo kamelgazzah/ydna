@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.29] — 2026-12-13
+
+### Ajouté
+- Vues enregistrées : les changements d’une de ses vues ouvertes sont enregistrés automatiquement (quelques secondes après le dernier changement, et à la fermeture) ; choix « Même version | Nouvelle version » sur le bandeau ★ : « Nouvelle version » crée au premier changement « nom v2 » (v3, v4…), la vue d’origine restant intacte ; « Enregistrer une copie » sur la vue d’un autre membre ; « Enregistrer sous un autre nom » propose « nom v2 ».
+
 ## [0.8.28] — 2026-12-13
 
 ### Ajouté

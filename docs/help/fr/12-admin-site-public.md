@@ -31,3 +31,6 @@ La première fois, **Importer le contenu actuel du site** charge les liens déj�
 **Si une nouvelle fiche n’est pas trouvée** : attendez 5 minutes et rechargez la page. Sinon, ouvrez la [page de la tâche Search index](https://github.com/kamelgazzah/dna/actions/workflows/search-index.yml) sur GitHub, puis **Run workflow** pour la relancer ; le détail (journal, dépannage, droits) est dans le manuel technique.
 
 **Google** : être trouvé sur Google est une autre indexation, faite par Google lui-même. Le site y est déclaré (Google Search Console) avec son plan `sitemap.xml` ; pour accélérer la prise en compte d’une nouvelle page, utilisez **Inspection de l’URL** → **Demander l’indexation** dans Search Console.
+
+## Connexion du site à SmartDNA
+Le bloc **Connexion du site à SmartDNA** (en haut de cette page) donne l’**adresse de l’API** que le site public utilise pour les visites, le **nombre de vues** affiché sous le nom du site, et bientôt les commentaires et les réactions. **Enregistrer**, puis cocher la case et **Publier la connexion** : le fichier `site-config.json` du site est mis à jour (un commit). **Changement d’hébergeur** : saisissez la nouvelle adresse et publiez, rien d’autre à modifier dans le site. **Autres sites autorisés** : adresses de sites (en plus de celles du serveur) qui peuvent appeler l’API, par exemple un futur nom de domaine du site.

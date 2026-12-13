@@ -31,3 +31,6 @@ The first time, **Import the current content of the site** loads the links alrea
 **If a new entry is not found**: wait 5 minutes and reload the page. Otherwise open the [Search index task page](https://github.com/kamelgazzah/dna/actions/workflows/search-index.yml) on GitHub, then **Run workflow** to run it again; details (log, troubleshooting, permissions) are in the technical manual.
 
 **Google**: being found on Google is a different indexing, done by Google itself. The site is declared there (Google Search Console) with its `sitemap.xml`; to speed up a new page, use **URL inspection** → **Request indexing** in Search Console.
+
+## Connection of the site to SmartDNA
+The **Connection of the site to SmartDNA** block (at the top of this page) gives the **address of the API** the public site uses for visits, the **number of views** shown under the site name, and soon comments and reactions. **Save**, then tick the box and **Publish the connection**: the site’s `site-config.json` file is updated (one commit). **New host**: enter the new address and publish, nothing else to change in the site. **Other allowed sites**: addresses of sites (besides the server’s own list) allowed to call the API, for example a future domain name of the site.

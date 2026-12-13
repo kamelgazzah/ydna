@@ -1,6 +1,5 @@
 import express, { Router } from "express";
 import { isIP } from "node:net";
-import cors from "cors";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { clientIp } from "./client-ip.js";
 import { requireAdmin, requireUser } from "./roles.js";
@@ -8,6 +7,7 @@ import { pool } from "./db.js";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import { config } from "./config.js";
+import { publicCors } from "./site/connect.js";
 
 export const visits = Router();
 
@@ -26,7 +26,7 @@ const fromLocalPage = req => isLocalUrl(req.headers.origin) || (!req.headers.ori
 export const appIsLocal = req => process.env.VISITS_ALLOW_LOCAL !== "1" && LOCAL_HOST.test(String(req.headers.host || "").replace(/:\d+$/, ""));
 
 // ---- Public: record one page view (called by the static site) ----
-const recordCors = cors({ origin: config.corsOrigins, methods: ["POST"] });
+const recordCors = publicCors(["POST"]);   // V0.8.18: CORS_ORIGINS + sites added in Administration → Site public → Connexion
 const recordLimit = rateLimit({
   windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false,
   keyGenerator: req => ipKeyGenerator(clientIp(req)),   // per visitor, not per Render proxy
@@ -60,6 +60,29 @@ visits.post("/visits", recordCors, recordLimit, recordBody, async (req, res) => 
     [clip(clientIp(req), 45), page, clip(d.title, 200), clip(d.lang, 10), clip(d.ref, 300)]
   );
   res.status(204).end();
+});
+
+// ---- V0.8.18: public number of views of a page of the public site, all its languages together (salar_fr.html,
+// salar_ar.html… → "salar"), shown in the header of the site. Counted every minute at most per page. ----
+const countCors = publicCors(["GET"]);
+const countLimit = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false,
+  keyGenerator: req => ipKeyGenerator(clientIp(req)) });
+const counts = new Map();
+export const pageFamily = page => page.replace(/\.html$/, "").replace(/_(en|fr|ar|cn|tur)$/, "");
+visits.options("/visits/count", countCors);
+visits.get("/visits/count", countCors, countLimit, async (req, res) => {
+  const page = clip(req.query.page, 120);
+  if (!/^[\w-]+\.html$/.test(page)) return res.status(400).json({ error: "invalid page" });
+  const key = pageFamily(page);
+  let c = counts.get(key);
+  if (!c || Date.now() - c.at > 60_000) {
+    const n = (await pool.query(
+      `SELECT count(*)::int AS n FROM visits WHERE site = 'public' AND regexp_replace(regexp_replace(page, '\\.html$', ''), '_(en|fr|ar|cn|tur)$', '') = $1`, [key])).rows[0].n;
+    c = { n, at: Date.now() };
+    counts.set(key, c);
+    if (counts.size > 500) counts.delete(counts.keys().next().value);
+  }
+  res.set("Cache-Control", "public, max-age=60").json({ page: key, views: c.n });
 });
 
 // ---- One screen of the app (route change). Signed-in member: his account, no IP (V0.6.1). V0.6.14: a visitor

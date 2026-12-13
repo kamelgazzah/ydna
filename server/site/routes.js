@@ -9,6 +9,8 @@ import { LANGS, renderAll, spliceRegion, readRegion, host } from "./render.js";
 import { withLibrary } from "./library.js";
 import { publicLibrary } from "../articles.js";
 import { targetInfo, readFiles, writeFiles, readSiteJson, PublishError } from "./target.js";
+import { connectSettings, saveConnect, cleanOrigin } from "./connect.js";
+import { config } from "../config.js";
 
 export const siteAdmin = Router();
 siteAdmin.use("/admin/site", requireAdmin);
@@ -314,4 +316,46 @@ siteAdmin.post("/admin/site/publish", tx(async (db, req) => {
     [req.user.email, t.mode, commit, hashes, { files, counts, overwrite: edited }]);
   await log(db, null, null, "publish", { target: t.mode, commit, files }, req.user.email);
   return { ok: true, commit, files, url: t.siteUrl || null };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.18 — Connexion: address of the API read by the public site (site-config.json) and the sites allowed to call it
+// ---------------------------------------------------------------------------------------------------------------
+const configJson = api => JSON.stringify({ api }, null, 2) + "\n";
+
+siteAdmin.get("/admin/site/connect", tx(async () => {
+  const s = await connectSettings(true);
+  return { ...s, envOrigins: config.corsOrigins, suggested: config.baseUrl, target: targetInfo() };
+}));
+
+/** PUT { api, origins: [] } */
+siteAdmin.put("/admin/site/connect", tx(async (db, req) => {
+  const api = cleanOrigin(req.body?.api || "") ? String(req.body.api).trim().replace(/\/+$/, "") : "";
+  if (!api || !/^https:\/\//.test(api) && !/^http:\/\/localhost(:\d+)?$/.test(api)) throw new Bad(400, "Adresse de l’API invalide (https://… attendu)");
+  const origins = [];
+  for (const o of Array.isArray(req.body?.origins) ? req.body.origins : []) {
+    if (!String(o).trim()) continue;
+    const c = cleanOrigin(o);
+    if (!c) throw new Bad(400, `Site invalide : ${String(o).slice(0, 80)}`);
+    if (!origins.includes(c)) origins.push(c);
+  }
+  const old = await connectSettings(true);
+  const value = { ...old, api, origins: origins.slice(0, 20) };
+  await saveConnect(db, value);
+  await log(db, null, null, "connect", { api, origins: value.origins }, req.user.email);
+  return value;
+}));
+
+/** POST { confirm: true } — writes site-config.json in the site (one commit) */
+siteAdmin.post("/admin/site/connect/publish", tx(async (db, req) => {
+  const s = await connectSettings(true);
+  if (!s.api) throw new Bad(400, "Enregistrez d’abord l’adresse de l’API");
+  if (req.body?.confirm !== true) throw new Bad(400, "Confirmation manquante");
+  const { head, files } = await readFiles(["site-config.json"]);
+  const json = configJson(s.api);
+  if ((files["site-config.json"] || "").replace(/\r\n/g, "\n") === json) return { ok: true, unchanged: true };
+  const commit = await writeFiles(head, { "site-config.json": json }, `Site public : adresse de l’API (${s.api}) depuis SmartDNA`);
+  await saveConnect(db, { ...s, publishedAt: new Date().toISOString(), publishedApi: s.api });
+  await log(db, null, null, "connect-publish", { api: s.api, commit }, req.user.email);
+  return { ok: true, commit };
 }));

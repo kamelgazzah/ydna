@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.18] — 2026-12-13
+
+### Ajouté
+- Administration → Site public → **Connexion du site à SmartDNA** : adresse de l’API utilisée par le site public, publiée dans `site-config.json` du site (un commit) ; autres sites autorisés à appeler l’API (en plus de `CORS_ORIGINS`). Un changement d’hébergeur ne demande plus de modifier le site.
+- API publique `GET /api/visits/count?page=…` : nombre de vues d’une page du site public (toutes ses langues), affiché sous le nom du site.
+
 ## [0.8.17] — 2026-12-10
 
 ### Corrigé

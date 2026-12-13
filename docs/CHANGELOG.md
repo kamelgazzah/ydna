@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.28] — 2026-12-13
+
+### Ajouté
+- Arbre : un époux ou une épouse ajouté(e) avec un nom de famille entre dans l’arbre de ce nom (case « Ajouter à l’arbre « … » (créé s’il n’existe pas) », cochée par défaut, aussi dans « Modifier » pour une personne hors arbre).
+- Recherche « Cet arbre | Tous les arbres » dans la barre de l’arbre (arbres visibles par l’utilisateur, personnes masquées exclues ; un clic ouvre l’arbre de la personne) et dans « Personne existante » ; chaque résultat indique son arbre.
+- Administration → Arbres → **Personnes hors arbre** : liste avec lien (épouse, mère, père de …), date et auteur de création ; regroupement par nom de famille, « Rejoindre l’arbre » / « Créer l’arbre et y ajouter » pour le groupe ou une personne, « Autre arbre… », nom de famille à écrire sur place ; nom de famille (arabe et latin) de chaque arbre modifiable.
+
 ## [0.8.27] — 2026-12-13
 
 ### Ajouté

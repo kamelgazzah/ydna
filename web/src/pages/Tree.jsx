@@ -5,7 +5,7 @@ import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
 import { buildTree, ancestors, nameOf, lineage, anchorOf, spousesOf, fatherOf } from "../lib/tree.js";
 import { queryTokens, matchChain } from "../../../server/tree/namesearch.js";
-import PersonCard from "../components/tree/PersonCard.jsx";
+import PersonCard, { useSearchScope, ScopeSeg, searchLabel, treeNames } from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
 import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot, TREE_PREFS, treeKeys } from "../lib/viewstate.js";
@@ -65,6 +65,9 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const [journal, setJournal] = useState(false);   // V0.7.12: journal of the family trees (admin)
   const [sheet, setSheet] = useSheet(selected);   // V0.6.8: card as a bottom panel on phones
   const [query, setQuery] = useState("");
+  // V0.8.28: the search of the tree bar in this tree or in every tree the user may see (a click opens the person's tree)
+  const [searchScope, setSearchScope] = useSearchScope("tree.search.scope", "here");
+  const [farResults, setFarResults] = useState([]);
   const [view, setView] = useState(() => (VIEWS.some(v => v.id === store.get("tree.view")) ? store.get("tree.view") : "graph"));
   // V0.6.15: a shared page offers only Arbre, Ma lignée and Liste (plus the view the link was made in, to stay exact)
   const sharedFirstView = useRef(view);
@@ -265,6 +268,28 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
     return out.sort((a, b) => b[0] - a[0]).slice(0, 50).map(x => x[1]);
   }, [query, t, data]);
 
+  useEffect(() => {
+    if (searchScope !== "all" || shared || queryTokens(query).join("").length < 2) { setFarResults([]); return; }
+    const id = setTimeout(() => api(`/api/tree/persons-search?family=all&q=${encodeURIComponent(query.trim())}`)
+      .then(d => setFarResults(d.persons.flatMap(x => (x.trees.length ? x.trees : [null]).filter(Boolean).map(tree => ({ ...x, tree })))))
+      .catch(() => setFarResults([])), 250);
+    return () => clearTimeout(id);
+  }, [query, searchScope]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const openFar = x => {
+    setQuery(""); setFarResults([]);
+    const here = x.tree.slug === slug && ([...data.persons, ...(data.spouses || [])].find(p => p.id === x.id));
+    if (here) return focus(here);
+    setParams({ f: x.tree.slug, p: String(x.id) });
+  };
+  // V0.8.28: a spouse joined the tree of his / her family name (created if needed)
+  const onJoined = (j, person) => {
+    if (!j || (!j.added && !j.created)) return;
+    const name = j.nameLat || j.nameAr || j.slug, who = person?.nameLat || person?.nameAr || "";
+    setNotice(j.created ? tt("Arbre « {{tree}} » créé : {{name}} y a été ajouté(e).", { tree: name, name: who }) : tt("{{name}} a été ajouté(e) à l’arbre « {{tree}} ».", { tree: name, name: who }));
+    if (person) onSaved({ ...person, families: [...new Set([...(person.families || []), j.slug])] });
+    api("/api/tree/families").then(d => setFamilies(d.families)).catch(() => {});
+  };
+
   const focus = p => {
     setSheet("half"); revealAboveSheet(".viz-main");   // V0.6.8: phones — tree above, card in the bottom panel
     if (!t.byId.has(p.id)) {
@@ -419,7 +444,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} families={families} />
+    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} onJoined={onJoined} families={families} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && !shared && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
@@ -456,8 +481,19 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
           {SCRIPTS.map(s => <button key={s.id} className={script === s.id ? "seg-btn active" : "seg-btn"} onClick={() => setScript(s.id)}>{s.label}</button>)}
         </div>
         <div className="tree-search">
+          {!shared && <ScopeSeg scope={searchScope} setScope={setSearchScope} />}
           <input className="search" placeholder={tt("Rechercher : prénom, puis père, grand-père… (arabe ou latin)")} value={query} onChange={e => setQuery(e.target.value)} />
-          {results.length > 0 && (
+          {searchScope === "all" && !shared && farResults.length > 0 && (
+            <ul className="tree-results">
+              {farResults.map(x => (
+                <li key={`${x.id}-${x.tree.slug}`}><button onClick={() => openFar(x)}>
+                  <bdi dir="auto">{searchLabel(x, script === "ar" ? "ar" : "lat")}</bdi>
+                  <span className="muted small"> · <bdi dir="auto">{treeNames({ trees: [x.tree] }, script === "ar" ? "ar" : "lat")}</bdi>{x.birthYear ? ` · ${x.birthYear}` : ""}</span>
+                </button></li>
+              ))}
+            </ul>
+          )}
+          {(searchScope !== "all" || shared) && results.length > 0 && (
             <ul className="tree-results">
               {results.map(p => (
                 <li key={p.id}><button onClick={() => focus(p)}>

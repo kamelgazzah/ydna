@@ -1686,3 +1686,23 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .ph-map-pick h3 { margin: 0; flex: 1; }
 .ph-map-list ul { display: grid; gap: .2rem; margin: .4rem 0 0; max-height: 14rem; overflow: auto; }
 .ph-map .maplibregl-ctrl-attrib { font-size: .7rem; color: #333; }
+
+/* V0.8.28 — Administration → Arbres: persons of no tree, family names of the trees */
+.outside-persons .row-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.outside-persons .row-tools .search { flex: 1 1 220px; }
+.op-group { border-top: 1px solid var(--line); padding-top: .6rem; margin-top: .6rem; }
+.op-group header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+.op-group header h3 { margin: 0; font-size: 1rem; }
+.op-list { list-style: none; margin: .4rem 0 0; padding: 0; }
+.op-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .45rem 0; border-bottom: 1px dashed var(--line); }
+.op-row:last-child { border-bottom: 0; }
+.op-who { flex: 1 1 280px; min-width: 0; }
+.op-who p { margin: .15rem 0 0; }
+.op-act { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.op-name { display: flex; flex-wrap: wrap; gap: .3rem; }
+.op-name input { width: 9.5rem; }
+.fam-name { display: flex; flex-wrap: wrap; gap: .3rem; }
+.fam-name input { width: 10rem; }
+.scope-seg { margin-bottom: .35rem; }
+.outside-persons select.search { width: auto; flex: 0 0 auto; }
+.op-other { max-width: 12rem; }

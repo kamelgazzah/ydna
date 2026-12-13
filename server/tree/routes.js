@@ -38,6 +38,19 @@ tree.get("/tree/families", async (req, res) => {
   res.json({ families, admin: isAdmin(req.user), me, linked: isAdmin(req.user) || me !== null });
 });
 
+// V0.8.28: search in every tree the user may see (or one of them); the persons hidden from members are left out
+tree.get("/tree/persons-search", async (req, res) => {
+  const fams = await familiesFor(req.user);
+  const admin = isAdmin(req.user);
+  let ids = fams.map(f => f.id);
+  if (req.query.family && req.query.family !== "all") ids = fams.filter(f => f.slug === String(req.query.family)).map(f => f.id);
+  if (!ids.length) return res.json({ persons: [] });
+  const persons = await searchPersons(req.query.q, { familyIds: ids, member: !admin });
+  res.json({ persons: persons.map(p => ({ id: p.id, nameAr: p.nameAr, nameLat: p.nameLat, gender: p.gender, familyAr: p.familyAr, familyLat: p.familyLat,
+    fatherAr: p.fatherAr, fatherLat: p.fatherLat, grandAr: p.grandAr, grandLat: p.grandLat, fatherNameAr: p.fatherNameAr, fatherNameLat: p.fatherNameLat,
+    birthYear: p.birthYear, trees: p.trees })) });
+});
+
 tree.get("/tree/families/:slug", async (req, res) => {
   const fam = (await familiesFor(req.user)).find(f => f.slug === req.params.slug);
   if (!fam) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
@@ -323,7 +336,9 @@ treeAdmin.patch("/admin/tree/persons/:id", async (req, res) => {
     await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'update', $2, $3)`,
                      [id, changes, req.user.email]);
   }
-  res.json({ person: personOut(await loadPerson(id), true) });
+  // V0.8.28: a spouse whose family name is written joins the tree of that name (checkbox of the form)
+  const joined = b.joinFamily ? await joinFamilyTree(pool, id, req.user.email) : null;
+  res.json({ person: personOut(await loadPerson(id), true), joined });
 });
 
 // New person in a family: child of `fatherId` (or a new root when fatherId is empty)
@@ -532,11 +547,116 @@ async function isAncestor(a, b, db = pool) {
 // Search persons of every tree (admin), to choose an existing spouse or parent. V0.6.20: by the chain of names
 // (« محمد بن علي بن صالح », « Mohamed ben Ali Salah », mixed scripts, link words optional) — see namesearch.js.
 // SQL keeps the persons whose first name contains the first word; the chain is checked and ranked here.
-treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
-  const q = String(req.query.q || "").trim().slice(0, 120);
-  const tokens = queryTokens(q);
-  if (!tokens.length || tokens.join("").length < 2) return res.json({ persons: [] });
-  const gender = ["M", "F"].includes(req.query.gender) ? req.query.gender : null;
+// V0.8.28: a spouse with a family name joins the tree of that name, created when it does not exist yet (same name:
+// Latin letters compared without accents, spaces, dashes and a leading « El / Al / Ben … » kept; Arabic without diacritics)
+const famKey = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const famKeyAr = s => cleanArabic(String(s || "")).replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, "");
+export async function joinFamilyTree(client, personId, email) {
+  const p = (await client.query(`SELECT id, gender, family_name_ar, family_name_lat FROM tree.person WHERE id = $1`, [personId])).rows[0];
+  if (!p) return null;
+  const nameAr = cleanArabic(p.family_name_ar || "") || null;
+  const nameLat = String(p.family_name_lat || "").trim() || (nameAr ? transliterate(nameAr) : "") || null;
+  if (!nameAr && !nameLat) return null;
+  const all = (await client.query(`SELECT id, slug, name_ar, name_lat FROM tree.family`)).rows;
+  let fam = all.find(f => (nameLat && famKey(f.name_lat) && famKey(f.name_lat) === famKey(nameLat)) || (nameAr && famKeyAr(f.name_ar) && famKeyAr(f.name_ar) === famKeyAr(nameAr)));
+  let created = false;
+  if (!fam) {
+    const base = (famKey(nameLat).length >= 2 ? String(nameLat).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : `famille-${personId}`).slice(0, 36);
+    let slug = SLUG.test(base) ? base : `famille-${personId}`, n = 2;
+    while (all.some(f => f.slug === slug)) slug = `${base}-${n++}`;
+    fam = (await client.query(`INSERT INTO tree.family (slug, name_ar, name_lat) VALUES ($1, $2, $3) RETURNING id, slug, name_ar, name_lat`, [slug, nameAr, nameLat])).rows[0];
+    created = true;
+  }
+  return addToFamily(client, personId, fam, email, created);
+}
+async function addToFamily(client, personId, fam, email, created = false) {
+  const added = (await client.query(`INSERT INTO tree.family_person (family_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [fam.id, personId])).rowCount > 0;
+  if (added || created) await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'family-join', $2, $3)`,
+    [personId, { family: fam.slug, created }, email]);
+  return { slug: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat, created, added };
+}
+/** The tree of a family name, if one exists (same comparison as joinFamilyTree) */
+const familyOfName = (all, nameAr, nameLat) => all.find(f => (nameLat && famKey(f.name_lat) && famKey(f.name_lat) === famKey(nameLat)) || (nameAr && famKeyAr(f.name_ar) && famKeyAr(f.name_ar) === famKeyAr(nameAr))) || null;
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.28 — Administration → Arbres → « Personnes hors arbre »: the persons of no tree (spouses, mothers, fathers of
+// spouses… created from a card), why they were created, and the tree of their family name to join or to create.
+// ---------------------------------------------------------------------------------------------------------------
+treeAdmin.get("/admin/tree/outside", async (_req, res) => {
+  const rows = (await pool.query(`
+    SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+           p.gender, p.birth_year AS "birthYear", p.death_year AS "deathYear", p.created_at AS "createdAt", p.notes,
+           c.user_email AS "createdBy", c.changes AS created
+      FROM tree.person p
+      LEFT JOIN LATERAL (SELECT user_email, changes FROM tree.change_log WHERE person_id = p.id AND action = 'create' ORDER BY id LIMIT 1) c ON true
+     WHERE NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
+     ORDER BY p.created_at DESC, p.id DESC LIMIT 3000`)).rows;
+  const ids = rows.map(r => r.id);
+  // links of today: spouses, children (as mother or father); with the trees of these relatives
+  const rel = ids.length ? (await pool.query(`
+    SELECT m.wife_id AS id, 'spouse' AS kind, m.husband_id AS other FROM tree.marriage m WHERE m.wife_id = ANY($1::int[])
+    UNION ALL SELECT m.husband_id, 'spouse', m.wife_id FROM tree.marriage m WHERE m.husband_id = ANY($1::int[])
+    UNION ALL SELECT c.mother_id, 'mother', c.id FROM tree.person c WHERE c.mother_id = ANY($1::int[])
+    UNION ALL SELECT c.father_id, 'father', c.id FROM tree.person c WHERE c.father_id = ANY($1::int[])`, [ids])).rows : [];
+  const others = [...new Set(rel.map(r => r.other))];
+  const info = new Map(others.length ? (await pool.query(`
+    SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+           (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id WHERE x.person_id = p.id) AS trees
+      FROM tree.person p WHERE p.id = ANY($1::int[])`, [others])).rows.map(x => [x.id, x]) : []);
+  const all = (await pool.query(`SELECT id, slug, name_ar, name_lat FROM tree.family ORDER BY name_lat NULLS LAST, slug`)).rows;
+  const persons = rows.map(r => {
+    const links = rel.filter(x => x.id === r.id).map(x => ({ kind: x.kind, ...info.get(x.other) })).filter(x => x.id);
+    const fam = familyOfName(all, r.familyAr, r.familyLat);
+    const why = r.created?.spouseOf ? "spouse" : r.created?.parentOf ? (r.created.role === "father" ? "father" : "mother") : null;
+    return { ...r, created: undefined, why, links: links.slice(0, 6),
+      match: fam ? { slug: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat } : null };
+  });
+  res.json({ persons, families: all.map(f => ({ slug: f.slug, nameAr: f.name_ar, nameLat: f.name_lat })) });
+});
+
+// join: { ids, slug } → into that tree; { ids } alone → each into the tree of his / her family name (created if needed)
+treeAdmin.post("/admin/tree/outside/join", async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 500);
+  if (!ids.length) return res.status(400).json({ error: "Aucune personne choisie" });
+  const slug = req.body?.slug ? String(req.body.slug) : null;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const fam = slug ? (await client.query(`SELECT id, slug, name_ar, name_lat FROM tree.family WHERE slug = $1`, [slug])).rows[0] : null;
+    if (slug && !fam) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Arbre introuvable" }); }
+    const out = [];
+    for (const id of ids) {
+      const r = fam ? await addToFamily(client, id, fam, req.user.email) : await joinFamilyTree(client, id, req.user.email);
+      out.push({ id, ...(r || { error: "Nom de famille manquant" }) });
+    }
+    await client.query("COMMIT");
+    res.json({ results: out, done: out.filter(r => r.added).length, created: [...new Set(out.filter(r => r.created).map(r => r.slug))] });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+});
+
+// the family name of a tree (Arabic and Latin): used to match the persons of that name
+treeAdmin.patch("/admin/tree/families/:slug", async (req, res) => {
+  const nameAr = req.body?.nameAr !== undefined ? cleanArabic(String(req.body.nameAr || "")) || null : undefined;
+  const nameLat = req.body?.nameLat !== undefined ? String(req.body.nameLat || "").trim().slice(0, 120) || null : undefined;
+  if (nameAr === null && nameLat === null) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
+  const r = await pool.query(`UPDATE tree.family SET name_ar = CASE WHEN $2 THEN $3 ELSE name_ar END, name_lat = CASE WHEN $4 THEN $5 ELSE name_lat END
+                               WHERE slug = $1 RETURNING slug, name_ar AS "nameAr", name_lat AS "nameLat"`,
+                              [req.params.slug, nameAr !== undefined, nameAr ?? null, nameLat !== undefined, nameLat ?? null]);
+  if (!r.rowCount) return res.status(404).json({ error: "Arbre introuvable" });
+  if (!r.rows[0].nameAr && !r.rows[0].nameLat) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
+  res.json({ family: r.rows[0] });
+});
+
+// V0.8.28: search of persons by chain of names, in one tree (familyId), in a list of trees (familyIds: what a member may
+// see) or everywhere (admin). Each result carries its trees (slug and names) so that a click opens the right tree.
+async function searchPersons(q, { gender = null, familyId = null, familyIds = null, member = false } = {}) {
+  const tokens = queryTokens(String(q || "").trim().slice(0, 120));
+  if (!tokens.length || tokens.join("").length < 2) return [];
   // same unification as searchKey(): Arabic letters and diacritics, Latin accents
   const norm = "translate(regexp_replace(lower(coalesce(%s, '')), '[ً-ٰٟـ]', '', 'g'), 'أإآٱةىéèêëàâäîïôöûüùç', 'ااااهيeeeeaaaiioouuuc')";
   const r = await pool.query(`
@@ -550,9 +670,12 @@ treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
       FROM tree.person p LEFT JOIN tree.person f ON f.id = p.father_id LEFT JOIN tree.person g ON g.id = f.father_id
            LEFT JOIN tree.person gg ON gg.id = g.father_id
      WHERE ($2::char IS NULL OR p.gender = $2)
+       AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM tree.family_person y WHERE y.person_id = p.id AND y.family_id = $3))
+       AND ($4::int[] IS NULL OR EXISTS (SELECT 1 FROM tree.family_person y WHERE y.person_id = p.id AND y.family_id = ANY($4::int[])))
+       AND (NOT $5 OR NOT p.hidden_from_members)
        AND (replace(${norm.replace("%s", "p.first_name_ar")}, ' ', '') LIKE '%' || $1 || '%'
             OR replace(replace(replace(${norm.replace("%s", "p.first_name_lat")}, ' ', ''), '-', ''), '''', '') LIKE '%' || $1 || '%')
-     LIMIT 5000`, [tokens[0], gender]);
+     LIMIT 5000`, [tokens[0], gender, familyId, familyIds, member]);
   const scored = [];
   for (const x of r.rows) {
     // levels: the person, then the father in the tree or, beyond the known ancestors, the father's name typed by hand
@@ -569,10 +692,26 @@ treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
     if (s) scored.push([s, x]);
   }
   scored.sort((a, b) => b[0] - a[0] || String(a[1].nameLat || "").localeCompare(String(b[1].nameLat || "")) || a[1].id - b[1].id);
-  res.json({ persons: scored.slice(0, 50).map(([, x]) => {
+  const top = scored.slice(0, 50).map(([, x]) => x);
+  const trees = top.length ? (await pool.query(`
+    SELECT x.person_id AS id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat"
+      FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
+     WHERE x.person_id = ANY($1::int[]) AND ($2::int[] IS NULL OR f.id = ANY($2::int[])) ORDER BY f.name_lat NULLS LAST, f.slug`,
+    [top.map(x => x.id), familyIds])).rows : [];
+  return top.map(x => {
     const { ggAr, ggLat, fFatherNameAr, fFatherNameLat, gFatherNameAr, gFatherNameLat, ...rest } = x;   // eslint-disable-line no-unused-vars
-    return rest;
-  }) });
+    return { ...rest, trees: trees.filter(t => t.id === x.id).map(({ id, ...t }) => t) };   // eslint-disable-line no-unused-vars
+  });
+}
+
+treeAdmin.get("/admin/tree/persons-search", async (req, res) => {
+  const gender = ["M", "F"].includes(req.query.gender) ? req.query.gender : null;
+  // V0.8.28: « Cet arbre » (family=<slug>) or « Tous les arbres » (no family)
+  let familyId = null;
+  if (req.query.family) {
+    familyId = (await pool.query(`SELECT id FROM tree.family WHERE slug = $1`, [String(req.query.family)])).rows[0]?.id ?? -1;
+  }
+  res.json({ persons: await searchPersons(req.query.q, { gender, familyId }) });
 });
 
 treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {
@@ -611,6 +750,8 @@ treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {
                          [spouseId, { spouseOf: id, ...set }, req.user.email]);
       created = true;
     }
+    // V0.8.28: the new spouse joins the tree of his / her family name (checkbox, checked by default)
+    const joined = created && b.joinFamily ? await joinFamilyTree(client, spouseId, req.user.email) : null;
     const [husband, wife] = me.gender === "M" ? [id, spouseId] : [spouseId, id];
     if ((await client.query(`SELECT 1 FROM tree.marriage WHERE husband_id = $1 AND wife_id = $2`, [husband, wife])).rowCount) {
       await client.query("ROLLBACK"); return res.status(409).json({ error: "Ce mariage existe déjà" });
@@ -624,7 +765,7 @@ treeAdmin.post("/admin/tree/persons/:id/marriages", async (req, res) => {
                          [pid, { marriage: m.id, husband, wife, created }, req.user.email]);
     }
     await client.query("COMMIT");
-    res.status(201).json({ marriage: marriageOut(m), spouse: personOut(await loadPerson(spouseId), true), created });
+    res.status(201).json({ marriage: marriageOut(m), spouse: personOut(await loadPerson(spouseId), true), created, joined });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;

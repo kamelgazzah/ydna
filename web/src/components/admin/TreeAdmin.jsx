@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import OutsidePersons from "./OutsidePersons.jsx";
 
 const fmt = d => (d ? new Date(d).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
@@ -18,7 +19,8 @@ export default function TreeAdmin() {
   return (
     <div className="stack">
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
-      <Families ov={ov} />
+      <Families ov={ov} onChange={reload} setMsg={setMsg} />
+      <OutsidePersons onChanged={reload} />
       <p className="muted small">{t("Pour ajouter, modifier, déplacer ou supprimer une personne : ouvrez l’arbre, sélectionnez la personne et utilisez les boutons de sa fiche.")}</p>
       <Importer onDone={text => { setMsg({ type: "ok", text }); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
@@ -35,8 +37,15 @@ export default function TreeAdmin() {
   );
 }
 
-function Families({ ov }) {
+function Families({ ov, onChange, setMsg }) {
   const { t } = useTranslation();
+  // V0.8.28: each tree is the tree of a family name (Arabic and Latin): editable, used to match the persons of that name
+  const [edit, setEdit] = useState(null);
+  const save = async e => {
+    e.preventDefault();
+    try { await api(`/api/admin/tree/families/${edit.slug}`, { method: "PATCH", body: { nameAr: edit.nameAr, nameLat: edit.nameLat } }); setEdit(null); onChange(); }
+    catch (err) { setMsg({ type: "error", text: err.message }); }
+  };
   return (
     <div className="card">
       <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
@@ -45,7 +54,16 @@ function Families({ ov }) {
           <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th></th></tr></thead>
           <tbody>{ov.families.map(f => (
             <tr key={f.id}>
-              <td><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi><br /><span className="muted small">{f.slug}</span></td>
+              <td>{edit?.slug === f.slug
+                ? <form className="fam-name" onSubmit={save}>
+                    <input dir="ltr" value={edit.nameLat || ""} onChange={e => setEdit({ ...edit, nameLat: e.target.value })} placeholder={t("Nom (latin)")} aria-label={t("Nom (latin)")} />
+                    <input dir="rtl" value={edit.nameAr || ""} onChange={e => setEdit({ ...edit, nameAr: e.target.value })} placeholder={t("Nom (arabe)")} aria-label={t("Nom (arabe)")} />
+                    <button className="btn btn-primary btn-sm">{t("Enregistrer")}</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
+                  </form>
+                : <><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi>{" "}
+                    <button type="button" className="link-btn small" onClick={() => setEdit({ slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat })} title={t("Modifier le nom de famille de l’arbre")} aria-label={t("Modifier le nom de famille de l’arbre")}>✎</button>
+                    <br /><span className="muted small">{f.slug}</span></>}</td>
               <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td>
               <td><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link></td>
             </tr>

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.32] — 2026-12-13
+
+### Corrigé
+- Barre du haut sur téléphone : le badge de l’utilisateur ne sort plus de l’écran (Android 320–412 px). Sous 480 px le logo reste seul et les marges sont réduites ; les panneaux du badge et des notifications occupent la largeur de l’écran sans dépasser ; pour un membre connecté, les liens du menu passent dans le panneau du badge sous 1100 px ; la barre peut être plus large que le contenu sur grand écran (« SmartDNA » n’est plus coupé).
+
 ## [0.8.31] — 2026-12-13
 
 ### Corrigé

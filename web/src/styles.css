@@ -210,8 +210,24 @@ code.copy { display: block; margin: .4rem 0; padding: .45rem .6rem; background: 
   .brand-sub, .topnav a[href^="http"] { display: none; }
   .topnav { gap: .7rem; }
 }
-@media (max-width: 560px) {
-  .topnav > a:not(.btn) { display: none; }   /* links stay reachable from the account panel */
+/* V0.8.32: the top bar always fits a phone. The brand is the only part that may shrink (its name is cut with « … »);
+   languages, bell and badge keep their size; under 480 px the logo stays alone. The bell and badge panels are
+   placed against the top bar (its backdrop-filter makes it their containing block), not their button, so they never go past its edges. */
+.topbar-inner > .brand { min-width: 0; flex: 0 1 auto; }
+.brand-text { min-width: 0; }
+.brand-title, .brand-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topnav { flex: none; }
+.container.topbar-inner { width: min(1240px, 100% - 2.5rem); }   /* the bar may be wider than the page content: brand + all links in French */
+/* Menu links: a signed-in member's links need ~1100 px in French; below, the account panel lists them. A visitor has
+   few links: they go under 560 px as before. */
+@media (max-width: 1100px) { .topnav:has(.ub) > a:not(.btn) { display: none; } }
+@media (max-width: 560px) { .topnav > a:not(.btn) { display: none; } }
+@media (max-width: 480px) {
+  .topbar .brand-text { display: none; }
+  .container.topbar-inner { width: calc(100% - 1.5rem); gap: .6rem; }
+  .topnav { gap: .45rem; }
+  .topnav .btn-sm { padding-inline: .7rem; }
+  .topbar .ub-panel, .topbar .notif-panel { position: fixed; top: 4.2rem; inset-inline: .75rem; width: auto; max-height: calc(100dvh - 5rem); overflow-y: auto; }
 }
 
 /* ---- Family tree ---- */

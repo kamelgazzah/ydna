@@ -9,7 +9,7 @@ questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? 
 ---
 
 ## Les vues
-Onglets **Liste | Arbre | Frise | Chronogramme | Phylogramme SNP | Circulaire | Chemin de lignée**. La branche sélectionnée, les branches ouvertes, la recherche, « Masquer les paragroupes * » et la partie affichée (à partir de / jusqu’à une branche) valent pour toutes les vues ; la fiche de la branche reste à côté.
+Onglets **Liste | Arbre | Frise | Chronogramme | Phylogramme SNP | Circulaire | Éventail | Chemin de lignée**. La branche sélectionnée, les branches ouvertes, la recherche, « Masquer les paragroupes * » et la partie affichée (à partir de / jusqu’à une branche) valent pour toutes les vues ; la fiche de la branche reste à côté.
 
 ## Liste, déplier, revenir à la racine
 L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier** ; **⤒ Racine** (toutes les vues sauf Chemin de lignée) revient à l’arbre entier, n’ouvre que la racine et ses sous-branches directes, la sélectionne et la centre. Chaque ligne montre le nombre de SNP et l’âge approximatif.
@@ -43,6 +43,9 @@ Le même arbre, mais la longueur horizontale d’une branche est son **nombre de
 
 ## Arbre circulaire
 La racine au centre, une branche par rayon, toutes les extrémités sur le cercle extérieur : pratique pour voir d’un coup d’œil un arbre très ramifié. Les noms s’affichent pour les extrémités et la branche sélectionnée ; le chemin de la sélection est en doré.
+
+## Éventail
+Cercles concentriques : au centre la branche choisie, chaque anneau un niveau de sous-branches ; la taille d’une branche est le nombre de ses sous-branches. Clic sur une branche : elle passe au centre ; clic au centre : on remonte d’un niveau. Les couleurs suivent les sous-branches du centre (au premier niveau qui se divise vraiment). Mêmes outils que l’éventail de l’arbre généalogique : le centre est gardé (changement de vue, rechargement), zoom − / 100 % / +, rotation ⟲ / ⟳, taille des noms A− / A+, **Vue d’ensemble**, **Zoomer sur la sélection**, export PNG ou SVG avec la légende et le total.
 
 ## Chemin de lignée : de la racine à une branche
 L’échelle depuis la racine jusqu’à la branche sélectionnée : pour chaque étape, les âges de formation et d’ancêtre commun (avec la date), ses SNP, et le temps écoulé depuis l’étape précédente. En bas, les sous-branches suivantes ; un clic sur une étape la sélectionne.

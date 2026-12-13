@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.26] — 2026-12-13
+
+### Ajouté
+- Module Y-SNP, vue **Éventail** : sous-branches de la branche du centre en anneaux (6 niveaux, taille = nombre de sous-branches), clic pour changer de centre, centre gardé (changement de vue, rechargement), zoom − / 100 % / +, rotation ⟲ / ⟳, taille des noms A− / A+, export PNG / SVG avec cartouche, légende des couleurs (au premier niveau qui se divise vraiment) et total.
+
 ## [0.8.25] — 2026-12-13
 
 ### Ajouté

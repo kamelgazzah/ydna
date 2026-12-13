@@ -16,6 +16,7 @@ import PhyloGraph from "../components/ysnp/PhyloGraph.jsx";
 import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 const PhyloMap = lazy(() => import("../components/ysnp/PhyloMap.jsx"));   // V0.8.9: MapLibre loaded with the map only
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
+import PhyloFan from "../components/ysnp/PhyloFan.jsx";
 import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
@@ -31,7 +32,7 @@ import { ArticlesOf } from "../components/library/Articles.jsx";
 // V0.6.12: as in the family tree, « From this branch » (the branch and all its sub-branches, + n branches above) and
 // « Up to this branch » (the path from the root): every view shows only that part.
 // V0.6.13: four phylogenetic views — Chronogram, SNP phylogram, Circular tree, Lineage path (components/ysnp/PhyloViews.jsx)
-const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"], ["chrono", "Chronogramme"], ["phylo", "Phylogramme SNP"], ["radial", "Circulaire"], ["path", "Chemin de lignée"], ["map", "Carte"]];
+const VIEWS = [["list", "Liste"], ["graph", "Arbre"], ["timeline", "Frise"], ["chrono", "Chronogramme"], ["phylo", "Phylogramme SNP"], ["radial", "Circulaire"], ["fan", "Éventail"], ["path", "Chemin de lignée"], ["map", "Carte"]];
 
 export default function Ysnp() {
   const { slug } = useParams();
@@ -395,6 +396,7 @@ function PhyloTreePage({ slug, shared = null }) {
         {view === "radial" && <PhyloRadial key={scope ? `${scope.mode}-${scope.id}-${scope.up || 0}-${scope.wide || ""}` : "all"} tree={tv} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} info={info} />}
         {view === "map" && <Suspense fallback={<p className="muted">…</p>}><PhyloMap tree={tv} sel={sel} slug={slug} admin={data.admin && !shared}
           pub={shared?.viaPublic ? shared.data.publicMap || { places: [], stories: [] } : null} canEdit={data.canEdit && !shared} onReload={() => reload(sel)} onSelect={id => { setSel(id); setSheet("half"); }} /></Suspense>}
+        {view === "fan" && <PhyloFan tree={tv} slug={slug} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} hidePara={hidePara} />}
         {view === "path" && <PhyloLadder tree={tree} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} />}
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>

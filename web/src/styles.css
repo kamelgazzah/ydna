@@ -498,6 +498,7 @@ body.no-scroll { overflow: hidden; }
 /* V0.5.5: enlarge the tree window — drag handle (height) and full page width */
 .tree-stage.sized .viz { height: var(--tree-h); max-height: none; min-height: 0; }
 .tree-stage.sized .viz.sb { height: var(--tree-h); aspect-ratio: auto; max-height: none; }
+.ph-stage.sized .viz.sb { height: var(--tree-h); aspect-ratio: auto; max-height: none; }
 .tree-stage.sized .pub-scroll { height: var(--tree-h); max-height: none; }
 .tree-stage.sized .tree-box { height: var(--tree-h); max-height: none; }
 .tree-resize-row { display: flex; align-items: center; justify-content: center; gap: .6rem; margin-top: .35rem; }

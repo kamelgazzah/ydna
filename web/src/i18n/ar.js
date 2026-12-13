@@ -2255,4 +2255,9 @@ export default {
   "Généré par SmartDNA": "أُنشئت بواسطة SmartDNA",
   "Créé le {{date}}": "تاريخ الإنشاء: {{date}}",
   "Arbre généalogique de la famille {{name}}": "شجرة عائلة {{name}}",
+  "Clic : remonter d’un niveau": "نقرة: الصعود مستوى واحدًا",
+  "{{snp}} SNP · {{n}} sous-branche(s)": "{{snp}} طفرة SNP · {{n}} فرعًا فرعيًا",
+  "Total : {{n}} sous-branche(s)": "المجموع: {{n}} فرعًا فرعيًا",
+  "Éventail des sous-branches": "مروحة الفروع الفرعية",
+  "Chaque anneau est un niveau de sous-branches · la taille d’une branche = nombre de ses sous-branches · clic : zoomer · centre : remonter · couleurs = branches du centre": "كل حلقة مستوى من الفروع الفرعية · حجم الفرع = عدد فروعه الفرعية · نقرة: تكبير · المركز: الصعود · الألوان = فروع المركز",
 };

@@ -9,7 +9,7 @@ questions: How do I find a SNP? | How do I see the branches over time? | How do 
 ---
 
 ## The views
-Tabs **List | Tree | Timeline | Chronogram | SNP phylogram | Circular | Lineage path**. The selected branch, the open branches, the search, « Hide paragroups * » and the part shown (from / up to a branch) apply to every view; the branch card stays beside them.
+Tabs **List | Tree | Timeline | Chronogram | SNP phylogram | Circular | Fan | Lineage path**. The selected branch, the open branches, the search, « Hide paragroups * » and the part shown (from / up to a branch) apply to every view; the branch card stays beside them.
 
 ## List, expand, back to the root
 The expandable tree: ▸ opens a branch, **Expand all** / **Collapse all**; **⤒ Root** (every view except Lineage path) goes back to the whole tree, only the root and its direct sub-branches open, the root selected and centred. Each line shows the number of SNPs and the approximate age.
@@ -43,6 +43,9 @@ The same tree, but the horizontal length of a branch is its **number of SNPs** (
 
 ## Circular tree
 The root in the centre, one branch per ray, all tips on the outer circle: handy to see a very branched tree at a glance. Names are shown for the tips and the selected branch; the path of the selection is in gold.
+
+## Fan
+Concentric circles: the chosen branch at the centre, each ring a level of sub-branches; the size of a branch is the number of its sub-branches. Click a branch: it moves to the centre; click the centre: one level up. The colours follow the sub-branches of the centre (at the first level that really divides). Same tools as the fan of the family tree: the centre is kept (change of view, reload), zoom − / 100 % / +, rotation ⟲ / ⟳, name size A− / A+, **Overview**, **Zoom on selection**, PNG or SVG export with the legend and the total.
 
 ## Lineage path: from the root to a branch
 The ladder from the root to the selected branch: for each step, the formation and common-ancestor ages (with the date), its SNPs, and the time elapsed since the previous step. At the bottom, the next sub-branches; a click on a step selects it.

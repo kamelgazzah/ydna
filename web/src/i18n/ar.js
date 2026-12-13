@@ -2243,4 +2243,11 @@ export default {
   "molette ou − / + : agrandir · glisser : déplacer": "العجلة أو − / +: تكبير · السحب: تحريك",
   "Mère non renseignée": "الأم غير مسجّلة",
   "Épouses :": "الزوجات:",
+  "Rotation": "التدوير",
+  "Tourner vers la gauche": "تدوير إلى اليسار",
+  "Tourner vers la droite": "تدوير إلى اليمين",
+  "Taille des noms": "حجم الأسماء",
+  "Noms plus petits (plus de noms visibles)": "أسماء أصغر (أسماء أكثر ظاهرة)",
+  "Noms plus grands": "أسماء أكبر",
+  "Clic : remonter d’une génération": "نقرة: الصعود جيلاً واحدًا",
 };

@@ -2243,4 +2243,11 @@ export default {
   "molette ou − / + : agrandir · glisser : déplacer": "wheel or − / +: enlarge · drag: move",
   "Mère non renseignée": "Mother not recorded",
   "Épouses :": "Wives:",
+  "Rotation": "Rotation",
+  "Tourner vers la gauche": "Turn left",
+  "Tourner vers la droite": "Turn right",
+  "Taille des noms": "Size of the names",
+  "Noms plus petits (plus de noms visibles)": "Smaller names (more names visible)",
+  "Noms plus grands": "Larger names",
+  "Clic : remonter d’une génération": "Click: one generation up",
 };

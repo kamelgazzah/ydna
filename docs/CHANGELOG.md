@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.24] — 2026-12-13
+
+### Ajouté
+- Arbre, vue **Éventail** : rotation ⟲ / ⟳ (pas de 30°, noms toujours lisibles, mémorisée, remise à zéro par « 100 % ») ; taille des noms A− / A+ (plus petits = plus de noms affichés, mémorisée, reprise dans l’export) ; au centre, nom de famille de l’homme (celui de l’arbre s’il n’est pas renseigné) et de ses épouses, sans symbole ∞ ; nombre de descendants retiré du centre (il reste sous l’éventail).
+
+### Corrigé
+- Fiche d’une personne → **Modifier** : les champs « Nom de famille » (arabe, latin) apparaissent, pré-remplis, et sont enregistrés.
+
 ## [0.8.23] — 2026-12-13
 
 ### Ajouté

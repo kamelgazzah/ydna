@@ -220,6 +220,7 @@ function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat"
     living: p.living, hiddenFromMembers: !!p.hiddenFromMembers, birthYear: p.birthYear || "", deathYear: p.deathYear || "",
     motherAr: p.motherAr || "", motherLat: p.motherLat || "", notes: p.notes || "",
     fatherNameAr: p.fatherNameAr || "", fatherNameLat: p.fatherNameLat || "",
+    familyAr: p.familyAr || "", familyLat: p.familyLat || "",   // V0.8.24: the family name is shown (and kept) when editing
   } : { nameAr: "", nameLat: "", gender: "M", living: "unknown", hiddenFromMembers: false, birthYear: "", deathYear: "", motherAr: "", motherLat: "", notes: "",
         motherId: defaultMother ? String(defaultMother.id) : mothers.length === 1 ? String(mothers[0].id) : "" });
   const [msg, setMsg] = useState("");
@@ -241,6 +242,8 @@ function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat"
       <div className="row2">
         <label>{t("Prénom (arabe)")}<input dir="rtl" required value={f.nameAr} onChange={set("nameAr")} autoFocus={!p} /></label>
         <label>{t("Prénom (latin)")}<input dir="ltr" value={f.nameLat} placeholder={p ? t("Auto : {{name}}", { name: p.nameLat || "" }) : t("Auto")} onChange={set("nameLat")} /></label>
+        {p && <label>{t("Nom de famille (arabe)")}<input dir="rtl" value={f.familyAr} onChange={set("familyAr")} /></label>}
+        {p && <label>{t("Nom de famille (latin)")}<input dir="ltr" value={f.familyLat} onChange={set("familyLat")} /></label>}
       </div>
       <div className="row3">
         <label>{t("Genre")}<select value={f.gender} onChange={set("gender")}><option value="">—</option><option value="M">{t("Homme")}</option><option value="F">{t("Femme")}</option></select></label>

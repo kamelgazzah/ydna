@@ -24,6 +24,9 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   // V0.8.23: a man at the centre with children from several women → choice of the wives whose descendance is shown
   const [wives, setWives] = useState([]);       // [{ key, name, n }] of the centre (empty: one mother only)
   const [wf, setWf] = useState(null);            // { id: centre id, off: Set of mother keys left out }
+  // V0.8.24: rotation of the fan (⟲ / ⟳, steps of 30°) and size of the names on the rings (A− / A+), remembered
+  const rot = useRef(Number(localStorage.getItem("tree.fan.rot")) || 0);
+  const [fs, setFs] = useState(() => Math.min(1.6, Math.max(0.6, Number(localStorage.getItem("tree.fan.font")) || 1)));
 
   useEffect(() => {
     let keep = [];
@@ -65,10 +68,14 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     };
     recolor(root);
     const visible = d => d.y1 <= LEVELS + 1 && d.y0 >= 1 && d.x1 > d.x0;
-    const labelVisible = d => d.y1 <= LEVELS + 1 && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.045;
+    // smaller names (A−): smaller sectors get their name too, and longer names are cut later
+    const labelVisible = d => d.y1 <= LEVELS + 1 && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.045 * fs;
+    const cutAt = Math.round(14 / fs);
+    // names stay readable whatever the rotation: turned over on the left half of the screen
     const labelTransform = d => {
       const x = (((d.x0 + d.x1) / 2) * 180) / Math.PI, y = ((d.y0 + d.y1) / 2) * ring;
-      return `rotate(${x - 90}) translate(${y},0) rotate(${x < 180 ? 0 : 180})`;
+      const seen = (((x + rot.current) % 360) + 360) % 360;
+      return `rotate(${x - 90}) translate(${y},0) rotate(${seen < 180 ? 0 : 180})`;
     };
     const opacity = (d, p) => (visible(d.current) ? (d.data.masked ? 0.28 : Math.max(0.35, 0.95 - (d.depth - p.depth - 1) * 0.11)) : 0);
 
@@ -77,7 +84,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     const z = zoom().scaleExtent([0.5, 8]).on("zoom", e => { zg.attr("transform", e.transform); zoomT.current = e.transform; });
     svg.call(z).on("dblclick.zoom", null);
     svg.call(z.transform, zoomT.current);
-    const g = zg.append("g");
+    const g = zg.append("g").attr("transform", `rotate(${rot.current})`);
     const path = g.append("g").selectAll("path").data(root.descendants().slice(1)).join("path")
       .attr("fill", d => (d.data.masked ? "#56677a" : colorOf(d)))
       .attr("fill-opacity", d => opacity(d, root))
@@ -92,29 +99,38 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle").style("user-select", "none")
       .selectAll("text").data(root.descendants().slice(1)).join("text")
       .attr("class", d => (script === "lat" ? "sb-lat" : "sb-ar"))
+      .style("font-size", `${(script === "lat" ? 10 : 12) * fs}px`)
       .attr("dy", "0.35em")
       .attr("fill-opacity", d => +labelVisible(d.current))
       .attr("transform", d => labelTransform(d.current))
-      .text(d => (d.data.masked ? "" : clip(lines(d.data, script === "both" ? "ar" : script)[0], 14)));
+      .text(d => (d.data.masked ? "" : clip(lines(d.data, script === "both" ? "ar" : script)[0], cutAt)));
 
     const centre = zg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
     centre.append("circle").attr("r", ring).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
     const cText = centre.append("g").attr("pointer-events", "none");
     const one = d => lines(d, script === "both" ? "ar" : script)[0];
+    // a spouse in the centre: first name and family name (V0.8.24)
+    // the person in the centre too, with the family name of the tree when his own is not recorded (patrilineal tree)
+    const withFamily = (d, tree) => {
+      const fam = script === "lat" ? (d.familyLat || d.familyAr || (tree && (family?.nameLat || family?.nameAr)))
+        : (d.familyAr || d.familyLat || (tree && (family?.nameAr || family?.nameLat)));
+      return [one(d), fam].filter(Boolean).join(" ");
+    };
 
     // the centre: the person (gold), under it each spouse on its own line, same size (teal), then the count (small)
     function setCentre(p) {
       const ls = lines(p.data, script);
       const sp = p.data.virtual ? [] : spousesOf(p.data).filter(x => !x.masked);
-      const spl = sp.length > 3 ? [...sp.slice(0, 2).map(one), `+${sp.length - 2}`] : sp.map(one);
+      const spl = sp.length > 3 ? [...sp.slice(0, 2).map(x => withFamily(x)), `+${sp.length - 2}`] : sp.map(x => withFamily(x));
       // 3 lines or more: a smaller size (the same for the person and the spouses) so that everything fits in the circle
-      const small = spl.length >= 2, cut = small ? 12 : 15, sz = small ? [" ", "sb-small"].join("") : "";
-      const rows = [{ text: clip(ls[0], cut), cls: "sb-centre" + sz }, ...spl.map(x => ({ text: clip(x, cut), cls: "sb-centre sb-spouse" + sz }))];
-      const sub = p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : "");
-      const LH = small ? 16 : 19, SUB = small ? 13 : 15, hgt = rows.length * LH + SUB;
+      const small = spl.length >= 2, cut = small ? 14 : 18, sz = small ? [" ", "sb-small"].join("") : "";
+      const rows = [{ text: clip(p.data.virtual ? ls[0] : withFamily(p.data, p.data.gender === "M"), cut), cls: "sb-centre" + sz }, ...spl.map(x => ({ text: clip(x, cut), cls: "sb-centre sb-spouse" + sz }))];
+      // V0.8.24: the number of descendants is shown under the fan (Total), not in the centre
+      const LH = small ? 16 : 19, hgt = rows.length * LH;
       cText.selectAll("*").remove();
       rows.forEach((r, i) => cText.append("text").attr("class", r.cls).attr("text-anchor", "middle").attr("y", -hgt / 2 + (i + 0.75) * LH).text(r.text));
-      cText.append("text").attr("class", "sb-centre-sub" + sz).attr("text-anchor", "middle").attr("y", -hgt / 2 + rows.length * LH + SUB * 0.8).text(sub);
+      centre.select("title").remove();
+      centre.append("title").text(p.parent ? tt("Clic : remonter d’une génération") : "");
       setTotal(p.value - (p.data.virtual ? 0 : 1));
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
       // mothers of the centre's children (a man only): the checkboxes, when there is more than one
@@ -177,7 +193,14 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       el.style.left = `${e.clientX - box.left + 14}px`; el.style.top = `${e.clientY - box.top + 14}px`; el.style.opacity = 1;
     }
 
-    api.current = { root, zoomTo, focus: root, z, size };
+    // rotation: the rings turn (animated), the centre stays; the names are turned over again where needed
+    const rotate = deg => {
+      rot.current = deg;
+      try { localStorage.setItem("tree.fan.rot", String(deg)); } catch { /* private mode */ }
+      g.transition().duration(450).attr("transform", `rotate(${deg})`);
+      label.attr("transform", d => labelTransform(d.current));
+    };
+    api.current = { root, zoomTo, focus: root, z, size, rotate };
     // back to the previous centre (or its nearest ancestor still in the fan), without animation
     let start = root;
     if (keep.length) {
@@ -185,7 +208,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       start = keep.map(id => byId.get(id)).find(Boolean) || root;
     }
     if (start !== root) zoomTo(start, true); else setCentre(root);
-  }, [t, family, script, i18n.language, girls, wf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language, girls, wf, fs]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
   useEffect(() => {
@@ -202,7 +225,9 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     setWf(off.size ? { id, off } : null);
   };
   const zoomBy = f => select(ref.current).transition().duration(250).call(api.current.z.scaleBy, f);
-  const zoom100 = () => select(ref.current).transition().duration(300).call(api.current.z.transform, zoomIdentity);
+  const zoom100 = () => { select(ref.current).transition().duration(300).call(api.current.z.transform, zoomIdentity); api.current.rotate(0); };
+  const turn = step => api.current.rotate(rot.current + step);
+  const font = f => setFs(v => { const n = Math.round(Math.min(1.6, Math.max(0.6, v + f)) * 10) / 10; localStorage.setItem("tree.fan.font", String(n)); return n; });
   // the whole fan as drawn (centre, colours, names), whatever the zoom: the full circle of the view
   const exportImage = format => {
     const safe = s => String(s || "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "");
@@ -219,6 +244,14 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
           <button className="seg-btn" onClick={() => zoomBy(1 / 1.3)} title={tt("Dézoomer")} aria-label={tt("Dézoomer")}>−</button>
           <button className="seg-btn" onClick={zoom100} title={tt("Taille réelle (100 %)")}>100 %</button>
           <button className="seg-btn" onClick={() => zoomBy(1.3)} title={tt("Zoomer")} aria-label={tt("Zoomer")}>+</button>
+        </div>
+        <div className="seg" role="group" aria-label={tt("Rotation")}>
+          <button className="seg-btn sb-turn" onClick={() => turn(-30)} title={tt("Tourner vers la gauche")} aria-label={tt("Tourner vers la gauche")}>⟲</button>
+          <button className="seg-btn sb-turn" onClick={() => turn(30)} title={tt("Tourner vers la droite")} aria-label={tt("Tourner vers la droite")}>⟳</button>
+        </div>
+        <div className="seg" role="group" aria-label={tt("Taille des noms")}>
+          <button className="seg-btn" onClick={() => font(-0.1)} disabled={fs <= 0.6} title={tt("Noms plus petits (plus de noms visibles)")} aria-label={tt("Noms plus petits (plus de noms visibles)")}><small>A</small>−</button>
+          <button className="seg-btn" onClick={() => font(0.1)} disabled={fs >= 1.6} title={tt("Noms plus grands")} aria-label={tt("Noms plus grands")}>A+</button>
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>{tt("Vue d’ensemble")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => {

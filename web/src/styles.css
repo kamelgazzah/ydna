@@ -318,6 +318,7 @@ code.copy { display: block; margin: .4rem 0; padding: .45rem .6rem; background: 
 .sb-wives { gap: .4rem 1rem; }
 .sb-wife { display: inline-flex; align-items: center; gap: .3rem; }
 .sb-wife input { accent-color: var(--teal-2); }
+.sb-turn { font-size: 1.15rem; line-height: 1; min-width: 2.4rem; }
 .sb-total { text-align: center; margin: 6px 0 0; }
 
 /* poster */

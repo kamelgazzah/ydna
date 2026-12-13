@@ -81,7 +81,8 @@ social.get("/social", cors, readLimit, async (req, res) => {
   const visitor = visitorOk(req.query.visitor) ? String(req.query.visitor) : "";
   const s = await socialSettings();
   const comments = s.comments ? (await pool.query(
-    `SELECT id, parent_id, kind, author, body, lang, created_at, answer, answered_at FROM site.comment WHERE page = $1 AND status = 'visible' ORDER BY created_at LIMIT 300`, [page])).rows : [];
+    `SELECT * FROM (SELECT id, parent_id, kind, author, body, lang, created_at, answer, answered_at FROM site.comment WHERE page = $1 AND status = 'visible'
+      ORDER BY created_at DESC LIMIT 500) x ORDER BY created_at`, [page])).rows : [];
   const reactions = s.reactions ? await reactionsOf([`p:${page}`, ...comments.map(c => `c:${c.id}`)], visitor) : {};
   res.set("Cache-Control", "no-store").json({
     page, settings: { comments: s.comments, reactions: s.reactions, share: s.share, questions: s.comments && s.questions !== false, answerName: s.answerName, emojis: s.emojis },

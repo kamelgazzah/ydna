@@ -114,21 +114,42 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     const withFamily = (d, tree) => {
       const fam = script === "lat" ? (d.familyLat || d.familyAr || (tree && (family?.nameLat || family?.nameAr)))
         : (d.familyAr || d.familyLat || (tree && (family?.nameAr || family?.nameLat)));
-      return [one(d), fam].filter(Boolean).join(" ");
+      return [one(d), fam].filter(Boolean);       // [first name, family name]
     };
 
     // the centre: the person (gold), under it each spouse on its own line, same size (teal), then the count (small)
     function setCentre(p) {
       const ls = lines(p.data, script);
       const sp = p.data.virtual ? [] : spousesOf(p.data).filter(x => !x.masked);
-      const spl = sp.length > 3 ? [...sp.slice(0, 2).map(x => withFamily(x)), `+${sp.length - 2}`] : sp.map(x => withFamily(x));
+      const spl = sp.length > 3 ? [...sp.slice(0, 2).map(x => withFamily(x)), [`+${sp.length - 2}`]] : sp.map(x => withFamily(x));
       // 3 lines or more: a smaller size (the same for the person and the spouses) so that everything fits in the circle
-      const small = spl.length >= 2, cut = small ? 14 : 18, sz = small ? [" ", "sb-small"].join("") : "";
-      const rows = [{ text: clip(p.data.virtual ? ls[0] : withFamily(p.data, p.data.gender === "M"), cut), cls: "sb-centre" + sz }, ...spl.map(x => ({ text: clip(x, cut), cls: "sb-centre sb-spouse" + sz }))];
-      // V0.8.24: the number of descendants is shown under the fan (Total), not in the centre
-      const LH = small ? 16 : 19, hgt = rows.length * LH;
+      const small = spl.length >= 2, cut = 40, sz = small ? [" ", "sb-small"].join("") : "";
+      const named = [{ parts: p.data.virtual ? [ls[0]] : withFamily(p.data, p.data.gender === "M"), cls: "sb-centre" + sz },
+        ...spl.map(x => ({ parts: x, cls: "sb-centre sb-spouse" + sz }))];
       cText.selectAll("*").remove();
-      rows.forEach((r, i) => cText.append("text").attr("class", r.cls).attr("text-anchor", "middle").attr("y", -hgt / 2 + (i + 0.75) * LH).text(r.text));
+      // a name too long for one line (it would need a font under 11px): the family name goes to the next line
+      const rows = [];
+      for (const r of named) {
+        const probe = cText.append("text").attr("class", r.cls).text(r.parts.join(" "));
+        const len = probe.node().getComputedTextLength?.() || 0, px = parseFloat(getComputedStyle(probe.node()).fontSize) || 15;
+        probe.remove();
+        if (r.parts.length > 1 && len && (px * (2 * ring - 24)) / len < 11) rows.push(...r.parts.map(x => ({ text: clip(x, cut), cls: r.cls })));
+        else rows.push({ text: clip(r.parts.join(" "), cut), cls: r.cls });
+      }
+      // V0.8.24: the number of descendants is shown under the fan (Total), not in the centre
+      const LH = rows.length > 2 ? 16 : 19, hgt = rows.length * LH;
+      // V0.8.24b: whole names (no « … »): a line too long for the circle at its height gets a smaller font, down to 8px
+      rows.forEach((r, i) => {
+        const y = -hgt / 2 + (i + 0.75) * LH;
+        const el = cText.append("text").attr("class", r.cls).attr("text-anchor", "middle").attr("y", y).text(r.text);
+        const mid = Math.abs(y - LH * 0.3), room = 2 * Math.sqrt(Math.max(0, ring * ring - mid * mid)) - 10;
+        const len = el.node().getComputedTextLength?.() || 0;
+        if (len > room && room > 0) {
+          const px = parseFloat(getComputedStyle(el.node()).fontSize) || 15;
+          el.style("font-size", `${Math.max(8, Math.floor((px * room) / len * 10) / 10)}px`);
+          if (px * room / len < 8) el.text(clip(r.text, Math.max(6, Math.floor(r.text.length * (room / len) * (px / 8)))));
+        }
+      });
       centre.select("title").remove();
       centre.append("title").text(p.parent ? tt("Clic : remonter d’une génération") : "");
       setTotal(p.value - (p.data.virtual ? 0 : 1));

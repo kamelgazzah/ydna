@@ -310,10 +310,10 @@ code.copy { display: block; margin: .4rem 0; padding: .45rem .6rem; background: 
 .viz.sb { height: auto; aspect-ratio: 1; max-height: 78vh; margin-inline: auto; }
 .sb-ar { fill: #fff; font-family: "Amiri", "Noto Naskh Arabic", serif; font-size: 12px; }
 .sb-lat { fill: #fff; font-size: 10px; }
-.sb-centre { fill: var(--gold); font-family: "Amiri", "Noto Naskh Arabic", var(--serif); font-size: 17px; }
+.sb-centre { fill: var(--gold); font-family: "Amiri", "Noto Naskh Arabic", var(--serif); font-size: 15px; }
 .sb-centre-sub { fill: var(--muted); font-size: 11px; }
 .sb-spouse { fill: var(--teal-2); }
-.sb-centre.sb-small { font-size: 14px; }
+.sb-centre.sb-small { font-size: 13px; }
 .sb-centre-sub.sb-small { font-size: 9.5px; }
 .sb-wives { gap: .4rem 1rem; }
 .sb-wife { display: inline-flex; align-items: center; gap: .3rem; }

@@ -7,6 +7,9 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+### Corrigé
+- Arbre, vue **Éventail** : noms du centre un peu plus petits et jamais tronqués par « … » ; un nom trop long pour le cercle passe sur deux lignes (prénom, puis nom de famille), sinon sa police est réduite.
+
 ## [0.8.24] — 2026-12-13
 
 ### Ajouté

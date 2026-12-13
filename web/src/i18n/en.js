@@ -2240,4 +2240,5 @@ export default {
   "Retirer la réponse": "Remove the answer",
   "Modifier la réponse": "Edit the answer",
   "Répondre officiellement": "Answer officially",
+  "molette ou − / + : agrandir · glisser : déplacer": "wheel or − / +: enlarge · drag: move",
 };

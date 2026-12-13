@@ -170,9 +170,9 @@ export function downloadPng(svg, filename, scale = 2) {
  */
 const STYLE_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity",
   "font-family", "font-size", "font-weight", "font-style", "direction", "display", "visibility"];
-export async function exportView(svg, filename, format = "png", background = SURFACE) {
+export async function exportView(svg, filename, format = "png", background = SURFACE, area = null) {
   const g = svg.querySelector("g[data-zoom]") || svg;
-  const box = g.getBBox();
+  const box = area || g.getBBox();          // area: a fixed part of the drawing (the full circle of the fan view)
   const pad = 24, w = Math.ceil(box.width + 2 * pad), h = Math.ceil(box.height + 2 * pad);
   const clone = svg.cloneNode(true);
   const src = [svg, ...svg.querySelectorAll("*")], dst = [clone, ...clone.querySelectorAll("*")];

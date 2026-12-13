@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { select, partition, arc as d3arc, interpolate } from "d3";
-import { toHierarchy, lines, clip, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
+import { select, partition, arc as d3arc, interpolate, zoom, zoomIdentity } from "d3";
+import { toHierarchy, lines, clip, exportView, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
 import { lineage } from "../../lib/tree.js";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +10,7 @@ const LEVELS = 6;
 export default function SunburstView({ t, family, script, selected, onSelect, focus }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), tip = useRef(null), api = useRef({});
+  const zoomT = useRef(zoomIdentity);           // V0.8.22: wheel / pinch / buttons zoom, kept across rebuilds
   const [focusName, setFocusName] = useState("");
   const [legend, setLegend] = useState([]);
   // V0.8.16: descendants of the daughters (children of a woman of the tree, father outside it) shown or not; total at the bottom
@@ -17,7 +18,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   const [total, setTotal] = useState(0);
   // V0.8.21: the centre survives a change of option (daughters, script, language), a reload of the tree and a change of
   // view: kept per tree for the session as the path centre → root (ids), restored on the nearest one still present
-  const focusKey = `tree.fan.focus.${family || ""}`;
+  const focusKey = `tree.fan.focus.${family?.slug || ""}`;
 
   useEffect(() => {
     let keep = [];
@@ -58,7 +59,12 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     };
     const opacity = (d, p) => (visible(d.current) ? (d.data.masked ? 0.28 : Math.max(0.35, 0.95 - (d.depth - p.depth - 1) * 0.11)) : 0);
 
-    const g = svg.append("g");
+    // V0.8.22: pan & zoom of the whole drawing (wheel, pinch, drag, − / 100 % / + buttons); double click left to the arcs
+    const zg = svg.append("g").attr("data-zoom", "");
+    const z = zoom().scaleExtent([0.5, 8]).on("zoom", e => { zg.attr("transform", e.transform); zoomT.current = e.transform; });
+    svg.call(z).on("dblclick.zoom", null);
+    svg.call(z.transform, zoomT.current);
+    const g = zg.append("g");
     const path = g.append("g").selectAll("path").data(root.descendants().slice(1)).join("path")
       .attr("fill", d => (d.data.masked ? "#56677a" : colorOf(d)))
       .attr("fill-opacity", d => opacity(d, root))
@@ -78,7 +84,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       .attr("transform", d => labelTransform(d.current))
       .text(d => (d.data.masked ? "" : clip(lines(d.data, script === "both" ? "ar" : script)[0], 14)));
 
-    const centre = svg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
+    const centre = zg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
     centre.append("circle").attr("r", ring).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
     const cName = centre.append("text").attr("class", "sb-centre").attr("text-anchor", "middle").attr("dy", "-0.5em");
     const cSp = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "0.9em");
@@ -128,7 +134,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       el.style.left = `${e.clientX - box.left + 14}px`; el.style.top = `${e.clientY - box.top + 14}px`; el.style.opacity = 1;
     }
 
-    api.current = { root, zoomTo, focus: root };
+    api.current = { root, zoomTo, focus: root, z, size };
     setCentre(root);
     // back to the previous centre (or its nearest ancestor still in the fan), without animation
     if (keep.length) {
@@ -145,15 +151,33 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     if (n) api.current.zoomTo(n.children ? n : n.parent);
   }, [focus?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const zoomBy = f => select(ref.current).transition().duration(250).call(api.current.z.scaleBy, f);
+  const zoom100 = () => select(ref.current).transition().duration(300).call(api.current.z.transform, zoomIdentity);
+  // the whole fan as drawn (centre, colours, names), whatever the zoom: the full circle of the view
+  const exportImage = format => {
+    const safe = s => String(s || "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "");
+    const f = api.current.focus, who = f && !f.data.virtual ? safe(lines(f.data, "lat")[0]) : "";
+    const base = ["eventail", safe(family?.nameLat || family?.slug) || "arbre", who].filter(Boolean).join("-");
+    const r = api.current.size / 2;
+    exportView(ref.current, `${base}.${format}`, format, SURFACE, { x: -r, y: -r, width: 2 * r, height: 2 * r });
+  };
+
   return (
     <div className="viz-wrap sunburst">
       <div className="viz-tools">
+        <div className="seg zoom-seg" role="group" aria-label={tt("Zoom")}>
+          <button className="seg-btn" onClick={() => zoomBy(1 / 1.3)} title={tt("Dézoomer")} aria-label={tt("Dézoomer")}>−</button>
+          <button className="seg-btn" onClick={zoom100} title={tt("Taille réelle (100 %)")}>100 %</button>
+          <button className="seg-btn" onClick={() => zoomBy(1.3)} title={tt("Zoomer")} aria-label={tt("Zoomer")}>+</button>
+        </div>
         <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>{tt("Vue d’ensemble")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => {
           const n = api.current.root.descendants().find(d => d.data.id === selected);
           if (n) api.current.zoomTo(n.children ? n : n.parent);
         }}>{tt("Zoomer sur la sélection")}</button>}
         <label className="small"><input type="checkbox" checked={girls} onChange={e => { localStorage.setItem("tree.fan.girls", e.target.checked ? "1" : "0"); setGirls(e.target.checked); }} /> {tt("Descendants des filles")}</label>
+        <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")}>{tt("Exporter PNG")}</button>
+        <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>
         {focusName && <span className="muted small">{tt("Centre :")} <bdi>{focusName}</bdi></span>}
       </div>
       <svg ref={ref} className="viz sb" role="img" aria-label={tt("Éventail solaire de la descendance")} />
@@ -164,7 +188,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
         </ul>
       )}
       <p className="sb-total"><strong>{tt("Total : {{n}} descendant(s)", { n: total })}</strong></p>
-      <p className="viz-hint muted small">{tt("Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre")}</p>
+      <p className="viz-hint muted small">{tt("Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre")} · {tt("molette ou − / + : agrandir · glisser : déplacer")}</p>
     </div>
   );
 }

@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.22] — 2026-12-13
+
+### Ajouté
+- Arbre, vue **Éventail** : zoom (molette, pincement, boutons − / 100 % / +) et déplacement à la souris, conservés quand une option change ; **Exporter PNG** et **Exporter SVG (impression)** de l’éventail entier tel qu’il est affiché (fichier `eventail-<arbre>-<centre>`).
+
+### Corrigé
+- Éventail : le centre mémorisé (v0.8.21) l’est bien par arbre (la clé ne distinguait pas les arbres).
+
 ## [0.8.21] — 2026-12-13
 
 ### Corrigé

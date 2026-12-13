@@ -18,7 +18,7 @@ Linked boxes, horizontal or vertical (**Orientation**). Hovering a box shows its
 The same presentation as the tree of the public msaken site.
 
 ## Fan
-Concentric circles: the centre is the ancestor, each ring a generation. Click a sector to zoom into that branch. The chosen centre stays in place when you change an option (daughters' descendants, script, language), switch to another view and back, or reload the page; **Overview** goes back to the ancestor.
+Concentric circles: the centre is the ancestor, each ring a generation. Click a sector to zoom into that branch. The chosen centre stays in place when you change an option (daughters' descendants, script, language), switch to another view and back, or reload the page; **Overview** goes back to the ancestor. Zoom: wheel, pinch or the **−** / **100 %** / **+** buttons; drag to move. **Export PNG** and **Export SVG (print)** save the whole fan as shown, whatever the zoom.
 
 ## My lineage and relationship
 **My lineage** shows the lineage of the chosen person, from the founding ancestor down to them, generation by generation. Choose a **second person**: the app draws the path through their closest common ancestor and names the relationship (for example first cousin).

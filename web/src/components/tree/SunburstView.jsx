@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { select, partition, arc as d3arc, interpolate, zoom, zoomIdentity } from "d3";
-import { toHierarchy, lines, clip, exportView, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
+import { toHierarchy, lines, clip, exportView, treeTitle, SERIES, OTHER, GOLD, SURFACE } from "../../lib/treeviz.js";
 import { lineage } from "../../lib/tree.js";
 import { useTranslation } from "react-i18next";
 
@@ -255,7 +255,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     const f = api.current.focus, who = f && !f.data.virtual ? safe(lines(f.data, "lat")[0]) : "";
     const base = ["eventail", safe(family?.nameLat || family?.slug) || "arbre", who].filter(Boolean).join("-");
     const r = api.current.size / 2;
-    exportView(ref.current, `${base}.${format}`, format, SURFACE, { x: -r, y: -r, width: 2 * r, height: 2 * r });
+    exportView(ref.current, `${base}.${format}`, format, SURFACE, { x: -r, y: -r, width: 2 * r, height: 2 * r }, treeTitle(f?.data, family, script));
   };
 
   return (

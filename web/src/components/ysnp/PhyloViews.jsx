@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
 import { select, zoom, zoomIdentity, hierarchy, cluster, scaleLinear } from "d3";
-import { exportView } from "../../lib/treeviz.js";
+import { exportView, SURFACE } from "../../lib/treeviz.js";
 import { visibleCenter } from "../Sheet.jsx";
 import { useFlags, SvgFlags, FlagDefs, FlagStack } from "./Flags.jsx";
 
@@ -56,7 +56,8 @@ function useZoom(svgRef, gRef, fitKey) {
   return { fit, center, zoomBy };
 }
 
-function Tools({ t, z, sel, center, svgRef, name, extra }) {
+function Tools({ t, z, sel, center, svgRef, name, root, extra }) {
+  const ex = f => exportView(svgRef.current, `${safe(name)}.${f}`, f, SURFACE, null, t("Arbre Y-SNP de {{name}}", { name: root }));   // V0.8.25: title block
   return (
     <div className="viz-tools">
       {extra}
@@ -66,8 +67,8 @@ function Tools({ t, z, sel, center, svgRef, name, extra }) {
       </div>
       <button className="btn btn-ghost btn-sm fit-btn" onClick={() => z.fit()}>{t("Tout voir")}</button>
       <button className="btn btn-ghost btn-sm" onClick={center} disabled={sel == null}>{t("Centrer la sélection")}</button>
-      <button className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `${safe(name)}.png`, "png")} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
-      <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(name)}.svg`, "svg")}>{t("Exporter SVG (impression)")}</button>
+      <button className="btn btn-ghost btn-sm" onClick={() => ex("png")} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
+      <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => ex("svg")}>{t("Exporter SVG (impression)")}</button>
     </div>
   );
 }
@@ -130,7 +131,7 @@ export function PhyloElbow({ mode, tree, open, toggle, sel, onSelect, focusN, hi
 
   return (
     <div className="viz-wrap ph-viz">
-      <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} name={`${info.root}-${chrono ? "chronogramme" : "phylogramme"}`} />
+      <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} root={tree.root.name} name={`${info.root}-${chrono ? "chronogramme" : "phylogramme"}`} />
       <svg ref={svgRef} className="viz graph ph-graph ph-elbow" dir="ltr" role="img"
            aria-label={chrono ? t("Chronogramme : arbre sur l’axe du temps") : t("Phylogramme : longueur des branches en nombre de SNP")}>
         <FlagDefs />
@@ -239,7 +240,7 @@ export function PhyloRadial({ tree, open, toggle, sel, onSelect, focusN, hidePar
   const nodes = lay.root.descendants();
   return (
     <div className="viz-wrap ph-viz">
-      <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} name={`${info.root}-circulaire`} />
+      <Tools t={t} z={z} sel={sel} center={center} svgRef={svgRef} root={tree.root.name} name={`${info.root}-circulaire`} />
       <svg ref={svgRef} className="viz graph ph-graph ph-radial" dir="ltr" role="img" aria-label={t("Arbre circulaire")}>
         <FlagDefs />
         <g data-zoom="" ref={gRef}>

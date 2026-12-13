@@ -14,6 +14,8 @@ Les onglets en haut de l’arbre changent la présentation des mêmes données :
 ## Arbre
 Cases reliées, horizontales ou verticales (**Orientation**). Survoler une case montre sa lignée en doré. **Exporter PNG** ou **Exporter SVG (impression)** enregistre l’image des branches ouvertes.
 
+Chaque image exportée (PNG ou SVG) porte un cartouche dans la langue de l’interface : le titre (« Arbre généalogique de … » ou « Arbre Y-SNP de … »), la légende de la vue, le logo avec « Généré par SmartDNA · Kamel El Gazzah » et la date de création.
+
 ## Site public
 La même présentation que l’arbre du site public msaken.
 

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.24**
+**Version actuelle : V0.8.25**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -88,9 +88,12 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.22 | Arbre — Éventail, zoom et export | ✅ | Fait le 2026-12-13 : zoom − / 100 % / + (molette, pincement, glisser), export PNG et SVG de l’éventail entier | V0.8.21 |
 | V0.8.23 | Arbre — Éventail, épouses | ✅ | Fait le 2026-12-13 : épouses sous le nom au centre (même taille, autre couleur), choix des épouses dont la descendance est affichée | V0.8.22 |
 | V0.8.24 | Arbre — Éventail : rotation, taille des noms, noms de famille | ✅ | Fait le 2026-12-13 : ⟲ / ⟳, A− / A+, noms de famille au centre, total sous l’éventail ; champ « Nom de famille » dans « Modifier » | V0.8.23 |
-| V0.8.25 | Arbre — arbre du nom de famille d’un époux, recherche dans un arbre ou dans tous | ⬜ | Case cochée par défaut à l’ajout / modification d’un époux : ajouter à l’arbre de son nom de famille (créé s’il n’existe pas) ; recherche « Cet arbre | Tous les arbres » | V0.8.24 |
-| V0.8.26 | Vues enregistrées — sauvegarde automatique, versions | ⬜ | Changements d’une vue ouverte enregistrés automatiquement ; choix affiché « Même version » ou « Nouvelle version » (nom d’origine + v2, v3…) | V0.8.25 |
-| V0.8.27 | Module Y-SNP — droits d’accès de la carte | ⬜ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | V0.8.26 |
+| V0.8.25 | Exports PNG / SVG — cartouche | ✅ | Fait le 2026-12-13 : titre dans la langue courante (« Arbre généalogique de … », « Arbre Y-SNP de … »), logo et « Généré par SmartDNA · Kamel El Gazzah », date de création, légende de la vue ; toutes les vues qui exportent | V0.8.24 |
+| V0.8.26 | Module Y-SNP — vue Éventail | ⬜ | Mêmes règles que l’éventail de l’arbre généalogique : centre conservé, rotation, taille des noms, zoom, export avec cartouche, légende | V0.8.25 |
+| V0.8.27 | Module Y-SNP — chinois | ⬜ | Le chinois (中文) seulement pour l’arbre SNP (page Y-SNP et liens partagés), pas dans le reste de l’application ; noms de SNP inchangés | V0.8.26 |
+| V0.8.28 | Arbre — arbre du nom de famille d’un époux, recherche dans un arbre ou dans tous | ⬜ | Case cochée par défaut à l’ajout / modification d’un époux : ajouter à l’arbre de son nom de famille (créé s’il n’existe pas) ; recherche « Cet arbre | Tous les arbres » | V0.8.27 |
+| V0.8.29 | Vues enregistrées — sauvegarde automatique, versions | ⬜ | Changements d’une vue ouverte enregistrés automatiquement ; choix affiché « Même version » ou « Nouvelle version » (nom d’origine + v2, v3…) | V0.8.28 |
+| (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |
 | V0.8.16 | Arbre 2 — Contributions | ⬜ | Parcours « Ma lignée » obligatoire à la première connexion (§B) ; soumissions en attente ; **file de validation admin** avec rapprochement des doublons (§C) ; lien « Arbre généalogique » dans l'en-tête du site public (5 langues) vers l'espace authentifié | V0.6.0 |

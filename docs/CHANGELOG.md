@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.25] — 2026-12-13
+
+### Ajouté
+- Exports PNG / SVG (arbre généalogique : Arbre, Éventail, Poster, liens partagés ; arbre Y-SNP : Arbre, Chronogramme, Phylogramme, Circulaire, liens partagés) : cartouche dans la langue de l’interface — titre « Arbre généalogique de … » / « Arbre Y-SNP de … », légende de la vue (et total de l’éventail), logo et « Généré par SmartDNA · Kamel El Gazzah », date de création.
+
 ### Corrigé
 - Arbre, vue **Éventail** : noms du centre un peu plus petits et jamais tronqués par « … » ; un nom trop long pour le cercle passe sur deux lignes (prénom, puis nom de famille), sinon sa police est réduite.
 

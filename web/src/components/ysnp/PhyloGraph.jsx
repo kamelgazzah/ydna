@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
 import { select, zoom, zoomIdentity, hierarchy, tree as d3tree, linkHorizontal, linkVertical } from "d3";
-import { exportView } from "../../lib/treeviz.js";
+import { exportView, SURFACE } from "../../lib/treeviz.js";
 import { store } from "../../lib/viewstate.js";
 import { visibleCenter } from "../Sheet.jsx";
 import { useFlags, SvgFlags, FlagDefs } from "./Flags.jsx";
@@ -80,8 +80,8 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
         </div>
         <button className="btn btn-ghost btn-sm fit-btn" onClick={() => fit()}>{t("Tout voir")}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => center(sel)} disabled={sel == null}>{t("Centrer la sélection")}</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `${safe(info.root)}.png`, "png")} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
-        <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(info.root)}.svg`, "svg")}>{t("Exporter SVG (impression)")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `${safe(info.root)}.png`, "png", SURFACE, null, t("Arbre Y-SNP de {{name}}", { name: tree.root.name }))} title={t("Image de toutes les branches ouvertes")}>{t("Exporter PNG")}</button>
+        <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportView(svgRef.current, `${safe(info.root)}.svg`, "svg", SURFACE, null, t("Arbre Y-SNP de {{name}}", { name: tree.root.name }))}>{t("Exporter SVG (impression)")}</button>
       </div>
       <svg ref={svgRef} className="viz graph ph-graph" dir="ltr" role="img" aria-label={t("Arbre Y-SNP interactif")}>
         <FlagDefs />

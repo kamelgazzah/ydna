@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { select, zoom, zoomIdentity, tree as d3tree, linkHorizontal, linkVertical } from "d3";
-import { toHierarchy, lines, clip, lineageIds, exportView, GENDER, GOLD } from "../../lib/treeviz.js";
+import { toHierarchy, lines, clip, lineageIds, exportView, treeTitle, SURFACE, GENDER, GOLD } from "../../lib/treeviz.js";
 import { ancestors, spousesOf, nameOf, fatherOf, motherOf } from "../../lib/tree.js";
 import { loadJson, saveJson, store } from "../../lib/viewstate.js";
 import { visibleCenter } from "../Sheet.jsx";
@@ -383,7 +383,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const safe = s => String(s || "").replace(/[^\w-]+/g, "_");
     const root = t.roots[0], name = safe(family?.nameLat || family?.slug || "arbre");
     const base = root && t.roots.length === 1 ? `${name}-${safe(root.nameLat)}` : name;
-    exportView(svgRef.current, `${base}.${format}`, format);
+    exportView(svgRef.current, `${base}.${format}`, format, SURFACE, null, treeTitle(t.roots.length === 1 ? root : null, family, script));
   };
 
   return (

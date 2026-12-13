@@ -2250,4 +2250,9 @@ export default {
   "Noms plus petits (plus de noms visibles)": "أسماء أصغر (أسماء أكثر ظاهرة)",
   "Noms plus grands": "أسماء أكبر",
   "Clic : remonter d’une génération": "نقرة: الصعود جيلاً واحدًا",
+  "Arbre généalogique de {{name}}": "شجرة عائلة {{name}}",
+  "Arbre Y-SNP de {{name}}": "شجرة Y-SNP لـ {{name}}",
+  "Généré par SmartDNA": "أُنشئت بواسطة SmartDNA",
+  "Créé le {{date}}": "تاريخ الإنشاء: {{date}}",
+  "Arbre généalogique de la famille {{name}}": "شجرة عائلة {{name}}",
 };

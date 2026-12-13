@@ -15,7 +15,7 @@ import ChangeJournal from "../components/ChangeJournal.jsx";
 import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
 import ProposeSheet from "../components/tree/ProposeSheet.jsx";
-import { exportStage, fileSafe } from "../lib/treeviz.js";
+import { exportStage, fileSafe, treeTitle } from "../lib/treeviz.js";
 
 // V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family (TREE_PREFS,
 // treeKeys: lib/viewstate.js since V0.8.0, shared with the saved views)
@@ -374,9 +374,10 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   // V0.6.14: image of the shared display; a view without a drawing (list, lineage, 3D galaxy) shows the "Arbre" view first
   const exportShared = format => {
     const file = `${fileSafe(fam?.nameLat || slug)}-${fileSafe(shared?.label) || "partage"}.${format}`;
-    if (exportStage(stageRef.current, file, format)) return;
+    const title = treeTitle(t?.roots.length === 1 ? t.roots[0] : null, fam, script);   // V0.8.25: title block
+    if (exportStage(stageRef.current, file, format, title)) return;
     setView("graph");
-    return new Promise(done => setTimeout(() => { exportStage(stageRef.current, file, format); done(); }, 1500));
+    return new Promise(done => setTimeout(() => { exportStage(stageRef.current, file, format, title); done(); }, 1500));
   };
   if (!families) return <div className="center muted">{tt("Chargement…")}</div>;
   if (!families.length) {

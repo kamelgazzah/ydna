@@ -17,6 +17,8 @@ L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier
 ## Arbre
 Une case par branche (nom, SNP, âge), horizontale ou verticale. Glisser pour se déplacer, molette pour zoomer, **+ / −** pour ouvrir une branche, **Tout voir**, **Centrer la sélection**, export PNG ou SVG. Le chemin de la branche sélectionnée jusqu’à la racine est en doré.
 
+Chaque image exportée (PNG ou SVG) porte un cartouche dans la langue de l’interface : le titre (« Arbre généalogique de … » ou « Arbre Y-SNP de … »), la légende de la vue, le logo avec « Généré par SmartDNA · Kamel El Gazzah » et la date de création.
+
 ## Frise
 Une ligne par branche sur un axe en années (av. J.-C. / apr. J.-C.) : trait de la formation à l’ancêtre commun, intervalles de confiance en pâle. Survolez une ligne pour voir les âges.
 

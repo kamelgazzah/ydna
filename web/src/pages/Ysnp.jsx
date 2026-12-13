@@ -312,9 +312,10 @@ function PhyloTreePage({ slug, shared = null }) {
         // V0.6.14: image of the shared display; the list (no drawing) shows the "Arbre" view first
         const file = `${fileSafe(info.root)}-${fileSafe(shared.label) || "partage"}.${format}`;
         const box = () => document.querySelector(".ysnp-layout");
-        if (exportStage(box(), file, format)) return;
+        const title = t("Arbre Y-SNP de {{name}}", { name: tv?.root?.name || info.root });
+        if (exportStage(box(), file, format, title)) return;
         setView("graph");
-        return new Promise(done => setTimeout(() => { exportStage(box(), file, format); done(); }, 1500));
+        return new Promise(done => setTimeout(() => { exportStage(box(), file, format, title); done(); }, 1500));
       }} />}
 
       <div ref={fullRef} className={["ph-full", full && "full"].filter(Boolean).join(" ")}>

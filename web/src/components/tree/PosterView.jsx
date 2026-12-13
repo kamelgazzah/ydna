@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { select, cluster, linkRadial, zoom, zoomIdentity } from "d3";
 import { useTranslation } from "react-i18next";
-import { toHierarchy, lines, clip, branchColorer, lineageIds, GOLD, SURFACE } from "../../lib/treeviz.js";
+import { toHierarchy, lines, clip, branchColorer, lineageIds, exportView, treeTitle, GOLD, SURFACE } from "../../lib/treeviz.js";
 
 // View 3 — radial "poster": every person on one circular tree, leaves labelled around; hover = lineage; PNG/SVG export.
 export default function PosterView({ t, family, script, selected, onSelect }) {
@@ -82,8 +82,8 @@ export default function PosterView({ t, family, script, selected, onSelect }) {
     <div className="viz-wrap poster">
       <div className="viz-tools">
         <button className="btn btn-ghost btn-sm" onClick={reset}>{tt("Recentrer")}</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadPng(ref.current, `${name}.png`, 2))}>{tt("Exporter PNG")}</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => import("../../lib/treeviz.js").then(m => m.downloadSvg(ref.current, `${name}.svg`))}>{tt("Exporter SVG (impression)")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => exportView(ref.current, `${name}.png`, "png", SURFACE, null, treeTitle(null, family, script))}>{tt("Exporter PNG")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => exportView(ref.current, `${name}.svg`, "svg", SURFACE, null, treeTitle(null, family, script))}>{tt("Exporter SVG (impression)")}</button>
         <span className="muted small">{tt("Les personnes vivantes restent anonymes dans l’export.")}</span>
       </div>
       <svg ref={ref} className="viz poster-svg" role="img" aria-label={tt("Arbre radial de toute la famille")} />

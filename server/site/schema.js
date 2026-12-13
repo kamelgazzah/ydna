@@ -108,6 +108,11 @@ export async function migrateSite() {
       created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (comment_id, visitor)
     );
+    -- V0.8.20: questions of visitors ("kind") and the official answer of the site (one per question)
+    ALTER TABLE site.comment ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'comment' CHECK (kind IN ('comment', 'question'));
+    ALTER TABLE site.comment ADD COLUMN IF NOT EXISTS answer TEXT;
+    ALTER TABLE site.comment ADD COLUMN IF NOT EXISTS answered_by TEXT;
+    ALTER TABLE site.comment ADD COLUMN IF NOT EXISTS answered_at TIMESTAMPTZ;
     CREATE TABLE IF NOT EXISTS site.comment_block (
       ip_hash     TEXT PRIMARY KEY,
       created_by  TEXT,

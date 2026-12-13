@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.20] — 2026-12-13
+
+### Ajouté
+- Site public : **questions des visiteurs** — bouton **❓ Une question ?** en haut de chaque page (accueil compris), formulaire Commentaire | Question, badges *Question*, *En attente de réponse*, *Répondu*, **réponse officielle** « Réponse de Kamel El Gazzah » sous la question ; e-mail aux administrateurs à chaque nouvelle question. Colonnes ajoutées `site.comment.kind`, `answer`, `answered_by`, `answered_at`.
+- Administration → Site public → Commentaires et réactions : filtres **Questions** et **Questions sans réponse**, compteur ❓, **Répondre officiellement** (modifier, retirer), réglages *Questions des visiteurs* et nom affiché sur les réponses.
+
 ## [0.8.19] — 2026-12-13
 
 ### Ajouté

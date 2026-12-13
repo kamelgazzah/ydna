@@ -1224,6 +1224,8 @@ button.ph-tog:hover { color: var(--text); }
 .sc-list li.sc-hidden { opacity: .6; }
 .sc-head { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; }
 .sc-body { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-answer { margin: .3rem 0 .4rem; padding: .45rem .7rem; border-inline-start: 3px solid var(--ok, #6fd3a6); background: rgba(111, 211, 166, .07); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-answer-box textarea { width: 100%; box-sizing: border-box; margin: .3rem 0; }
 .site-connect .field { display: block; margin: .5rem 0; }
 .site-connect .field input, .site-connect .field textarea { display: block; width: 100%; margin-top: .2rem; padding: .45rem .6rem; border: 1px solid var(--border, #2a3b4f); border-radius: 8px; background: rgba(255, 255, 255, .04); color: inherit; font: inherit; }
 .site-comments .field input:first-of-type { font-size: 1.1rem; }

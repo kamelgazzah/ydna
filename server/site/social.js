@@ -11,6 +11,7 @@ import { config } from "../config.js";
 import { clientIp } from "../client-ip.js";
 import { requireAdmin } from "../roles.js";
 import { publicCors } from "./connect.js";
+import { sendMail, describeMailError } from "../mailer.js";
 
 export const social = Router();
 export const socialAdmin = Router();
@@ -18,7 +19,7 @@ socialAdmin.use("/admin/site/social", requireAdmin);
 socialAdmin.use("/admin/site/comments", requireAdmin);
 
 export const DEFAULT_EMOJIS = ["👍", "❤️", "😮", "😂", "👏", "🧬"];
-const DEFAULTS = { comments: true, reactions: true, share: true, emojis: DEFAULT_EMOJIS, hideAfter: 3 };
+const DEFAULTS = { comments: true, reactions: true, share: true, questions: true, answerName: "Kamel El Gazzah", emojis: DEFAULT_EMOJIS, hideAfter: 3 };
 const KEY = "social";
 let cache = null, at = 0;
 export async function socialSettings(fresh = false) {
@@ -48,6 +49,18 @@ const limiter = (windowMs, limit) => rateLimit({ windowMs, limit, standardHeader
 const readLimit = limiter(60_000, 120), commentLimit = limiter(10 * 60_000, 5), commentDayLimit = limiter(24 * 3600_000, 30),
   reactLimit = limiter(60_000, 60), reportLimit = limiter(3600_000, 10);
 const fail = (res, status, error) => res.status(status).json({ error });
+const pub = c => ({ id: c.id, parent: c.parent_id, kind: c.kind || "comment", author: c.author, body: c.body, lang: c.lang, at: c.created_at,
+  answer: c.answer || null, answeredAt: c.answered_at || null });
+
+/** V0.8.20: e-mail to the administrators for each new question (only when sending is configured; never blocks). */
+async function mailQuestion(c, page) {
+  try {
+    const to = (await pool.query(`SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(disabled, false)`)).rows.map(r => r.email);
+    if (!to.length) return;
+    await sendMail({ to, subject: `Nouvelle question sur le site public (${page})`,
+      text: `${c.author} a posé une question sur la page « ${page} » :\n\n${c.body}\n\nRépondre : Administration → Site public → Commentaires et réactions → Questions sans réponse\n${config.baseUrl.replace(/\/+$/, "")}/admin#site` });
+  } catch (e) { console.error(`[social] question e-mail not sent: ${describeMailError(e).code}`); }
+}
 
 /** counts per target and the visitor's own choice: { "p:salar": { counts: {"👍": 2}, mine: "👍" } } */
 async function reactionsOf(targets, visitor) {
@@ -68,16 +81,16 @@ social.get("/social", cors, readLimit, async (req, res) => {
   const visitor = visitorOk(req.query.visitor) ? String(req.query.visitor) : "";
   const s = await socialSettings();
   const comments = s.comments ? (await pool.query(
-    `SELECT id, parent_id, author, body, lang, created_at FROM site.comment WHERE page = $1 AND status = 'visible' ORDER BY created_at LIMIT 300`, [page])).rows : [];
+    `SELECT id, parent_id, kind, author, body, lang, created_at, answer, answered_at FROM site.comment WHERE page = $1 AND status = 'visible' ORDER BY created_at LIMIT 300`, [page])).rows : [];
   const reactions = s.reactions ? await reactionsOf([`p:${page}`, ...comments.map(c => `c:${c.id}`)], visitor) : {};
   res.set("Cache-Control", "no-store").json({
-    page, settings: { comments: s.comments, reactions: s.reactions, share: s.share, emojis: s.emojis },
+    page, settings: { comments: s.comments, reactions: s.reactions, share: s.share, questions: s.comments && s.questions !== false, answerName: s.answerName, emojis: s.emojis },
     reactions: reactions[`p:${page}`] || { counts: {}, mine: null },
-    comments: comments.map(c => ({ id: c.id, parent: c.parent_id, author: c.author, body: c.body, lang: c.lang, at: c.created_at, reactions: reactions[`c:${c.id}`] || { counts: {}, mine: null } })),
+    comments: comments.map(c => ({ ...pub(c), reactions: reactions[`c:${c.id}`] || { counts: {}, mine: null } })),
   });
 });
 
-/** POST /api/social/comment { page, lang, author, body, parent, visitor, website (honeypot: must stay empty) } */
+/** POST /api/social/comment { page, lang, kind (comment | question), author, body, parent, visitor, website (honeypot: must stay empty) } */
 social.post("/social/comment", cors, commentLimit, commentDayLimit, body, async (req, res) => {
   const d = req.body || {};
   const s = await socialSettings();
@@ -98,9 +111,12 @@ social.post("/social/comment", cors, commentLimit, commentDayLimit, body, async 
     parent = p.parent_id || p.id;                                                   // one level of replies
   }
   const lang = LANGS.includes(d.lang) ? d.lang : null;
-  const c = (await pool.query(`INSERT INTO site.comment (page, lang, parent_id, author, body, ip_hash, visitor) VALUES ($1, $2, $3, $4, $5, $6, $7)
-    RETURNING id, parent_id, author, body, lang, created_at`, [page, lang, parent, author, text, h, visitorOk(d.visitor) ? d.visitor : null])).rows[0];
-  res.status(201).json({ ok: true, comment: { id: c.id, parent: c.parent_id, author: c.author, body: c.body, lang: c.lang, at: c.created_at, reactions: { counts: {}, mine: null } } });
+  const kind = d.kind === "question" && !parent ? "question" : "comment";          // a reply is always a comment
+  if (kind === "question" && s.questions === false) return fail(res, 403, "questions closed");
+  const c = (await pool.query(`INSERT INTO site.comment (page, lang, parent_id, kind, author, body, ip_hash, visitor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    RETURNING id, parent_id, kind, author, body, lang, created_at, answer, answered_at`, [page, lang, parent, kind, author, text, h, visitorOk(d.visitor) ? d.visitor : null])).rows[0];
+  if (kind === "question") mailQuestion(c, page);
+  res.status(201).json({ ok: true, comment: { ...pub(c), reactions: { counts: {}, mine: null } } });
 });
 
 /** POST /api/social/react { target: "p:<page>" | "c:<id>", emoji (null = remove), visitor } */
@@ -144,33 +160,37 @@ const log = (email, action, changes) => pool.query(`INSERT INTO site.change_log 
 
 socialAdmin.get("/admin/site/social", async (_req, res) => res.json({ ...(await socialSettings(true)), defaults: DEFAULTS }));
 
-/** PUT { comments, reactions, share, emojis[], hideAfter } */
+/** PUT { comments, reactions, share, questions, answerName, emojis[], hideAfter } */
 socialAdmin.put("/admin/site/social", async (req, res) => {
   const d = req.body || {};
   const emojis = [...new Set((Array.isArray(d.emojis) ? d.emojis : []).map(e => String(e).trim()).filter(e => e && e.length <= 8))].slice(0, 10);
   if (!emojis.length) return fail(res, 400, "Au moins un emoji");
-  const value = { comments: d.comments !== false, reactions: d.reactions !== false, share: d.share !== false, emojis, hideAfter: Math.max(0, Math.min(50, Number(d.hideAfter) || 0)) };
+  const value = { comments: d.comments !== false, reactions: d.reactions !== false, share: d.share !== false, questions: d.questions !== false,
+    answerName: clip(d.answerName, 80) || DEFAULTS.answerName, emojis, hideAfter: Math.max(0, Math.min(50, Number(d.hideAfter) || 0)) };
   await pool.query(`INSERT INTO site.setting (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [KEY, value]);
   await log(req.user.email, "social-settings", value);
   res.json(await socialSettings(true));
 });
 
-/** GET ?status=all|visible|hidden|reported&q= */
+/** GET ?status=all|visible|hidden|reported|questions|unanswered&q= */
 socialAdmin.get("/admin/site/comments", async (req, res) => {
   const st = String(req.query.status || "all"), q = clip(req.query.q, 100);
   const where = [], args = [];
   if (st === "visible" || st === "hidden") { args.push(st); where.push(`c.status = $${args.length}`); }
   if (st === "reported") where.push(`c.reports > 0`);
+  if (st === "questions") where.push(`c.kind = 'question'`);
+  if (st === "unanswered") where.push(`c.kind = 'question' AND c.answer IS NULL AND c.status = 'visible'`);
   if (q) { args.push(`%${q}%`); where.push(`(c.author ILIKE $${args.length} OR c.body ILIKE $${args.length} OR c.page ILIKE $${args.length})`); }
-  const rows = (await pool.query(`SELECT c.id, c.page, c.lang, c.parent_id, c.author, c.body, c.status, c.reports, c.created_at, c.changed_by, c.changed_at,
+  const rows = (await pool.query(`SELECT c.id, c.page, c.lang, c.parent_id, c.kind, c.answer, c.answered_by, c.answered_at, c.author, c.body, c.status, c.reports, c.created_at, c.changed_by, c.changed_at,
       left(c.ip_hash, 8) AS who, EXISTS (SELECT 1 FROM site.comment_block b WHERE b.ip_hash = c.ip_hash) AS blocked
     FROM site.comment c ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.created_at DESC LIMIT 300`, args)).rows;
   const totals = (await pool.query(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status = 'hidden')::int AS hidden, count(*) FILTER (WHERE reports > 0)::int AS reported,
+    count(*) FILTER (WHERE kind = 'question')::int AS questions, count(*) FILTER (WHERE kind = 'question' AND answer IS NULL AND status = 'visible')::int AS unanswered,
     (SELECT count(*)::int FROM site.reaction) AS reactions, (SELECT count(*)::int FROM site.comment_block) AS blocked FROM site.comment`)).rows[0];
   res.json({ comments: rows, totals });
 });
 
-/** POST /admin/site/comments/:id { action: hide | show | delete | block | unblock } */
+/** POST /admin/site/comments/:id { action: hide | show | delete | block | unblock | answer (answer: text; empty removes it) } */
 socialAdmin.post("/admin/site/comments/:id", async (req, res) => {
   const id = Number(req.params.id), action = req.body?.action;
   const c = (await pool.query(`SELECT id, ip_hash, author, page FROM site.comment WHERE id = $1`, [id])).rows[0];
@@ -184,6 +204,10 @@ socialAdmin.post("/admin/site/comments/:id", async (req, res) => {
     await pool.query(`INSERT INTO site.comment_block (ip_hash, created_by) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [c.ip_hash, who]);
     await pool.query(`UPDATE site.comment SET status = 'hidden', changed_by = $2, changed_at = now() WHERE ip_hash = $1`, [c.ip_hash, who]);
     blocked = null;
+  } else if (action === "answer") {
+    const text = clip(req.body?.answer, 4000);
+    await pool.query(`UPDATE site.comment SET kind = 'question', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1`,
+      [id, text || null, text ? who : null, text ? new Date() : null]);
   } else if (action === "unblock") { await pool.query(`DELETE FROM site.comment_block WHERE ip_hash = $1`, [c.ip_hash]); blocked = null; }
   else return fail(res, 400, "Action inconnue");
   await log(who, `comment-${action}`, { id, page: c.page, author: c.author });

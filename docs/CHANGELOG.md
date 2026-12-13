@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.23] — 2026-12-13
+
+### Ajouté
+- Arbre, vue **Éventail** : le cercle central affiche la personne (doré) et, en dessous, chacune de ses épouses à la même taille (turquoise), plus petit s’il y a 3 lignes ou plus ; homme au centre avec des enfants de plusieurs femmes : ligne **Épouses** à cases à cocher (nombre d’enfants de chacune) pour n’afficher que la descendance des épouses choisies (au moins une cochée, mère connue seulement par son nom regroupée par nom, « Mère non renseignée »), conservée quand une option change, remise à « toutes » quand le centre change.
+
 ## [0.8.22] — 2026-12-13
 
 ### Ajouté

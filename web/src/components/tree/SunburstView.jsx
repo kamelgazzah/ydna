@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 
 // View 2 — zoomable sunburst: the whole descendance in rings; click a branch to zoom in, the centre to go back up.
 const LEVELS = 6;
+// mother of a child: her id, else the name written at the import (same name = same mother), else unknown
+const motherKey = d => (d.motherId != null ? d.motherId : (d.motherAr || d.motherLat) ? `txt:${(d.motherAr || d.motherLat).trim()}` : "none");
 
 export default function SunburstView({ t, family, script, selected, onSelect, focus }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
@@ -19,12 +21,23 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   // V0.8.21: the centre survives a change of option (daughters, script, language), a reload of the tree and a change of
   // view: kept per tree for the session as the path centre → root (ids), restored on the nearest one still present
   const focusKey = `tree.fan.focus.${family?.slug || ""}`;
+  // V0.8.23: a man at the centre with children from several women → choice of the wives whose descendance is shown
+  const [wives, setWives] = useState([]);       // [{ key, name, n }] of the centre (empty: one mother only)
+  const [wf, setWf] = useState(null);            // { id: centre id, off: Set of mother keys left out }
 
   useEffect(() => {
     let keep = [];
     try { keep = JSON.parse(sessionStorage.getItem(focusKey) || "[]"); } catch { keep = []; }
     const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
-    const root = toHierarchy(t, family, { maternal: girls, maternalAll: girls }).sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
+    const h = toHierarchy(t, family, { maternal: girls, maternalAll: girls });
+    // wives filter: only the children of the checked mothers under the centre (the others are left out of the fan)
+    let filtered = null, allKids = null;
+    if (wf?.off.size) {
+      const n = h.descendants().find(d => d.data.id === wf.id);
+      const kept = n?.children?.filter(k => !wf.off.has(motherKey(k.data)));
+      if (kept?.length) { allKids = n.children; n.children = kept; filtered = n; }
+    }
+    const root = h.sum(d => (d.virtual ? 0 : 1)).sort((a, b) => b.value - a.value);
     partition().size([2 * Math.PI, root.height + 1])(root);
     root.each(d => (d.current = d));
 
@@ -86,18 +99,48 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
 
     const centre = zg.append("g").style("cursor", "pointer").on("click", () => zoomTo(api.current.focus?.parent || root));
     centre.append("circle").attr("r", ring).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
-    const cName = centre.append("text").attr("class", "sb-centre").attr("text-anchor", "middle").attr("dy", "-0.5em");
-    const cSp = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "0.9em");
-    const cSub = centre.append("text").attr("class", "sb-centre-sub").attr("text-anchor", "middle").attr("dy", "2.3em");
+    const cText = centre.append("g").attr("pointer-events", "none");
+    const one = d => lines(d, script === "both" ? "ar" : script)[0];
 
+    // the centre: the person (gold), under it each spouse on its own line, same size (teal), then the count (small)
     function setCentre(p) {
       const ls = lines(p.data, script);
-      cName.text(clip(ls[0], 16));
-      const sp = p.data.virtual ? [] : (t.spouses.get(p.data.id) || []).map(x => x.person).filter(x => x && !x.masked);
-      cSp.text(sp.length ? "∞ " + clip(sp.map(x => lines(x, script === "both" ? "ar" : script)[0]).join(", "), 20) : "");
+      const sp = p.data.virtual ? [] : spousesOf(p.data).filter(x => !x.masked);
+      const spl = sp.length > 3 ? [...sp.slice(0, 2).map(one), `+${sp.length - 2}`] : sp.map(one);
+      // 3 lines or more: a smaller size (the same for the person and the spouses) so that everything fits in the circle
+      const small = spl.length >= 2, cut = small ? 12 : 15, sz = small ? " sb-small" : "";
+      const rows = [{ text: clip(ls[0], cut), cls: "sb-centre" + sz }, ...spl.map(x => ({ text: clip(x, cut), cls: "sb-centre sb-spouse" + sz }))];
+      const sub = p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : "");
+      const LH = small ? 16 : 19, SUB = small ? 13 : 15, hgt = rows.length * LH + SUB;
+      cText.selectAll("*").remove();
+      rows.forEach((r, i) => cText.append("text").attr("class", r.cls).attr("text-anchor", "middle").attr("y", -hgt / 2 + (i + 0.75) * LH).text(r.text));
+      cText.append("text").attr("class", "sb-centre-sub" + sz).attr("text-anchor", "middle").attr("y", -hgt / 2 + rows.length * LH + SUB * 0.8).text(sub);
       setTotal(p.value - (p.data.virtual ? 0 : 1));
-      cSub.text(p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : ""));
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
+      // mothers of the centre's children (a man only): the checkboxes, when there is more than one
+      const kids = (p === filtered ? allKids : p.children) || [];
+      const groups = new Map();
+      if (!p.data.virtual && p.data.gender === "M") for (const k of kids) {
+        const key = motherKey(k.data);
+        const nameOf = () => {
+          if (key === "none") return tt("Mère non renseignée");
+          const m = t.all?.get(key) || t.byId.get(key);
+          if (m) return m.masked ? "👤" : one(m);
+          const txt = script === "lat" ? (k.data.motherLat || k.data.motherAr) : (k.data.motherAr || k.data.motherLat);
+          return txt || "?";
+        };
+        const g = groups.get(key) || groups.set(key, { key, n: 0, name: nameOf() }).get(key);
+        g.n++;
+      }
+      setWives(groups.size > 1 ? [...groups.values()] : []);
+      if (wf && wf.id !== p.data.id) setWf(null);   // another centre: every wife again
+    }
+
+    function spousesOf(d) {
+      // spouses of the marriages, then the mothers of his children not married in the tree
+      const out = new Map((t.spouses.get(d.id) || []).map(x => x.person).filter(Boolean).map(x => [x.id, x]));
+      if (d.gender === "M") for (const k of t.children.get(d.id) || []) { const m = k.motherId != null && (t.all?.get(k.motherId) || t.byId.get(k.motherId)); if (m && !out.has(m.id)) out.set(m.id, m); }
+      return [...out.values()];
     }
 
     function zoomTo(p, instant) {
@@ -135,14 +178,14 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     }
 
     api.current = { root, zoomTo, focus: root, z, size };
-    setCentre(root);
     // back to the previous centre (or its nearest ancestor still in the fan), without animation
+    let start = root;
     if (keep.length) {
       const byId = new Map(root.descendants().filter(d => d.data.id != null).map(d => [d.data.id, d]));
-      const n = keep.map(id => byId.get(id)).find(Boolean);
-      if (n && n !== root) zoomTo(n, true);
+      start = keep.map(id => byId.get(id)).find(Boolean) || root;
     }
-  }, [t, family, script, i18n.language, girls]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (start !== root) zoomTo(start, true); else setCentre(root);
+  }, [t, family, script, i18n.language, girls, wf]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
   useEffect(() => {
@@ -151,6 +194,13 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     if (n) api.current.zoomTo(n.children ? n : n.parent);
   }, [focus?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const toggleWife = key => {
+    const id = api.current.focus?.data.id;
+    const off = new Set(wf?.id === id ? wf.off : []);
+    if (off.has(key)) off.delete(key);
+    else { if (wives.length - off.size <= 1) return; off.add(key); }   // at least one wife stays checked
+    setWf(off.size ? { id, off } : null);
+  };
   const zoomBy = f => select(ref.current).transition().duration(250).call(api.current.z.scaleBy, f);
   const zoom100 = () => select(ref.current).transition().duration(300).call(api.current.z.transform, zoomIdentity);
   // the whole fan as drawn (centre, colours, names), whatever the zoom: the full circle of the view
@@ -180,6 +230,17 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>
         {focusName && <span className="muted small">{tt("Centre :")} <bdi>{focusName}</bdi></span>}
       </div>
+      {wives.length > 1 && (
+        <div className="viz-tools sb-wives" role="group" aria-label={tt("Épouses")}>
+          <span className="small"><strong>{tt("Épouses :")}</strong></span>
+          {wives.map(w => (
+            <label key={w.key} className="small sb-wife">
+              <input type="checkbox" checked={!wf?.off.has(w.key)} onChange={() => toggleWife(w.key)} />{" "}
+              <bdi dir="auto">{w.name}</bdi> <span className="muted">({tt("{{n}} enfant(s)", { n: w.n })})</span>
+            </label>
+          ))}
+        </div>
+      )}
       <svg ref={ref} className="viz sb" role="img" aria-label={tt("Éventail solaire de la descendance")} />
       <div ref={tip} className="viz-tip" role="tooltip" />
       {legend.length > 1 && (

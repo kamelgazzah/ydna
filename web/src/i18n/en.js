@@ -2241,4 +2241,6 @@ export default {
   "Modifier la réponse": "Edit the answer",
   "Répondre officiellement": "Answer officially",
   "molette ou − / + : agrandir · glisser : déplacer": "wheel or − / +: enlarge · drag: move",
+  "Mère non renseignée": "Mother not recorded",
+  "Épouses :": "Wives:",
 };

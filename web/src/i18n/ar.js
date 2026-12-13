@@ -2241,4 +2241,6 @@ export default {
   "Modifier la réponse": "تعديل الرد",
   "Répondre officiellement": "الرد رسميًا",
   "molette ou − / + : agrandir · glisser : déplacer": "العجلة أو − / +: تكبير · السحب: تحريك",
+  "Mère non renseignée": "الأم غير مسجّلة",
+  "Épouses :": "الزوجات:",
 };

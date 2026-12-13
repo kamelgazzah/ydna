@@ -1006,4 +1006,7 @@ export default {
   "non enregistrée : {{msg}}": "未保存：{{msg}}",
   "Enregistrer une copie de cette vue dans vos vues (v2, v3…)": "将此视图的副本保存到您的视图中（v2、v3…）",
   "Enregistrer une copie": "保存副本",
+  "{{from}} → {{to}}": "{{from}} → {{to}}",
+  "arbre créé": "已创建树",
+  "{{n}} personne(s) gardée(s)": "保留 {{n}} 人",
 };

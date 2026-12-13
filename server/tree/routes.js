@@ -52,8 +52,14 @@ tree.get("/tree/persons-search", async (req, res) => {
 });
 
 tree.get("/tree/families/:slug", async (req, res) => {
-  const fam = (await familiesFor(req.user)).find(f => f.slug === req.params.slug);
-  if (!fam) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
+  const fams = await familiesFor(req.user);
+  const fam = fams.find(f => f.slug === req.params.slug);
+  if (!fam) {
+    // V0.8.30: former identifier of a renamed tree → its current one (the page moves to it)
+    const a = (await pool.query(`SELECT f.slug FROM tree.family_alias a JOIN tree.family f ON f.id = a.family_id WHERE a.slug = $1`, [req.params.slug])).rows[0];
+    if (a && fams.some(f => f.slug === a.slug)) return res.json({ moved: a.slug });
+    return res.status(403).json({ error: "Accès à cet arbre non accordé" });
+  }
   res.json(await familyPayload(fam, req.user));
 });
 
@@ -651,6 +657,141 @@ treeAdmin.patch("/admin/tree/families/:slug", async (req, res) => {
   if (!r.rows[0].nameAr && !r.rows[0].nameLat) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
   res.json({ family: r.rows[0] });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.30 — rename a tree (its identifier: the ?f= of the address), delete a tree without deleting its persons,
+// move persons from a tree to another.
+// ---------------------------------------------------------------------------------------------------------------
+/** What depends on a tree: shown before it is deleted (persons stay; the rest goes with the tree) */
+async function treeUses(client, fam) {
+  const n = async (sql, args) => (await client.query(sql, args)).rows[0].n;
+  return {
+    persons: await n(`SELECT count(*)::int AS n FROM tree.family_person WHERE family_id = $1`, [fam.id]),
+    only: await n(`SELECT count(*)::int AS n FROM tree.family_person fp WHERE fp.family_id = $1
+                     AND NOT EXISTS (SELECT 1 FROM tree.family_person o WHERE o.person_id = fp.person_id AND o.family_id <> $1)`, [fam.id]),
+    members: await n(`SELECT count(*)::int AS n FROM tree.member_access WHERE family_id = $1`, [fam.id]),
+    views: await n(`SELECT count(*)::int AS n FROM app_view WHERE kind = 'tree' AND target = $1`, [fam.slug]),
+    shares: await n(`SELECT count(*)::int AS n FROM app_share WHERE kind = 'tree' AND target = $1`, [fam.slug]),
+    proposals: await n(`SELECT count(*)::int AS n FROM tree.proposal WHERE family_id = $1`, [fam.id]),
+    stories: await n(`SELECT count(*)::int AS n FROM lib.story_link WHERE kind = 'family' AND ref = $1`, [fam.slug]),
+    signups: await n(`SELECT count(*)::int AS n FROM signup_request WHERE family_slug = $1`, [fam.slug]),
+  };
+}
+const famBySlug = async (client, slug) => (await client.query(`SELECT id, slug, name_ar, name_lat FROM tree.family WHERE slug = $1`, [slug])).rows[0] || null;
+async function inTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
+const send = (res, fn) => fn().catch(e => { if (e instanceof Refused) return res.status(e.status).json({ error: e.message }); throw e; });
+
+// rename: the identifier changes everywhere it is written; the former one stays as an alias (old links still work)
+treeAdmin.post("/admin/tree/families/:slug/rename", (req, res) => send(res, async () => {
+  const to = String(req.body?.slug || "").trim().toLowerCase();
+  if (!SLUG.test(to)) throw new Refused(400, "Identifiant invalide : lettres minuscules sans accents, chiffres et tirets (2 à 41 caractères)");
+  const out = await inTransaction(async client => {
+    const fam = await famBySlug(client, req.params.slug);
+    if (!fam) throw new Refused(404, "Arbre introuvable");
+    if (to === fam.slug) throw new Refused(400, "C’est déjà l’identifiant de cet arbre");
+    if (await famBySlug(client, to)) throw new Refused(409, "Un autre arbre porte déjà cet identifiant");
+    const alias = (await client.query(`SELECT family_id FROM tree.family_alias WHERE slug = $1`, [to])).rows[0];
+    if (alias && alias.family_id !== fam.id) throw new Refused(409, "Cet identifiant est l’ancien nom d’un autre arbre (ses anciens liens y mènent)");
+    const from = fam.slug;
+    await client.query(`DELETE FROM tree.family_alias WHERE slug = $1`, [to]);                 // back to a former name
+    await client.query(`UPDATE tree.family SET slug = $2 WHERE id = $1`, [fam.id, to]);
+    await client.query(`INSERT INTO tree.family_alias (slug, family_id) VALUES ($1, $2) ON CONFLICT (slug) DO UPDATE SET family_id = EXCLUDED.family_id`, [from, fam.id]);
+    await client.query(`UPDATE app_view SET target = $2 WHERE kind = 'tree' AND target = $1`, [from, to]);
+    await client.query(`UPDATE app_share SET target = $2 WHERE kind = 'tree' AND target = $1`, [from, to]);
+    await client.query(`UPDATE lib.story_link SET ref = $2 WHERE kind = 'family' AND ref = $1
+                          AND NOT EXISTS (SELECT 1 FROM lib.story_link o WHERE o.story_id = lib.story_link.story_id AND o.kind = 'family' AND o.ref = $2)`, [from, to]);
+    await client.query(`UPDATE signup_request SET family_slug = $2 WHERE family_slug = $1`, [from, to]);
+    // the journal follows the tree (its filter by tree reads changes.family); the renames themselves keep their history
+    await client.query(`UPDATE tree.change_log SET changes = jsonb_set(changes, '{family}', to_jsonb($2::text)) WHERE changes->>'family' = $1 AND action <> 'family-rename'`, [from, to]);
+    await client.query(`UPDATE tree.change_log SET changes = jsonb_set(changes, '{moved}', to_jsonb($2::text)) WHERE changes->>'moved' = $1`, [from, to]);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'family-rename', $1, $2)`,
+      [{ family: to, from }, req.user.email]);
+    return { from, slug: to };
+  });
+  res.json(out);
+}));
+
+// what a deletion would take away
+treeAdmin.get("/admin/tree/families/:slug/impact", async (req, res) => {
+  const fam = await famBySlug(pool, req.params.slug);
+  if (!fam) return res.status(404).json({ error: "Arbre introuvable" });
+  res.json({ slug: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat, ...(await treeUses(pool, fam)) });
+});
+
+// delete a tree: its persons are kept (those of no other tree are listed in « Personnes hors arbre »); members' access,
+// saved views, shared links, proposals and links of stories to that tree go with it. ?confirm=<identifier> required.
+treeAdmin.delete("/admin/tree/families/:slug", (req, res) => send(res, async () => {
+  if (req.query.confirm !== req.params.slug) throw new Refused(400, "Confirmation manquante : retapez l’identifiant de l’arbre");
+  const out = await inTransaction(async client => {
+    const fam = await famBySlug(client, req.params.slug);
+    if (!fam) throw new Refused(404, "Arbre introuvable");
+    const uses = await treeUses(client, fam);
+    await client.query(`DELETE FROM app_view WHERE kind = 'tree' AND target = $1`, [fam.slug]);
+    await client.query(`DELETE FROM app_share WHERE kind = 'tree' AND target = $1`, [fam.slug]);
+    await client.query(`DELETE FROM lib.story_link WHERE kind = 'family' AND ref = $1`, [fam.slug]);
+    await client.query(`UPDATE signup_request SET family_slug = NULL WHERE family_slug = $1`, [fam.slug]);
+    await client.query(`DELETE FROM tree.family WHERE id = $1`, [fam.id]);   // + persons' membership, access, proposals, aliases
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'family-delete', $1, $2)`,
+      [{ family: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat, ...uses }, req.user.email]);
+    return { slug: fam.slug, ...uses };
+  });
+  res.json(out);
+}));
+
+// move a person (and, if asked, her descendants of that tree with their spouses) to another tree, add her to a tree,
+// or take her out of one: { from?, to?, descendants? } — from + to: move; to: add; from: remove.
+treeAdmin.post("/admin/tree/persons/:id/trees", (req, res) => send(res, async () => {
+  const id = Number(req.params.id);
+  const b = req.body || {};
+  if (!b.from && !b.to) throw new Refused(400, "Choisissez un arbre");
+  if (b.from && b.from === b.to) throw new Refused(400, "Choisissez un autre arbre");
+  const out = await inTransaction(async client => {
+    if (!(await client.query(`SELECT 1 FROM tree.person WHERE id = $1`, [id])).rowCount) throw new Refused(404, "Personne introuvable");
+    const from = b.from ? await famBySlug(client, String(b.from)) : null, to = b.to ? await famBySlug(client, String(b.to)) : null;
+    if ((b.from && !from) || (b.to && !to)) throw new Refused(404, "Arbre introuvable");
+    if (from && !(await client.query(`SELECT 1 FROM tree.family_person WHERE family_id = $1 AND person_id = $2`, [from.id, id])).rowCount)
+      throw new Refused(400, "Cette personne n’est pas dans cet arbre");
+    let ids = [id];
+    if (b.descendants) {
+      // descendants (by father or mother); with a source tree, only those of that tree; then their spouses (same rule)
+      const d = (await client.query(`
+        WITH RECURSIVE d(id) AS (SELECT $1::int UNION SELECT c.id FROM tree.person c JOIN d ON c.father_id = d.id OR c.mother_id = d.id)
+        SELECT id FROM d WHERE $2::int IS NULL OR EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = d.id AND x.family_id = $2)`, [id, from?.id ?? null])).rows.map(r => r.id);
+      const sp = (await client.query(`
+        SELECT s.id FROM (SELECT wife_id AS id FROM tree.marriage WHERE husband_id = ANY($1::int[]) UNION SELECT husband_id FROM tree.marriage WHERE wife_id = ANY($1::int[])) s
+         WHERE $2::int IS NULL OR EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = s.id AND x.family_id = $2)`, [d, from?.id ?? null])).rows.map(r => r.id);
+      ids = [...new Set([id, ...d, ...sp])];
+    }
+    let added = 0, removed = 0;
+    for (const pid of ids) {
+      if (to && (await client.query(`INSERT INTO tree.family_person (family_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [to.id, pid])).rowCount) {
+        added += 1;
+        await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'family-join', $2, $3)`, [pid, { family: to.slug, ...(from ? { moved: from.slug } : {}) }, req.user.email]);
+      }
+      if (from && (await client.query(`DELETE FROM tree.family_person WHERE family_id = $1 AND person_id = $2`, [from.id, pid])).rowCount) {
+        removed += 1;
+        await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'family-leave', $2, $3)`, [pid, { family: from.slug, ...(to ? { moved: to.slug } : {}) }, req.user.email]);
+      }
+    }
+    const families = (await client.query(`SELECT array_agg(f.slug ORDER BY f.slug) AS s FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id WHERE x.person_id = $1`, [id])).rows[0].s || [];
+    return { persons: ids.length, added, removed, from: from?.slug || null, to: to?.slug || null, families };
+  });
+  res.json(out);
+}));
 
 // V0.8.28: search of persons by chain of names, in one tree (familyId), in a list of trees (familyIds: what a member may
 // see) or everywhere (admin). Each result carries its trees (slug and names) so that a click opens the right tree.

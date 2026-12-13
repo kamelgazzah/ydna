@@ -10,7 +10,7 @@ import { StoriesOf } from "../library/Stories.jsx";
 
 const LIVING = { unknown: "Inconnu (masqué)", living: "Vivant", deceased: "Décédé" };
 
-export default function PersonCard({ p, t, admin, script, slug, onSelect, onSaved, onCreated, onDeleted, onReordered, onMarriage, onParents, onLineage, onJoined = () => {}, families = [] }) {
+export default function PersonCard({ p, t, admin, script, slug, onSelect, onSaved, onCreated, onDeleted, onReordered, onMarriage, onParents, onLineage, onJoined = () => {}, onTrees = () => {}, families = [] }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const [mode, setMode] = useState(null);   // null | edit | child | sibling | father | history
   useEffect(() => setMode(null), [p.id]);
@@ -98,6 +98,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
           <button className="btn btn-ghost btn-sm" onClick={() => setMode("spouse")}>{p.gender === "F" ? tt("+ Époux") : tt("+ Épouse")}</button>
           {fatherWives.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setMode("mother")}>{tt("Choisir la mère")}</button>}
           <DeceasedUp p={p} onSaved={onSaved} />
+          <button className="btn btn-ghost btn-sm" onClick={() => setMode("trees")} title={tt("Retirer de cet arbre, ajouter à un autre arbre ou y déplacer la personne")}>{tt("Arbres…")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setMode("history")}>{tt("Historique")}</button>
           <DeletePerson p={p} kids={kids.length} onDeleted={onDeleted} />
         </div>
@@ -116,6 +117,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         onSubmit={async fatherId => { const d = await api(`/api/admin/tree/persons/${p.id}`, { method: "PATCH", body: { fatherId } }); onSaved(d.person, true); setMode(null); }} />}
       {slug && <StoriesOf kind="person" refId={p.id} />}   {/* only deceased persons can be linked (checked by the server) */}
       {admin && mode === "history" && <History p={p} onClose={() => setMode(null)} />}
+      {admin && mode === "trees" && <PersonTrees p={p} slug={slug} families={families} kids={kids.length} script={scr} onCancel={() => setMode(null)} onDone={r => { setMode(null); onTrees(r); }} />}
       {admin && (mode === "rm-father" || mode === "rm-mother") && <RemoveParent p={p} role={mode === "rm-father" ? "father" : "mother"} open setOpen={o => !o && setMode(null)} onDone={onParents} />}
       {admin && mode === "spouse" && <SpouseForm p={p} t={t} slug={slug} script={scr} onCancel={() => setMode(null)}
         onDone={d => { onMarriage.added(d); onJoined(d.joined, d.spouse); setMode(null); }} />}
@@ -331,7 +333,8 @@ function FatherPicker({ p, t: tree, script, onCancel, onSubmit }) {
 
 export const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression", reorder: "Ordre parmi les frères et sœurs", reimport: "Réimport",
                   "marriage-add": "Mariage ajouté", "marriage-update": "Mariage modifié", "marriage-remove": "Mariage retiré",
-                  "parent-add": "Parent ajouté", "parent-remove": "Parent retiré" };
+                  "parent-add": "Parent ajouté", "parent-remove": "Parent retiré",
+                  "family-join": "Ajout à un arbre", "family-leave": "Retrait d’un arbre", "family-rename": "Arbre renommé", "family-delete": "Arbre supprimé" };
 
 function History({ p, onClose }) {
   const { t } = useTranslation();
@@ -398,6 +401,53 @@ export function searchLabel(x, script) {
 }
 /** V0.6.20: on a phone, the card takes the whole screen and the search field goes to its top (keyboard below) */
 const revealSearch = e => revealInSheet(e.currentTarget);
+
+/** V0.8.30 — the trees of a person: take her out of one, add her to another, move her there from this tree; with her
+ *  descendants (those of the tree she leaves) and their spouses if asked. She stays in the database in any case. */
+function PersonTrees({ p, slug, families, kids, script, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const mine = p.families || [];
+  const others = families.filter(f => !mine.includes(f.slug));
+  const [to, setTo] = useState(others[0]?.slug || "");
+  const [desc, setDesc] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const name = s => { const f = families.find(x => x.slug === s); return (f && (script === "ar" ? f.nameAr || f.nameLat : f.nameLat || f.nameAr)) || s; };
+  const here = mine.includes(slug);
+  const run = async body => {
+    setBusy(true); setError("");
+    try { onDone(await api(`/api/admin/tree/persons/${p.id}/trees`, { method: "POST", body: { ...body, descendants: desc } })); }
+    catch (e) { setError(e.message); setBusy(false); }
+  };
+  const remove = s => {
+    if (!confirm(t("Retirer {{name}} de l’arbre « {{tree}} » ? La personne reste dans la base (et dans ses autres arbres).", { name: nameOf(p, script), tree: name(s) }))) return;
+    run({ from: s });
+  };
+  return (
+    <div className="person-edit person-trees">
+      <h3>{t("Arbres de cette personne")}</h3>
+      {mine.length === 0 ? <p className="muted small">{t("Dans aucun arbre.")}</p> : (
+        <ul className="pt-list">{mine.map(s => (
+          <li key={s}><strong><bdi>{name(s)}</bdi></strong> <span className="muted small" dir="ltr">{s}</span>
+            <button type="button" className="btn btn-ghost btn-sm danger" disabled={busy} onClick={() => remove(s)}>{t("Retirer")}</button></li>
+        ))}</ul>
+      )}
+      {others.length > 0 && (
+        <div className="pt-row">
+          <select className="search" value={to} onChange={e => setTo(e.target.value)} aria-label={t("Autre arbre")}>
+            {others.map(f => <option key={f.slug} value={f.slug}>{name(f.slug)}</option>)}
+          </select>
+          {here && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !to} onClick={() => run({ from: slug, to })}>{t("Déplacer vers cet arbre")}</button>}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !to} onClick={() => run({ to })}>{t("Ajouter à cet arbre")}</button>
+        </div>
+      )}
+      <label className="pt-desc"><input type="checkbox" checked={desc} onChange={e => setDesc(e.target.checked)} /> {t("Avec ses descendants (et leurs conjoints)")}</label>
+      {here && kids > 0 && !desc && <p className="muted small">{t("Sans cette case, ses {{n}} enfant(s) restent dans l’arbre « {{tree}} » si elle ou il le quitte.", { n: kids, tree: name(slug) })}</p>}
+      {error && <p className="error small">{error}</p>}
+      <div className="actions"><button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Fermer")}</button></div>
+    </div>
+  );
+}
 
 function OutsideNote({ p, families, spouse, mother, script }) {
   const { t } = useTranslation();

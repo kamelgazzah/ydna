@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.30] — 2026-12-13
+
+### Ajouté
+- Administration → Arbres : identifiant d’un arbre (adresse `?f=…`) modifiable avec ✎ ; vues enregistrées, liens de partage, liens d’histoires, demandes d’inscription et journal suivent, et l’ancien identifiant reste valable (table `tree.family_alias`, la page passe au nouveau nom avec l’affichage retenu).
+- Suppression d’un arbre sans supprimer ses personnes : bilan affiché (personnes, accès des membres, vues, liens de partage, propositions, liens d’histoires), confirmation en retapant l’identifiant ; les personnes de nul autre arbre passent dans « Personnes hors arbre ».
+- Fiche d’une personne → « Arbres… » : la retirer d’un arbre, l’ajouter à un autre ou l’y déplacer, avec ou sans ses descendants (et leurs conjoints) ; type « Arbres » dans le journal.
+
+### Corrigé
+- Listes déroulantes (dont celle des arbres) : options lisibles, texte clair sur fond sombre, sur toutes les pages.
+
 ## [0.8.29] — 2026-12-13
 
 ### Ajouté

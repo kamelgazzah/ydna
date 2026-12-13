@@ -1712,3 +1712,27 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .scope-seg { margin-bottom: .35rem; }
 .outside-persons select.search { width: auto; flex: 0 0 auto; }
 .op-other { max-width: 12rem; }
+
+/* V0.8.30 — tree identifier, deleting a tree, trees of a person */
+.fam-name .fam-slug { display: inline-flex; align-items: center; gap: .3rem; }
+.fam-name .fam-slug input { width: 11rem; }
+.fam-name .fam-slug-note { flex-basis: 100%; }
+.fam-actions { white-space: nowrap; }
+.fam-actions .link-btn + .link-btn { margin-inline-start: .6rem; }
+.link-btn.danger { color: var(--danger); }
+.fam-delete { margin-top: 1rem; padding: .9rem 1rem; border: 1px solid rgba(255, 138, 128, .4); border-radius: 12px; background: rgba(255, 138, 128, .06); }
+.fam-delete h3 { margin: 0 0 .4rem; }
+.fam-delete ul { margin: .2rem 0 .6rem; padding-inline-start: 1.2rem; }
+.fam-delete label { display: flex; flex-direction: column; gap: .3rem; max-width: 24rem; margin-bottom: .6rem; }
+.person-trees .pt-list { list-style: none; margin: .3rem 0 .6rem; padding: 0; display: grid; gap: .3rem; }
+.person-trees .pt-list li { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.person-trees .pt-list li .btn { margin-inline-start: auto; }
+.person-trees .pt-row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-bottom: .5rem; }
+.person-trees .pt-desc { display: flex; align-items: flex-start; gap: .45rem; margin: .2rem 0 .4rem; font-size: .9rem; }
+.person-trees .pt-desc input { margin-top: .2rem; flex: none; width: auto; }
+.fam-name input.search { padding: .3rem .5rem; }
+
+/* every drop-down list of the app (dark theme): options readable on Windows, where the open list is drawn by the system
+   (white background) while the text inherits the light colour of the page */
+select { color-scheme: dark; }
+select option, select optgroup { background-color: var(--ink-2); color: var(--text); }

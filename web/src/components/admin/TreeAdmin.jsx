@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import { moveTreeState } from "../../lib/viewstate.js";
 import OutsidePersons from "./OutsidePersons.jsx";
 
 const fmt = d => (d ? new Date(d).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -12,6 +13,7 @@ export default function TreeAdmin() {
   const [ov, setOv] = useState(null);
   const [users, setUsers] = useState([]);
   const [msg, setMsg] = useState(null);
+  const [outsideN, setOutsideN] = useState(0);      // V0.8.30: « Personnes hors arbre » reloaded after a tree is deleted
   const reload = () => Promise.all([api("/api/admin/tree/overview"), api("/api/admin/users")])
     .then(([o, u]) => { setOv(o); setUsers(u.users); }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { reload(); }, []);
@@ -19,8 +21,8 @@ export default function TreeAdmin() {
   return (
     <div className="stack">
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
-      <Families ov={ov} onChange={reload} setMsg={setMsg} />
-      <OutsidePersons onChanged={reload} />
+      <Families ov={ov} onChange={reload} setMsg={setMsg} onDeleted={() => { reload(); setOutsideN(n => n + 1); }} />
+      <OutsidePersons key={outsideN} onChanged={reload} />
       <p className="muted small">{t("Pour ajouter, modifier, déplacer ou supprimer une personne : ouvrez l’arbre, sélectionnez la personne et utilisez les boutons de sa fiche.")}</p>
       <Importer onDone={text => { setMsg({ type: "ok", text }); reload(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
@@ -37,15 +39,42 @@ export default function TreeAdmin() {
   );
 }
 
-function Families({ ov, onChange, setMsg }) {
+function Families({ ov, onChange, setMsg, onDeleted }) {
   const { t } = useTranslation();
-  // V0.8.28: each tree is the tree of a family name (Arabic and Latin): editable, used to match the persons of that name
-  const [edit, setEdit] = useState(null);
+  // V0.8.28: each tree is the tree of a family name (Arabic and Latin): editable, used to match the persons of that name.
+  // V0.8.30: its identifier (the ?f= of the address) too — the former one keeps working; and a tree can be deleted
+  // without its persons.
+  const [edit, setEdit] = useState(null);         // { from, slug, nameAr, nameLat }
+  const [del, setDel] = useState(null);           // { slug, name, impact, typed, busy }
   const save = async e => {
     e.preventDefault();
-    try { await api(`/api/admin/tree/families/${edit.slug}`, { method: "PATCH", body: { nameAr: edit.nameAr, nameLat: edit.nameLat } }); setEdit(null); onChange(); }
+    try {
+      let slug = edit.from;
+      const to = edit.slug.trim().toLowerCase();
+      if (to !== edit.from) {
+        const r = await api(`/api/admin/tree/families/${encodeURIComponent(edit.from)}/rename`, { method: "POST", body: { slug: to } });
+        moveTreeState(r.from, r.slug);
+        slug = r.slug;
+      }
+      await api(`/api/admin/tree/families/${encodeURIComponent(slug)}`, { method: "PATCH", body: { nameAr: edit.nameAr, nameLat: edit.nameLat } });
+      if (slug !== edit.from) setMsg({ type: "ok", text: t("Arbre renommé : son adresse est maintenant « ?f={{slug}} » ; les anciens liens restent valables.", { slug }) });
+      setEdit(null); onChange();
+    } catch (err) { setMsg({ type: "error", text: err.message }); }
+  };
+  const askDelete = async f => {
+    setEdit(null);
+    try { setDel({ slug: f.slug, name: f.nameLat || f.nameAr || f.slug, impact: await api(`/api/admin/tree/families/${encodeURIComponent(f.slug)}/impact`), typed: "" }); }
     catch (err) { setMsg({ type: "error", text: err.message }); }
   };
+  const doDelete = async () => {
+    setDel({ ...del, busy: true });
+    try {
+      const r = await api(`/api/admin/tree/families/${encodeURIComponent(del.slug)}?confirm=${encodeURIComponent(del.typed)}`, { method: "DELETE" });
+      setMsg({ type: "ok", text: t("Arbre « {{name}} » supprimé : ses {{n}} personne(s) sont gardées ({{only}} désormais hors arbre).", { name: del.name, n: r.persons, only: r.only }) });
+      setDel(null); onDeleted();
+    } catch (err) { setMsg({ type: "error", text: err.message }); setDel({ ...del, busy: false }); }
+  };
+  const im = del?.impact;
   return (
     <div className="card">
       <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
@@ -54,21 +83,45 @@ function Families({ ov, onChange, setMsg }) {
           <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th></th></tr></thead>
           <tbody>{ov.families.map(f => (
             <tr key={f.id}>
-              <td>{edit?.slug === f.slug
+              <td>{edit?.from === f.slug
                 ? <form className="fam-name" onSubmit={save}>
-                    <input dir="ltr" value={edit.nameLat || ""} onChange={e => setEdit({ ...edit, nameLat: e.target.value })} placeholder={t("Nom (latin)")} aria-label={t("Nom (latin)")} />
-                    <input dir="rtl" value={edit.nameAr || ""} onChange={e => setEdit({ ...edit, nameAr: e.target.value })} placeholder={t("Nom (arabe)")} aria-label={t("Nom (arabe)")} />
+                    <input className="search" dir="ltr" value={edit.nameLat || ""} onChange={e => setEdit({ ...edit, nameLat: e.target.value })} placeholder={t("Nom (latin)")} aria-label={t("Nom (latin)")} />
+                    <input className="search" dir="rtl" value={edit.nameAr || ""} onChange={e => setEdit({ ...edit, nameAr: e.target.value })} placeholder={t("Nom (arabe)")} aria-label={t("Nom (arabe)")} />
+                    <label className="fam-slug small muted">{t("Identifiant (adresse)")} <span dir="ltr">?f=</span>
+                      <input className="search" dir="ltr" value={edit.slug} maxLength={41} onChange={e => setEdit({ ...edit, slug: e.target.value })} aria-label={t("Identifiant (adresse)")} pattern="[a-z0-9][a-z0-9-]{1,40}" title={t("Lettres minuscules sans accents, chiffres et tirets")} /></label>
+                    {edit.slug.trim().toLowerCase() !== edit.from && <span className="muted small fam-slug-note">{t("L’adresse de l’arbre change ; les anciens liens, vues et liens de partage restent valables.")}</span>}
                     <button className="btn btn-primary btn-sm">{t("Enregistrer")}</button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
                   </form>
                 : <><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi>{" "}
-                    <button type="button" className="link-btn small" onClick={() => setEdit({ slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat })} title={t("Modifier le nom de famille de l’arbre")} aria-label={t("Modifier le nom de famille de l’arbre")}>✎</button>
-                    <br /><span className="muted small">{f.slug}</span></>}</td>
+                    <button type="button" className="link-btn small" onClick={() => { setDel(null); setEdit({ from: f.slug, slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat }); }} title={t("Modifier le nom de famille ou l’identifiant de l’arbre")} aria-label={t("Modifier le nom de famille ou l’identifiant de l’arbre")}>✎</button>
+                    <br /><span className="muted small" dir="ltr">{f.slug}</span></>}</td>
               <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td>
-              <td><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link></td>
+              <td className="fam-actions"><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
+                <button type="button" className="link-btn danger small" onClick={() => askDelete(f)}>{t("Supprimer")}</button></td>
             </tr>
           ))}</tbody>
         </table></div>
+      )}
+      {del && (
+        <div className="fam-delete" role="alertdialog" aria-label={t("Supprimer l’arbre « {{name}} »", { name: del.name })}>
+          <h3>{t("Supprimer l’arbre « {{name}} »", { name: del.name })}</h3>
+          <p>{t("Les personnes ne sont pas supprimées : {{n}} personne(s) quittent cet arbre, dont {{only}} qui ne sont dans aucun autre arbre (elles apparaîtront dans « Personnes hors arbre »).", { n: im.persons, only: im.only })}</p>
+          <p className="small">{t("Disparaissent avec l’arbre :")}</p>
+          <ul className="small">
+            <li>{t("accès de {{n}} membre(s) à cet arbre", { n: im.members })}</li>
+            <li>{t("{{n}} vue(s) enregistrée(s) et {{s}} lien(s) de partage de cet arbre", { n: im.views, s: im.shares })}</li>
+            <li>{t("{{n}} proposition(s) de modification (historique compris)", { n: im.proposals })}</li>
+            <li>{t("{{n}} lien(s) d’histoires vers cet arbre", { n: im.stories })}</li>
+          </ul>
+          {im.signups > 0 && <p className="small muted">{t("{{n}} demande(s) d’inscription gardent leur contenu, sans arbre choisi.", { n: im.signups })}</p>}
+          <label className="small">{t("Pour confirmer, tapez l’identifiant de l’arbre : {{slug}}", { slug: del.slug })}
+            <input className="search" dir="ltr" value={del.typed} onChange={e => setDel({ ...del, typed: e.target.value })} autoFocus /></label>
+          <div className="actions">
+            <button type="button" className="btn btn-sm danger-solid" disabled={del.busy || del.typed !== del.slug} onClick={doDelete}>{t("Supprimer l’arbre")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDel(null)}>{t("Annuler")}</button>
+          </div>
+        </div>
       )}
     </div>
   );

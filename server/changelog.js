@@ -23,6 +23,7 @@ export const TREE_TYPES = {
   marriage: ["marriage-add", "marriage-update", "marriage-remove"],
   parents: ["parent-add", "parent-remove"],
   import: ["import", "reimport"],
+  trees: ["family-join", "family-leave", "family-rename", "family-delete"],   // V0.8.30
 };
 
 const MAX_ITEMS = 300;       // rows shown when a group unfolds

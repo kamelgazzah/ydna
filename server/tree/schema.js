@@ -110,5 +110,12 @@ export async function migrateTree() {
     -- V0.7.12: journal of the family trees (newest first)
     CREATE INDEX IF NOT EXISTS tree_change_log_at_idx ON tree.change_log (at DESC);
     CREATE INDEX IF NOT EXISTS tree_change_log_person_idx ON tree.change_log (person_id);
+
+    -- V0.8.30: former identifiers (address ?f=…) of a renamed tree, so that old links and bookmarks still open it
+    CREATE TABLE IF NOT EXISTS tree.family_alias (
+      slug       TEXT PRIMARY KEY,
+      family_id  INT NOT NULL REFERENCES tree.family(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
 }

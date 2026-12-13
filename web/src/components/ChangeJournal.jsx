@@ -15,7 +15,7 @@ const PERIODS = [["", "Tout"], ["7", "7 jours"], ["30", "30 jours"], ["365", "12
 const TYPES = {
   phylo: [["add", "Ajouts"], ["edit", "Modifications"], ["move", "Déplacements"], ["structure", "Découpages et insertions"], ["delete", "Suppressions et retraits"],
           ["snp", "SNP"], ["country", "Pays"], ["import", "Imports et mises à jour"], ["undo", "Annulations"]],
-  tree: [["add", "Ajouts"], ["edit", "Modifications"], ["delete", "Suppressions et retraits"], ["marriage", "Mariages"], ["parents", "Parents"], ["import", "Imports"]],
+  tree: [["add", "Ajouts"], ["edit", "Modifications"], ["delete", "Suppressions et retraits"], ["marriage", "Mariages"], ["parents", "Parents"], ["import", "Imports"], ["trees", "Arbres"]],
 };
 const ROLES = { new: "nouvelle branche", parent: "branche mère", child: "branche fille", sibling: "branche sœur" };
 // numbers and arrows only (« 2 → 3 / 6 »): left to right, also in Arabic
@@ -42,6 +42,11 @@ function treeSummary(r, t) {
     case "marriage-add": return c.created ? t("conjoint(e) créé(e)") : "";
     case "marriage-update": return [c.marriage_year && `${t("année")} ${c.marriage_year}`, c.end_reason && t(c.end_reason === "divorce" ? "divorcés" : "veuvage")].filter(Boolean).join(" · ");
     case "import": case "reimport": return [c.family, c.filename, c.total && t("{{n}} personne(s)", { n: c.total })].filter(Boolean).join(" · ");
+    // V0.8.30: trees of a person, renamed and deleted trees
+    case "family-join": return c.moved ? t("{{from}} → {{to}}", { from: c.moved, to: c.family }) : `+ ${c.family}${c.created ? ` · ${t("arbre créé")}` : ""}`;
+    case "family-leave": return c.moved ? t("{{from}} → {{to}}", { from: c.family, to: c.moved }) : `− ${c.family}`;
+    case "family-rename": return t("{{from}} → {{to}}", { from: c.from, to: c.family });
+    case "family-delete": return [c.nameLat || c.nameAr || c.family, t("{{n}} personne(s) gardée(s)", { n: c.persons || 0 })].join(" · ");
     default: return "";
   }
 }

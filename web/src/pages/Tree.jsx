@@ -8,7 +8,7 @@ import { queryTokens, matchChain } from "../../../server/tree/namesearch.js";
 import PersonCard, { useSearchScope, ScopeSeg, searchLabel, treeNames } from "../components/tree/PersonCard.jsx";
 import { useSheet, SheetBar, revealAboveSheet } from "../components/Sheet.jsx";
 import ViewBoundary from "../components/tree/ViewBoundary.jsx";
-import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot, TREE_PREFS, treeKeys } from "../lib/viewstate.js";
+import { loadJson, saveJson, clearAllTreeState, forgetKeys, store, snapshot, TREE_PREFS, treeKeys, moveTreeState } from "../lib/viewstate.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import SavedViewsButton, { useViewRemount } from "../components/SavedViews.jsx";
 import ChangeJournal from "../components/ChangeJournal.jsx";
@@ -142,6 +142,8 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
     setData(null); setSelected(null); setError(""); setScope(null);
     (pubData ? Promise.resolve(pubData) : api(`/api/tree/families/${encodeURIComponent(slug)}`))
       .then(d => {
+        // V0.8.30: former identifier of a renamed tree → its current one (remembered display moved along)
+        if (d.moved) { moveTreeState(slug, d.moved); const q = new URLSearchParams(location.search); q.set("f", d.moved); setParams(q, { replace: true }); return; }
         setData(d);
         const t = buildTree(d.persons, { marriages: d.marriages, extra: d.spouses });
         const stored = loadJson(`tree.state.${slug}`);
@@ -392,6 +394,15 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
       if (r?.removed?.length) setNotice(tt("Le parent retiré a été supprimé (journal conservé)."));
     }).catch(e => setNotice(e.message));
   };
+  // V0.8.30: a person moved to another tree, added to one or taken out of this one: reload the family and the trees
+  const onTrees = r => {
+    const nm = x => { const f = families.find(y => y.slug === x); return (f && (f.nameLat || f.nameAr)) || x; };
+    setNotice(r.from && r.to ? tt("{{n}} personne(s) déplacée(s) de l’arbre « {{from}} » vers « {{to}} ».", { n: r.removed, from: nm(r.from), to: nm(r.to) })
+      : r.to ? tt("{{n}} personne(s) ajoutée(s) à l’arbre « {{to}} ».", { n: r.added, to: nm(r.to) })
+      : tt("{{n}} personne(s) retirée(s) de l’arbre « {{from}} ».", { n: r.removed, from: nm(r.from) }));
+    api(`/api/tree/families/${encodeURIComponent(slug)}`).then(d => setData(d)).catch(e => setNotice(e.message));
+    api("/api/tree/families").then(d => setFamilies(d.families)).catch(() => {});
+  };
   const onLineage = p => { setSelected(p.id); setView("lineage"); };
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(id); }, [notice]);
 
@@ -444,7 +455,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} onJoined={onJoined} families={families} />
+    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} onJoined={onJoined} onTrees={onTrees} families={families} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && !shared && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (

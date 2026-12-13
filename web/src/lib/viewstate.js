@@ -89,3 +89,22 @@ export function treeEntries(kind, target) {
   for (const k of Object.keys(localStorage)) if (exact.includes(k) || prefixes.some(p => k.startsWith(p))) out[k] = localStorage.getItem(k);
   return out;
 }
+
+/** V0.8.30: a tree renamed (its identifier, ?f=…): the display remembered under the former one follows it (if none yet
+ *  under the new one), with the saved view open on it in this tab */
+export function moveTreeState(from, to) {
+  if (!from || !to || from === to) return;
+  flushSaves();
+  const olds = treeKeys(from), news = treeKeys(to);
+  try {
+    for (const k of Object.keys(localStorage)) {
+      const i = olds.findIndex(p => (p.endsWith(".") ? k.startsWith(p) : k === p));
+      if (i < 0) continue;
+      const nk = news[i] + k.slice(olds[i].length);
+      if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+    const open = JSON.parse(sessionStorage.getItem("smartdna.view.open") || "{}") || {};
+    if (open[`tree:${from}`] && !open[`tree:${to}`]) { open[`tree:${to}`] = open[`tree:${from}`]; delete open[`tree:${from}`]; sessionStorage.setItem("smartdna.view.open", JSON.stringify(open)); }
+  } catch { /* private mode */ }
+}

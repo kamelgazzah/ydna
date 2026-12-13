@@ -11,6 +11,8 @@ questions: Comment trouver un SNP ? | Comment voir les branches dans le temps ? 
 ## Les vues
 Onglets **Liste | Arbre | Frise | Chronogramme | Phylogramme SNP | Circulaire | Éventail | Chemin de lignée**. La branche sélectionnée, les branches ouvertes, la recherche, « Masquer les paragroupes * » et la partie affichée (à partir de / jusqu’à une branche) valent pour toutes les vues ; la fiche de la branche reste à côté.
 
+Sur la page de l’arbre Y-SNP (et ses liens partagés), le bouton **中** affiche l’arbre en chinois : onglets, outils, fiches, légendes et cartouche des exports ; les noms de SNP ne changent pas. Le chinois ne vaut que pour l’arbre Y-SNP : ailleurs, l’application revient à votre langue habituelle, et le chinois revient quand vous rouvrez l’arbre. Un lien se termine par `?lang=zh` pour l’ouvrir directement en chinois. L’aide reste en anglais pour le chinois.
+
 ## Liste, déplier, revenir à la racine
 L’arbre dépliable : ▸ ouvre une branche, **Tout déplier** / **Tout replier** ; **⤒ Racine** (toutes les vues sauf Chemin de lignée) revient à l’arbre entier, n’ouvre que la racine et ses sous-branches directes, la sélectionne et la centre. Chaque ligne montre le nombre de SNP et l’âge approximatif.
 

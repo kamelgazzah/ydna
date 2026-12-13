@@ -70,7 +70,7 @@ function HelpFab({ open, onClick }) {
 
 function HelpPanel({ topicId, sectionIndex, onClose }) {
   const { t, i18n } = useTranslation();
-  const lang = ["fr", "en", "ar"].includes(i18n.language) ? i18n.language : "fr";
+  const lang = ["fr", "en", "ar"].includes(i18n.language) ? i18n.language : i18n.language === "zh" ? "en" : "fr";   // V0.8.27: no Chinese help, English
   const { data: session } = authClient.useSession();
   const user = session?.user;
   const mods = useModules();

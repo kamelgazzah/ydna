@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.27] — 2026-12-13
+
+### Ajouté
+- Module Y-SNP en **chinois** (中) : page de l’arbre Y-SNP et ses liens partagés seulement (onglets, outils, fiches, légendes, messages, cartouche des exports ; noms de SNP inchangés). Ailleurs l’application revient à la langue habituelle, le chinois revient à l’arbre ; jamais enregistré comme langue du compte ; lien direct avec `?lang=zh` ; aide en anglais. `npm run i18n:check` contrôle le chinois sur les fichiers de l’arbre Y-SNP.
+
 ## [0.8.26] — 2026-12-13
 
 ### Ajouté

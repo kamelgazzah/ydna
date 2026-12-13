@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authClient } from "./lib/auth-client.js";
-import { LANGS, staticSite } from "./i18n/index.js";
+import { LANGS, YSNP_LANGS, YSNP_KEY, inYsnpPath, baseLang, staticSite } from "./i18n/index.js";
 import UserBadge from "./components/UserBadge.jsx";
 import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
@@ -28,11 +28,23 @@ import { isSharedView, setOverlay } from "./lib/viewstate.js";
 function LangSwitch() {
   const { t, i18n } = useTranslation();
   const { data: session } = authClient.useSession();
+  const loc = useLocation();
+  const ysnp = inYsnpPath(loc.pathname);
+  // V0.8.27: Chinese only in the Y-SNP tree — back to the usual language elsewhere, Chinese again when coming back
+  useEffect(() => {
+    const zh = localStorage.getItem(YSNP_KEY) === "zh";
+    if (ysnp && zh && i18n.language !== "zh") i18n.changeLanguage("zh");
+    else if (!ysnp && i18n.language === "zh") i18n.changeLanguage(baseLang());
+  }, [ysnp]);   // eslint-disable-line react-hooks/exhaustive-deps
   // V0.6.0: the language is kept with the account (interface after sign-in, e-mails)
-  const choose = id => { i18n.changeLanguage(id); if (session?.user && session.user.lang !== id) authClient.updateUser({ lang: id }).catch(() => {}); };
+  const choose = id => {
+    if (YSNP_LANGS.some(l => l.id === id)) { localStorage.setItem(YSNP_KEY, id); i18n.changeLanguage(id); return; }
+    localStorage.removeItem(YSNP_KEY);
+    i18n.changeLanguage(id); if (session?.user && session.user.lang !== id) authClient.updateUser({ lang: id }).catch(() => {});
+  };
   return (
     <div className="lang-switch" role="group" aria-label={t("Langue")}>
-      {LANGS.map(l => (
+      {(ysnp ? [...LANGS, ...YSNP_LANGS] : LANGS).map(l => (
         <button key={l.id} type="button" lang={l.id} title={l.label} aria-pressed={i18n.language === l.id}
                 className={i18n.language === l.id ? "active" : ""} onClick={() => choose(l.id)}>
           {l.short}

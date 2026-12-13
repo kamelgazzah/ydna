@@ -17,12 +17,16 @@ const walk = (dir, ext) => readdirSync(dir).flatMap(f => {
 const STR = String.raw`"((?:[^"\\\n]|\\.)*)"`;
 const unescape = s => JSON.parse(`"${s}"`);
 const keys = new Map();   // key -> first file
+// V0.8.27: Chinese (zh) only for the Y-SNP tree: the keys of these files (page, views, header, sharing, its API messages)
+const ZH_SCOPE = /^(web[\\/]src[\\/](pages[\\/](Ysnp|SharedView)\.jsx|App\.jsx|components[\\/](ysnp[\\/].*|(ScopeWiden|Sheet|SharedBar|ShareDialog|SavedViews|ChangeJournal|Notifications|UserBadge|ShareComments)\.jsx|help[\\/]Help\.jsx|library[\\/](Stories|Articles)\.jsx)|lib[\\/](treeviz|viewstate|countries|api)\.js)|server[\\/](phylo[\\/].*|shares\.js|views\.js))$/;
+const zhKeys = new Map();
 // strings caught by the generic patterns that are not interface texts (CSS classes, SVG, names, script labels)
 const IGNORE = [/^[a-z][a-z0-9-]*( [a-z0-9-]+)*$/, /rotate\(/, /^\//, /^#[0-9a-f]{3,8}$/i, /^(Latin|El Gazzah|Kamel El Gazzah|عربي.*)$/, /^[\w.-]+\.(js|jsx|json|csv|png|svg)$/];
 const add = (k, file, generic) => {
-  if (!/[A-Za-zÀ-ÿ]/.test(k) || keys.has(k)) return;
+  if (!/[A-Za-zÀ-ÿ]/.test(k)) return;
   if (generic && IGNORE.some(r => r.test(k))) return;
-  keys.set(k, file);
+  if (ZH_SCOPE.test(file) && !zhKeys.has(k)) zhKeys.set(k, file);
+  if (!keys.has(k)) keys.set(k, file);
 };
 
 for (const file of walk(join(root, "web", "src"), /\.(jsx?|mjs)$/)) {
@@ -61,5 +65,14 @@ for (const lng of ["en", "ar"]) {
   console.log(`\n${lng}: ${keys.size - miss.length}/${keys.size} translated${unused.length ? `, ${unused.length} unused` : ""}`);
   for (const [k, f] of miss) console.log(`  missing  ${JSON.stringify(k)}   (${f})`);
   if (process.argv.includes("--unused")) for (const k of unused) console.log(`  unused   ${JSON.stringify(k)}`);
+}
+{
+  const dict = await load("zh");
+  const miss = [...zhKeys].filter(([k]) => !dict[k]);
+  missing += miss.length;
+  console.log(`\nzh (Y-SNP tree only): ${zhKeys.size - miss.length}/${zhKeys.size} translated`);
+  if (process.argv.includes("--zh-missing")) console.log(JSON.stringify(Object.fromEntries(miss.map(([k, f]) => [k, f])), null, 1));
+  else for (const [k, f] of miss.slice(0, 20)) console.log(`  missing  ${JSON.stringify(k)}   (${f})`);
+  if (miss.length > 20) console.log(`  … ${miss.length - 20} more (--zh-missing lists them all)`);
 }
 process.exit(missing ? 1 : 0);

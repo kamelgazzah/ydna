@@ -11,6 +11,8 @@ questions: How do I find a SNP? | How do I see the branches over time? | How do 
 ## The views
 Tabs **List | Tree | Timeline | Chronogram | SNP phylogram | Circular | Fan | Lineage path**. The selected branch, the open branches, the search, « Hide paragroups * » and the part shown (from / up to a branch) apply to every view; the branch card stays beside them.
 
+On the Y-SNP tree page (and its shared links), the **中** button shows the tree in Chinese: tabs, tools, cards, legends and the title block of the exports; SNP names do not change. Chinese applies to the Y-SNP tree only: elsewhere the application goes back to your usual language, and Chinese comes back when you open the tree again. Add `?lang=zh` to a link to open it directly in Chinese. For Chinese, the help stays in English.
+
 ## List, expand, back to the root
 The expandable tree: ▸ opens a branch, **Expand all** / **Collapse all**; **⤒ Root** (every view except Lineage path) goes back to the whole tree, only the root and its direct sub-branches open, the root selected and centred. Each line shows the number of SNPs and the approximate age.
 

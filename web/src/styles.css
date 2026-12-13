@@ -1218,8 +1218,15 @@ button.ph-tog:hover { color: var(--text); }
 .site-status { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; margin: .4rem 0 .8rem; }
 .site-connect { border: 1px solid var(--border, #2a3b4f); border-radius: 10px; padding: .5rem .8rem; margin: 0 0 .8rem; }
 .site-connect summary { cursor: pointer; }
+.sc-settings { display: grid; gap: .3rem; margin: .5rem 0 .8rem; }
+.sc-list { list-style: none; margin: .5rem 0 0; padding: 0; }
+.sc-list li { border-top: 1px solid var(--border, #2a3b4f); padding: .5rem 0; }
+.sc-list li.sc-hidden { opacity: .6; }
+.sc-head { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; }
+.sc-body { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-connect .field { display: block; margin: .5rem 0; }
-.site-connect .field input, .site-connect .field textarea { display: block; width: 100%; margin-top: .2rem; }
+.site-connect .field input, .site-connect .field textarea { display: block; width: 100%; margin-top: .2rem; padding: .45rem .6rem; border: 1px solid var(--border, #2a3b4f); border-radius: 8px; background: rgba(255, 255, 255, .04); color: inherit; font: inherit; }
+.site-comments .field input:first-of-type { font-size: 1.1rem; }
 .site-connect .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .site-status code { font-size: .8rem; word-break: break-all; }
 .site-empty { display: grid; gap: .6rem; justify-items: start; }

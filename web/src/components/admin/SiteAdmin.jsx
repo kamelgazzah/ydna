@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { HelpLink } from "../help/Help.jsx";
 import SiteConnect from "./SiteConnect.jsx";
+import SiteComments from "./SiteComments.jsx";
 
 // V0.7.0 — Administration → Site public: links and article cards of the public static site (dna repository on
 // GitHub Pages). Search, filters, add / edit / move / hide / archive (nothing is deleted), duplicates, link check,
@@ -92,6 +93,7 @@ export default function SiteAdmin() {
         {data.unpublished && <span className="badge-pending">{t("Changements non publiés")}</span>}
       </div>
       <SiteConnect />
+      <SiteComments />
       {error && <p className="error">{error}</p>}
       {msg && <p className="success" role="status">{msg}</p>}
 

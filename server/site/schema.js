@@ -73,5 +73,45 @@ export async function migrateSite() {
       files       JSONB,
       summary     JSONB
     );
+
+    -- V0.8.19: comments of the public site (shown at once, no prior moderation; hidden or deleted afterwards by the
+    -- admin), reactions (one per visitor and target: a page "p:<page>" or a comment "c:<id>"), reports, blocked
+    -- addresses. ip_hash: keyed hash of the address, never the address itself.
+    CREATE TABLE IF NOT EXISTS site.comment (
+      id          SERIAL PRIMARY KEY,
+      page        TEXT NOT NULL,
+      lang        TEXT,
+      parent_id   INT REFERENCES site.comment(id) ON DELETE CASCADE,
+      author      TEXT NOT NULL,
+      body        TEXT NOT NULL,
+      ip_hash     TEXT,
+      visitor     TEXT,
+      status      TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible', 'hidden')),
+      reports     INT NOT NULL DEFAULT 0,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      changed_by  TEXT,
+      changed_at  TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS comment_page_idx ON site.comment (page, created_at);
+    CREATE TABLE IF NOT EXISTS site.reaction (
+      target      TEXT NOT NULL,
+      visitor     TEXT NOT NULL,
+      emoji       TEXT NOT NULL,
+      ip_hash     TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (target, visitor)
+    );
+    CREATE TABLE IF NOT EXISTS site.comment_report (
+      comment_id  INT NOT NULL REFERENCES site.comment(id) ON DELETE CASCADE,
+      visitor     TEXT NOT NULL,
+      ip_hash     TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (comment_id, visitor)
+    );
+    CREATE TABLE IF NOT EXISTS site.comment_block (
+      ip_hash     TEXT PRIMARY KEY,
+      created_by  TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
 }

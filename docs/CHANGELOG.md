@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.19] — 2026-12-13
+
+### Ajouté
+- Site public : **commentaires** sans modération préalable (fil commun aux 5 langues, réponses sur un niveau, nom libre), **réactions** 👍 ❤️ 😮 😂 👏 🧬 sur la page et sur chaque commentaire, **signalements** (masqué automatiquement après N signalements), protections (champ piège, 5 commentaires / 10 min, 2 liens au plus, adresses bloquées ; empreinte chiffrée de l’adresse, jamais l’adresse). API publique `/api/social`.
+- Administration → Site public → **Commentaires et réactions** : activer / désactiver commentaires, réactions et partage, choix des emojis, seuil de signalements ; liste filtrable, masquer, afficher, supprimer, bloquer / débloquer l’adresse.
+
 ## [0.8.18] — 2026-12-13
 
 ### Ajouté

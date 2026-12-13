@@ -24,6 +24,7 @@ import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, c
 import { proposals, proposalsAdmin, migrateProposals, proposalHandler, proposalLimit } from "./proposals.js";
 import { migrateSite } from "./site/schema.js";
 import { siteAdmin } from "./site/routes.js";
+import { social, socialAdmin } from "./site/social.js";
 import { library, libraryAdmin, migrateLibrary } from "./library.js";
 import { articles, articlesAdmin, migrateArticles } from "./articles.js";
 import { stories, migrateStories, createStoryHandler, updateStoryHandler, uploadFileHandler, MAX_FILE } from "./stories.js";
@@ -66,11 +67,13 @@ app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
 app.use("/api", visits);
+app.use("/api", social);                                       // V0.8.19 public: comments and reactions of the public site
 app.use("/api", signupPublic);                                  // GET /api/signup/families (public)
 app.use("/api/me", requireUser); app.use("/api/notifications", requireUser);
 app.use("/api", signupUser);                                    // "Mon espace", notifications (signed in)
 app.use("/api", treeAdmin);
 app.use("/api", phyloAdmin);
+app.use("/api", socialAdmin);                                  // V0.8.19 /api/admin/site/social, /api/admin/site/comments
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", admin);
 app.use("/api", tree);

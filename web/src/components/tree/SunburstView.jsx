@@ -108,7 +108,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       const sp = p.data.virtual ? [] : spousesOf(p.data).filter(x => !x.masked);
       const spl = sp.length > 3 ? [...sp.slice(0, 2).map(one), `+${sp.length - 2}`] : sp.map(one);
       // 3 lines or more: a smaller size (the same for the person and the spouses) so that everything fits in the circle
-      const small = spl.length >= 2, cut = small ? 12 : 15, sz = small ? " sb-small" : "";
+      const small = spl.length >= 2, cut = small ? 12 : 15, sz = small ? [" ", "sb-small"].join("") : "";
       const rows = [{ text: clip(ls[0], cut), cls: "sb-centre" + sz }, ...spl.map(x => ({ text: clip(x, cut), cls: "sb-centre sb-spouse" + sz }))];
       const sub = p.data.virtual ? tt("{{n}} personnes", { n: p.value }) : tt("{{n}} descendants", { n: p.value - 1 }) + (p.parent && p.parent !== root ? " · ↑" : "");
       const LH = small ? 16 : 19, SUB = small ? 13 : 15, hgt = rows.length * LH + SUB;

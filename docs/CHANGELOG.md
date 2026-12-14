@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.41] — 2026-12-14
+
+### Ajouté
+- **Tableau de bord — Visites par pays sur une période** : 30 jours, mois, année ou plage de dates ; barres classées (12 premiers pays, puis « Autres » et « Inconnu »), bulle au survol (visites, part, adresses IP), clic sur un pays = liste des visites filtrée sur ce pays et cette période, affichage en tableau.
+- **Tableau de bord — liste des visites** : 50 visites par page (les plus récentes d’abord, pages précédente / suivante / première / dernière), recherche par dates (du … au …), pays (ou inconnu), partie d’une adresse IP, page ou membre (nom, e-mail).
+
 ## [0.8.40] — 2026-12-14
 
 ### Ajouté

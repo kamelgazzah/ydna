@@ -134,6 +134,50 @@ visits.get("/visits/stats", requireAdmin, async (req, res) => {
     byCountry: byCountry.rows, recent: recent.rows, retentionDays: config.visitRetentionDays });
 });
 
+// ---- V0.8.41: the list of visits, page by page, with filters; visits by country over a period ----
+// Common filters: site, who, from / to (ISO instants computed by the browser in its own time zone, « to » excluded),
+// country (code, or « unknown »), ip (part of it), q (page, or the name / e-mail of a member).
+const like = x => `%${x.replace(/[\\%_]/g, m => "\\" + m)}%`;
+function visitFilter(q) {
+  const args = [], where = [];
+  const add = (sql, ...v) => { const n = args.length; args.push(...v); where.push(sql.replace(/\$(\d)/g, (_, i) => `$${n + Number(i)}`)); };
+  const site = siteOf(q.site);
+  if (site) add("v.site = $1", site);
+  if (q.who === "member") where.push("v.user_id IS NOT NULL");
+  else if (q.who === "anon") where.push("v.user_id IS NULL");
+  const at = x => { const d = new Date(String(x || "")); return x && !Number.isNaN(d.getTime()) ? d.toISOString() : null; };
+  if (at(q.from)) add("v.created_at >= $1::timestamptz", at(q.from));
+  if (at(q.to)) add("v.created_at < $1::timestamptz", at(q.to));
+  const c = String(q.country || "").trim().toUpperCase();
+  if (c === "UNKNOWN") where.push("v.ip IS NOT NULL AND c.country IS NULL");
+  else if (/^[A-Z]{2}$/.test(c)) add("c.country = $1", c);
+  const ip = clip(q.ip, 45).trim();
+  if (ip) add("v.ip ILIKE $1", like(ip));
+  const text = clip(q.q, 100).trim();
+  if (text) add("(v.page ILIKE $1 OR u.email ILIKE $1 OR u.name ILIKE $1)", like(text));
+  return { where: where.length ? where.join(" AND ") : "true", args };
+}
+const FROM = `visits v LEFT JOIN ip_country c ON c.ip = v.ip LEFT JOIN "user" u ON u.id = v.user_id`;
+
+visits.get("/visits/list", requireAdmin, async (req, res) => {
+  const size = Math.min(200, Math.max(10, Number(req.query.size) || 50));
+  const { where, args } = visitFilter(req.query);
+  const total = (await pool.query(`SELECT count(*)::int AS n FROM ${FROM} WHERE ${where}`, args)).rows[0].n;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(req.query.page)) || 1));
+  const rows = (await pool.query(`SELECT v.id, v.created_at, v.site, v.ip, v.page, v.lang, v.referrer, c.country,
+      u.email AS user_email, u.name AS user_name
+    FROM ${FROM} WHERE ${where} ORDER BY v.created_at DESC, v.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
+  res.json({ total, page, pages, size, rows });
+});
+
+visits.get("/visits/by-country", requireAdmin, async (req, res) => {
+  const { where, args } = visitFilter({ ...req.query, country: "", ip: "", q: "" });
+  const rows = (await pool.query(`SELECT c.country, count(*)::int AS views, count(DISTINCT v.ip)::int AS ips
+    FROM ${FROM} WHERE ${where} AND v.ip IS NOT NULL GROUP BY c.country ORDER BY views DESC`, args)).rows;
+  res.json({ rows });
+});
+
 // Purge the visit log. confirm=false → only counts; confirm=true → deletes.
 // scope: "all" | "before" (with before=YYYY-MM-DD) ; site: "public" | "ydna" | "all"
 visits.post("/visits/purge", requireAdmin, express.json(), async (req, res) => {

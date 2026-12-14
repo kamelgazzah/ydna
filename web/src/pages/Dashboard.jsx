@@ -18,9 +18,12 @@ export default function Dashboard() {
   const [who, setWho] = useState("all");
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
+  const [pick, setPick] = useState(null);          // V0.8.41 a country clicked in the chart → filter of the list
+  const [tick, setTick] = useState(0);             // reload of the chart and the list (country of an IP changed…)
 
-  const load = () => api(`/api/visits/stats?site=${site}&who=${site === "public" ? "all" : who}`).then(s => { setStats(s); setError(""); })
+  const load = () => api(`/api/visits/stats?site=${site}&who=${site === "public" ? "all" : who}`).then(s => { setStats(s); setError(""); setTick(n => n + 1); })
     .catch(() => setError("Impossible de charger les statistiques."));
+  const whoQ = site === "public" ? "all" : who;
   useEffect(() => { setStats(null); load(); }, [site, who]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const max = stats ? Math.max(1, ...stats.byDay.map(d => d.views)) : 1;
@@ -93,37 +96,9 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {!(site === "ydna" && who === "member") && <Countries rows={stats.byCountry} />}
+          {!(site === "ydna" && who === "member") && <CountryChart site={site} who={whoQ} tick={tick} onPick={setPick} />}
 
-          <div className="card">
-            <h2>{t("Dernières visites")}</h2>
-            <DetectMissing onDone={load} />
-            <div className="table-scroll">
-              <table className="table visits-table">
-                <thead><tr>
-                  <th>{t("Date")}</th>{all && <th>{t("Site")}</th>}<th>{t("IP / compte")}</th><th>{t("Pays")}</th>
-                  <th>{t("Page")}</th><th>{t("Langue")}</th><th>{t("Provenance")}</th>
-                </tr></thead>
-                <tbody>
-                  {stats.recent.map(v => (
-                    <tr key={v.id}>
-                      <td className="nowrap">{fmt(v.created_at)}</td>
-                      {all && <td><span className={`site-tag site-${v.site}`}>{siteLabel(v.site)}</span></td>}
-                      <td className="nowrap">{v.ip
-                        ? <>{v.site === "ydna" && <span className="anon-tag">{t("sans compte")}</span>} <bdi dir="ltr">{v.ip}</bdi> <a className="ip-lookup" href={IP_LOOKUP(v.ip)} target="_blank" rel="noreferrer noopener"
-                            title={t("Localiser cette IP (ipinfo.io, nouvel onglet)")} aria-label={t("Localiser cette IP (ipinfo.io, nouvel onglet)")}>🔍</a></>
-                        : <bdi dir="ltr" title={v.user_email || ""}>{v.user_name || v.user_email || t("compte supprimé")}</bdi>}</td>
-                      <td>{v.ip ? <CountryPick ip={v.ip} value={v.country} onSaved={load} /> : "—"}</td>
-                      <td><bdi>{v.page}</bdi></td><td>{v.lang}</td>
-                      <td className="ellipsis" title={v.referrer || ""}><bdi>{v.referrer || "—"}</bdi></td>
-                    </tr>
-                  ))}
-                  {stats.recent.length === 0 && <tr><td colSpan={all ? 7 : 6} className="muted">{t("Aucune visite enregistrée pour l’instant.")}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <p className="muted small">{t("Le pays choisi pour une IP s’applique à toutes ses visites, passées et futures.")}</p>
-          </div>
+          <VisitsList site={site} who={whoQ} tick={tick} pick={pick} all={all} siteLabel={siteLabel} onChanged={load} />
 
           <MyAddresses onDone={load} />
           <Purge retention={stats.retentionDays} onDone={load} />
@@ -133,25 +108,198 @@ export default function Dashboard() {
   );
 }
 
-function Countries({ rows }) {
+// ---- V0.8.41 periods: dates « YYYY-MM-DD » of the browser's day, sent as instants (end day included) ----
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayStart = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+function range(from, to) {
+  const q = new URLSearchParams();
+  if (from) q.set("from", dayStart(from).toISOString());
+  if (to) { const e = dayStart(to); e.setDate(e.getDate() + 1); q.set("to", e.toISOString()); }
+  return q;
+}
+function periodDates(p) {
+  const now = new Date();
+  if (p.kind === "month") { const [y, m] = p.month.split("-").map(Number); return { from: ymd(new Date(y, m - 1, 1)), to: ymd(new Date(y, m, 0)) }; }
+  if (p.kind === "year") return { from: `${p.year}-01-01`, to: `${p.year}-12-31` };
+  if (p.kind === "range") return { from: p.from || "", to: p.to || "" };
+  const f = new Date(now); f.setDate(f.getDate() - 29);
+  return { from: ymd(f), to: ymd(now) };
+}
+const TOP = 12;
+const PAGE_EX = "index_fr";
+
+/** Visits by country over a period (30 days, a month, a year, a range): ranked bars, top 12 + Others + Unknown;
+ *  hover = details, click = the list below filtered on that country and period; table view. */
+function CountryChart({ site, who, tick, onPick }) {
   const { t } = useTranslation();
-  const total = rows.reduce((n, r) => n + r.views, 0) || 1;
+  const now = new Date();
+  const [p, setP] = useState({ kind: "30", month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, year: now.getFullYear(), from: "", to: "" });
+  const [rows, setRows] = useState(null);
+  const [table, setTable] = useState(false);
+  const [tip, setTip] = useState(null);
+  const box = useRef(null);
+  const { from, to } = periodDates(p);
+  useEffect(() => {
+    const q = range(from, to); q.set("site", site); q.set("who", who);
+    setRows(null);
+    api(`/api/visits/by-country?${q}`).then(r => setRows(r.rows)).catch(() => setRows([]));
+  }, [site, who, from, to, tick]);
+  const total = rows ? rows.reduce((n, r) => n + r.views, 0) : 0;
+  const known = (rows || []).filter(r => r.country), unknown = (rows || []).find(r => !r.country);
+  const bars = known.slice(0, TOP).map(r => ({ ...r, key: r.country, label: countryName(r.country, locale()), icon: flag(r.country) }));
+  const rest = known.slice(TOP);
+  if (rest.length) bars.push({ key: "other", label: t("Autres ({{n}} pays)", { n: rest.length }), views: rest.reduce((n, r) => n + r.views, 0), ips: rest.reduce((n, r) => n + r.ips, 0), muted: true });
+  if (unknown) bars.push({ key: "unknown", label: t("Inconnu"), views: unknown.views, ips: unknown.ips, muted: true });
+  const max = Math.max(1, ...bars.map(b => b.views));
+  const pct = v => (total ? Math.round((v / total) * 1000) / 10 : 0);
+  const years = []; for (let y = now.getFullYear(); y >= 2024; y--) years.push(y);
+  const KINDS = [["30", "30 jours"], ["month", "Mois"], ["year", "Année"], ["range", "Plage"]];
+  const show = (e, b) => { const r = box.current.getBoundingClientRect(), m = e.currentTarget.getBoundingClientRect(); setTip({ b, x: m.left - r.left + Math.min(m.width, 260) / 2, y: m.top - r.top }); };
+  const choose = b => { if (b.key !== "other") onPick({ country: b.key === "unknown" ? "unknown" : b.key, from, to, at: Date.now() }); };
   return (
-    <div className="card">
-      <h2>{t("Visites par pays")} <small>{t("30 jours")}</small></h2>
-      {rows.length === 0 ? <p className="muted">{t("Pas encore de données.")}</p> : (
-        <table className="table">
+    <div className="card cc">
+      <div className="cc-head">
+        <h2>{t("Visites par pays")}</h2>
+        <div className="seg" role="group" aria-label={t("Période")}>
+          {KINDS.map(([k, l]) => <button key={k} type="button" className={p.kind === k ? "seg-btn active" : "seg-btn"} aria-pressed={p.kind === k} onClick={() => setP(o => ({ ...o, kind: k }))}>{t(l)}</button>)}
+        </div>
+        {p.kind === "month" && <input type="month" className="cc-in" value={p.month} max={`${now.getFullYear()}-${pad(now.getMonth() + 1)}`} onChange={e => e.target.value && setP(o => ({ ...o, month: e.target.value }))} aria-label={t("Mois")} />}
+        {p.kind === "year" && <select className="cc-in" value={p.year} onChange={e => setP(o => ({ ...o, year: Number(e.target.value) }))} aria-label={t("Année")}>{years.map(y => <option key={y}>{y}</option>)}</select>}
+        {p.kind === "range" && <>
+          <input type="date" className="cc-in" value={p.from} max={p.to || undefined} onChange={e => setP(o => ({ ...o, from: e.target.value }))} aria-label={t("Du")} />
+          <span className="muted small">→</span>
+          <input type="date" className="cc-in" value={p.to} min={p.from || undefined} onChange={e => setP(o => ({ ...o, to: e.target.value }))} aria-label={t("Au")} />
+        </>}
+        <div className="seg cc-view" role="group" aria-label={t("Affichage")}>
+          <button type="button" className={!table ? "seg-btn active" : "seg-btn"} aria-pressed={!table} onClick={() => setTable(false)}>{t("Graphique")}</button>
+          <button type="button" className={table ? "seg-btn active" : "seg-btn"} aria-pressed={table} onClick={() => setTable(true)}>{t("Tableau")}</button>
+        </div>
+      </div>
+      <p className="muted small">{rows ? t("{{n}} visite(s) avec adresse IP", { n: total.toLocaleString(locale()) }) : t("Chargement…")}
+        {rows && bars.length > 0 && <> · {t("Cliquez sur un pays pour voir ses visites dans la liste ci-dessous.")}</>}</p>
+      {rows && !bars.length && <p className="muted">{t("Aucune visite sur cette période.")}</p>}
+      {rows && bars.length > 0 && (table ? (
+        <div className="table-scroll"><table className="table">
           <thead><tr><th>{t("Pays")}</th><th className="num">{t("Visites")}</th><th className="num">{t("IP")}</th><th className="num">%</th></tr></thead>
+          <tbody>{[...known.map(r => ({ ...r, key: r.country, label: countryName(r.country, locale()), icon: flag(r.country) })), ...(unknown ? [{ key: "unknown", label: t("Inconnu"), views: unknown.views, ips: unknown.ips, muted: true }] : [])].map(r => (
+            <tr key={r.key}>
+              <td><button type="button" className="link-btn" onClick={() => choose(r)}>{r.icon} <bdi>{r.label}</bdi></button></td>
+              <td className="num">{r.views.toLocaleString(locale())}</td><td className="num">{r.ips.toLocaleString(locale())}</td><td className="num">{pct(r.views).toLocaleString(locale())}</td>
+            </tr>))}</tbody>
+        </table></div>
+      ) : (
+        <div className="cc-chart" ref={box} onMouseLeave={() => setTip(null)}>
+          <ul className="cc-bars" aria-label={t("Visites par pays")}>
+            {bars.map(b => (
+              <li key={b.key}>
+                <button type="button" className={b.muted ? "cc-row muted-bar" : "cc-row"} disabled={b.key === "other"}
+                        onMouseEnter={e => show(e, b)} onFocus={e => show(e, b)} onBlur={() => setTip(null)} onClick={() => choose(b)}
+                        aria-label={`${b.label} : ${t("{{n}} visite(s)", { n: b.views })}, ${pct(b.views)} %`}>
+                  <span className="cc-name">{b.icon && <span aria-hidden="true">{b.icon} </span>}<bdi>{b.label}</bdi></span>
+                  <span className="cc-track"><span className="cc-bar" style={{ width: `${Math.max(0.8, (b.views / max) * 100)}%` }} /></span>
+                  <span className="cc-val">{b.views.toLocaleString(locale())}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {tip && (
+            <div className="cc-tip" role="status" style={{ left: tip.x, top: tip.y }}>
+              <strong>{tip.b.icon} <bdi>{tip.b.label}</bdi></strong>
+              <span>{t("{{n}} visite(s)", { n: tip.b.views.toLocaleString(locale()) })} · {pct(tip.b.views).toLocaleString(locale())} %</span>
+              <span>{t("{{n}} adresse(s) IP", { n: tip.b.ips.toLocaleString(locale()) })}</span>
+              {tip.b.key === "other" && <span className="muted">{rest.slice(0, 8).map(r => countryName(r.country, locale())).join(", ")}{rest.length > 8 ? "…" : ""}</span>}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The visits, 50 per page (most recent first), searched by dates, country, IP address and page or member */
+function VisitsList({ site, who, tick, pick, all, siteLabel, onChanged }) {
+  const { t } = useTranslation();
+  const [f, setF] = useState({ from: "", to: "", country: "", ip: "", q: "" });
+  const [typed, setTyped] = useState({ ip: "", q: "" });
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const top = useRef(null);
+  useEffect(() => {             // a country clicked in the chart
+    if (!pick) return;
+    setF(o => ({ ...o, country: pick.country, from: pick.from, to: pick.to })); setPage(1);
+    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [pick]);
+  useEffect(() => {             // typing: wait a little before searching
+    const h = setTimeout(() => { setF(o => (o.ip === typed.ip && o.q === typed.q ? o : { ...o, ...typed })); setPage(1); }, 350);
+    return () => clearTimeout(h);
+  }, [typed]);
+  const set = (k, v) => { setF(o => ({ ...o, [k]: v })); setPage(1); };
+  useEffect(() => {
+    const q = range(f.from, f.to);
+    q.set("site", site); q.set("who", who); q.set("page", page); q.set("size", 50);
+    for (const k of ["country", "ip", "q"]) if (f[k]) q.set(k, f[k]);
+    api(`/api/visits/list?${q}`).then(d => { setData(d); setErr(""); }).catch(e => setErr(e.message));
+  }, [site, who, f, page, tick]);
+  const reset = () => { setF({ from: "", to: "", country: "", ip: "", q: "" }); setTyped({ ip: "", q: "" }); setPage(1); };
+  const any = Object.values(f).some(Boolean);
+  const countries = countryList(locale());
+  const n = x => x.toLocaleString(locale());
+  const pager = data && data.pages > 1 && (
+    <nav className="vl-pager" aria-label={t("Pages")}>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(1)} aria-label={t("Première page")}>«</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(x => x - 1)}>{t("‹ Précédente")}</button>
+      <span className="small">{t("Page {{p}} sur {{n}}", { p: n(data.page), n: n(data.pages) })}</span>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page >= data.pages} onClick={() => setPage(x => x + 1)}>{t("Suivante ›")}</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page >= data.pages} onClick={() => setPage(data.pages)} aria-label={t("Dernière page")}>»</button>
+    </nav>
+  );
+  return (
+    <div className="card" ref={top}>
+      <h2>{t("Visites")} {data && <small>{t("{{n}} visite(s)", { n: n(data.total) })}</small>}</h2>
+      <DetectMissing onDone={onChanged} />
+      <div className="vl-filters">
+        <label>{t("Du")}<input type="date" value={f.from} max={f.to || undefined} onChange={e => set("from", e.target.value)} /></label>
+        <label>{t("Au")}<input type="date" value={f.to} min={f.from || undefined} onChange={e => set("to", e.target.value)} /></label>
+        <label>{t("Pays")}<select value={f.country} onChange={e => set("country", e.target.value)}>
+          <option value="">{t("Tous")}</option>
+          <option value="unknown">{t("Inconnu")}</option>
+          {countries.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+        </select></label>
+        <label>{t("Adresse IP")}<input dir="ltr" value={typed.ip} onChange={e => setTyped(o => ({ ...o, ip: e.target.value }))} placeholder="41.226." /></label>
+        <label>{site === "public" ? t("Page") : t("Page ou membre")}<input value={typed.q} onChange={e => setTyped(o => ({ ...o, q: e.target.value }))} placeholder={site === "public" ? PAGE_EX : t("page, nom ou e-mail")} /></label>
+        {any && <button type="button" className="link-btn small" onClick={reset}>{t("Effacer les filtres")}</button>}
+      </div>
+      {err && <p className="error">{t(err)}</p>}
+      {pager}
+      <div className="table-scroll">
+        <table className="table visits-table">
+          <thead><tr>
+            <th>{t("Date")}</th>{all && <th>{t("Site")}</th>}<th>{t("IP / compte")}</th><th>{t("Pays")}</th>
+            <th>{t("Page")}</th><th>{t("Langue")}</th><th>{t("Provenance")}</th>
+          </tr></thead>
           <tbody>
-            {rows.map(r => (
-              <tr key={r.country || "-"}>
-                <td>{r.country ? <>{flag(r.country)} {countryName(r.country, locale())}</> : <span className="muted">{t("Non renseigné")}</span>}</td>
-                <td className="num">{r.views}</td><td className="num">{r.ips}</td><td className="num">{Math.round((r.views / total) * 100)}</td>
+            {data?.rows.map(v => (
+              <tr key={v.id}>
+                <td className="nowrap">{fmt(v.created_at)}</td>
+                {all && <td><span className={`site-tag site-${v.site}`}>{siteLabel(v.site)}</span></td>}
+                <td className="nowrap">{v.ip
+                  ? <>{v.site === "ydna" && <span className="anon-tag">{t("sans compte")}</span>} <bdi dir="ltr">{v.ip}</bdi> <a className="ip-lookup" href={IP_LOOKUP(v.ip)} target="_blank" rel="noreferrer noopener"
+                      title={t("Localiser cette IP (ipinfo.io, nouvel onglet)")} aria-label={t("Localiser cette IP (ipinfo.io, nouvel onglet)")}>🔍</a></>
+                  : <bdi dir="ltr" title={v.user_email || ""}>{v.user_name || v.user_email || t("compte supprimé")}</bdi>}</td>
+                <td>{v.ip ? <CountryPick ip={v.ip} value={v.country} onSaved={onChanged} /> : "—"}</td>
+                <td><bdi>{v.page}</bdi></td><td>{v.lang}</td>
+                <td className="ellipsis" title={v.referrer || ""}><bdi>{v.referrer || "—"}</bdi></td>
               </tr>
             ))}
+            {data && data.rows.length === 0 && <tr><td colSpan={all ? 7 : 6} className="muted">{any ? t("Aucune visite ne correspond à ces filtres.") : t("Aucune visite enregistrée pour l’instant.")}</td></tr>}
+            {!data && !err && <tr><td colSpan={all ? 7 : 6} className="muted">{t("Chargement…")}</td></tr>}
           </tbody>
         </table>
-      )}
+      </div>
+      {pager}
+      <p className="muted small">{t("Le pays choisi pour une IP s’applique à toutes ses visites, passées et futures.")}</p>
     </div>
   );
 }

@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.40] — 2026-12-14
+
+### Ajouté
+- **Import d’une liste de personnes** (Administration → Arbres → Importer une liste de personnes) : fichier CSV (séparateur ; , ou tabulation, UTF-8 ou ancien encodage Windows arabe) ou JSON, 5 000 lignes au plus. Chaque colonne reçoit un sens (prénom, prénom du père, du grand-père, nom de famille, sexe, années de naissance et de décès, ville / village, notes, autre gardé dans les notes, ignorer), deviné d’après son titre ; seul le prénom est obligatoire, l’arabe et le latin sont séparés selon l’écriture. **Vérifier** montre sans rien enregistrer les erreurs, les personnes déjà présentes (même prénom, même père, même nom) et les doublons du fichier, et les villes trouvées dans la Bibliothèque. Les personnes importées (statut « inconnu », masquées aux membres) n’entrent dans aucun arbre : elles apparaissent dans « Personnes hors arbre ». Chaque import est listé et peut être annulé (ses personnes encore hors arbre, sans conjoint ni enfant et non modifiées sont supprimées).
+- **Personnes hors arbre** : filtre par import, ville / village et filiation affichés, formulaire **✎ Modifier** (prénoms, filiation, nom de famille, sexe, années, ville de la Bibliothèque ou telle qu’écrite, notes) avant de rejoindre ou de créer un arbre.
+
+### Modifié
+- Une personne peut n’avoir qu’un prénom en lettres latines (listes importées) ; il faut toujours un prénom, arabe ou latin.
+
 ## [0.8.39] — 2026-12-14
 
 ### Ajouté

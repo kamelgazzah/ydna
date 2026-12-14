@@ -5,6 +5,7 @@ import { cleanArabic, transliterate } from "./translit.js";
 import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
 import { queryTokens, matchChain, searchKey } from "./namesearch.js";
 import { journal, treeSpec } from "../changelog.js";
+import { listPersonImports, undoPersonImport } from "./personsImport.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Members: read the trees they were given access to (admin: every tree). V0.6.6: only a member whose request was
@@ -209,6 +210,7 @@ treeAdmin.get("/admin/tree/overview", async (_req, res) => {
       SELECT b.id, b.filename, b.format, b.created_by AS "createdBy", b.created_at AS "createdAt", f.slug,
              b.stats->>'total' AS total
         FROM tree.import_batch b LEFT JOIN tree.family f ON f.id = b.family_id
+       WHERE b.format IS DISTINCT FROM 'persons'
        ORDER BY b.created_at DESC LIMIT 10`),
   ]);
   // V0.8.31: persons alone in each tree (no father, no child, no spouse with a father in it), counted like the tree page
@@ -303,12 +305,19 @@ function readFields(b, cur = {}) {
   str("fatherNameAr", "father_name_ar"); str("fatherNameLat", "father_name_lat");
   if (b.nameLat !== undefined) {
     const lat = String(b.nameLat || "").trim().slice(0, 200);
-    set.first_name_lat = lat || transliterate(set.first_name_ar ?? cur.first_name_ar, b.gender ?? cur.gender);
+    set.first_name_lat = lat || transliterate(set.first_name_ar ?? cur.first_name_ar, b.gender ?? cur.gender) || null;
     set.name_lat_auto = !lat;
   } else if (set.first_name_ar !== undefined && cur.name_lat_auto) {
     set.first_name_lat = transliterate(set.first_name_ar, b.gender ?? cur.gender);
   }
-  if (set.first_name_ar === null) return { error: "Le prénom en arabe est obligatoire" };
+  // V0.8.40 a first name in Arabic or in Latin letters (imported lists may have only one of them)
+  if (!(set.first_name_ar !== undefined ? set.first_name_ar : cur.first_name_ar) && !(set.first_name_lat !== undefined ? set.first_name_lat : cur.first_name_lat)) return { error: "Donnez un prénom (arabe ou latin)" };
+  if (b.placeText !== undefined) set.place_text = String(b.placeText || "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
+  if (b.placeId !== undefined) {
+    const p = b.placeId === null || b.placeId === "" ? null : Number(b.placeId);
+    if (p !== null && !(Number.isInteger(p) && p > 0)) return { error: "Lieu invalide" };
+    set.place_id = p;
+  }
   if (b.gender !== undefined) {
     if (![null, "", "M", "F"].includes(b.gender)) return { error: "Genre invalide" };
     set.gender = b.gender || null;
@@ -614,11 +623,16 @@ treeAdmin.get("/admin/tree/outside", async (_req, res) => {
   const rows = (await pool.query(`
     SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
            p.gender, p.birth_year AS "birthYear", p.death_year AS "deathYear", p.created_at AS "createdAt", p.notes,
+           p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat", p.living,
+           p.place_id AS "placeId", p.place_text AS "placeText", pl.name_lat AS "placeLat", pl.name_ar AS "placeAr", pl.country AS "placeCountry",
+           ib.id AS "importId", ib.filename AS "importFile",
            c.user_email AS "createdBy", c.changes AS created
       FROM tree.person p
+      LEFT JOIN lib.place pl ON pl.id = p.place_id
+      LEFT JOIN tree.import_batch ib ON ib.id = p.import_batch_id AND ib.format = 'persons'
       LEFT JOIN LATERAL (SELECT user_email, changes FROM tree.change_log WHERE person_id = p.id AND action = 'create' ORDER BY id LIMIT 1) c ON true
      WHERE NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)
-     ORDER BY p.created_at DESC, p.id DESC LIMIT 3000`)).rows;
+     ORDER BY p.created_at DESC, p.id DESC LIMIT 6000`)).rows;
   const ids = rows.map(r => r.id);
   // links of today: spouses, children (as mother or father); with the trees of these relatives
   const rel = ids.length ? (await pool.query(`
@@ -635,11 +649,19 @@ treeAdmin.get("/admin/tree/outside", async (_req, res) => {
   const persons = rows.map(r => {
     const links = rel.filter(x => x.id === r.id).map(x => ({ kind: x.kind, ...info.get(x.other) })).filter(x => x.id);
     const fam = familyOfName(all, r.familyAr, r.familyLat);
-    const why = r.created?.spouseOf ? "spouse" : r.created?.parentOf ? (r.created.role === "father" ? "father" : "mother") : null;
+    const why = r.created?.spouseOf ? "spouse" : r.created?.parentOf ? (r.created.role === "father" ? "father" : "mother") : r.importId ? "import" : null;
     return { ...r, created: undefined, why, links: links.slice(0, 6),
       match: fam ? { slug: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat } : null };
   });
-  res.json({ persons, families: all.map(f => ({ slug: f.slug, nameAr: f.name_ar, nameLat: f.name_lat })) });
+  res.json({ persons, families: all.map(f => ({ slug: f.slug, nameAr: f.name_ar, nameLat: f.name_lat })), imports: await listPersonImports() });
+});
+
+// V0.8.40 imports of lists of persons: the list, and undo (persons still outside any tree and linked to nobody)
+treeAdmin.get("/admin/tree/persons-imports", async (_req, res) => res.json({ imports: await listPersonImports() }));
+treeAdmin.delete("/admin/tree/persons-imports/:id", async (req, res) => {
+  const r = await undoPersonImport(Number(req.params.id) || 0, req.user.email);
+  if (!r) return res.status(404).json({ error: "Import introuvable" });
+  res.json(r);
 });
 
 // join: { ids, slug } → into that tree; { ids } alone → each into the tree of his / her family name (created if needed)

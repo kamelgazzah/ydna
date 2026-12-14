@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.39**
+**Version actuelle : V0.8.40**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -104,6 +104,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.38 | Correctif — vues après une mise en ligne | ✅ | Fait le 2026-12-14 : rechargement automatique (une fois) quand une vue de l’ancienne version manque, message clair sinon ; 404 pour les anciens fichiers ; page principale sans cache | V0.8.37 |
 | (dépôt dna) | Site public — assistant de recherche et carte « Mon arbre » | ✅ | Fait le 2026-12-14 (dépôt dna, en ligne) : recherche par mots-clés, FAQ, formulaire des 5 types de message vers « Messages du site », carte « Mon arbre », sans IA, pages Confidentialité en 5 langues | V0.8.37 |
 | V0.8.39 | Arbres, tribus et récits — lieu, tribu, haplogroupes, pays | ✅ | Fait le 2026-12-14 : ville / village et tribu de chaque arbre (Bibliothèque, doublons signalés), branches Y-SNP d’une tribu (et tribus d’une branche), pays et haplogroupes des récits ; arbres existants à compléter par l’admin | V0.8.38 |
+| V0.8.40 | Arbres — import d’une liste de personnes (CSV / JSON) | ✅ | Fait le 2026-12-14 : colonnes au choix (prénom seul obligatoire), vérification (erreurs, déjà présentes, doublons, villes de la Bibliothèque), personnes hors arbre modifiables puis rattachées à un arbre existant ou nouveau, import annulable | V0.8.39 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

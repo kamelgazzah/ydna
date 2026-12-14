@@ -87,6 +87,10 @@ export async function migrateLibrary() {
     -- unrelated families of two places, or of two tribes of the same town. Empty until the admin fills them in.
     ALTER TABLE tree.family ADD COLUMN IF NOT EXISTS place_id INT REFERENCES lib.place(id) ON DELETE SET NULL;
     ALTER TABLE tree.family ADD COLUMN IF NOT EXISTS tribe_id INT REFERENCES lib.tribe(id) ON DELETE SET NULL;
+
+    -- V0.8.40 town or village of a person (imported lists): the Library entry when the name was found, and the name as typed
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS place_id INT REFERENCES lib.place(id) ON DELETE SET NULL;
+    ALTER TABLE tree.person ADD COLUMN IF NOT EXISTS place_text TEXT;
   `);
 }
 
@@ -497,6 +501,7 @@ libraryAdmin.post("/admin/library/:entity/:id/merge", wrapX(async (req, res) => 
     if (entity === "place" && gone.country !== keep.country) throw new Bad(400, "Deux lieux de pays différents ne se fusionnent pas");
     // V0.8.39 the family trees and the branches of the entry that disappears go to the one kept
     await db.query(`UPDATE tree.family SET ${entity}_id = $2 WHERE ${entity}_id = $1`, [id, into]);
+    if (entity === "place") await db.query(`UPDATE tree.person SET place_id = $2 WHERE place_id = $1`, [id, into]);   // V0.8.40
     if (entity === "tribe") await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at)
                                             SELECT $2, node_id, created_by, created_at FROM lib.tribe_branch WHERE tribe_id = $1 ON CONFLICT DO NOTHING`, [id, into]);
     const fill = (a, b) => a ?? b;

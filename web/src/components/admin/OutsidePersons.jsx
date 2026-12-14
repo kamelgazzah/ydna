@@ -4,10 +4,13 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { famLabel } from "../../lib/treeLabel.js";
+import PersonsImport from "./PersonsImport.jsx";
+import LibPick from "./LibPick.jsx";
 
 // V0.8.28 — Administration → Arbres → « Personnes hors arbre »: the persons of no tree (spouses, mothers, fathers of
 // spouses… created from a card), why they exist, and the tree of their family name: join it, create it, or choose
 // another tree. Grouped by family name: one button for the whole group.
+// V0.8.40 also the persons of an imported list (filter by import), with their town, and a form to correct each one.
 const fmt = d => (d ? new Date(d).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" }) : "");
 const key = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
 const PAGE = 40;
@@ -31,7 +34,9 @@ export default function OutsidePersons({ onChanged }) {
       if (filter === "noname" && famName(x)) return false;
       if (filter === "match" && !x.match) return false;
       if (filter === "create" && (x.match || !famName(x))) return false;
-      return !words || key([x.nameAr, x.nameLat, x.familyAr, x.familyLat, ...x.links.flatMap(l => [l.nameAr, l.nameLat])].join(" ")).includes(words);
+      if (filter === "import" && !x.importId) return false;
+      if (filter.startsWith("imp:") && String(x.importId) !== filter.slice(4)) return false;
+      return !words || key([x.nameAr, x.nameLat, x.familyAr, x.familyLat, x.fatherNameAr, x.fatherNameLat, x.placeText, x.placeLat, x.placeAr, ...x.links.flatMap(l => [l.nameAr, l.nameLat])].join(" ")).includes(words);
     });
     const m = new Map();
     for (const x of list) {
@@ -53,16 +58,22 @@ export default function OutsidePersons({ onChanged }) {
     } catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
   };
-  const setName = async (id, familyAr, familyLat) => {
+  const save = async (id, body) => {
     setBusy(true); setMsg(null);
-    try { await api(`/api/admin/tree/persons/${id}`, { method: "PATCH", body: { familyAr, familyLat } }); await load(); }
+    let ok = false;
+    try { await api(`/api/admin/tree/persons/${id}`, { method: "PATCH", body }); await load(); ok = true; }
     catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
+    return ok;
   };
+  const setName = (id, familyAr, familyLat) => save(id, { familyAr, familyLat });
+  const imports = (data?.imports || []).filter(b => data.persons.some(x => x.importId === b.id));
 
   const total = data?.persons.length ?? 0;
   let left = shown;
   return (
+    <>
+    <PersonsImport imports={data?.imports} onChanged={() => { load(); onChanged?.(); }} />
     <div className="card outside-persons">
       <h2>{t("Personnes hors arbre")} {data && <small>{total}</small>}</h2>
       <p className="muted small">{t("Épouses, époux, mères, pères… ajoutés depuis une fiche et rattachés à aucun arbre. Chaque arbre correspond à un nom de famille : rejoignez l’arbre de ce nom, créez-le, ou choisissez un autre arbre. La personne y entre comme racine, à côté de son conjoint ; un nouvel arbre n’est visible des membres qu’après l’attribution de l’accès.")}</p>
@@ -74,6 +85,8 @@ export default function OutsidePersons({ onChanged }) {
           <option value="match">{t("Un arbre de ce nom existe")}</option>
           <option value="create">{t("Arbre à créer")}</option>
           <option value="noname">{t("Sans nom de famille")}</option>
+          {imports.length > 0 && <option value="import">{t("Importées d’une liste")}</option>}
+          {imports.map(b => <option key={b.id} value={`imp:${b.id}`}>{t("Import « {{name}} »", { name: b.filename || `#${b.id}` })} ({b.persons - b.inTrees})</option>)}
         </select>
       </div>
       {!data ? <p className="muted">{t("Chargement…")}</p> : !total ? <p className="muted">{t("Toutes les personnes font partie d’un arbre.")}</p> : !groups.length ? <p className="muted">{t("Aucun résultat")}</p> : (
@@ -91,7 +104,7 @@ export default function OutsidePersons({ onChanged }) {
                   {g.match && <Link className="link small" to={`/tree?f=${g.match.slug}`}>{t("Voir l’arbre")}</Link>}
                 </header>
                 <ul className="op-list">
-                  {persons.map(x => <Row key={x.id} x={x} families={data.families} busy={busy} join={join} setName={setName} />)}
+                  {persons.map(x => <Row key={x.id} x={x} families={data.families} busy={busy} join={join} setName={setName} save={save} />)}
                 </ul>
               </section>
             );
@@ -100,19 +113,32 @@ export default function OutsidePersons({ onChanged }) {
         </div>
       )}
     </div>
+    </>
   );
 }
 
-function Row({ x, families, busy, join, setName }) {
+function Row({ x, families, busy, join, setName, save }) {
   const { t } = useTranslation();
   const [other, setOther] = useState("");
   const [ar, setAr] = useState(""), [lat, setLat] = useState("");
+  const [edit, setEdit] = useState(null);
   const name = [x.nameLat || x.nameAr, x.familyLat || x.familyAr].filter(Boolean).join(" ");
   const nm = l => [l.nameLat || l.nameAr, l.familyLat || l.familyAr].filter(Boolean).join(" ");
   const LINK = {
     spouse: x.gender === "M" ? "Époux de {{name}}" : "Épouse de {{name}}",
     mother: "Mère de {{name}}", father: "Père de {{name}}",
   };
+  const father = [x.fatherNameLat, x.fatherNameAr].filter(Boolean);
+  const place = x.placeId ? x.placeLat || x.placeAr : x.placeText;
+  const open = () => setEdit({ nameAr: x.nameAr || "", nameLat: x.nameLat || "", fatherNameAr: x.fatherNameAr || "", fatherNameLat: x.fatherNameLat || "",
+    familyAr: x.familyAr || "", familyLat: x.familyLat || "", gender: x.gender || "", birthYear: x.birthYear || "", deathYear: x.deathYear || "",
+    place: x.placeId ? { id: x.placeId, label: x.placeLat || x.placeAr } : null, placeText: x.placeText || "", notes: x.notes || "" });
+  const submit = async e => {
+    e.preventDefault();
+    const { place: pl, ...b } = edit;
+    if (await save(x.id, { ...b, placeId: pl?.id ?? null })) setEdit(null);
+  };
+  const f = k => ({ value: edit[k], onChange: e => setEdit(o => ({ ...o, [k]: e.target.value })) });
   const links = x.links.map(l => t(LINK[l.kind], { name: nm(l) }) + (l.trees?.length ? ` (${l.trees.join(", ")})` : ""));
   const has = Boolean((x.familyLat || "").trim() || (x.familyAr || "").trim());
   return (
@@ -120,10 +146,33 @@ function Row({ x, families, busy, join, setName }) {
       <div className="op-who">
         <strong><bdi dir="auto">{name}</bdi></strong>{x.nameAr && x.nameLat && <span className="muted"> · <bdi dir="rtl">{[x.nameAr, x.familyAr].filter(Boolean).join(" ")}</bdi></span>}
         <p className="muted small">
-          {links.length ? links.map((l, i) => <span key={i}>{i > 0 && " · "}<bdi dir="auto">{l}</bdi></span>) : t("Aucun lien")}
+          {father.length > 0 && <><bdi dir="auto">{t("Filiation : {{name}}", { name: father.join(" · ") })}</bdi> · </>}
+          {links.length ? links.map((l, i) => <span key={i}>{i > 0 && " · "}<bdi dir="auto">{l}</bdi></span>) : x.importId ? <bdi>{t("Importée de « {{name}} »", { name: x.importFile || `#${x.importId}` })}</bdi> : t("Aucun lien")}
+          {place && <> · <span title={x.placeId ? t("Trouvée dans la Bibliothèque") : t("Lieu non trouvé dans la Bibliothèque")}>{x.placeId ? "📍" : "❔"} <bdi dir="auto">{place}</bdi></span></>}
           {x.createdAt && <> · {t("créée le {{d}}", { d: fmt(x.createdAt) })}{x.createdBy && <> {t("par {{name}}", { name: x.createdBy })}</>}</>}
-          {x.birthYear && ` · ${x.birthYear}`}{x.notes && <> · <bdi dir="auto">{x.notes.slice(0, 80)}</bdi></>}
+          {(x.birthYear || x.deathYear) && ` · ${x.birthYear || "?"}${x.deathYear ? `–${x.deathYear}` : ""}`}{x.notes && <> · <bdi dir="auto">{x.notes.slice(0, 80)}</bdi></>}
+          {" "}<button type="button" className="link-btn small" onClick={() => (edit ? setEdit(null) : open())} aria-expanded={!!edit}>✎ {t("Modifier")}</button>
         </p>
+        {edit && (
+          <form className="op-edit" onSubmit={submit}>
+            <label>{t("Prénom (arabe)")}<input dir="rtl" {...f("nameAr")} /></label>
+            <label>{t("Prénom (latin)")}<input dir="ltr" {...f("nameLat")} /></label>
+            <label>{t("Filiation (arabe)")}<input dir="rtl" {...f("fatherNameAr")} placeholder="محمد بن علي" /></label>
+            <label>{t("Filiation (latin)")}<input dir="ltr" {...f("fatherNameLat")} placeholder="Mohamed ben Ali" /></label>
+            <label>{t("Nom de famille (arabe)")}<input dir="rtl" {...f("familyAr")} /></label>
+            <label>{t("Nom de famille (latin)")}<input dir="ltr" {...f("familyLat")} /></label>
+            <label>{t("Sexe")}<select {...f("gender")}><option value="">?</option><option value="M">{t("Homme")}</option><option value="F">{t("Femme")}</option></select></label>
+            <label>{t("Naissance")}<input inputMode="numeric" {...f("birthYear")} /></label>
+            <label>{t("Décès")}<input inputMode="numeric" {...f("deathYear")} /></label>
+            <div className="op-edit-wide"><LibPick kind="place" label={t("Ville / village (Bibliothèque)")} value={edit.place} onChange={pl => setEdit(o => ({ ...o, place: pl }))} /></div>
+            <label className="op-edit-wide">{t("Lieu tel qu’écrit dans la liste")}<input dir="auto" {...f("placeText")} /></label>
+            <label className="op-edit-wide">{t("Notes")}<textarea rows={3} dir="auto" {...f("notes")} /></label>
+            <div className="actions op-edit-wide">
+              <button className="btn btn-primary btn-sm" disabled={busy || !(edit.nameAr.trim() || edit.nameLat.trim())}>{t("Enregistrer")}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
+            </div>
+          </form>
+        )}
       </div>
       <div className="op-act">
         {has ? (x.match

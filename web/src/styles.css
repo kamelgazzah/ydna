@@ -1733,6 +1733,24 @@ textarea.search, .st-import-raw { border-radius: 12px; }   /* a pill shape only 
 .outside-persons select.search { width: auto; flex: 0 0 auto; }
 .op-other { max-width: 12rem; }
 
+/* V0.8.40 — import of a list of persons, and the form to correct a person outside any tree */
+.persons-import .pi-file { display: inline-flex; cursor: pointer; }
+.persons-import .pi-map select { min-width: 12rem; }
+.persons-import .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+.pi-stats { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.pi-ok { color: var(--teal-2); }
+.pi-dup { color: var(--gold); }
+.pi-bad { color: var(--danger); }
+.pi-check, .pi-history { margin-top: .8rem; }
+.pi-preview td { vertical-align: top; }
+.op-edit { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .45rem .7rem; margin: .5rem 0 .3rem; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; }
+.op-edit label { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.op-edit input, .op-edit select, .op-edit textarea, .op-name input { width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .9rem var(--font); padding: .4rem .55rem; color-scheme: dark; }
+.op-name input { width: 9.5rem; }
+.op-edit input:focus, .op-edit select:focus, .op-edit textarea:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
+.op-edit-wide { grid-column: 1 / -1; }
+.op-edit .actions { display: flex; gap: .5rem; }
+
 /* V0.8.30 — tree identifier, deleting a tree, trees of a person */
 .fam-name .fam-slug { display: inline-flex; align-items: center; gap: .3rem; }
 .fam-name .fam-slug input { width: 11rem; }

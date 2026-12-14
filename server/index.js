@@ -12,6 +12,7 @@ import { VERSION } from "./version.js";
 import { requireAdmin } from "./roles.js";
 import { migrateTree } from "./tree/schema.js";
 import { tree, treeAdmin, importHandler } from "./tree/routes.js";
+import { personsImportHandler } from "./tree/personsImport.js";
 import { runSeeds } from "./tree/seeds/index.js";
 import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, purgeRejected } from "./signup.js";
 import { requireUser } from "./roles.js";
@@ -41,6 +42,7 @@ app.all("/api/auth/{*any}", toNodeHandler(auth));
 
 // Tree import: large body (whole file), admin checked BEFORE the body is read
 app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }), importHandler);
+app.post("/api/admin/tree/persons-import", requireAdmin, express.json({ limit: "6mb" }), personsImportHandler);   // V0.8.40 lists of persons
 // V0.6.3 Y-SNP tree import (extract of the YFull YTree, structure only)
 app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" }), phyloImportHandler);
 

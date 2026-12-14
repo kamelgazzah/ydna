@@ -82,8 +82,8 @@ const computed = (m, values) => {
   const [a, b] = m.formula.split("-");
   return values[a] != null && values[b] != null && !values[a].includes("-") ? String(Number(values[a]) - Number(values[b])) : null;
 };
-const cls = d => (d === "x" ? "d-x" : d > 0 ? (d >= 2 ? "d-p2" : "d-p1") : d < 0 ? (d <= -2 ? "d-m2" : "d-m1") : "");
-const sign = d => (d === "x" ? "≠" : d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "");
+export const cls = d => (d === "x" ? "d-x" : d > 0 ? (d >= 2 ? "d-p2" : "d-p1") : d < 0 ? (d <= -2 ? "d-m2" : "d-m1") : "");
+export const sign = d => (d === "x" ? "≠" : d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "");
 
 // ---------------------------------------------------------------------------------------------------------------
 /** Grid of the STR values of one member (editors type them; readers see them) */

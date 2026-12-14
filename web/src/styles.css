@@ -1871,3 +1871,20 @@ details.card[open] > summary { margin-bottom: .8rem; }
   .vl-filters label { flex: 1 1 45%; }
   .vl-filters input:not([type]), .vl-filters select { width: 100%; max-width: none; }
 }
+
+/* V0.8.42 — Y-SNP: « Haplotypes STR » (every kit with STR values, haplogroup and its origin, person of a family tree) */
+.hp-origins { flex-wrap: wrap; border-radius: 12px; margin: .3rem 0 .5rem; }
+.hp-origins small { opacity: .75; }
+.hp-origin { display: inline-block; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.hp-snp { color: var(--teal-2); border-color: rgba(63, 209, 189, .45); }
+.hp-declared { color: var(--text); }
+.hp-str { color: var(--gold); border-color: rgba(243, 208, 138, .45); }
+.hp-unassigned { color: var(--muted); border-style: dashed; }
+.hp-table td.small, .hp-table td.num { white-space: nowrap; }
+.hp-person { min-width: 11rem; }
+.hp-link input { width: 11rem; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: .2rem .4rem; font: .82rem var(--font); }
+.hp-found { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; margin-top: .2rem; }
+.hp-table thead tr.str-modal > * { top: 1.75rem; }      /* one header row above the modal row (the branch table has two) */
+.hp-filters input:not([type]) { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: .85rem var(--font); padding: .4rem .8rem; min-width: 9rem; }
+.hp-filters input.str-branch { width: 11rem; }
+@media (max-width: 640px) { .hp-filters input:not([type]) { flex: 1 1 45%; } }

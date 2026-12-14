@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.42] — 2026-12-14
+
+### Ajouté
+- **Haplotypes STR** (bouton 🧬 de la barre de l’arbre Y-SNP, administrateur et contributeurs) : tous les kits de l’arbre qui ont des valeurs STR, une ligne par kit — identifiant, haplogroupe et son origine (test SNP, déclaré, prédit à partir des STR avec score, à classer avec l’haplogroupe du fichier), nombre de marqueurs et panel complet (Y-12 à Y-111), valeurs avec écarts à la valeur modale. Filtres par origine (avec les nombres), branche avec ou sans sous-branches, minimum de marqueurs, lien à une personne, recherche ; 50 kits par page. **Export du jeu d’apprentissage** (CSV, administrateur) pour la future prédiction de l’haplogroupe à partir des STR : identifiant, haplogroupe, origine, score, marqueurs, panel et valeurs, sans nom, code de kit ni lieu ; noté dans le journal.
+- **Lien facultatif entre un haplotype et une personne d’un arbre généalogique** depuis cet écran (administrateur) : rechercher et relier, ouvrir la fiche de la personne dans son arbre, délier.
+
 ## [0.8.41] — 2026-12-14
 
 ### Ajouté

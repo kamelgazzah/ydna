@@ -564,6 +564,89 @@ str.get("/phylo/nodes/:id/str.csv", async (req, res) => {
   res.send("﻿" + lines.join("\r\n") + "\r\n");
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.42 — « Haplotypes STR »: every member of a tree with STR values, one row per kit, with his haplogroup and
+// where it comes from (SNP test, declared, predicted from STR, or « à classer »), the number of markers, the largest
+// complete FTDNA panel, and the optional person of a family tree. Editors of the tree (admin, contributors).
+// Filters: branch (+ sub-branches), origin, minimum of markers, person linked or not, text (kit, name, haplogroup).
+// The CSV export (administrator) is the learning set of the STR → haplogroup prediction: no name, kit nor place.
+// ---------------------------------------------------------------------------------------------------------------
+const ORIGINS = ["snp", "declared", "str", "unassigned"];
+const esc = x => `%${x.replace(/[\\%_]/g, m => "\\" + m)}%`;
+async function haplotypes(db, tree, q, { all = false } = {}) {
+  const args = [tree.id], where = ["s.tree_id = $1", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
+  const arg = v => { args.push(v); return `$${args.length}`; };
+  let sub = "";
+  const node = Number(q.node) || 0;
+  if (node) {
+    sub = `WITH RECURSIVE sub AS (SELECT id FROM phylo.node WHERE id = ${arg(node)} AND tree_id = $1
+             UNION ALL SELECT n.id FROM phylo.node n JOIN sub ON n.parent_id = sub.id WHERE ${q.kids === "0" ? "false" : "true"}) `;
+    where.push("s.node_id IN (SELECT id FROM sub)");
+  }
+  if (q.origin === "unassigned") where.push("s.node_id IS NULL");
+  else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
+  const min = Math.max(0, Math.min(400, Number(q.min) || 0));
+  if (min) where.push(`(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id) >= ${arg(min)}`);
+  if (q.person === "linked") where.push("s.person_id IS NOT NULL");
+  else if (q.person === "unlinked") where.push("s.person_id IS NULL");
+  const text = String(q.q || "").trim().slice(0, 60);
+  if (text) { const t = arg(esc(text)); where.push(`(s.kit ILIKE ${t} OR s.label ILIKE ${t} OR s.name_ar ILIKE ${t} OR s.haplo_declared ILIKE ${t} OR nd.name ILIKE ${t} OR s.id::text = ${arg(text)})`); }
+  const from = `FROM phylo.sample s LEFT JOIN phylo.node nd ON nd.id = s.node_id WHERE ${where.join(" AND ")}`;
+  const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
+  const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = all ? 1 : Math.min(pages, Math.max(1, Math.floor(Number(q.page)) || 1));
+  const rows = (await db.query(`${sub}
+    SELECT s.id, s.kit, s.node_id AS "nodeId", nd.name AS branch, s.haplo_declared AS declared, s.evidence, s.assign_source AS "assignSource",
+           s.assign_score AS "assignScore", s.label AS "nameLat", s.name_ar AS "nameAr", s.person_id AS "personId",
+           p.first_name_lat AS "personLat", p.first_name_ar AS "personAr", p.family_name_lat AS "familyLat", p.family_name_ar AS "familyAr",
+           f.first_name_lat AS "fatherLat", f.first_name_ar AS "fatherAr", p.birth_year AS "birthYear",
+           (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id ORDER BY fm.id LIMIT 1) AS "personTree",
+           coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
+      FROM phylo.sample s LEFT JOIN phylo.node nd ON nd.id = s.node_id
+      LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
+     WHERE ${where.join(" AND ")}
+     ORDER BY nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
+  return { total, page, pages, size, rows };
+}
+/** The largest standard panel (Y-12 … Y-111) whose markers are all there */
+function panelOf(ref, values) {
+  let best = null;
+  for (const p of STANDARD) if (panelMarkers(ref, p).every(m => values[m.name] != null)) best = p; else break;
+  return best;
+}
+
+/** GET /api/phylo/trees/:slug/haplotypes?node&kids&origin&min&person&q&page&size */
+str.get("/phylo/trees/:slug/haplotypes", tx(async (db, req) => {
+  const tree = await treeFor(db, req.params.slug, req.user);
+  const ref = await reference(db);
+  const r = await haplotypes(db, tree, req.query);
+  for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
+  const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
+  const counts = (await db.query(`SELECT count(*) FILTER (WHERE node_id IS NOT NULL AND evidence = 'snp')::int AS snp,
+      count(*) FILTER (WHERE node_id IS NOT NULL AND evidence = 'declared')::int AS declared, count(*) FILTER (WHERE node_id IS NOT NULL AND evidence = 'str')::int AS str,
+      count(*) FILTER (WHERE node_id IS NULL)::int AS unassigned, count(*) FILTER (WHERE person_id IS NOT NULL)::int AS linked, count(*)::int AS all
+    FROM phylo.sample s WHERE tree_id = $1 AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)`, [tree.id])).rows[0];
+  return { ...r, used, modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), counts, admin: isAdmin(req.user) };
+}));
+
+/** GET /api/phylo/trees/:slug/haplotypes.csv — the learning set (administrator): id, haplogroup, origin, markers; no name, kit nor place */
+str.get("/phylo/trees/:slug/haplotypes.csv", tx(async (db, req, res) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Export réservé à l’administrateur");
+  const tree = await treeFor(db, req.params.slug, req.user);
+  const ref = await reference(db);
+  const { rows } = await haplotypes(db, tree, req.query, { all: true });
+  const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
+  const lines = [["Id", "Haplogroup", "Origin", "Score", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
+  for (const x of rows) lines.push([`S${x.id}`, x.branch || "", x.nodeId ? x.evidence : "unassigned", x.assignScore ?? "", Object.keys(x.values).length,
+    panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));
+  await log(db, tree.id, null, "str-export", { rows: rows.length }, req.user.email);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="haplotypes-${tree.slug}.csv"`);
+  res.send("﻿" + lines.join("\r\n") + "\r\n");
+  return undefined;
+}));
+
 /** POST /api/phylo/trees/:slug/str/preview — what an import would do, line by line (editors of the tree) */
 export const strPreviewHandler = tx(async (db, req) => {
   const tree = await treeFor(db, req.params.slug, req.user);

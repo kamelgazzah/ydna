@@ -21,6 +21,7 @@ import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmi
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
 import Classify from "../components/ysnp/Classify.jsx";
+import Haplotypes from "../components/ysnp/Haplotypes.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { StoriesOf } from "../components/library/Stories.jsx";
@@ -141,6 +142,7 @@ function PhyloTreePage({ slug, shared = null }) {
   // V0.7.12: journal of the whole tree (admin, contributors); /ysnp/<slug>?journal=1 opens it (Administration → Phylogénie)
   const [params, setParams] = useSearchParams();
   const [journal, setJournal] = useState(() => params.get("journal") === "1");
+  const [haplos, setHaplos] = useState(false);       // V0.8.42: every STR haplotype of the tree
   const [classify, setClassify] = useState(false);   // V0.8.10: members imported without a branch
   useEffect(() => { const o = () => setClassify(true); window.addEventListener("ysnp:classify", o); return () => window.removeEventListener("ysnp:classify", o); }, []);
   const closeJournal = () => { setJournal(false); if (params.get("journal")) { params.delete("journal"); setParams(params, { replace: true }); } };
@@ -349,6 +351,8 @@ function PhyloTreePage({ slug, shared = null }) {
         <div className="actions">
           {data.canEdit && !shared && data.unassigned > 0 && <button className="btn btn-ghost btn-sm cls-btn" onClick={() => setClassify(true)}
             title={t("Membres importés sans branche")}>📥 <span className="btn-label">{t("À classer")}</span> <span className="ph-badge">{data.unassigned}</span></button>}
+          {data.canEdit && !shared && <button className="btn btn-ghost btn-sm hp-btn" onClick={() => setHaplos(true)}
+            title={t("Tous les haplotypes STR de cet arbre, avec leur haplogroupe")}>🧬 <span className="btn-label">{t("Haplotypes")}</span></button>}
           {data.canEdit && !shared && <button className="btn btn-ghost btn-sm jr-btn" onClick={() => setJournal(true)} aria-pressed={journal}
             title={t("Toutes les modifications de cet arbre")}>🕘 <span className="btn-label">{t("Journal")}</span></button>}
           {(view !== "path" || full) && <button className="btn btn-ghost btn-sm full-btn ph-full-btn" onClick={toggleFull} aria-pressed={full}
@@ -446,6 +450,7 @@ function PhyloTreePage({ slug, shared = null }) {
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
+      {haplos && data.canEdit && !shared && <Haplotypes slug={slug} tree={tree} onClose={() => setHaplos(false)} />}
       {classify && data.canEdit && !shared && <Classify slug={slug} tree={tree} onClose={() => setClassify(false)} onReload={() => reload(sel)} />}
       {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
         onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} />}

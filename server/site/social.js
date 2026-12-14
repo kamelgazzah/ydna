@@ -31,21 +31,21 @@ export async function socialSettings(fresh = false) {
   return cache;
 }
 
-const ipHash = req => crypto.createHmac("sha256", String(config.authSecret || "smartdna")).update(`site-ip:${clientIp(req) || ""}`).digest("hex").slice(0, 24);
-const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+export const ipHash = req => crypto.createHmac("sha256", String(config.authSecret || "smartdna")).update(`site-ip:${clientIp(req) || ""}`).digest("hex").slice(0, 24);
+export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 /** page family: salar_fr.html → salar */
-const pageKey = p => { const s = String(p || "").replace(/\.html$/, "").replace(/_(en|fr|ar|cn|tur)$/, ""); return /^[\w-]{1,60}$/.test(s) ? s : null; };
-const visitorOk = v => /^[\w-]{8,64}$/.test(String(v || ""));
-const LANGS = ["en", "fr", "ar", "zh", "tr"];
+export const pageKey = p => { const s = String(p || "").replace(/\.html$/, "").replace(/_(en|fr|ar|cn|tur)$/, ""); return /^[\w-]{1,60}$/.test(s) ? s : null; };
+export const visitorOk = v => /^[\w-]{8,64}$/.test(String(v || ""));
+export const LANGS = ["en", "fr", "ar", "zh", "tr"];
 let blocked = null, blockedAt = 0;
-async function isBlocked(h) {
+export async function isBlocked(h) {
   if (!blocked || Date.now() - blockedAt > 60_000) { blocked = new Set((await pool.query(`SELECT ip_hash FROM site.comment_block`)).rows.map(r => r.ip_hash)); blockedAt = Date.now(); }
   return blocked.has(h);
 }
 
 const cors = publicCors(["GET", "POST"]);
 const body = express.json({ type: ["application/json", "text/plain"], limit: "8kb" });
-const limiter = (windowMs, limit) => rateLimit({ windowMs, limit, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: req => ipKeyGenerator(clientIp(req)) });
+export const limiter = (windowMs, limit) => rateLimit({ windowMs, limit, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: req => ipKeyGenerator(clientIp(req)) });
 const readLimit = limiter(60_000, 120), commentLimit = limiter(10 * 60_000, 5), commentDayLimit = limiter(24 * 3600_000, 30),
   reactLimit = limiter(60_000, 60), reportLimit = limiter(3600_000, 10);
 const fail = (res, status, error) => res.status(status).json({ error });

@@ -118,5 +118,47 @@ export async function migrateSite() {
       created_by  TEXT,
       created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- V0.8.37: messages of the public site (question, topic suggestion, correction, missing place, family story) with
+    -- the visitor's e-mail for the answer (erased after 12 months), the answer sent by e-mail, and the anonymised
+    -- question / answer the admin may publish in the FAQ. search_miss: searches of the site that found nothing, counted
+    -- anonymously (query and language only).
+    CREATE TABLE IF NOT EXISTS site.inquiry (
+      id              SERIAL PRIMARY KEY,
+      kind            TEXT NOT NULL CHECK (kind IN ('question', 'topic', 'correction', 'place', 'family')),
+      lang            TEXT,
+      page            TEXT,
+      query           TEXT,
+      name            TEXT,
+      email           TEXT,
+      body            TEXT NOT NULL,
+      status          TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'answered', 'closed', 'spam')),
+      note            TEXT,
+      reply           TEXT,
+      replied_by      TEXT,
+      replied_at      TIMESTAMPTZ,
+      reply_sent_at   TIMESTAMPTZ,
+      reply_error     TEXT,
+      faq_question    TEXT,
+      faq_answer      TEXT,
+      faq_lang        TEXT,
+      faq_published   BOOLEAN NOT NULL DEFAULT false,
+      faq_at          TIMESTAMPTZ,
+      ip_hash         TEXT,
+      visitor         TEXT,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+      changed_by      TEXT,
+      changed_at      TIMESTAMPTZ,
+      email_erased_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS inquiry_status_idx ON site.inquiry (status, created_at);
+    CREATE INDEX IF NOT EXISTS inquiry_faq_idx ON site.inquiry (faq_lang) WHERE faq_published;
+    CREATE TABLE IF NOT EXISTS site.search_miss (
+      query     TEXT NOT NULL,
+      lang      TEXT NOT NULL DEFAULT '',
+      n         INT NOT NULL DEFAULT 1,
+      first_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (query, lang)
+    );
   `);
 }

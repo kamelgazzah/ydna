@@ -25,6 +25,7 @@ import { proposals, proposalsAdmin, migrateProposals, proposalHandler, proposalL
 import { migrateSite } from "./site/schema.js";
 import { siteAdmin } from "./site/routes.js";
 import { social, socialAdmin } from "./site/social.js";
+import { inquiryPublic, inquiryAdmin, purgeInquiries } from "./site/inquiry.js";
 import { library, libraryAdmin, migrateLibrary } from "./library.js";
 import { articles, articlesAdmin, migrateArticles } from "./articles.js";
 import { stories, migrateStories, createStoryHandler, updateStoryHandler, uploadFileHandler, MAX_FILE } from "./stories.js";
@@ -68,11 +69,13 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
 app.use("/api", visits);
 app.use("/api", social);                                       // V0.8.19 public: comments and reactions of the public site
+app.use("/api", inquiryPublic);                                // V0.8.37 public: messages of the site, FAQ, searches without result
 app.use("/api", signupPublic);                                  // GET /api/signup/families (public)
 app.use("/api/me", requireUser); app.use("/api/notifications", requireUser);
 app.use("/api", signupUser);                                    // "Mon espace", notifications (signed in)
 app.use("/api", treeAdmin);
 app.use("/api", phyloAdmin);
+app.use("/api", inquiryAdmin);                                 // V0.8.37 /api/admin/site/inquiries, inquiry-settings, search-misses
 app.use("/api", socialAdmin);                                  // V0.8.19 /api/admin/site/social, /api/admin/site/comments
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", admin);
@@ -129,5 +132,7 @@ await purgeOldVisits();
 setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
 await purgeOldShareViews().catch(console.error);                // V0.6.14: consultation log of shared links, same retention
 setInterval(() => purgeOldShareViews().catch(console.error), 24 * 3600 * 1000);
+await purgeInquiries().catch(console.error);                     // V0.8.37: visitors' addresses erased after 12 months
+setInterval(() => purgeInquiries().catch(console.error), 24 * 3600 * 1000);
 
 app.listen(config.port, () => console.log(`ydna V${VERSION} listening on :${config.port}`));

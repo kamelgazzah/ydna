@@ -12,6 +12,7 @@ import { api } from "../lib/api.js";
 import SharesAdmin from "../components/admin/SharesAdmin.jsx";
 import ProposalsAdmin from "../components/admin/ProposalsAdmin.jsx";
 import SiteAdmin from "../components/admin/SiteAdmin.jsx";
+import SiteMessages from "../components/admin/SiteMessages.jsx";
 
 const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
@@ -19,6 +20,7 @@ const TABS = [
   { id: "trees", label: "Arbres" },
   { id: "phylo", label: "Phylogénie" },
   { id: "site", label: "Site public" },
+  { id: "messages", label: "Messages du site" },
   { id: "proposals", label: "Propositions" },
   { id: "shares", label: "Partages" },
   { id: "system", label: "Base de données et application" },
@@ -39,6 +41,8 @@ export default function Admin() {
   useEffect(() => { api("/api/admin/signups?status=pending").then(d => setPending(d.counts.pending)).catch(() => {}); }, []);
   const [mailOff, setMailOff] = useState(false);   // V0.8.34: no e-mail can be sent (banner)
   useEffect(() => { api("/api/admin/email/ready").then(d => setMailOff(!d.ready)).catch(() => {}); }, [tab]);
+  const [messages, setMessages] = useState(0);    // V0.8.37: new messages of the public site (badge on the tab)
+  useEffect(() => { api("/api/admin/site/inquiries/count").then(d => setMessages(d.new)).catch(() => {}); }, []);
   const [proposals, setProposals] = useState(0);  // V0.6.17: proposals to handle (badge on the tab)
   useEffect(() => { api("/api/admin/proposals?status=open").then(d => setProposals((d.counts.pending || 0) + (d.counts.info || 0))).catch(() => {}); }, []);
 
@@ -59,11 +63,11 @@ export default function Admin() {
       <div className="tabs" role="tablist">
         {TABS.map(x => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab active" : "tab"}
-                  onClick={() => choose(x.id)}>{t(x.label)}{x.id === "signups" && pending > 0 && <span className="tab-count">{pending}</span>}{x.id === "proposals" && proposals > 0 && <span className="tab-count">{proposals}</span>}</button>
+                  onClick={() => choose(x.id)}>{t(x.label)}{x.id === "signups" && pending > 0 && <span className="tab-count">{pending}</span>}{x.id === "proposals" && proposals > 0 && <span className="tab-count">{proposals}</span>}{x.id === "messages" && messages > 0 && <span className="tab-count">{messages}</span>}</button>
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "messages" ? <SiteMessages onCount={setMessages} /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

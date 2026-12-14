@@ -123,3 +123,26 @@ ${outro}`,
   };
 }
 
+
+// V0.8.37 — answer to a message sent from the public site, in the visitor's language (Chinese and Turkish: English)
+const REPLY = {
+  fr: { subject: "Réponse à votre message — {site}", title: "Réponse à votre message", hello: "Bonjour {name},", hi: "Bonjour,", yours: "Votre message :", answer: "Réponse de {who} :", button: "Retourner sur le site",
+        outro: "Vous pouvez répondre directement à cet e-mail. Votre adresse n’a servi qu’à vous répondre ; elle est effacée au bout de 12 mois." },
+  en: { subject: "Answer to your message — {site}", title: "Answer to your message", hello: "Hello {name},", hi: "Hello,", yours: "Your message:", answer: "Answer from {who}:", button: "Back to the site",
+        outro: "You can reply directly to this e-mail. Your address was only used to answer you; it is erased after 12 months." },
+  ar: { subject: "ردّ على رسالتك — {site}", title: "ردّ على رسالتك", hello: "مرحبًا {name}،", hi: "مرحبًا،", yours: "رسالتك:", answer: "ردّ {who}:", button: "العودة إلى الموقع",
+        outro: "يمكنك الرد مباشرة على هذه الرسالة. لم يُستخدم عنوانك إلا للرد عليك، ويُمحى بعد 12 شهرًا." },
+};
+export function inquiryReplyEmail({ lang, name, message, reply, who, url, site = "Msaken DNA" }) {
+  const l = lang === "fr" || lang === "ar" ? lang : "en";
+  const L = REPLY[l];
+  const hello = name ? L.hello.replace("{name}", name) : L.hi;
+  const answer = L.answer.replace("{who}", who);
+  const quote = s => esc(s).replace(/\n/g, "<br>");
+  return {
+    subject: L.subject.replace("{site}", site),
+    text: `${hello}\n\n${answer}\n\n${reply}\n\n${L.yours}\n> ${String(message).replace(/\n/g, "\n> ")}\n\n${url}\n\n${L.outro}`,
+    html: layout({ title: L.title, lang: l, button: L.button, url, outro: esc(L.outro),
+      intro: `${esc(hello)}<br><br><strong>${esc(answer)}</strong><br>${quote(reply)}<br><br><span style="color:#9fb2c4">${esc(L.yours)}</span><br><span style="color:#9fb2c4;font-style:italic">${quote(message)}</span>` }),
+  };
+}

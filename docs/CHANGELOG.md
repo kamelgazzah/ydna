@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.37] — 2026-12-14
+
+### Ajouté
+- **Administration → Messages du site** (nouvel onglet, compteur des nouveaux messages, notification dans la cloche, alerte par e-mail réglable) : messages envoyés depuis le site public avec l’adresse e-mail du visiteur (consentement obligatoire) : Question, Suggestion de sujet, Correction, Lieu ou village manquant, Histoire de famille ; filtres par état et par type, recherche.
+- Réponse **par e-mail** dans la langue du visiteur (français, anglais, arabe ; anglais pour le chinois et le turc), avec son message cité et un lien vers la page ; ou **Ouvrir dans ma messagerie** si l’envoi n’est pas configuré ; note interne, classer, indésirable, bloquer l’adresse, effacer l’adresse, supprimer.
+- **FAQ** : question et réponse reformulées sans détail personnel, publiées dans une langue ou toutes (API publique `GET /api/social/faq`).
+- **Recherches sans résultat** du site, comptées sans rien garder sur le visiteur (texte, langue, nombre de fois ; adresses e-mail, numéros de téléphone et liens ignorés), pour savoir quels articles écrire.
+- API publique `POST /api/social/inquiry` (champ piège, 3 messages par 10 minutes et 10 par jour par connexion, adresses bloquées refusées) et `POST /api/social/search-miss` ; le formulaire du site viendra avec l’assistant du site public.
+- Conservation : adresses et noms des visiteurs effacés au bout de 12 mois (le message reste), indésirables supprimés au bout de 30 jours, recherches sans résultat 12 mois après la dernière fois.
+
 ## [0.8.36] — 2026-12-14
 
 ### Ajouté

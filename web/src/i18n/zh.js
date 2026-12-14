@@ -1010,4 +1010,11 @@ export default {
   "arbre créé": "已创建树",
   "{{n}} personne(s) gardée(s)": "保留 {{n}} 人",
   "Ajouter « {{q}} » à la Bibliothèque": "将“{{q}}”添加到资料库",
+  "Nouveau message du site : {{kind}}": "网站新消息：{{kind}}",
+  "Message": "消息",
+  "Question": "问题",
+  "Suggestion de sujet": "主题建议",
+  "Correction": "更正",
+  "Lieu ou village manquant": "缺少的地点或村庄",
+  "Histoire de famille": "家族故事",
 };

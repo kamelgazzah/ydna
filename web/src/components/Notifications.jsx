@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 
+const SITE_KINDS = { question: "Question", topic: "Suggestion de sujet", correction: "Correction", place: "Lieu ou village manquant", family: "Histoire de famille" };
+
 // V0.6.0 — In-app notifications (bell in the header): new sign-up requests for the admins, decision for the user.
 // Checked every minute; opening the list marks everything as read.
 const POLL_MS = 60_000;
@@ -39,6 +41,7 @@ export default function Notifications() {
     if (n.kind === "story-review") return { text: t("Récit à valider : « {{title}} »", { title: n.data.title }), sub: n.data.name, to: `/library/stories/${n.data.storyId}` };
     if (n.kind === "story-decision") return { text: n.data.status === "published" ? t("Votre récit « {{title}} » est publié.", { title: n.data.title }) : t("Votre récit « {{title}} » vous est renvoyé avec un commentaire.", { title: n.data.title }),
       sub: n.data.note, to: `/library/stories/${n.data.storyId}` };
+    if (n.kind === "site-inquiry") return { text: t("Nouveau message du site : {{kind}}", { kind: t(SITE_KINDS[n.data.kind] || "Message") }) + (n.data.name ? ` — ${n.data.name}` : ""), sub: n.data.excerpt, to: "/admin#messages" };   // V0.8.37
     if (n.kind === "signup-request") return { text: t("Nouvelle demande d’inscription : {{name}}", { name: n.data.name }), sub: n.data.lineage, to: "/admin#signups" };
     if (n.kind === "signup-approved") return { text: n.data.decision === "linked" ? t("Votre compte est validé et rattaché à l’arbre généalogique.") : t("Votre compte est validé (invité)."), to: "/me" };
     if (n.kind === "share-comment") return { text: t("Nouveau commentaire à valider : {{name}}", { name: n.data.name }), sub: n.data.label || n.data.target,

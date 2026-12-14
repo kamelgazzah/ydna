@@ -1800,3 +1800,15 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .guide-steps p { margin: .5rem 0 0; }
 .guide-faq dt { font-weight: 600; margin-top: .6rem; }
 .guide-faq dd { margin: .15rem 0 0; margin-inline-start: 1rem; }
+/* V0.8.37 Administration → Messages du site */
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: .85rem; padding: .3rem .7rem; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.chip.on { border-color: var(--gold); color: var(--gold); }
+.inq-list > li.inq-new { border-inline-start: 3px solid var(--gold); padding-inline-start: .7rem; }
+.inq-list > li.inq-spam, .inq-list > li.inq-closed { opacity: .75; }
+.inq-kind { font-weight: 600; }
+.inq-faq label { display: grid; gap: .25rem; }
+.site-messages fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .8rem; display: grid; gap: .3rem; }
+.site-messages textarea, .site-messages select { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .75rem; color: var(--text); font: .95rem var(--font); resize: vertical; max-width: 100%; box-sizing: border-box; }
+.site-messages .inq-faq textarea { width: 100%; }
+.site-messages select option { background: #12263b; color: var(--text); }

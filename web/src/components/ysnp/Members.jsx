@@ -150,7 +150,7 @@ function MemberForm({ m, node, tree, admin, onCancel, onDone }) {
         <div className="ph-m-pick"><span className="small muted">{t("Ville ou village")}</span>
           {v.placeId ? <p className="small">📍 <bdi>{v.placeLabel}</bdi> <button type="button" className="link-btn" onClick={() => setV(o => ({ ...o, placeId: null, placeLabel: "" }))}>✕</button></p>
             : <><LinkSearch kind="place" url={x => `/api/library/places?q=${encodeURIComponent(x)}&limit=6${v.country ? `&country=${v.country}` : ""}`} map={x => ({ ref: String(x.id), label: x.nameLat || x.nameAr, sub: x.region })}
-                onPick={l => setV(o => ({ ...o, placeId: Number(l.ref), placeLabel: l.label }))} placeholder={t("Chercher dans les lieux de la Bibliothèque")} />
+                onPick={l => setV(o => ({ ...o, placeId: Number(l.ref), placeLabel: l.label }))} placeholder={t("Chercher dans les lieux de la Bibliothèque")} country={v.country || undefined} />
               <input value={v.place} maxLength={120} onChange={e => set("place", e.target.value)} placeholder={t("… ou l’écrire")} dir="auto" aria-label={t("Lieu")} /></>}
         </div>
         <div className="ph-m-pick"><span className="small muted">{t("Tribu")}</span>

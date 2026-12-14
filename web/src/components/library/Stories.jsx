@@ -7,6 +7,8 @@ import { renderMarkdown, markdownify } from "../../lib/markdown.js";
 import { HelpLink } from "../help/Help.jsx";
 import ImportDoc, { size } from "./ImportDoc.jsx";
 import { ArticlesOf } from "./Articles.jsx";
+import { authClient } from "../../lib/auth-client.js";
+import EntryForm, { nameFields, nameOf, HOME } from "./EntryForm.jsx";
 
 // V0.8.3 — stories of the Library: list (tab « Récits »), reading page, editor. Written by the admin or a contributor
 // of a Y-SNP tree; a contributor's story waits for the admin (« à valider »). Links to branches, tribes, places,
@@ -382,15 +384,25 @@ function StoryEditor({ id }) {
   );
 }
 
-export function LinkSearch({ kind, url, map, onPick, placeholder }) {
+export function LinkSearch({ kind, url, map, onPick, placeholder, country }) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   const [list, setList] = useState([]);
+  const [done, setDone] = useState("");            // the query whose results are shown
+  const [adding, setAdding] = useState(null);      // V0.8.33 the new place being typed (admin)
+  const { data: session } = authClient.useSession();
+  const canAdd = kind === "place" && session?.user?.role === "admin";
   useEffect(() => {
-    if (q.trim().length < 2) { setList([]); return; }
-    const h = setTimeout(() => api(url(q)).then(d => setList(d.items.map(map))).catch(() => setList([])), 250);
+    if (q.trim().length < 2) { setList([]); setDone(""); return; }
+    const h = setTimeout(() => api(url(q)).then(d => { setList(d.items.map(map)); setDone(q); }).catch(() => { setList([]); setDone(q); }), 250);
     return () => clearTimeout(h);
   }, [q]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pickPlace = (id, label) => { onPick({ kind, ref: String(id), label }); setAdding(null); setQ(""); setList([]); };
+  if (adding) return (
+    <div className="st-ls">
+      <EntryForm entity="places" value={adding} pick onCancel={() => setAdding(null)} onSaved={r => pickPlace(r.id, nameOf(r))} onOpen={pickPlace} />
+    </div>
+  );
   return (
     <div className="st-ls">
       <input className="search" value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder} aria-label={placeholder} dir="auto" />
@@ -398,7 +410,11 @@ export function LinkSearch({ kind, url, map, onPick, placeholder }) {
         <ul className="st-ls-list">{list.map(x => <li key={x.ref}><button type="button" className="lib-item" onClick={() => { onPick({ kind, ref: x.ref, label: x.label }); setQ(""); setList([]); }}>
           {KIND_ICON[kind]} <bdi>{x.label}</bdi>{x.sub && <span className="muted small"> · <bdi>{x.sub}</bdi></span>}</button></li>)}</ul>
       )}
-      {q.trim().length >= 2 && !list.length && <p className="muted small">{t("Aucun résultat.")}</p>}
+      {q.trim().length >= 2 && !list.length && done === q && <p className="muted small">{t("Aucun résultat.")}</p>}
+      {canAdd && q.trim().length >= 2 && done === q && (
+        <button type="button" className="btn btn-ghost btn-sm st-ls-add" onClick={() => setAdding({ ...nameFields(q), country: country || HOME })}>
+          ＋ {t("Ajouter « {{q}} » à la Bibliothèque", { q: q.trim() })}</button>
+      )}
     </div>
   );
 }

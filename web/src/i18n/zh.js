@@ -1009,4 +1009,5 @@ export default {
   "{{from}} → {{to}}": "{{from}} → {{to}}",
   "arbre créé": "已创建树",
   "{{n}} personne(s) gardée(s)": "保留 {{n}} 人",
+  "Ajouter « {{q}} » à la Bibliothèque": "将“{{q}}”添加到资料库",
 };

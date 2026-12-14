@@ -236,6 +236,7 @@ library.get("/library/:entity", wrapX(async (req, res) => {
     if (!COUNTRY.test(c)) throw new Bad(400, "Pays invalide");
     params.push(c); where.push(`country = $${params.length}`);
   }
+  if (entity === "place" && ["geonames", "manual"].includes(req.query.source)) { params.push(req.query.source); where.push(`source = $${params.length}`); }   // V0.8.33
   const s = searchCond(req.query.q, params.length + 1);
   let order = entity === "place" ? "population DESC NULLS LAST, coalesce(name_lat, name_ar)" : "coalesce(name_lat, name_ar)";
   if (s) {

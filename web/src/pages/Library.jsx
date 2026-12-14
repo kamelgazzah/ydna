@@ -8,6 +8,7 @@ import { countryList, countryName } from "../lib/countries.js";
 import { flagUrl } from "../components/ysnp/Flags.jsx";
 import { HelpLink } from "../components/help/Help.jsx";
 import PlaceMap, { forgetMap } from "../components/library/PlaceMap.jsx";
+import EntryForm, { Names, nameOf, nameFields, HOME } from "../components/library/EntryForm.jsx";
 import { StoryList, StoriesOf } from "../components/library/Stories.jsx";
 import { ArticleList, ArticlesOf } from "../components/library/Articles.jsx";
 
@@ -16,8 +17,6 @@ import { ArticleList, ArticlesOf } from "../components/library/Articles.jsx";
 // /library#tribes, /library#places, ?id=<n> opens an entry.
 const TABS = [{ id: "tribes", label: "Tribus" }, { id: "places", label: "Lieux" }, { id: "stories", label: "Récits" }, { id: "articles", label: "Articles" }];   // V0.8.3 stories, V0.8.5 articles
 const PAGE = 50;
-const HOME = "TN";                    // country proposed first (M’saken)
-const [PATCH, POST] = ["PATCH", "POST"];
 
 export default function Library() {
   const { t } = useTranslation();
@@ -48,16 +47,6 @@ export default function Library() {
   );
 }
 
-const nameOf = e => e.nameLat || e.nameAr || "";
-function Names({ e, big }) {
-  return (
-    <span className={big ? "lib-names big" : "lib-names"}>
-      {e.nameLat && <bdi className="lib-lat">{e.nameLat}</bdi>}
-      {e.nameLat && e.nameAr && <span className="muted"> · </span>}
-      {e.nameAr && <bdi className="lib-ar" dir="rtl" lang="ar">{e.nameAr}</bdi>}
-    </span>
-  );
-}
 const Flag = ({ code }) => code ? <img className="lib-flag" src={flagUrl(code)} alt="" width="16" height="16" /> : null;
 
 /** List of one kind (tribes or places): search, country filter, pages of 50, the open entry, the admin's form */
@@ -68,17 +57,18 @@ function Entries({ entity, admin, stats, onChange }) {
   const place = entity === "places";
   const [q, setQ] = useState("");
   const [country, setCountry] = useState("");
+  const [source, setSource] = useState("");       // V0.8.33 "" | geonames | manual
   const [data, setData] = useState(null);          // { items, total }
   const [error, setError] = useState("");
   const [form, setForm] = useState(null);          // null | {} (new) | entry (edit)
   const openId = Number(new URLSearchParams(location.search).get("id")) || null;
   const seq = useRef(0);
-  const url = (offset = 0) => `/api/library/${entity}?q=${encodeURIComponent(q)}${place && country ? `&country=${country}` : ""}&limit=${PAGE}&offset=${offset}`;
+  const url = (offset = 0) => `/api/library/${entity}?q=${encodeURIComponent(q)}${place && country ? `&country=${country}` : ""}${place && source ? `&source=${source}` : ""}&limit=${PAGE}&offset=${offset}`;
   const load = useCallback((offset = 0) => {
     const n = ++seq.current;
     return api(url(offset)).then(d => { if (n !== seq.current) return; setError(""); setData(prev => (offset && prev ? { ...d, items: [...prev.items, ...d.items] } : d)); })
       .catch(e => { if (n === seq.current) setError(e.message); });
-  }, [entity, q, country]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entity, q, country, source]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const h = setTimeout(() => load(0), q ? 250 : 0); return () => clearTimeout(h); }, [load, q]);
   const open = id => navigate(`/library?id=${id}#${entity}`);
   const close = () => navigate(`/library#${entity}`);
@@ -102,9 +92,20 @@ function Entries({ entity, admin, stats, onChange }) {
             {countries.map(c => <option key={c.country} value={c.country}>{countryName(c.country, loc)} ({c.n})</option>)}
           </select>
         )}
+        {place && (
+          <select className="search lib-source" value={source} onChange={e => setSource(e.target.value)} aria-label={t("Source")}>
+            <option value="">{t("Toutes les sources")}</option>
+            <option value="geonames">{t("Importés de GeoNames")}</option>
+            <option value="manual">{t("Ajoutés à la main")}</option>
+          </select>
+        )}
         {admin && <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm({ country: country || HOME })}>＋ {place ? t("Ajouter un lieu") : t("Ajouter une tribu")}</button>}
       </div>
       {error && <p className="error small">{error}</p>}
+      {admin && !form && q.trim().length >= 2 && data && (
+        <p className="small lib-addq">{data.items.length ? t("Pas dans la liste ?") : t("« {{q}} » n’est pas dans la Bibliothèque.", { q: q.trim() })}{" "}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm({ ...nameFields(q), country: country || HOME })}>＋ {t("Ajouter « {{q}} »", { q: q.trim() })}</button></p>
+      )}
       {form && <EntryForm entity={entity} value={form} onCancel={() => setForm(null)} onSaved={r => changed(r)} onOpen={id => { setForm(null); open(id); }} />}
       <div className="lib-cols">
         <div className="lib-list card">
@@ -215,77 +216,6 @@ function Merge({ entity, e, onDone }) {
       {error && <p className="error small">{error}</p>}
       <ul>{list.map(x => <li key={x.id}><button type="button" className="lib-item" onClick={() => merge(x)}><Names e={x} />{place && x.region && <span className="muted small"> · {x.region}</span>}</button></li>)}</ul>
     </div>
-  );
-}
-
-/** Add or edit (admin). A name already there is refused by the server (409): open it, or save anyway */
-function EntryForm({ entity, value, onCancel, onSaved, onOpen }) {
-  const { t } = useTranslation();
-  const loc = locale();
-  const place = entity === "places";
-  const editing = !!value.id;
-  const [v, setV] = useState(() => ({ nameAr: value.nameAr || "", nameLat: value.nameLat || "", variants: (value.variants || []).join("\n"), note: value.note || "",
-    country: value.country || HOME, region: value.region || "", lat: value.lat ?? "", lng: value.lng ?? "" }));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [dup, setDup] = useState(null);            // { id, name }
-  const [similar, setSimilar] = useState([]);
-  const set = (k, x) => { setV(o => ({ ...o, [k]: x })); setDup(null); };
-  // entries that already look like the name typed (to avoid a duplicate)
-  useEffect(() => {
-    const q = v.nameLat.trim() || v.nameAr.trim();
-    if (q.length < 3) { setSimilar([]); return; }
-    const h = setTimeout(() => api(`/api/library/${entity}?q=${encodeURIComponent(q)}${place ? `&country=${v.country}` : ""}&limit=5`).then(d => setSimilar(d.items.filter(x => x.id !== value.id))).catch(() => {}), 300);
-    return () => clearTimeout(h);
-  }, [v.nameLat, v.nameAr, v.country]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const save = async (ev, force = false) => {
-    ev?.preventDefault();
-    setBusy(true); setError("");
-    const body = { nameAr: v.nameAr, nameLat: v.nameLat, variants: v.variants, note: v.note, ...(place ? { country: v.country, region: v.region, lat: v.lat, lng: v.lng } : {}), ...(force ? { force: true } : {}) };
-    try {
-      const r = await api(editing ? `/api/admin/library/${entity}/${value.id}` : `/api/admin/library/${entity}`, { method: editing ? PATCH : POST, body });
-      if (place && value.country && value.country !== r.country) forgetMap(value.country);
-      onSaved(r);
-    } catch (x) {
-      if (x.status === 409 && x.data?.existing) setDup({ id: x.data.existing, name: x.data.existingName });
-      else setError(x.message);
-    }
-    setBusy(false);
-  };
-  return (
-    <form className="card lib-form" onSubmit={save}>
-      <h3>{editing ? t("Modifier") : place ? t("Ajouter un lieu") : t("Ajouter une tribu")}</h3>
-      <div className="lib-grid">
-        <label><span className="small muted">{t("Nom en lettres latines")}</span><input className="search" value={v.nameLat} maxLength={120} onChange={e => set("nameLat", e.target.value)} autoFocus /></label>
-        <label><span className="small muted">{t("Nom en arabe")}</span><input className="search" value={v.nameAr} maxLength={120} onChange={e => set("nameAr", e.target.value)} dir="rtl" lang="ar" /></label>
-        {place && <>
-          <label><span className="small muted">{t("Pays")}</span>
-            <select className="search" value={v.country} onChange={e => set("country", e.target.value)}>{countryList(loc).map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
-          <label><span className="small muted">{t("Région (gouvernorat, wilaya…)")}</span><input className="search" value={v.region} maxLength={120} onChange={e => set("region", e.target.value)} dir="auto" /></label>
-          <label><span className="small muted">{t("Latitude")}</span><input className="search" value={v.lat} inputMode="decimal" onChange={e => set("lat", e.target.value)} dir="ltr" placeholder="35.7306" /></label>
-          <label><span className="small muted">{t("Longitude")}</span><input className="search" value={v.lng} inputMode="decimal" onChange={e => set("lng", e.target.value)} dir="ltr" placeholder="10.5806" /></label>
-        </>}
-        <label className="wide"><span className="small muted">{t("Variantes d’écriture (une par ligne)")}</span><textarea className="search" rows={3} value={v.variants} onChange={e => set("variants", e.target.value)} dir="auto" /></label>
-        <label className="wide"><span className="small muted">{t("Note (facultatif)")}</span><textarea className="search" rows={2} maxLength={2000} value={v.note} onChange={e => set("note", e.target.value)} dir="auto" /></label>
-      </div>
-      {place && <PlaceMap country={v.country} lat={v.lat === "" ? null : Number(v.lat)} lng={v.lng === "" ? null : Number(v.lng)} onPick={(la, lg) => { set("lat", String(la)); set("lng", String(lg)); }} height={300} />}
-      <p className="muted small">{t("Seulement des noms et des lieux publics : aucune personne vivante dans la note.")}</p>
-      {similar.length > 0 && !dup && (
-        <p className="small lib-similar">{t("Déjà dans la Bibliothèque :")} {similar.map((x, i) => <span key={x.id}>{i > 0 && ", "}<button type="button" className="link-btn" onClick={() => onOpen(x.id)}><bdi>{nameOf(x)}</bdi></button></span>)}</p>
-      )}
-      {dup && (
-        <div className="lib-dup small" role="alert">
-          {t("Une entrée porte déjà ce nom : « {{name}} ».", { name: dup.name })}{" "}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpen(dup.id)}>{t("L’ouvrir")}</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => save(null, true)} disabled={busy}>{t("Enregistrer quand même")}</button>
-        </div>
-      )}
-      {error && <p className="error small">{error}</p>}
-      <div className="lib-actions">
-        <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{t("Enregistrer")}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
-      </div>
-    </form>
   );
 }
 

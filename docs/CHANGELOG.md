@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.33] — 2026-12-14
+
+### Ajouté
+- Bibliothèque → Lieux : filtre **Source** (importés de GeoNames / ajoutés à la main) ; quand une recherche ne trouve pas le village, **＋ Ajouter « … »** ouvre le formulaire avec le nom déjà rempli (arabe ou latin) et le pays choisi (administrateur).
+- Formulaire d’un lieu : les lieux de la Bibliothèque à moins de 5 km des coordonnées tapées sont rappelés, pour éviter un doublon écrit autrement.
+- Recherche de lieu des autres formulaires (membre Y-SNP, récit, article) : **＋ Ajouter « … » à la Bibliothèque** crée le lieu et le choisit sans quitter le formulaire, ou choisit un lieu proche déjà présent (administrateur).
+
 ## [0.8.32] — 2026-12-13
 
 ### Corrigé

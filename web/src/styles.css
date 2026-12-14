@@ -1765,3 +1765,10 @@ select option, select optgroup { background-color: var(--ink-2); color: var(--te
 .loose-pop { position: absolute; z-index: 30; top: calc(100% + .35rem); inset-inline-start: 0; min-width: 16rem; max-width: 22rem; max-height: 50vh; overflow: auto; padding: .6rem .8rem; }
 .loose-pop ul { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .25rem; }
 .warn-num { color: #f0c45c; font-weight: 700; }
+
+/* V0.8.33 places: source filter, « add what I typed », a new place typed from a picker of another form */
+.lib-source { flex: 0 1 200px; }
+.lib-addq { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.3rem 0 .8rem; color: var(--muted); }
+.st-ls-add { margin-top: .3rem; }
+.st-ls:has(.lib-form-pick) { flex-basis: 100%; }
+.lib-form-pick { margin: .3rem 0; border-color: rgba(243, 208, 138, .45); }

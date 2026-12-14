@@ -674,6 +674,7 @@ node --env-file=.env.local-docker server/index.js
 
 - Application : https://ydna.onrender.com · santé : https://ydna.onrender.com/api/health · administration : https://ydna.onrender.com/admin
 - Site statique : https://kamelgazzah.github.io/dna/
+- Aperçu des liens sur Facebook (V0.8.45) : https://developers.facebook.com/tools/debug/ — « Récupérer à nouveau » met à jour l’aperçu gardé en mémoire par Facebook. Balises de l’application : `server/og.js` ; image `web/public/og/smartdna.jpg`, à refaire depuis `docs/brand/og-card.html` (capture 1200×630 dans un navigateur, enregistrée en JPEG).
 - Render : https://dashboard.render.com · statut de la plateforme : https://status.render.com · documentation : https://render.com/docs
 - Neon : https://console.neon.tech/app/projects/cold-recipe-48144237/ · statut : https://neonstatus.com · documentation : https://neon.com/docs
 - GitHub : https://github.com/kamelgazzah/ydna · https://github.com/kamelgazzah/dna · statut : https://www.githubstatus.com

@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.45] — 2026-12-14
+
+### Ajouté
+- **Aperçu des liens SmartDNA sur les réseaux sociaux** (Facebook, WhatsApp, LinkedIn, X) : la page servie porte les balises Open Graph / Twitter, avec une image SmartDNA (`web/public/og/smartdna.jpg`, modèle `docs/brand/og-card.html`). Un lien partagé **public** d’arbre Y-SNP, de carte ou d’arbre généalogique est décrit (nom du partage, arbre, qui l’a partagé et quand) ; un lien privé, révoqué ou inconnu n’a que l’aperçu général. Langue de l’aperçu : `?lang=en|ar|zh` (français sinon).
+- **Partager dans le groupe Facebook** sur le site public : adresse du groupe dans Administration → Site public → Commentaires et réactions ; le bouton (à côté de Facebook) copie le lien de la page et ouvre le groupe. Champ vide : pas de bouton.
+
 ## [0.8.44] — 2026-12-14
 
 ### Modifié

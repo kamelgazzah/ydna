@@ -19,7 +19,9 @@ socialAdmin.use("/admin/site/social", requireAdmin);
 socialAdmin.use("/admin/site/comments", requireAdmin);
 
 export const DEFAULT_EMOJIS = ["👍", "❤️", "😮", "😂", "👏", "🧬"];
-const DEFAULTS = { comments: true, reactions: true, share: true, questions: true, answerName: "Kamel El Gazzah", emojis: DEFAULT_EMOJIS, hideAfter: 3 };
+const DEFAULTS = { comments: true, reactions: true, share: true, questions: true, answerName: "Kamel El Gazzah", emojis: DEFAULT_EMOJIS, hideAfter: 3, fbGroup: "" };
+// V0.8.45 — address of a Facebook group: the site shows « Partager dans le groupe » (copies the link, opens the group)
+export const fbGroupOk = u => /^https:\/\/(www\.|m\.|web\.)?facebook\.com\/groups\/[\w.-]{1,100}\/?$/i.test(String(u || "").trim());
 const KEY = "social";
 let cache = null, at = 0;
 export async function socialSettings(fresh = false) {
@@ -85,7 +87,7 @@ social.get("/social", cors, readLimit, async (req, res) => {
       ORDER BY created_at DESC LIMIT 500) x ORDER BY created_at`, [page])).rows : [];
   const reactions = s.reactions ? await reactionsOf([`p:${page}`, ...comments.map(c => `c:${c.id}`)], visitor) : {};
   res.set("Cache-Control", "no-store").json({
-    page, settings: { comments: s.comments, reactions: s.reactions, share: s.share, questions: s.comments && s.questions !== false, answerName: s.answerName, emojis: s.emojis },
+    page, settings: { comments: s.comments, reactions: s.reactions, share: s.share, questions: s.comments && s.questions !== false, answerName: s.answerName, emojis: s.emojis, fbGroup: s.share && fbGroupOk(s.fbGroup) ? s.fbGroup : "" },
     reactions: reactions[`p:${page}`] || { counts: {}, mine: null },
     comments: comments.map(c => ({ ...pub(c), reactions: reactions[`c:${c.id}`] || { counts: {}, mine: null } })),
   });
@@ -161,13 +163,15 @@ const log = (email, action, changes) => pool.query(`INSERT INTO site.change_log 
 
 socialAdmin.get("/admin/site/social", async (_req, res) => res.json({ ...(await socialSettings(true)), defaults: DEFAULTS }));
 
-/** PUT { comments, reactions, share, questions, answerName, emojis[], hideAfter } */
+/** PUT { comments, reactions, share, questions, answerName, emojis[], hideAfter, fbGroup } */
 socialAdmin.put("/admin/site/social", async (req, res) => {
   const d = req.body || {};
   const emojis = [...new Set((Array.isArray(d.emojis) ? d.emojis : []).map(e => String(e).trim()).filter(e => e && e.length <= 8))].slice(0, 10);
   if (!emojis.length) return fail(res, 400, "Au moins un emoji");
+  const fbGroup = String(d.fbGroup || "").trim();
+  if (fbGroup && !fbGroupOk(fbGroup)) return fail(res, 400, "Adresse du groupe Facebook invalide (https://www.facebook.com/groups/…)");
   const value = { comments: d.comments !== false, reactions: d.reactions !== false, share: d.share !== false, questions: d.questions !== false,
-    answerName: clip(d.answerName, 80) || DEFAULTS.answerName, emojis, hideAfter: Math.max(0, Math.min(50, Number(d.hideAfter) || 0)) };
+    answerName: clip(d.answerName, 80) || DEFAULTS.answerName, emojis, hideAfter: Math.max(0, Math.min(50, Number(d.hideAfter) || 0)), fbGroup };
   await pool.query(`INSERT INTO site.setting (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [KEY, value]);
   await log(req.user.email, "social-settings", value);
   res.json(await socialSettings(true));

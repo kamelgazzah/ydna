@@ -30,6 +30,7 @@ import { inquiryPublic, inquiryAdmin, purgeInquiries } from "./site/inquiry.js";
 import { library, libraryAdmin, migrateLibrary } from "./library.js";
 import { articles, articlesAdmin, migrateArticles } from "./articles.js";
 import { stories, migrateStories, createStoryHandler, updateStoryHandler, uploadFileHandler, MAX_FILE } from "./stories.js";
+import { servePage } from "./og.js";
 
 checkConfig();
 
@@ -104,7 +105,8 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
 // V0.8.38: a file of an older version (page left open during a deployment) answers 404, never the HTML page: the
 // browser then reloads the new version (web/src/lib/staleReload.js) instead of failing on HTML read as JavaScript
 app.use("/assets", (_req, res) => res.status(404).type("text/plain").send("not found"));
-app.get("/{*any}", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(dist, "index.html")));
+// V0.8.45: the page carries the preview tags of social networks (server/og.js; a public shared link is described)
+app.get("/{*any}", (req, res, next) => servePage(req, res, path.join(dist, "index.html")).catch(next));
 
 // Errors: never leak internals
 app.use((err, req, res, _next) => {

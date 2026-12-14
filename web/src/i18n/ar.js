@@ -354,6 +354,8 @@ export default {
   "Les commentaires du site public s’affichent tout de suite, sans modération préalable : masquez, supprimez ou bloquez ici après coup. Un fil commun par page pour les 5 langues.": "تظهر تعليقات الموقع العام فورًا دون مراجعة مسبقة: أخفِ أو احذف أو احظر هنا لاحقًا. سلسلة مشتركة لكل صفحة باللغات الخمس.",
   "Réactions": "التفاعلات",
   "Boutons de partage": "أزرار المشاركة",
+  "Groupe Facebook (facultatif)": "مجموعة فيسبوك (اختياري)",
+  "Ajoute « Partager dans le groupe » aux boutons de partage du site : le lien de la page est copié et le groupe s’ouvre, pour le coller dans une publication.": "يضيف «المشاركة في مجموعة فيسبوك» إلى أزرار المشاركة في الموقع: يُنسخ رابط الصفحة وتُفتح المجموعة للصقه في منشور.",
   "Emojis proposés (séparés par des espaces)": "الرموز التعبيرية المقترحة (مفصولة بمسافات)",
   "Masquer automatiquement après N signalements (0 = jamais)": "إخفاء تلقائي بعد N بلاغات (0 = أبدًا)",
   "Rechercher (auteur, texte, page)…": "بحث (الكاتب، النص، الصفحة)…",

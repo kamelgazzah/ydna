@@ -34,7 +34,7 @@ export default function SiteComments() {
     try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(""); }
   };
   const save = () => run("save", async () => {
-    await api("/api/admin/site/social", { method: "PUT", body: { comments: form.comments, reactions: form.reactions, share: form.share, questions: form.questions, answerName: form.answerName, hideAfter: Number(form.hideAfter) || 0, emojis: form.emojis.split(/\s+/).filter(Boolean) } });
+    await api("/api/admin/site/social", { method: "PUT", body: { comments: form.comments, reactions: form.reactions, share: form.share, questions: form.questions, answerName: form.answerName, hideAfter: Number(form.hideAfter) || 0, fbGroup: (form.fbGroup || "").trim(), emojis: form.emojis.split(/\s+/).filter(Boolean) } });
     setMsg(t("Réglages enregistrés : ils s’appliquent tout de suite au site public."));
     await loadSettings();
   });
@@ -63,6 +63,8 @@ export default function SiteComments() {
         <label className="check"><input type="checkbox" checked={form.questions !== false} onChange={e => setForm({ ...form, questions: e.target.checked })} /> {t("Questions des visiteurs")}</label>
         <label className="field">{t("Nom affiché sur les réponses officielles")}<input value={form.answerName || ""} onChange={e => setForm({ ...form, answerName: e.target.value })} /></label>
         <label className="check"><input type="checkbox" checked={form.share} onChange={e => setForm({ ...form, share: e.target.checked })} /> {t("Boutons de partage")}</label>
+        <label className="field">{t("Groupe Facebook (facultatif)")}<input type="url" dir="ltr" placeholder="https://www.facebook.com/groups/…" value={form.fbGroup || ""} onChange={e => setForm({ ...form, fbGroup: e.target.value })} />
+          <small className="muted">{t("Ajoute « Partager dans le groupe » aux boutons de partage du site : le lien de la page est copié et le groupe s’ouvre, pour le coller dans une publication.")}</small></label>
         <label className="field">{t("Emojis proposés (séparés par des espaces)")}<input value={form.emojis} onChange={e => setForm({ ...form, emojis: e.target.value })} /></label>
         <label className="field">{t("Masquer automatiquement après N signalements (0 = jamais)")}<input type="number" min="0" max="50" value={form.hideAfter} onChange={e => setForm({ ...form, hideAfter: e.target.value })} /></label>
         <div className="actions"><button className="btn btn-primary btn-sm" onClick={save} disabled={!!busy}>{busy === "save" ? "…" : t("Enregistrer")}</button></div>

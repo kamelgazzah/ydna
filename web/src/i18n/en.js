@@ -354,6 +354,8 @@ export default {
   "Les commentaires du site public s’affichent tout de suite, sans modération préalable : masquez, supprimez ou bloquez ici après coup. Un fil commun par page pour les 5 langues.": "Comments of the public site appear at once, without prior moderation: hide, delete or block here afterwards. One common thread per page for the 5 languages.",
   "Réactions": "Reactions",
   "Boutons de partage": "Share buttons",
+  "Groupe Facebook (facultatif)": "Facebook group (optional)",
+  "Ajoute « Partager dans le groupe » aux boutons de partage du site : le lien de la page est copié et le groupe s’ouvre, pour le coller dans une publication.": "Adds « Share in the Facebook group » to the share buttons of the site: the link of the page is copied and the group opens, to paste it into a post.",
   "Emojis proposés (séparés par des espaces)": "Emojis offered (separated by spaces)",
   "Masquer automatiquement après N signalements (0 = jamais)": "Hide automatically after N reports (0 = never)",
   "Rechercher (auteur, texte, page)…": "Search (author, text, page)…",

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.37**
+**Version actuelle : V0.8.38**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -101,6 +101,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.35 | E-mails — relais Google (Apps Script) | ✅ | Fait le 2026-12-14 : script dans le compte Google de l’admin, appelé en HTTPS avec un secret ; envoi avec son Gmail (~90/jour) ; script à copier, vérification, test ; à déployer par l’admin | V0.8.34 |
 | V0.8.36 | E-mails — guide pas à pas du relais Google | ✅ | Fait le 2026-12-14 : progression lue dans les réglages, 7 étapes détaillées, nouveau secret, problèmes fréquents ; en français, anglais et arabe | V0.8.35 |
 | V0.8.37 | Site public — Messages du site (boîte de réception) | ✅ | Fait le 2026-12-14 : 5 types de message avec e-mail du visiteur, réponse par e-mail dans sa langue, FAQ publiable, recherches sans résultat, réglages, effacement des adresses à 12 mois ; formulaire public avec l’assistant (étape suivante, dépôt dna) | V0.8.36 |
+| V0.8.38 | Correctif — vues après une mise en ligne | ✅ | Fait le 2026-12-14 : rechargement automatique (une fois) quand une vue de l’ancienne version manque, message clair sinon ; 404 pour les anciens fichiers ; page principale sans cache | V0.8.37 |
 | (suivant) | Site public — assistant de recherche et carte « Mon arbre » | ⬜ | Bouton en bas du site (dépôt dna) : recherche par mots-clés dans les articles (MiniSearch), FAQ, formulaire des 5 types de message vers « Messages du site », carte « Créer / consulter mon arbre » (connexion SmartDNA), libellés honnêtes (pas d’IA), pages Confidentialité en 5 langues | V0.8.37 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |

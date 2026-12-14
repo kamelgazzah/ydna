@@ -99,7 +99,10 @@ app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 // React app (built by Vite into /dist)
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 app.use(express.static(dist, { index: false, maxAge: "1h" }));
-app.get("/{*any}", (_req, res) => res.sendFile(path.join(dist, "index.html")));
+// V0.8.38: a file of an older version (page left open during a deployment) answers 404, never the HTML page: the
+// browser then reloads the new version (web/src/lib/staleReload.js) instead of failing on HTML read as JavaScript
+app.use("/assets", (_req, res) => res.status(404).type("text/plain").send("not found"));
+app.get("/{*any}", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(dist, "index.html")));
 
 // Errors: never leak internals
 app.use((err, req, res, _next) => {

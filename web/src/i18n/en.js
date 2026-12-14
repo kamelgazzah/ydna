@@ -2610,4 +2610,6 @@ export default {
   "Adresse du visiteur effacée : la réponse ne peut pas être envoyée par e-mail": "Visitor’s address erased: the answer cannot be sent by e-mail",
   "Question et réponse de la FAQ obligatoires": "FAQ question and answer are required",
   "Choisissez au moins un type de message": "Choose at least one message type",
+  "Une nouvelle version de SmartDNA est en ligne : rechargez la page pour afficher cette vue.": "A new version of SmartDNA is online: reload the page to show this view.",
+  "Recharger la page": "Reload the page",
 };

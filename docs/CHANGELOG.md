@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.38] — 2026-12-14
+
+### Corrigé
+- Page restée ouverte pendant une mise en ligne : une vue de l’arbre (Arbre, Éventail, carte…) demandait un fichier de l’ancienne version et affichait « Cette vue n’a pas pu s’afficher sur cet appareil (Failed to fetch dynamically imported module…) ». La page se recharge maintenant d’elle-même une fois ; si le fichier manque encore, un message « Une nouvelle version de SmartDNA est en ligne » propose « Recharger la page ». Le serveur répond 404 pour un fichier d’une ancienne version (et non plus la page HTML) et la page principale n’est plus gardée en cache.
+
 ## [0.8.37] — 2026-12-14
 
 ### Ajouté

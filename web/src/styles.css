@@ -1782,3 +1782,8 @@ select option, select optgroup { background-color: var(--ink-2); color: var(--te
 details.card > summary { cursor: pointer; }
 details.card[open] > summary { margin-bottom: .8rem; }
 .admin-mail-off { margin: 0 0 1rem; }
+/* V0.8.35 Google Apps Script relay */
+.gas-script { display: grid; gap: .5rem; }
+.gas-script textarea { font: .78rem/1.4 ui-monospace, Consolas, monospace; width: 100%; }
+.help h2 + ol { margin-top: .4rem; }
+.help ol + p + h2, .help p + h2 { margin-top: 1.4rem; }

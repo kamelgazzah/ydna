@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.35] — 2026-12-14
+
+### Ajouté
+- Administration → E-mail : **relais Google (Apps Script)**, le plus simple : un petit script placé dans le compte Google de l’administrateur envoie les e-mails avec son Gmail (MailApp) ; SmartDNA l’appelle en HTTPS avec un secret (autorisé par Render gratuit). Secret créé dans SmartDNA (chiffré en base), script prêt à copier avec le secret déjà rempli, adresse de l’application Web, « Vérifier le relais » (compte d’envoi, envois du jour, quota Google restant), test, plafond de 90 e-mails par jour dans le script ; mise en place guidée en 5 étapes.
+- Messages clairs quand le relais refuse le secret (script à recoller), quand l’adresse n’est pas celle d’une application Web ou quand le quota du jour est atteint.
+
+### Modifié
+- Le relais Google devient le premier choix proposé ; Brevo, Gmail (API) et SMTP restent disponibles comme transport principal ou de secours.
+
 ## [0.8.34] — 2026-12-14
 
 ### Ajouté

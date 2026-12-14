@@ -4,10 +4,12 @@ import { authClient } from "../../lib/auth-client.js";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 
+// V0.8.35 — Google Apps Script relay (the admin's Gmail, called over HTTPS), first and simplest.
 // V0.8.34 — Administration → E-mail: Brevo (recommended: API over HTTPS, allowed on Render's free plan), Gmail (OAuth,
 // advanced) and SMTP (for a later host), a primary transport and a fallback, a test, and the last sends.
 const ext = { target: "_blank", rel: "noopener noreferrer" };
-const NAMES = { brevo: "Brevo", gmail: "Gmail", smtp: "SMTP" };
+const NAMES = { gas: "Google (Apps Script)", brevo: "Brevo", gmail: "Gmail", smtp: "SMTP" };
+const ALL = ["gas", "brevo", "gmail", "smtp"];
 const BREVO = {
   signup: "https://onboarding.brevo.com/account/register",
   senders: "https://app.brevo.com/senders/list",
@@ -26,10 +28,12 @@ export default function EmailSettings() {
   const [m, setM] = useState(null);                       // the « mail » form
   const [gform, setG] = useState({ fromName: "", clientId: "", clientSecret: "" });
   const [check, setCheck] = useState(null);
+  const [script, setScript] = useState("");               // the Apps Script source, secret included (shown on demand)
+  const [ping, setPing] = useState(null);
 
   const load = c => {
     setCfg(c);
-    setM({ primary: c.mail.primary, fallback: c.mail.fallback, fromName: c.mail.fromName, fromEmail: c.mail.fromEmail, replyTo: c.mail.replyTo, brevoKey: "",
+    setM({ primary: c.mail.primary, fallback: c.mail.fallback, fromName: c.mail.fromName, fromEmail: c.mail.fromEmail, replyTo: c.mail.replyTo, brevoKey: "", gasUrl: c.mail.gas.url,
            smtp: { host: c.mail.smtp.host, port: String(c.mail.smtp.port || 587), secure: c.mail.smtp.secure, user: c.mail.smtp.user, pass: "" } });
     setG({ fromName: c.fromName, clientId: c.clientId, clientSecret: "" });
   };
@@ -50,8 +54,8 @@ export default function EmailSettings() {
   const set = k => e => setM(o => ({ ...o, [k]: e.target.value }));
   const setS = k => e => setM(o => ({ ...o, smtp: { ...o.smtp, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value } }));
   const saveMail = (ev, extra = {}) => { ev?.preventDefault(); run("mail", async () => {
-    // no primary transport yet and Brevo is filled in: Brevo becomes the primary one
-    const primary = m.primary || ((m.brevoKey || cfg.mail.hasBrevoKey) && m.fromEmail && !extra.clearBrevoKey ? "brevo" : "");
+    // no primary transport yet: the Google relay, or Brevo, becomes the primary one as soon as it is filled in
+    const primary = m.primary || (m.gasUrl && cfg.mail.gas.hasSecret ? "gas" : (m.brevoKey || cfg.mail.hasBrevoKey) && m.fromEmail && !extra.clearBrevoKey ? "brevo" : "");
     load(await api("/api/admin/email/settings", { method: "PUT", body: { ...m, primary, fallback: m.fallback === primary ? "" : m.fallback, smtp: { ...m.smtp, port: Number(m.smtp.port) }, ...extra } }));
     setMsg({ type: "ok", text: t("Réglages d’envoi enregistrés.") });
   }); };
@@ -68,6 +72,13 @@ export default function EmailSettings() {
     load(await api("/api/admin/email"));
   });
   const copy = s => navigator.clipboard?.writeText(s);
+  const newSecret = () => {
+    if (cfg.mail.gas.hasSecret && !confirm(t("Créer un nouveau secret ? Il faudra coller à nouveau le script dans Apps Script et le redéployer."))) return;
+    run("secret", async () => { load(await api("/api/admin/email/gas/secret", { method: "POST" })); const d = await api("/api/admin/email/gas/script"); setScript(d.script);
+      setMsg({ type: "ok", text: t("Secret créé : copiez le script ci-dessous dans Apps Script.") }); });
+  };
+  const showScript = () => run("script", async () => { if (script) setScript(""); else setScript((await api("/api/admin/email/gas/script")).script); });
+  const gasPing = () => run("ping", async () => { setPing(null); setPing(await api("/api/admin/email/gas/ping", { method: "POST" })); });
 
   if (!cfg || !m) return msg ? <p className="error">{msg.text}</p> : <p className="muted">{t("Chargement…")}</p>;
   const ready = cfg.mail.ready;
@@ -79,7 +90,7 @@ export default function EmailSettings() {
     <>
       {!cfg.ready && (
         <div className="warn" style={{ marginBottom: "1rem" }} role="status">
-          <strong>{t("Aucun e-mail ne part pour l’instant.")}</strong> {t("Configurez Brevo ci-dessous (environ 10 minutes, gratuit). En attendant, les liens d’invitation et de mot de passe s’affichent dans Utilisateurs : transmettez-les vous-même.")}
+          <strong>{t("Aucun e-mail ne part pour l’instant.")}</strong> {t("Configurez le relais Google ou Brevo ci-dessous (environ 10 minutes, gratuit). En attendant, les liens d’invitation et de mot de passe s’affichent dans Utilisateurs : transmettez-les vous-même.")}
         </div>
       )}
       <div className="grid2 smtp">
@@ -93,16 +104,40 @@ export default function EmailSettings() {
             <form className="form" onSubmit={saveMail}>
               <div className="row2">
                 <label>{t("Transport principal")}
-                  <select value={m.primary} onChange={set("primary")}><option value="">{t("Aucun")}</option>{["brevo", "gmail", "smtp"].map(opt)}</select></label>
+                  <select value={m.primary} onChange={set("primary")}><option value="">{t("Aucun")}</option>{ALL.map(opt)}</select></label>
                 <label>{t("Secours (si le principal échoue)")}
-                  <select value={m.fallback} onChange={set("fallback")}><option value="">{t("Aucun")}</option>{["brevo", "gmail", "smtp"].filter(x => x !== m.primary).map(opt)}</select></label>
+                  <select value={m.fallback} onChange={set("fallback")}><option value="">{t("Aucun")}</option>{ALL.filter(x => x !== m.primary).map(opt)}</select></label>
               </div>
               <div className="actions"><button className="btn btn-primary" disabled={!!busy}>{busy === "mail" ? "…" : t("Enregistrer")}</button></div>
             </form>
           </div>
 
+          <form className="card form gas-card" onSubmit={saveMail}>
+            <h2>Google (Apps Script) <span className="tag-reco">{t("le plus simple")}</span></h2>
+            <p className="muted small">{t("Un petit script dans votre compte Google envoie les e-mails avec votre Gmail ; SmartDNA l’appelle en HTTPS (autorisé par Render). Gratuit, environ 90 e-mails par jour.")}</p>
+            <div className="actions wrap">
+              <button type="button" className={cfg.mail.gas.hasSecret ? "btn btn-ghost" : "btn btn-primary"} disabled={!!busy} onClick={newSecret}>{cfg.mail.gas.hasSecret ? t("Nouveau secret") : t("1. Générer le secret")}</button>
+              {cfg.mail.gas.hasSecret && <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={showScript} aria-expanded={!!script}>{script ? t("Masquer le script") : t("Afficher le script à copier")}</button>}
+            </div>
+            {script && (
+              <div className="gas-script">
+                <p className="warn small">{t("Ce script contient le secret : ne le partagez pas et ne le publiez pas.")}</p>
+                <textarea className="search" readOnly rows={10} dir="ltr" value={script} onFocus={e => e.target.select()} aria-label={t("Script Apps Script")} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => { copy(script); setMsg({ type: "ok", text: t("Script copié.") }); }}>{t("Copier le script")}</button>
+              </div>
+            )}
+            <label>{t("Adresse de l’application Web (déploiement Apps Script)")}
+              <input dir="ltr" value={m.gasUrl} onChange={set("gasUrl")} placeholder="https://script.google.com/macros/s/…/exec" autoComplete="off" /></label>
+            <label>{t("Nom de l’expéditeur")}<input value={m.fromName} onChange={set("fromName")} maxLength={100} /></label>
+            <div className="actions wrap">
+              <button className="btn btn-primary" disabled={!!busy}>{busy === "mail" ? "…" : t("Enregistrer")}</button>
+              <button type="button" className="btn btn-ghost" disabled={!!busy || !ready.gas} onClick={gasPing}>{busy === "ping" ? "…" : t("Vérifier le relais")}</button>
+            </div>
+            {ping && <p className="success small" role="status">✓ {t("Le relais répond : envoi depuis {{email}} ; {{n}} e-mail(s) envoyé(s) aujourd’hui sur {{max}} ; quota Google restant : {{q}}.", { email: ping.email, n: ping.sentToday, max: ping.max, q: ping.googleQuota })}</p>}
+          </form>
+
           <form className="card form" onSubmit={saveMail}>
-            <h2>Brevo <span className="tag-reco">{t("recommandé")}</span></h2>
+            <h2>Brevo</h2>
             <p className="muted small">{t("Envoi par l’API Brevo en HTTPS : autorisé par Render (offre gratuite), 300 e-mails par jour gratuits.")}</p>
             <label>{t("Clé API Brevo")}
               <input type="password" dir="ltr" value={m.brevoKey} onChange={set("brevoKey")} autoComplete="new-password"
@@ -132,7 +167,7 @@ export default function EmailSettings() {
             <label>{t("Envoyer un e-mail de test à")}<input type="email" dir="ltr" value={testTo} onChange={e => setTestTo(e.target.value)} /></label>
             <label>{t("Par")}
               <select value={testVia} onChange={e => setTestVia(e.target.value)}>
-                <option value="">{t("Le transport principal (puis le secours)")}</option>{["brevo", "gmail", "smtp"].map(opt)}
+                <option value="">{t("Le transport principal (puis le secours)")}</option>{ALL.map(opt)}
               </select></label>
             <button type="button" className="btn btn-ghost" disabled={!!busy || !(testVia ? ready[testVia] : cfg.ready)} onClick={test}>{busy === "test" ? t("Envoi…") : t("Envoyer le test")}</button>
           </div>
@@ -194,6 +229,15 @@ export default function EmailSettings() {
         </div>
 
         <div className="card help">
+          <h2>{t("Mise en place du relais Google (une seule fois)")}</h2>
+          <ol>
+            <li>{t("Ici : « 1. Générer le secret », puis « Afficher le script à copier » et « Copier le script ».")}</li>
+            <li><a href="https://script.google.com/home/projects/create" {...ext}>{t("Nouveau projet Apps Script")}</a> {t("(connecté au compte Google qui enverra les e-mails) : remplacez tout le code par le script copié, puis Enregistrer (nom « SmartDNA e-mails »).")}</li>
+            <li>{t("Choisissez la fonction « autoriser » puis ▶ Exécuter : Google demande l’autorisation d’envoyer des e-mails en votre nom (« Application non vérifiée » → Paramètres avancés → Accéder).")}</li>
+            <li>{t("Déployer → Nouveau déploiement → type « Application Web » ; Exécuter en tant que : moi ; Qui a accès : tout le monde ; Déployer.")}</li>
+            <li>{t("Copiez l’adresse de l’application Web (elle finit par /exec), collez-la ici, Enregistrer, puis « Vérifier le relais » et envoyez un e-mail de test.")}</li>
+          </ol>
+          <p className="muted small">{t("Si vous créez un nouveau secret ou si le script change, collez-le à nouveau puis Déployer → Gérer les déploiements → modifier → Nouvelle version (l’adresse reste la même).")}</p>
           <h2>{t("Mise en place de Brevo (une seule fois)")}</h2>
           <ol>
             <li><a href={BREVO.signup} {...ext}>{t("Créez un compte Brevo gratuit")}</a> {t("(sans carte bancaire).")}</li>

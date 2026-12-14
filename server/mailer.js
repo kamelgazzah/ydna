@@ -2,9 +2,11 @@ import nodemailer from "nodemailer";
 import { pool } from "./db.js";
 import { getMailSettings } from "./settings.js";
 import { gmailSendRaw, GmailError } from "./gmail.js";
+import { gasCall, RelayError } from "./gasRelay.js";
 
 // Single entry point for every automatic e-mail of the platform (invitation, password reset, notifications…).
 // V0.8.34 — the transport is chosen in Administration → E-mail, with an optional fallback:
+//  - gas (V0.8.35): a Google Apps Script web app of the admin's Google account, called over HTTPS, sends with Gmail;
 //  - brevo: Brevo API over HTTPS (port 443: allowed on Render's free plan, which blocks SMTP);
 //  - gmail: Gmail API over HTTPS (OAuth, kept from V0.3);
 //  - smtp: any SMTP server, for a later host that allows it (Render's free plan blocks ports 25, 465 and 587).
@@ -14,10 +16,11 @@ const composer = nodemailer.createTransport({ streamTransport: true, buffer: tru
 export class MailError extends Error {
   constructor(code, message, detail = "") { super(message); this.code = code; this.detail = String(detail).slice(0, 300); }
 }
-export const TRANSPORT_NAMES = { brevo: "Brevo", gmail: "Gmail", smtp: "SMTP" };
+export const TRANSPORT_NAMES = { gas: "Google (Apps Script)", brevo: "Brevo", gmail: "Gmail", smtp: "SMTP" };
 
 /** Is this transport filled in enough to try it? */
 function ready(name, s) {
+  if (name === "gas") return Boolean(s.gas.url && s.gas.secret);
   if (name === "brevo") return Boolean(s.brevoKey && s.fromEmail);
   if (name === "gmail") return Boolean(s.gmail?.refreshToken);
   if (name === "smtp") return Boolean(s.smtp.host && s.fromEmail);
@@ -72,6 +75,19 @@ export async function brevoCheck(key, fromEmail) {
   return { account: { email: account.email || "", company: account.companyName || "" }, sender };
 }
 
+// ---- Google Apps Script relay (V0.8.35) ----
+async function sendGas(s, { to, subject, text, html }) {
+  const d = await gasCall(s.gas.url, { secret: s.gas.secret, to: (Array.isArray(to) ? to : [to]).join(","), subject, text, html,
+                                       fromName: s.fromName, replyTo: s.replyTo || undefined });
+  return { id: "", from: d.from || "" };
+}
+/** Administration: does the relay answer, with which Google account and how many e-mails are left today? (nothing is sent) */
+export async function gasPing() {
+  const s = await getMailSettings();
+  if (!s.gas.url || !s.gas.secret) throw new MailError("NOT_CONFIGURED", "Générez le secret et collez l’adresse du script d’abord.");
+  return gasCall(s.gas.url, { secret: s.gas.secret, action: "ping" });
+}
+
 // ---- Gmail (API over HTTPS) ----
 async function sendGmail(s, { to, subject, text, html }) {
   const { message } = await composer.sendMail({ from: { name: s.fromName, address: s.gmail.email }, to, subject, text, html,
@@ -95,7 +111,7 @@ async function sendSmtp(s, { to, subject, text, html }) {
   }
 }
 
-const SENDERS = { brevo: sendBrevo, gmail: sendGmail, smtp: sendSmtp };
+const SENDERS = { gas: sendGas, brevo: sendBrevo, gmail: sendGmail, smtp: sendSmtp };
 const domainOf = to => (Array.isArray(to) ? to : [to]).map(x => String(x).split("@")[1] || "").join(",").slice(0, 200);
 async function log(transport, ok, err, to, fallback) {
   try {
@@ -135,6 +151,6 @@ export async function mailLog(limit = 20) {
 
 /** Human-readable error without any secret. */
 export function describeMailError(e) {
-  if (e instanceof GmailError || e instanceof MailError) return { code: e.code, message: e.message, detail: e.detail };
+  if (e instanceof GmailError || e instanceof MailError || e instanceof RelayError) return { code: e.code, message: e.message, detail: e.detail };
   return { code: "ERROR", message: "Échec de l’envoi.", detail: String(e?.message || "").slice(0, 300) };
 }

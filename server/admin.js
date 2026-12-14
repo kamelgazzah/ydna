@@ -3,9 +3,10 @@ import { readFile } from "node:fs/promises";
 import { marked } from "marked";
 import { rateLimit } from "express-rate-limit";
 import { requireAdmin } from "./roles.js";
-import { getGmailPublic, saveGmailClient, clearGmailAuthorization, getMailPublic, saveMailSettings, getMailSettings } from "./settings.js";
+import { getGmailPublic, saveGmailClient, clearGmailAuthorization, getMailPublic, saveMailSettings, getMailSettings, newGasSecret } from "./settings.js";
+import { gasScript, GAS_DAILY_MAX } from "./gasRelay.js";
 import { consentUrl, handleCallback, redirectUri } from "./gmail.js";
-import { sendMail, describeMailError, brevoCheck, mailLog, mailConfigured, TRANSPORT_NAMES } from "./mailer.js";
+import { sendMail, describeMailError, brevoCheck, gasPing, mailLog, mailConfigured, TRANSPORT_NAMES } from "./mailer.js";
 import { testEmail } from "./emails.js";
 import { config } from "./config.js";
 import { VERSION } from "./version.js";
@@ -55,6 +56,19 @@ admin.put("/admin/email/settings", async (req, res) => {
   const r = await saveMailSettings(req.body || {}, req.user.email);
   if (r.errors) return res.status(400).json({ error: r.errors.join(" ; "), errors: r.errors });
   res.json(await emailState());
+});
+
+// V0.8.35 Google Apps Script relay: a new secret, the script to paste (secret included), and a ping (nothing is sent)
+admin.post("/admin/email/gas/secret", async (req, res) => { await newGasSecret(req.user.email); res.json(await emailState()); });
+admin.get("/admin/email/gas/script", async (_req, res) => {
+  const s = await getMailSettings();
+  if (!s.gas.secret) return res.status(400).json({ error: "Générez d’abord le secret" });
+  res.set("Cache-Control", "no-store").json({ script: gasScript(s.gas.secret), dailyMax: GAS_DAILY_MAX });
+});
+const pingLimit = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: req => req.user.id });
+admin.post("/admin/email/gas/ping", pingLimit, async (_req, res) => {
+  try { res.json({ ok: true, ...(await gasPing()) }); }
+  catch (e) { res.status(502).json({ ok: false, error: describeMailError(e).message, ...describeMailError(e) }); }
 });
 
 // is the Brevo key accepted, and is the sender confirmed? (the key typed, or the stored one; nothing is sent)

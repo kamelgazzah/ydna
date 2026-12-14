@@ -132,9 +132,14 @@ export async function clearGmailAuthorization(by) {
 
 // ---- V0.8.34 — choice of the e-mail transport ----
 // Stored under key "mail": { primary, fallback, fromName, fromEmail, replyTo, brevoKeyEnc, smtp: { host, port, secure, user, passEnc } }
-// primary / fallback: "brevo" | "gmail" | "smtp" | "" (none). Gmail keeps its own key "gmail" (OAuth, see above).
+// primary / fallback: "gas" | "brevo" | "gmail" | "smtp" | "" (none). Gmail keeps its own key "gmail" (OAuth, see above).
+// V0.8.35 "gas": a Google Apps Script web app of the admin's Google account sends through Gmail (MailApp); SmartDNA
+// calls it over HTTPS with a secret generated here: { gasUrl, gasSecretEnc }.
 // No "mail" row yet: Gmail is the primary transport when it is connected (behaviour of the earlier versions).
-export const TRANSPORTS = ["brevo", "gmail", "smtp"];
+export const TRANSPORTS = ["gas", "brevo", "gmail", "smtp"];
+// the address of a deployed Apps Script web app; any http(s) address only for local tests (MAIL_RELAY_ALLOW_ANY=1, never on Render)
+const GAS_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,200}\/exec$/;
+const gasUrlOk = u => GAS_URL.test(u) || (process.env.MAIL_RELAY_ALLOW_ANY === "1" && !process.env.RENDER && /^https?:\/\/[\w.:-]+\/[\w\/.-]*$/.test(u));
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 /** Internal use only (mailer.js): decrypted secrets. */
@@ -146,6 +151,7 @@ export async function getMailSettings() {
     primary: s.primary || "", fallback: s.fallback || "",
     fromName: s.fromName || gmail?.fromName || "SmartDNA", fromEmail: s.fromEmail || "", replyTo: s.replyTo || "",
     brevoKey: s.brevoKeyEnc ? decrypt(s.brevoKeyEnc) : "",
+    gas: { url: s.gasUrl || "", secret: s.gasSecretEnc ? decrypt(s.gasSecretEnc) : "" },
     smtp: { host: s.smtp?.host || "", port: Number(s.smtp?.port) || 587, secure: Boolean(s.smtp?.secure), user: s.smtp?.user || "",
             pass: s.smtp?.passEnc ? decrypt(s.smtp.passEnc) : "" },
     gmail,
@@ -159,8 +165,9 @@ export async function getMailPublic() {
   return {
     primary: s.primary, fallback: s.fallback, fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo,
     hasBrevoKey: Boolean(s.brevoKey), brevoKeyEnd: s.brevoKey ? s.brevoKey.slice(-4) : "",
+    gas: { url: s.gas.url, hasSecret: Boolean(s.gas.secret) },
     smtp: { host: s.smtp.host, port: s.smtp.port, secure: s.smtp.secure, user: s.smtp.user, hasPass: Boolean(s.smtp.pass) },
-    ready: { brevo: Boolean(s.brevoKey && s.fromEmail), gmail: Boolean(s.gmail?.refreshToken), smtp: Boolean(s.smtp.host && s.fromEmail) },
+    ready: { gas: Boolean(s.gas.url && s.gas.secret), brevo: Boolean(s.brevoKey && s.fromEmail), gmail: Boolean(s.gmail?.refreshToken), smtp: Boolean(s.smtp.host && s.fromEmail) },
     updatedAt: row?.updated_at || null, updatedBy: row?.updated_by || null,
   };
 }
@@ -188,8 +195,18 @@ export async function saveMailSettings(input, by) {
   const smtp = { host, port, secure: si.secure === undefined ? Boolean(sc.secure) : Boolean(si.secure),
                  user: si.user === undefined ? sc.user || "" : String(si.user || "").trim().slice(0, 200),
                  passEnc: si.clearPass ? undefined : pass ? encrypt(pass) : sc.passEnc };
+  const gasUrl = input.gasUrl === undefined ? cur.gasUrl || "" : String(input.gasUrl || "").trim().slice(0, 300);
+  if (gasUrl && !gasUrlOk(gasUrl)) errors.push("Adresse du script invalide : elle ressemble à https://script.google.com/macros/s/…/exec");
   if (primary && primary === fallback) errors.push("Le secours doit être un autre transport que le principal");
   if (errors.length) return { errors };
-  await setSetting("mail", { primary, fallback, fromName, fromEmail, replyTo, brevoKeyEnc, smtp }, by);
+  await setSetting("mail", { ...cur, primary, fallback, fromName, fromEmail, replyTo, brevoKeyEnc, smtp, gasUrl }, by);
   return { ok: true };
+}
+
+/** V0.8.35 — a new secret for the Apps Script relay (the script shown to the admin must then be pasted again) */
+export async function newGasSecret(by) {
+  const cur = (await getSetting("mail"))?.value || {};
+  const secret = crypto.randomBytes(32).toString("base64url");
+  await setSetting("mail", { ...cur, gasSecretEnc: encrypt(secret) }, by);
+  return secret;
 }

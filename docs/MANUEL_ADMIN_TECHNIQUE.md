@@ -15,8 +15,8 @@ Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ─�
              (React + API Node/Express, Better Auth)                (Francfort)
                  │
                  └─► E-mails automatiques (invitations, mots de passe, inscriptions, alertes) :
-                     API Brevo en HTTPS (V0.8.34, recommandé) ou API Gmail, SMTP pour un autre
-                     hébergeur ; réglés dans Administration → E-mail. Render gratuit bloque le SMTP sortant.
+                     relais Google Apps Script en HTTPS (V0.8.35, le plus simple), API Brevo
+                     en HTTPS (V0.8.34), API Gmail, SMTP pour un autre hébergeur ; réglés dans Administration → E-mail. Render gratuit bloque le SMTP sortant.
 ```
 
 | Composant | Rôle | Console | Compte |
@@ -27,6 +27,7 @@ Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ─�
 | Neon `ydna` | Base de données | https://console.neon.tech/app/projects/cold-recipe-48144237/ | connexion via GitHub / Google |
 | Google Apps Script + Sheets | Suivi des visites (transition) | https://script.google.com | Google personnel |
 | Google Analytics | Audience du site statique (`G-M5R0HK2H98`) | https://analytics.google.com | Google personnel |
+| Google Apps Script | Relais d’envoi des e-mails (V0.8.35) : script « SmartDNA e-mails » dans le compte Google de l’admin, déployé en Application Web (exécuter en tant que : moi ; accès : tout le monde) ; SmartDNA l’appelle avec un secret créé dans Administration → E-mail ; MailApp, environ 90 e-mails par jour (plafond du script, quota Google ~100). Après un nouveau secret : recoller le script et déployer une nouvelle version (l’adresse /exec ne change pas) | https://script.google.com | compte Google de l’admin |
 | Brevo | Envoi des e-mails par API HTTPS (V0.8.34) : clé API et expéditeur confirmé, réglés dans Administration → E-mail ; IP de Render à autoriser (Sécurité → IP autorisées) | https://app.brevo.com | compte Brevo (gratuit) |
 | Google Cloud (OAuth) | API Gmail (envoi des e-mails, optionnel) ; connexion Google (non activée) | https://console.cloud.google.com | Google personnel |
 | Compte Gmail d'envoi | Expéditeur des e-mails de la plateforme (adresse dédiée, configurée dans Administration) | https://mail.google.com | compte Gmail dédié |

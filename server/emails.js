@@ -50,13 +50,13 @@ export function resetEmail({ name, url }) {
   };
 }
 
-export function testEmail({ by, version, appUrl }) {
+export function testEmail({ by, version, appUrl, via = "l’API Gmail" }) {
   return {
-    subject: `YDNA — test d’envoi (V${version})`,
-    text: `Ce message confirme que l'envoi d'e-mails de YDNA par l'API Gmail fonctionne.\nEnvoyé le ${new Date().toISOString()} par ${by}.`,
+    subject: `SmartDNA — test d’envoi (V${version})`,
+    text: `Ce message confirme que l'envoi d'e-mails de SmartDNA par ${via} fonctionne.\nEnvoyé le ${new Date().toISOString()} par ${by}.`,
     html: layout({
       title: "Test d’envoi réussi",
-      intro: `L’envoi d’e-mails de YDNA par l’API Gmail fonctionne.<br>Version V${esc(version)} — demandé par ${esc(by)}.`,
+      intro: `L’envoi d’e-mails de SmartDNA par ${esc(via)} fonctionne.<br>Version V${esc(version)} — demandé par ${esc(by)}.`,
       button: "Ouvrir YDNA", url: appUrl,
       outro: `Envoyé le ${esc(new Date().toLocaleString("fr-FR", { timeZone: "Africa/Tunis" }))}.`,
     }),

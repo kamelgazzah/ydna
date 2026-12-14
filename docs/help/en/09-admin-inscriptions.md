@@ -22,4 +22,6 @@ A request never creates a person in the tree: if the person is not there yet, cr
 Below the request, the **Y-SNP trees** block lists each tree with **No access** (default), **Reader** or **Contributor**. The choice is saved with the approval, for a guest as for a linked member. For a request already approved, the **Save** button applies a change.
 
 ## Accounts
-Administration → **Users**: create an account (invitation link to copy, e-mail sending being on hold), disable, enable, delete, see the status.
+Administration → **Users**: create an account (the invitation link goes by e-mail, or stays to copy when sending is not set up), disable, enable, delete, see the status.
+
+**Sending e-mails** (Administration → **E-mail**): invitations, forgotten passwords, sign-up decisions and question alerts go through **Brevo** (recommended: free, 300 e-mails a day, allowed by Render), **Gmail** (advanced) or **SMTP** (for another host: Render's free plan blocks SMTP ports). Setting up Brevo: create the account, confirm the sender address, create an API key, allow Render's IPs, paste the key, then **Check the key and the sender** and **Send the test**. A **fallback** takes over when the primary transport fails; **Last sends** shows what was sent or not (no content, no address). As long as no sending is set up, a banner says so at the top of Administration.

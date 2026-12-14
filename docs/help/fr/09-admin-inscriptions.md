@@ -22,4 +22,6 @@ Une demande ne crée jamais de personne dans l’arbre : si la personne n’y es
 Sous la demande, le bloc **Arbres Y-SNP** liste chaque arbre avec **Aucun accès** (par défaut), **Lecteur** ou **Contributeur**. Le choix est enregistré avec l’approbation, pour un invité comme pour un membre rattaché. Pour une demande déjà approuvée, le bouton **Enregistrer** applique un changement.
 
 ## Comptes
-Administration → **Utilisateurs** : créer un compte (lien d’invitation à copier, l’envoi d’e-mails étant en pause), désactiver, réactiver, supprimer, voir le statut.
+Administration → **Utilisateurs** : créer un compte (le lien d’invitation part par e-mail, ou reste à copier si l’envoi n’est pas configuré), désactiver, réactiver, supprimer, voir le statut.
+
+**Envoi des e-mails** (Administration → **E-mail**) : invitations, mots de passe oubliés, décisions d’inscription et alertes de questions partent par **Brevo** (recommandé : gratuit, 300 e-mails par jour, autorisé par Render), **Gmail** (avancé) ou **SMTP** (pour un autre hébergeur : Render gratuit bloque les ports SMTP). Mise en place de Brevo : créer le compte, confirmer l’adresse d’expédition, créer une clé API, autoriser les IP de Render, coller la clé, puis **Vérifier la clé et l’expéditeur** et **Envoyer le test**. Un **secours** prend le relais si le transport principal échoue ; **Derniers envois** montre ce qui est parti ou non (sans contenu ni adresse). Tant qu’aucun envoi n’est configuré, un bandeau le rappelle en haut de l’Administration.

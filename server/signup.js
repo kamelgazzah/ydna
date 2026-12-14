@@ -3,8 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { auth, pendingSignups } from "./auth.js";
 import { pool } from "./db.js";
 import { config } from "./config.js";
-import { getGmailConfig } from "./settings.js";
-import { sendMail, describeMailError } from "./mailer.js";
+import { sendMail, describeMailError, mailConfigured } from "./mailer.js";
 import { signupAdminEmail, signupDecisionEmail } from "./emails.js";
 import { clientIp } from "./client-ip.js";
 import { setPhyloRoles } from "./phylo/routes.js";
@@ -83,9 +82,7 @@ export function lineageText(r) {
   return chain.map(x => x.nameAr || x.nameLat).join(" بن ");
 }
 
-async function mailReady() {
-  try { return Boolean((await getGmailConfig())?.refreshToken); } catch { return false; }
-}
+const mailReady = mailConfigured;   // V0.8.34: Brevo, Gmail or SMTP
 
 /** E-mails are sent only when sending is configured (Administration → E-mail); never blocks the request. */
 async function trySend(mail) {

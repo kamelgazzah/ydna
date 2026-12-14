@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.34] — 2026-12-14
+
+### Ajouté
+- Administration → E-mail : envoi par **Brevo** (API en HTTPS, autorisée par Render gratuit, 300 e-mails par jour gratuits), **Gmail** (avancé) ou **SMTP** (pour un autre hébergeur) ; transport principal et **secours** ; « Vérifier la clé et l’expéditeur » (clé acceptée, expéditeur confirmé, IP bloquée par Brevo expliquée) ; test par transport ; journal des derniers envois (sans contenu ni adresse, vidé au bout de 90 jours) ; mise en place guidée de Brevo.
+- Bandeau en haut de l’Administration tant qu’aucun e-mail ne peut partir ; onglet « E-mail (en pause) » renommé « E-mail ».
+
+### Modifié
+- Toutes les e-mails de la plateforme (invitations, mots de passe, inscriptions, alertes de questions) passent par le transport choisi ; Gmail reste utilisable.
+
 ## [0.8.33] — 2026-12-14
 
 ### Ajouté

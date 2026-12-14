@@ -22,7 +22,7 @@ const TABS = [
   { id: "proposals", label: "Propositions" },
   { id: "shares", label: "Partages" },
   { id: "system", label: "Base de données et application" },
-  { id: "email", label: "E-mail (en pause)" },
+  { id: "email", label: "E-mail" },
   { id: "roadmap", label: "Roadmap" },
   { id: "changelog", label: "Changelog" },
   { id: "manuel", label: "Manuel technique" },
@@ -37,6 +37,8 @@ export default function Admin() {
   useEffect(() => { const h = loc.hash.slice(1); if (TABS.some(x => x.id === h)) setTab(h); }, [loc.hash, loc.key]);
   const [pending, setPending] = useState(0);      // sign-up requests waiting (badge on the tab)
   useEffect(() => { api("/api/admin/signups?status=pending").then(d => setPending(d.counts.pending)).catch(() => {}); }, []);
+  const [mailOff, setMailOff] = useState(false);   // V0.8.34: no e-mail can be sent (banner)
+  useEffect(() => { api("/api/admin/email/ready").then(d => setMailOff(!d.ready)).catch(() => {}); }, [tab]);
   const [proposals, setProposals] = useState(0);  // V0.6.17: proposals to handle (badge on the tab)
   useEffect(() => { api("/api/admin/proposals?status=open").then(d => setProposals((d.counts.pending || 0) + (d.counts.info || 0))).catch(() => {}); }, []);
 
@@ -50,6 +52,10 @@ export default function Admin() {
         <span className="version-pill" dir="ltr">YDNA {APP_VERSION}</span>
       </div>
 
+      {mailOff && tab !== "email" && (
+        <p className="warn admin-mail-off" role="status">✉ {t("Aucun e-mail ne part (invitations, mots de passe, alertes) : configurez l’envoi.")}{" "}
+          <button type="button" className="link-btn" onClick={() => choose("email")}>{t("Configurer l’envoi d’e-mails")}</button></p>
+      )}
       <div className="tabs" role="tablist">
         {TABS.map(x => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab active" : "tab"}

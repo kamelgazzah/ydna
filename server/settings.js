@@ -33,6 +33,22 @@ export async function migrateSettings() {
   `);
   // V0.3: SMTP replaced by the Gmail API (Render blocks outbound SMTP)
   await pool.query("DELETE FROM app_settings WHERE key = 'smtp'");
+  // V0.8.34 — what happened to each e-mail: transport, success or error code. Neither the content nor the address
+  // (only its domain) is kept; rows older than 90 days are removed.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mail_log (
+      id         SERIAL PRIMARY KEY,
+      at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+      transport  TEXT NOT NULL,
+      ok         BOOLEAN NOT NULL,
+      code       TEXT,
+      detail     TEXT,
+      to_domain  TEXT,
+      fallback   BOOLEAN NOT NULL DEFAULT false
+    );
+    CREATE INDEX IF NOT EXISTS mail_log_at ON mail_log (at DESC);
+    DELETE FROM mail_log WHERE at < now() - interval '90 days';
+  `);
 }
 
 async function getSetting(key) {
@@ -113,3 +129,67 @@ export async function clearGmailAuthorization(by) {
   await setSetting("gmail", rest, by);
 }
 
+
+// ---- V0.8.34 — choice of the e-mail transport ----
+// Stored under key "mail": { primary, fallback, fromName, fromEmail, replyTo, brevoKeyEnc, smtp: { host, port, secure, user, passEnc } }
+// primary / fallback: "brevo" | "gmail" | "smtp" | "" (none). Gmail keeps its own key "gmail" (OAuth, see above).
+// No "mail" row yet: Gmail is the primary transport when it is connected (behaviour of the earlier versions).
+export const TRANSPORTS = ["brevo", "gmail", "smtp"];
+const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
+/** Internal use only (mailer.js): decrypted secrets. */
+export async function getMailSettings() {
+  const v = (await getSetting("mail"))?.value || null;
+  const gmail = await getGmailConfig().catch(() => null);
+  const s = v || { primary: gmail?.refreshToken ? "gmail" : "", fallback: "" };
+  return {
+    primary: s.primary || "", fallback: s.fallback || "",
+    fromName: s.fromName || gmail?.fromName || "SmartDNA", fromEmail: s.fromEmail || "", replyTo: s.replyTo || "",
+    brevoKey: s.brevoKeyEnc ? decrypt(s.brevoKeyEnc) : "",
+    smtp: { host: s.smtp?.host || "", port: Number(s.smtp?.port) || 587, secure: Boolean(s.smtp?.secure), user: s.smtp?.user || "",
+            pass: s.smtp?.passEnc ? decrypt(s.smtp.passEnc) : "" },
+    gmail,
+  };
+}
+
+/** Safe for the browser. */
+export async function getMailPublic() {
+  const row = await getSetting("mail");
+  const s = await getMailSettings();
+  return {
+    primary: s.primary, fallback: s.fallback, fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo,
+    hasBrevoKey: Boolean(s.brevoKey), brevoKeyEnd: s.brevoKey ? s.brevoKey.slice(-4) : "",
+    smtp: { host: s.smtp.host, port: s.smtp.port, secure: s.smtp.secure, user: s.smtp.user, hasPass: Boolean(s.smtp.pass) },
+    ready: { brevo: Boolean(s.brevoKey && s.fromEmail), gmail: Boolean(s.gmail?.refreshToken), smtp: Boolean(s.smtp.host && s.fromEmail) },
+    updatedAt: row?.updated_at || null, updatedBy: row?.updated_by || null,
+  };
+}
+
+export async function saveMailSettings(input, by) {
+  const errors = [];
+  const cur = (await getSetting("mail"))?.value || {};
+  const pick = (k, max = 200) => (input[k] === undefined ? cur[k] || "" : String(input[k] || "").trim().slice(0, max));
+  const primary = pick("primary"), fallback = pick("fallback");
+  if (primary && !TRANSPORTS.includes(primary)) errors.push("Transport principal inconnu");
+  if (fallback && !TRANSPORTS.includes(fallback)) errors.push("Transport de secours inconnu");
+  const fromName = pick("fromName", 100) || "SmartDNA", fromEmail = pick("fromEmail").toLowerCase(), replyTo = pick("replyTo").toLowerCase();
+  if (fromEmail && !EMAIL.test(fromEmail)) errors.push("Adresse d’expéditeur invalide");
+  if (replyTo && !EMAIL.test(replyTo)) errors.push("Adresse de réponse invalide");
+  // a secret typed replaces the stored one; empty keeps it; clearBrevoKey / clearSmtpPass remove it
+  const key = String(input.brevoKey || "").trim();
+  if (key && !/^[\w-]{20,200}$/.test(key)) errors.push("Clé API Brevo invalide (elle commence en général par xkeysib-)");
+  const brevoKeyEnc = input.clearBrevoKey ? undefined : key ? encrypt(key) : cur.brevoKeyEnc;
+  const si = input.smtp || {}, sc = cur.smtp || {};
+  const host = si.host === undefined ? sc.host || "" : String(si.host || "").trim().slice(0, 200);
+  if (host && !/^[\w.-]+$/.test(host)) errors.push("Serveur SMTP invalide");
+  const port = si.port === undefined ? Number(sc.port) || 587 : Number(si.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push("Port SMTP invalide");
+  const pass = String(si.pass || "");
+  const smtp = { host, port, secure: si.secure === undefined ? Boolean(sc.secure) : Boolean(si.secure),
+                 user: si.user === undefined ? sc.user || "" : String(si.user || "").trim().slice(0, 200),
+                 passEnc: si.clearPass ? undefined : pass ? encrypt(pass) : sc.passEnc };
+  if (primary && primary === fallback) errors.push("Le secours doit être un autre transport que le principal");
+  if (errors.length) return { errors };
+  await setSetting("mail", { primary, fallback, fromName, fromEmail, replyTo, brevoKeyEnc, smtp }, by);
+  return { ok: true };
+}

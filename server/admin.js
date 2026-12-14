@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import { marked } from "marked";
 import { rateLimit } from "express-rate-limit";
 import { requireAdmin } from "./roles.js";
-import { getGmailPublic, saveGmailClient, clearGmailAuthorization } from "./settings.js";
+import { getGmailPublic, saveGmailClient, clearGmailAuthorization, getMailPublic, saveMailSettings, getMailSettings } from "./settings.js";
 import { consentUrl, handleCallback, redirectUri } from "./gmail.js";
-import { sendMail, describeMailError } from "./mailer.js";
+import { sendMail, describeMailError, brevoCheck, mailLog, mailConfigured, TRANSPORT_NAMES } from "./mailer.js";
 import { testEmail } from "./emails.js";
 import { config } from "./config.js";
 import { VERSION } from "./version.js";
@@ -38,13 +38,34 @@ function fixLinks(html) {
   });
 }
 
-// ---- E-mail sending (Gmail API over HTTPS) ----
-admin.get("/admin/email", async (_req, res) => res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() }));
+// ---- E-mail sending: Gmail API over HTTPS (V0.3); V0.8.34 transport chosen (Brevo, Gmail, SMTP) with a fallback ----
+const emailState = async () => ({ ...(await getGmailPublic()), redirectUri: redirectUri(), mail: await getMailPublic(),
+                                  log: await mailLog(15), ready: await mailConfigured(), onRender: Boolean(process.env.RENDER) });
+admin.get("/admin/email", async (_req, res) => res.json(await emailState()));
+// a small flag for the banner of the Administration page
+admin.get("/admin/email/ready", async (_req, res) => res.json({ ready: await mailConfigured() }));
 
 admin.put("/admin/email", async (req, res) => {
   const r = await saveGmailClient(req.body || {}, req.user.email);
   if (r.errors) return res.status(400).json({ errors: r.errors });
-  res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() });
+  res.json(await emailState());
+});
+
+admin.put("/admin/email/settings", async (req, res) => {
+  const r = await saveMailSettings(req.body || {}, req.user.email);
+  if (r.errors) return res.status(400).json({ error: r.errors.join(" ; "), errors: r.errors });
+  res.json(await emailState());
+});
+
+// is the Brevo key accepted, and is the sender confirmed? (the key typed, or the stored one; nothing is sent)
+const checkLimit = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: req => req.user.id });
+admin.post("/admin/email/brevo/check", checkLimit, async (req, res) => {
+  const s = await getMailSettings();
+  const key = String(req.body?.brevoKey || "").trim() || s.brevoKey;
+  const from = String(req.body?.fromEmail || "").trim() || s.fromEmail;
+  if (!key) return res.status(400).json({ error: "Collez d’abord la clé API Brevo" });
+  try { res.json({ ok: true, ...(await brevoCheck(key, from)) }); }
+  catch (e) { res.status(502).json({ ok: false, error: describeMailError(e).message, ...describeMailError(e) }); }
 });
 
 // Step 1: the admin's browser goes to Google's consent page
@@ -68,7 +89,7 @@ admin.get("/admin/email/callback", async (req, res) => {
 
 admin.post("/admin/email/disconnect", async (req, res) => {
   await clearGmailAuthorization(req.user.email);
-  res.json({ ...(await getGmailPublic()), redirectUri: redirectUri() });
+  res.json(await emailState());
 });
 
 const testLimit = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
@@ -77,10 +98,11 @@ const testLimit = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: "draf
 admin.post("/admin/email/test", testLimit, async (req, res) => {
   const to = String(req.body?.to || req.user.email).trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: "Adresse de test invalide" });
+  const only = TRANSPORT_NAMES[req.body?.transport] ? req.body.transport : undefined;   // a transport chosen, or the normal order
   try {
-    const r = await sendMail({ to, ...testEmail({ by: req.user.email, version: VERSION, appUrl: config.baseUrl }) });
-    res.json({ ok: true, to, from: r.from });
+    const r = await sendMail({ to, ...testEmail({ by: req.user.email, version: VERSION, appUrl: config.baseUrl, via: only ? TRANSPORT_NAMES[only] : "le transport principal" }) }, { only });
+    res.json({ ok: true, to, from: r.from, transport: r.transport, fallback: r.fallback });
   } catch (e) {
-    res.status(502).json({ ok: false, ...describeMailError(e) });
+    res.status(502).json({ ok: false, error: describeMailError(e).message, ...describeMailError(e) });
   }
 });

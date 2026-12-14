@@ -14,8 +14,9 @@ Visiteurs ──► GitHub Pages ─ site statique « dna »  (kamelgazzah.githu
 Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ──► Neon ─ PostgreSQL « ydna »
              (React + API Node/Express, Better Auth)                (Francfort)
                  │
-                 └─► API Gmail en HTTPS (e-mails automatiques : invitations, mots de passe ;
-                     réglée dans Administration → E-mail). Render bloque le SMTP sortant.
+                 └─► E-mails automatiques (invitations, mots de passe, inscriptions, alertes) :
+                     API Brevo en HTTPS (V0.8.34, recommandé) ou API Gmail, SMTP pour un autre
+                     hébergeur ; réglés dans Administration → E-mail. Render gratuit bloque le SMTP sortant.
 ```
 
 | Composant | Rôle | Console | Compte |
@@ -26,7 +27,8 @@ Membres ───► Render ─ service web « ydna » (ydna.onrender.com) ─�
 | Neon `ydna` | Base de données | https://console.neon.tech/app/projects/cold-recipe-48144237/ | connexion via GitHub / Google |
 | Google Apps Script + Sheets | Suivi des visites (transition) | https://script.google.com | Google personnel |
 | Google Analytics | Audience du site statique (`G-M5R0HK2H98`) | https://analytics.google.com | Google personnel |
-| Google Cloud (OAuth) | API Gmail (envoi des e-mails) ; connexion Google (non activée) | https://console.cloud.google.com | Google personnel |
+| Brevo | Envoi des e-mails par API HTTPS (V0.8.34) : clé API et expéditeur confirmé, réglés dans Administration → E-mail ; IP de Render à autoriser (Sécurité → IP autorisées) | https://app.brevo.com | compte Brevo (gratuit) |
+| Google Cloud (OAuth) | API Gmail (envoi des e-mails, optionnel) ; connexion Google (non activée) | https://console.cloud.google.com | Google personnel |
 | Compte Gmail d'envoi | Expéditeur des e-mails de la plateforme (adresse dédiée, configurée dans Administration) | https://mail.google.com | compte Gmail dédié |
 
 Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md`](claude/INFRA.md).

@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.39] — 2026-12-14
+
+### Ajouté
+- **Ville / village et tribu de chaque arbre généalogique** (Administration → Arbres, colonnes et formulaire ✎) : un même nom de famille peut appartenir à des familles sans parenté de deux villes, ou de deux tribus (ksar, ‘arch…) de la même ville. Le lieu et la tribu sont choisis dans la Bibliothèque (une entrée manquante s’ajoute sur place) ; un autre arbre de même nom, même lieu et même tribu est signalé avant l’enregistrement. Ils s’affichent sous le titre de l’arbre (lien vers leur fiche), dans la liste des arbres et dans le choix de l’arbre à l’inscription. Arbres existants laissés vides : à remplir par l’administrateur.
+- **Haplogroupes Y-ADN d’une tribu** (Bibliothèque → Tribus) : une ou plusieurs branches des arbres Y-SNP, ajoutées ou retirées par l’administrateur, avec un lien qui ouvre l’arbre Y-SNP sur la branche ; la fiche de la branche liste ses tribus. Les fiches d’une tribu et d’un lieu listent aussi leurs arbres généalogiques.
+- **Récits** : lien vers un ou plusieurs **pays** (drapeau, nom dans la langue du lecteur, filtre « Pays » de la liste des récits) et recherche d’un **haplogroupe** dans l’éditeur, en plus des tribus, lieux et personnes ; l’administrateur peut aussi ajouter une tribu manquante depuis l’éditeur.
+
 ## [0.8.38] — 2026-12-14
 
 ### Corrigé

@@ -68,7 +68,7 @@ export default function EntryForm({ entity, value, onCancel, onSaved, onOpen, pi
   // in a picker the form sits inside another form: a <div>, and Enter in a field saves this entry, never the outer form
   const Wrap = pick ? "div" : "form";
   const wrapProps = pick
-    ? { role: "group", "aria-label": t("Ajouter un lieu"), onKeyDown: e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save(); } } }
+    ? { role: "group", "aria-label": place ? t("Ajouter un lieu") : t("Ajouter une tribu"), onKeyDown: e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save(); } } }
     : { onSubmit: save };
   return (
     <Wrap className={pick ? "card lib-form lib-form-pick" : "card lib-form"} {...wrapProps}>

@@ -3,7 +3,7 @@ import { pool } from "../db.js";
 import { requireUser, requireAdmin } from "../roles.js";
 import { cleanArabic, transliterate } from "./translit.js";
 import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js";
-import { queryTokens, matchChain } from "./namesearch.js";
+import { queryTokens, matchChain, searchKey } from "./namesearch.js";
 import { journal, treeSpec } from "../changelog.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -16,11 +16,16 @@ tree.use("/tree", requireUser);
 
 const isAdmin = u => u.role === "admin";
 
+// V0.8.39 the town or village and the tribe of a tree (Library entries), read with the tree
+export const FAMILY_PLACE = `f.place_id AS "placeId", pl.name_lat AS "placeLat", pl.name_ar AS "placeAr", pl.country AS "placeCountry",
+           f.tribe_id AS "tribeId", tr.name_lat AS "tribeLat", tr.name_ar AS "tribeAr"`;
+export const FAMILY_PLACE_JOIN = `LEFT JOIN lib.place pl ON pl.id = f.place_id LEFT JOIN lib.tribe tr ON tr.id = f.tribe_id`;
+
 export async function familiesFor(user) {
   const r = await pool.query(`
-    SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat",
+    SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", ${FAMILY_PLACE},
            (SELECT count(*)::int FROM tree.family_person fp WHERE fp.family_id = f.id) AS persons
-      FROM tree.family f
+      FROM tree.family f ${FAMILY_PLACE_JOIN}
      WHERE $1 OR (EXISTS (SELECT 1 FROM tree.member_access m WHERE m.family_id = f.id AND m.user_id = $2)
                   AND EXISTS (SELECT 1 FROM signup_request s WHERE s.user_id = $2 AND s.status = 'approved' AND s.person_id IS NOT NULL))
      ORDER BY f.name_lat NULLS LAST, f.slug`, [isAdmin(user), user.id]);
@@ -187,14 +192,14 @@ export async function importHandler(req, res) {
 treeAdmin.get("/admin/tree/overview", async (_req, res) => {
   const [families, grants, batches] = await Promise.all([
     pool.query(`
-      SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat",
+      SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", ${FAMILY_PLACE},
              count(fp.person_id)::int AS persons,
              count(*) FILTER (WHERE p.hidden_from_members)::int AS masked,
              count(*) FILTER (WHERE p.name_lat_auto)::int AS "autoLatin"
-        FROM tree.family f
+        FROM tree.family f ${FAMILY_PLACE_JOIN}
         LEFT JOIN tree.family_person fp ON fp.family_id = f.id
         LEFT JOIN tree.person p ON p.id = fp.person_id
-       GROUP BY f.id ORDER BY f.slug`),
+       GROUP BY f.id, pl.id, tr.id ORDER BY f.slug`),
     pool.query(`
       SELECT m.user_id AS "userId", u.email, u.name, m.family_id AS "familyId", f.slug, f.name_lat AS "familyLat",
              m.granted_by AS "grantedBy", m.granted_at AS "grantedAt"
@@ -662,16 +667,34 @@ treeAdmin.post("/admin/tree/outside/join", async (req, res) => {
   }
 });
 
-// the family name of a tree (Arabic and Latin): used to match the persons of that name
+// the family name of a tree (Arabic and Latin): used to match the persons of that name.
+// V0.8.39 and its town or village and its tribe (Library entries; null clears them). Another tree with the same name,
+// place and tribe is reported (409) unless force: two trees of the same family are usually one tree to merge.
 treeAdmin.patch("/admin/tree/families/:slug", async (req, res) => {
-  const nameAr = req.body?.nameAr !== undefined ? cleanArabic(String(req.body.nameAr || "")) || null : undefined;
-  const nameLat = req.body?.nameLat !== undefined ? String(req.body.nameLat || "").trim().slice(0, 120) || null : undefined;
+  const b = req.body || {};
+  const nameAr = b.nameAr !== undefined ? cleanArabic(String(b.nameAr || "")) || null : undefined;
+  const nameLat = b.nameLat !== undefined ? String(b.nameLat || "").trim().slice(0, 120) || null : undefined;
   if (nameAr === null && nameLat === null) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
-  const r = await pool.query(`UPDATE tree.family SET name_ar = CASE WHEN $2 THEN $3 ELSE name_ar END, name_lat = CASE WHEN $4 THEN $5 ELSE name_lat END
-                               WHERE slug = $1 RETURNING slug, name_ar AS "nameAr", name_lat AS "nameLat"`,
-                              [req.params.slug, nameAr !== undefined, nameAr ?? null, nameLat !== undefined, nameLat ?? null]);
-  if (!r.rowCount) return res.status(404).json({ error: "Arbre introuvable" });
-  if (!r.rows[0].nameAr && !r.rows[0].nameLat) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
+  const idOrNull = v => (v === null || v === "" ? null : Number(v));
+  const placeId = b.placeId !== undefined ? idOrNull(b.placeId) : undefined;
+  const tribeId = b.tribeId !== undefined ? idOrNull(b.tribeId) : undefined;
+  for (const [v, table, msg] of [[placeId, "place", "Lieu introuvable dans la Bibliothèque"], [tribeId, "tribe", "Tribu introuvable dans la Bibliothèque"]]) {
+    if (v === undefined || v === null) continue;
+    if (!Number.isInteger(v) || v < 1 || !(await pool.query(`SELECT 1 FROM lib.${table} WHERE id = $1`, [v])).rowCount) return res.status(400).json({ error: msg });
+  }
+  const old = (await pool.query(`SELECT id, name_ar, name_lat, place_id, tribe_id FROM tree.family WHERE slug = $1`, [req.params.slug])).rows[0];
+  if (!old) return res.status(404).json({ error: "Arbre introuvable" });
+  const next = { name_ar: nameAr !== undefined ? nameAr : old.name_ar, name_lat: nameLat !== undefined ? nameLat : old.name_lat,
+    place_id: placeId !== undefined ? placeId : old.place_id, tribe_id: tribeId !== undefined ? tribeId : old.tribe_id };
+  if (!next.name_ar && !next.name_lat) return res.status(400).json({ error: "Donnez un nom de famille (arabe ou latin)" });
+  if (!b.force) {
+    const names = [next.name_ar, next.name_lat].filter(Boolean).map(searchKey);
+    const same = (await pool.query(`SELECT slug, name_ar, name_lat FROM tree.family WHERE id <> $1 AND place_id IS NOT DISTINCT FROM $2 AND tribe_id IS NOT DISTINCT FROM $3`,
+      [old.id, next.place_id, next.tribe_id])).rows.find(x => [x.name_ar, x.name_lat].some(n => n && names.includes(searchKey(n))));
+    if (same) return res.status(409).json({ error: "Un autre arbre porte déjà ce nom, dans le même lieu et la même tribu", duplicate: same.slug });
+  }
+  const r = await pool.query(`UPDATE tree.family SET name_ar = $2, name_lat = $3, place_id = $4, tribe_id = $5 WHERE id = $1 RETURNING slug, name_ar AS "nameAr", name_lat AS "nameLat"`,
+                             [old.id, next.name_ar, next.name_lat, next.place_id, next.tribe_id]);
   res.json({ family: r.rows[0] });
 });
 

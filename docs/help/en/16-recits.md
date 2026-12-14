@@ -20,6 +20,8 @@ The admin and the **contributors** of a Y-SNP tree see the **Write a story** but
 ## Formatting a pasted text; linking the story to tribes, places, branches and people
 **Format** finds the headings, lists, quotes and paragraphs of a pasted text and writes them in Markdown (`## heading`, `- list`, `> quote`, `**bold**`, `*italic*`); the toolbar buttons insert these marks at the cursor. **Suggest keywords** reads the text and suggests the Library’s tribes and places, the branches and SNPs of the Y-SNP trees (“J-L192”, “FGC30635”), the families and the periods found (years, “18th century”): one click links the keyword to the story, another button fills in the period. You can also search for a tribe, a place or a **deceased person** of your families, remove a link with ✕, and add **sources** (a reference and an optional link).
 
+**Haplogroups and countries**: **Add a haplogroup (Y-DNA branch)** links the story to one or more branches of the Y-SNP trees, and **🌍 Add a country** to one or more countries. Countries are shown with their flag in the reader’s language; a click on a country shows the stories of that country, and the list of stories has a **Country** filter.
+
 ## Sending to the admin; story published or returned with a comment
 When your draft is ready, open it and click **Send to the admin**: it becomes **to approve** and the admin gets a notification. The admin **publishes** it, or **returns it to the author** with a comment: the story is a draft again, the comment is shown at the top of the story and the author gets a notification; they correct it and send it again. Once published, only the admin can edit it, **unpublish** it (it becomes a draft again) or delete it.
 

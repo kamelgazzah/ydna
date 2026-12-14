@@ -1812,3 +1812,15 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .site-messages textarea, .site-messages select { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .75rem; color: var(--text); font: .95rem var(--font); resize: vertical; max-width: 100%; box-sizing: border-box; }
 .site-messages .inq-faq textarea { width: 100%; }
 .site-messages select option { background: #12263b; color: var(--text); }
+
+/* V0.8.39 town or village and tribe of a tree; haplogroups of a tribe */
+.fam-name .fam-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.fam-name .fam-pick > .muted { min-width: 9rem; }
+.fam-name .fam-pick .st-ls { flex: 1 1 14rem; max-width: 22rem; }
+.fam-name .fam-pick .st-ls input.search { width: 100%; }
+.fam-name .fam-pick .lib-form-pick { flex-basis: 100%; }
+.tree-where { margin: .2rem 0 0; display: flex; flex-wrap: wrap; gap: .2rem; align-items: center; }
+.tree-where a { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--muted); }
+.tree-where a:hover { color: var(--teal); }
+.lib-branches .st-add { max-width: 24rem; }
+.st-chip .lib-flag { vertical-align: -2px; }

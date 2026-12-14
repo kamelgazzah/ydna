@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { buildTree, lineage as lineageOf, searchKey } from "../../lib/tree.js";
 import { LANGS, locale } from "../../i18n/index.js";
 import PhyloRoles from "./PhyloRoles.jsx";
+import { famLabel } from "../../lib/treeLabel.js";
 
 // V0.6.0 — Administration → Demandes d'inscription: review each request, then
 //   approve + link to a person of the tree (suggestions by lineage, or manual search), approve as guest, or reject.
@@ -171,7 +172,7 @@ function ManualSearch({ slug, pick, setPick }) {
     <details className="manual-search">
       <summary className="small">{t("Chercher une autre personne dans l’arbre")}</summary>
       <div className="row">
-        <select value={fam} onChange={e => setFam(e.target.value)} aria-label={t("Famille")}>{fams.map(f => <option key={f.slug} value={f.slug}>{f.nameLat || f.slug}</option>)}</select>
+        <select value={fam} onChange={e => setFam(e.target.value)} aria-label={t("Famille")}>{fams.map(f => <option key={f.slug} value={f.slug}>{famLabel(f)}</option>)}</select>
         <input className="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Rechercher un prénom (arabe ou latin)…")} />
       </div>
       <ul className="picks">

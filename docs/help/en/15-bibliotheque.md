@@ -22,5 +22,10 @@ The card of a place gives its country, its region, its population (when known), 
 
 **A village missing from the imported list**: search for it; if nothing comes, **＋ Add “…”** opens the form with the name already filled in (in Arabic or Latin, as you typed it) and the chosen country. When coordinates are given, the places of the Library **within 5 km** are shown, to avoid a duplicate spelt another way. The same button, **＋ Add “…” to the Library**, appears under the place search of the other forms (Y-SNP member card, story, article): the place is created and chosen without leaving the form, or **Choose it** if it was already there. A new GeoNames import never touches a place added by hand.
 
+## Y-DNA haplogroups of a tribe; trees of a tribe or a place
+The card of a tribe shows its **Y-DNA haplogroups**: one or more branches of the Y-SNP trees (for example J-L192 or one of its sub-branches). A click on a branch opens the Y-SNP tree on that branch, whose card in turn lists the **tribes** linked to it. The admin adds a branch with **Add a haplogroup** (first letters of the name, with or without « J- ») and removes it with ✕; each addition or removal is written in the tribe’s history. When two tribes are merged, the tribe kept takes the branches and the trees of the other; when a branch is merged into its parent branch, its tribes go to the parent.
+
+The cards of a tribe and of a place also list the **family trees** linked to them (those you can open).
+
 ## Import the places of a country from GeoNames (admin)
 In the **Places** tab, **Import places from GeoNames**: choose the country (and, if you wish, a minimum population), then **Import**. SmartDNA downloads from geonames.org the free list of the towns and villages of that country (CC BY 4.0 licence, credited under the list), with their Arabic and Latin names, their region and their coordinates. The import can be run again: it updates the places already imported without creating duplicates, but never touches a place changed by hand, and does not import again a place deleted or merged. The result gives the places added, updated, kept and skipped.

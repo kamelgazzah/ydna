@@ -1017,4 +1017,6 @@ export default {
   "Correction": "更正",
   "Lieu ou village manquant": "缺少的地点或村庄",
   "Histoire de famille": "家族故事",
+  "Ajouter un haplogroupe (branche Y-ADN)": "添加单倍群（Y-DNA 分支）",
+  "Ajouter un pays": "添加国家",
 };

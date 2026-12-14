@@ -63,6 +63,14 @@ export async function migrateStories() {
       PRIMARY KEY (story_id, kind, ref)
     );
     CREATE INDEX IF NOT EXISTS lib_story_link_ref ON lib.story_link (kind, ref);
+    -- V0.8.39 a story can also be linked to countries (ref = ISO 3166-1 alpha-2 code): the list of kinds is widened
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'story_link_kind_check' AND conrelid = 'lib.story_link'::regclass
+                       AND pg_get_constraintdef(oid) LIKE '%country%') THEN
+        ALTER TABLE lib.story_link DROP CONSTRAINT IF EXISTS story_link_kind_check;
+        ALTER TABLE lib.story_link ADD CONSTRAINT story_link_kind_check CHECK (kind IN ('branch', 'tribe', 'place', 'family', 'person', 'country'));
+      END IF;
+    END $$;
 
     -- V0.8.4 files of a story: the imported document (« original », kept if the author asks) and its images.
     -- Sent before the story exists (story_id NULL, owner_id = who sent it), attached when the story is saved.
@@ -83,7 +91,10 @@ export async function migrateStories() {
 
 export const MAX_BODY = 200_000;                       // characters of Markdown
 const LANGS = ["fr", "en", "ar"];
-const KINDS = ["branch", "tribe", "place", "family", "person"];
+const KINDS = ["branch", "tribe", "place", "family", "person", "country"];
+// V0.8.39 the name of a country (French, the language of the search index); a code the browser does not know is refused
+const COUNTRY_NAMES = new Intl.DisplayNames(["fr"], { type: "region", fallback: "code" });
+export const countryLabel = code => (/^[A-Z]{2}$/.test(code) && code !== "ZZ" ? (n => (n && n !== code ? n : null))(COUNTRY_NAMES.of(code)) : null);
 const CFG = { fr: "french", en: "english", ar: "arabic" };
 const isAdmin = u => u?.role === "admin";
 const json = (res, status, body) => res.status(status).json(body);
@@ -140,7 +151,7 @@ async function checkLinks(db, user, links) {
   const trees = new Set((await treesFor(user)).map(t => t.id));
   const fams = await familiesFor(user);
   for (const l of links.slice(0, 200)) {
-    const kind = l?.kind, ref = String(l?.ref ?? "");
+    const kind = l?.kind, ref = kind === "country" ? String(l?.ref ?? "").toUpperCase() : String(l?.ref ?? "");
     if (!KINDS.includes(kind) || !ref || seen.has(`${kind}:${ref}`)) continue;
     let label = null;
     if (kind === "branch") {
@@ -149,6 +160,8 @@ async function checkLinks(db, user, links) {
     } else if (kind === "tribe" || kind === "place") {
       const r = (await db.query(`SELECT coalesce(name_lat, name_ar) AS n FROM lib.${kind} WHERE id = $1`, [Number(ref) || 0])).rows[0];
       if (r) label = r.n;
+    } else if (kind === "country") {
+      label = countryLabel(ref);
     } else if (kind === "family") {
       const f = fams.find(x => x.slug === ref);
       if (f) label = f.nameLat || f.nameAr || f.slug;
@@ -436,6 +449,14 @@ stories.get("/stories/persons", wrap(async (req, res) => {
      LIMIT 20`, [fams.map(f => f.id), `${q.replace(/[\\%_]/g, "")}%`]);
   res.json({ items: r.rows.map(p => ({ ref: String(p.id), label: [p.first_name_lat || p.first_name_ar, p.family_name_lat || p.family_name_ar].filter(Boolean).join(" "),
     ar: p.first_name_ar, years: [p.birth_year, p.death_year].some(Boolean) ? `${p.birth_year || "?"}–${p.death_year || "?"}` : "", family: p.slug })) });
+}));
+
+// V0.8.39 the countries the stories this user may read are linked to (filter of the list)
+stories.get("/stories/countries", wrap(async (req, res) => {
+  const admin = isAdmin(req.user);
+  const r = await pool.query(`SELECT l.ref AS code, count(DISTINCT s.id)::int AS n FROM lib.story_link l JOIN lib.story s ON s.id = l.story_id
+                               WHERE l.kind = 'country' AND ($1 OR s.status = 'published' OR s.author_id = $2) GROUP BY l.ref ORDER BY n DESC`, [admin, req.user.id]);
+  res.json({ items: r.rows });
 }));
 
 stories.get("/stories/:id", wrap(async (req, res) => {

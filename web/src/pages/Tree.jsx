@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "../components/help/Help.jsx";
 import { api } from "../lib/api.js";
@@ -16,6 +16,7 @@ import SharedBar from "../components/SharedBar.jsx";
 import ScopeWiden from "../components/ScopeWiden.jsx";
 import ProposeSheet from "../components/tree/ProposeSheet.jsx";
 import { exportStage, fileSafe, treeTitle } from "../lib/treeviz.js";
+import { famLabel } from "../lib/treeLabel.js";
 
 // V0.6.14: what « Partager » saves — the display preferences and every remembered key of this family (TREE_PREFS,
 // treeKeys: lib/viewstate.js since V0.8.0, shared with the saved views)
@@ -466,10 +467,17 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
           <h1>{i18n.language === "ar"
             ? <>{fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>} <bdi dir="ltr">{fam?.nameLat || slug}</bdi></>
             : <><bdi>{fam?.nameLat || slug}</bdi> {fam?.nameAr && <bdi className="ar-title" dir="rtl">{fam.nameAr}</bdi>}</>}</h1>
+          {(fam?.placeId || fam?.tribeId) && !shared && (   /* V0.8.39 town or village and tribe of the tree (Library) */
+            <p className="tree-where small">
+              {fam.placeId && <Link to={`/library?id=${fam.placeId}#places`}>📍 <bdi>{(i18n.language === "ar" ? fam.placeAr || fam.placeLat : fam.placeLat || fam.placeAr)}</bdi></Link>}
+              {fam.placeId && fam.tribeId && <span className="muted"> · </span>}
+              {fam.tribeId && <Link to={`/library?id=${fam.tribeId}#tribes`}>🏕 <bdi>{(i18n.language === "ar" ? fam.tribeAr || fam.tribeLat : fam.tribeLat || fam.tribeAr)}</bdi></Link>}
+            </p>
+          )}
         </div>
         {families.length > 1 && !shared && (
           <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label={tt("Famille")}>
-            {families.map(f => <option key={f.slug} value={f.slug}>{famName(f)}</option>)}
+            {families.map(f => <option key={f.slug} value={f.slug}>{famLabel(f, i18n.language === "ar")}</option>)}
           </select>
         )}
       </div>

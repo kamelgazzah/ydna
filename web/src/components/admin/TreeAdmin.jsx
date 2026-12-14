@@ -5,6 +5,8 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { moveTreeState } from "../../lib/viewstate.js";
 import OutsidePersons from "./OutsidePersons.jsx";
+import { LinkSearch } from "../library/Stories.jsx";
+import { famLabel } from "../../lib/treeLabel.js";
 
 const fmt = d => (d ? new Date(d).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
@@ -44,7 +46,7 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
   // V0.8.28: each tree is the tree of a family name (Arabic and Latin): editable, used to match the persons of that name.
   // V0.8.30: its identifier (the ?f= of the address) too — the former one keeps working; and a tree can be deleted
   // without its persons.
-  const [edit, setEdit] = useState(null);         // { from, slug, nameAr, nameLat }
+  const [edit, setEdit] = useState(null);         // { from, slug, nameAr, nameLat, place: {id,label}|null, tribe: {id,label}|null }
   const [del, setDel] = useState(null);           // { slug, name, impact, typed, busy }
   const save = async e => {
     e.preventDefault();
@@ -56,7 +58,13 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
         moveTreeState(r.from, r.slug);
         slug = r.slug;
       }
-      await api(`/api/admin/tree/families/${encodeURIComponent(slug)}`, { method: "PATCH", body: { nameAr: edit.nameAr, nameLat: edit.nameLat } });
+      const body = { nameAr: edit.nameAr, nameLat: edit.nameLat, placeId: edit.place?.id ?? null, tribeId: edit.tribe?.id ?? null };
+      try { await api(`/api/admin/tree/families/${encodeURIComponent(slug)}`, { method: "PATCH", body }); }
+      catch (err) {
+        // V0.8.39 same name, place and tribe as another tree: usually the same family (a tree to merge)
+        if (err.status !== 409 || !confirm(`${err.message}${err.data?.duplicate ? ` (?f=${err.data.duplicate})` : ""}.\n${t("Enregistrer quand même ?")}`)) throw err;
+        await api(`/api/admin/tree/families/${encodeURIComponent(slug)}`, { method: "PATCH", body: { ...body, force: true } });
+      }
       if (slug !== edit.from) setMsg({ type: "ok", text: t("Arbre renommé : son adresse est maintenant « ?f={{slug}} » ; les anciens liens restent valables.", { slug }) });
       setEdit(null); onChange();
     } catch (err) { setMsg({ type: "error", text: err.message }); }
@@ -80,7 +88,7 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
       <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
       {!ov ? <p className="muted">{t("Chargement…")}</p> : ov.families.length === 0 ? <p className="muted">{t("Aucun arbre : importez le premier ci-dessous.")}</p> : (
         <div className="table-scroll"><table className="table">
-          <thead><tr><th>{t("Famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th className="num" title={t("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{t("Non rattachées")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Famille")}</th><th>{t("Ville / village")}</th><th>{t("Tribu")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th className="num" title={t("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{t("Non rattachées")}</th><th></th></tr></thead>
           <tbody>{ov.families.map(f => (
             <tr key={f.id}>
               <td>{edit?.from === f.slug
@@ -90,12 +98,17 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
                     <label className="fam-slug small muted">{t("Identifiant (adresse)")} <span dir="ltr">?f=</span>
                       <input className="search" dir="ltr" value={edit.slug} maxLength={41} onChange={e => setEdit({ ...edit, slug: e.target.value })} aria-label={t("Identifiant (adresse)")} pattern="[a-z0-9][a-z0-9-]{1,40}" title={t("Lettres minuscules sans accents, chiffres et tirets")} /></label>
                     {edit.slug.trim().toLowerCase() !== edit.from && <span className="muted small fam-slug-note">{t("L’adresse de l’arbre change ; les anciens liens, vues et liens de partage restent valables.")}</span>}
+                    <LibPick kind="place" label={t("Ville / village")} value={edit.place} onChange={place => setEdit(o => ({ ...o, place }))} />
+                    <LibPick kind="tribe" label={t("Tribu (ksar, ‘arch…)")} value={edit.tribe} onChange={tribe => setEdit(o => ({ ...o, tribe }))} />
                     <button className="btn btn-primary btn-sm">{t("Enregistrer")}</button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
                   </form>
                 : <><strong>{f.nameLat || f.slug}</strong> <bdi dir="rtl" className="muted">{f.nameAr}</bdi>{" "}
-                    <button type="button" className="link-btn small" onClick={() => { setDel(null); setEdit({ from: f.slug, slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat }); }} title={t("Modifier le nom de famille ou l’identifiant de l’arbre")} aria-label={t("Modifier le nom de famille ou l’identifiant de l’arbre")}>✎</button>
+                    <button type="button" className="link-btn small" onClick={() => { setDel(null); setEdit({ from: f.slug, slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat,
+                      place: f.placeId ? { id: f.placeId, label: f.placeLat || f.placeAr } : null, tribe: f.tribeId ? { id: f.tribeId, label: f.tribeLat || f.tribeAr } : null }); }} title={t("Modifier le nom de famille ou l’identifiant de l’arbre")} aria-label={t("Modifier le nom de famille ou l’identifiant de l’arbre")}>✎</button>
                     <br /><span className="muted small" dir="ltr">{f.slug}</span></>}</td>
+              <td>{f.placeId ? <Link to={`/library?id=${f.placeId}#places`}><bdi>{f.placeLat || f.placeAr}</bdi></Link> : <span className="muted">—</span>}</td>
+              <td>{f.tribeId ? <Link to={`/library?id=${f.tribeId}#tribes`}><bdi>{f.tribeLat || f.tribeAr}</bdi></Link> : <span className="muted">—</span>}</td>
               <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td><td className="num">{f.loose ? <span className="warn-num">{f.loose}</span> : 0}</td>
               <td className="fam-actions"><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
                 <button type="button" className="link-btn danger small" onClick={() => askDelete(f)}>{t("Supprimer")}</button></td>
@@ -239,7 +252,7 @@ function Access({ ov, users, onChange, setMsg }) {
             {members.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
           </select></label>
           <label>{t("Famille")}<select value={form.familyId || families[0]?.id} onChange={e => setForm({ ...form, familyId: e.target.value })}>
-            {families.map(f => <option key={f.id} value={f.id}>{f.nameLat || f.slug}</option>)}
+            {families.map(f => <option key={f.id} value={f.id}>{famLabel(f)}</option>)}
           </select></label>
           <div className="actions" style={{ alignSelf: "end" }}><button className="btn btn-primary">{t("Donner l’accès")}</button></div>
         </form>
@@ -257,6 +270,22 @@ function Access({ ov, users, onChange, setMsg }) {
           ))}</tbody>
         </table></div>
       )}
+    </div>
+  );
+}
+
+/** V0.8.39 a place or a tribe of the Library for a tree: the chosen one (✕ to clear) or a search (the admin can add a missing one) */
+function LibPick({ kind, label, value, onChange }) {
+  const { t } = useTranslation();
+  return (
+    <div className="fam-pick small">
+      <span className="muted">{label}</span>
+      {value
+        ? <span className={`st-chip k-${kind}`}>{kind === "place" ? "📍" : "🏕"} <bdi>{value.label}</bdi>
+            <button type="button" className="st-chip-x" onClick={() => onChange(null)} aria-label={t("Retirer « {{name}} »", { name: value.label })}>✕</button></span>
+        : <LinkSearch kind={kind} url={q => `/api/library/${kind === "place" ? "places" : "tribes"}?q=${encodeURIComponent(q)}&limit=6`}
+            map={x => ({ ref: String(x.id), label: x.nameLat || x.nameAr, sub: kind === "place" ? [x.region, x.country].filter(Boolean).join(" · ") : undefined })}
+            onPick={l => onChange({ id: Number(l.ref), label: l.label })} placeholder={kind === "place" ? t("Chercher une ville ou un village") : t("Chercher une tribu")} />}
     </div>
   );
 }

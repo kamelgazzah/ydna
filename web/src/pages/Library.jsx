@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { authClient } from "../lib/auth-client.js";
@@ -9,7 +9,8 @@ import { flagUrl } from "../components/ysnp/Flags.jsx";
 import { HelpLink } from "../components/help/Help.jsx";
 import PlaceMap, { forgetMap } from "../components/library/PlaceMap.jsx";
 import EntryForm, { Names, nameOf, nameFields, HOME } from "../components/library/EntryForm.jsx";
-import { StoryList, StoriesOf } from "../components/library/Stories.jsx";
+import { StoryList, StoriesOf, LinkSearch } from "../components/library/Stories.jsx";
+import { famLabel } from "../lib/treeLabel.js";
 import { ArticleList, ArticlesOf } from "../components/library/Articles.jsx";
 
 // V0.8.2 — Library: reference lists of tribes and places. Every signed-in member reads and searches them; the admin
@@ -165,6 +166,13 @@ function Detail({ entity, id, admin, onClose, onEdit, onChanged, onOpen }) {
         {place && <><dt>{t("Source")}</dt><dd>{e.source === "geonames" ? <>GeoNames <a href={`https://www.geonames.org/${e.geonamesId}`} target="_blank" rel="noopener noreferrer" dir="ltr">#{e.geonamesId}</a>{e.edited && <span className="muted"> · {t("modifié à la main (gardé aux imports suivants)")}</span>}</> : t("saisie à la main")}</dd></>}
         {e.note && <><dt>{t("Note")}</dt><dd className="lib-note" dir="auto">{e.note}</dd></>}
       </dl>
+      {!place && <TribeBranches e={e} admin={admin} onChange={branches => setE(o => ({ ...o, branches }))} />}
+      {e.families?.length > 0 && (
+        <div className="st-of">
+          <h3 className="small">🌳 {t("Arbres généalogiques")} ({e.families.length})</h3>
+          <ul>{e.families.map(f => <li key={f.slug}><Link to={`/tree?f=${encodeURIComponent(f.slug)}`}><bdi>{famLabel(f, loc.startsWith("ar"))}</bdi></Link></li>)}</ul>
+        </div>
+      )}
       <StoriesOf kind={place ? "place" : "tribe"} refId={e.id} />
       <ArticlesOf kind={place ? "place" : "tribe"} refId={e.id} />
       {place && <PlaceMap country={e.country} lat={e.lat} lng={e.lng} onSelect={x => x !== e.id && onOpen(x)} height={340} />}
@@ -185,11 +193,12 @@ function Detail({ entity, id, admin, onClose, onEdit, onChanged, onOpen }) {
     </div>
   );
 }
-const ACTIONS = { add: "ajout", edit: "modification", merge: "fusion", "merged-into": "fusionné dans une autre entrée", delete: "suppression" };
+const ACTIONS = { add: "ajout", edit: "modification", merge: "fusion", "merged-into": "fusionné dans une autre entrée", delete: "suppression", "branch-add": "branche ajoutée", "branch-remove": "branche retirée" };
 function logText(l, t) {
   const c = l.changes || {};
   if (l.action === "merge" && c.merged) return <> : « <bdi>{c.merged.nameLat || c.merged.nameAr}</bdi> » {t("ajouté comme variante")}</>;
   if (l.action === "edit" && c.after) return <> : {Object.keys(c.after).join(", ")}</>;
+  if (c.branch) return <> : <bdi dir="ltr">{c.branch}</bdi></>;
   return null;
 }
 
@@ -253,5 +262,32 @@ function GeonamesImport({ onDone }) {
         <ul className="small muted lib-past">{past.slice(0, 5).map((p, i) => <li key={i}>{new Date(p.at).toLocaleString(loc)} · {countryName(p.country, loc)} · {t("{{added}} ajoutés, {{updated}} mis à jour", p)}</li>)}</ul>
       )}
     </details>
+  );
+}
+
+/** V0.8.39 the Y-DNA branches (haplogroups) of a tribe, linked to the Y-SNP trees; the admin adds or removes them */
+function TribeBranches({ e, admin, onChange }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState("");
+  const list = e.branches || [];
+  if (!admin && !list.length) return null;
+  const call = async (method, url, body) => {
+    setError("");
+    try { onChange((await api(url, { method, body })).branches); } catch (x) { setError(x.message); }
+  };
+  return (
+    <div className="st-of lib-branches">
+      <h3 className="small">🧬 {t("Haplogroupes Y-ADN")} {list.length > 0 && `(${list.length})`}</h3>
+      {list.length > 0 ? (
+        <p className="st-chips">{list.map(b => (
+          <span key={b.id} className="st-chip k-branch" title={b.treeRoot}>
+            <Link to={`/ysnp/${encodeURIComponent(b.tree)}?n=${b.id}`}><bdi dir="ltr">{b.name}</bdi></Link>
+            {admin && <button type="button" className="st-chip-x" onClick={() => call("DELETE", `/api/admin/library/tribes/${e.id}/branches/${b.id}`)} aria-label={t("Retirer « {{name}} »", { name: b.name })}>✕</button>}
+          </span>))}</p>
+      ) : <p className="muted small">{t("Aucun haplogroupe rattaché à cette tribu.")}</p>}
+      {admin && <div className="st-add"><LinkSearch kind="branch" url={q => `/api/library/branches?q=${encodeURIComponent(q)}`} map={x => ({ ref: x.ref, label: x.label, sub: x.tree })}
+        onPick={l => call("POST", `/api/admin/library/tribes/${e.id}/branches`, { nodeId: Number(l.ref) })} placeholder={t("Ajouter un haplogroupe (branche Y-ADN)")} /></div>}
+      {error && <p className="error small">{error}</p>}
+    </div>
   );
 }

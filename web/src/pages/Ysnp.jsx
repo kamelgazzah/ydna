@@ -206,6 +206,12 @@ function PhyloTreePage({ slug, shared = null }) {
         if (typeof live.flags === "boolean") setShowFlags(live.flags);
         setFocusN(n => n + 1);
       }
+      // V0.8.39 ?n=<branch>: a link from the Library (haplogroups of a tribe) opens that branch
+      const want = Number(new URLSearchParams(window.location.search).get("n"));
+      if (!shared && byId.has(want)) {
+        setOpen(o => { const next = new Set(o); for (let p = byId.get(want); p; p = byId.get(p.parentId)) next.add(p.id); return next; });
+        setSel(want); setFocusN(n => n + 1);
+      }
       liveReady.current = slug;
     }).catch(e => setError(e.message));
   }, [slug]);
@@ -488,6 +494,7 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
         <Age label={t("Formation")} v={node.formed} low={node.formedLow} high={node.formedHigh} />
         <Age label={t("Ancêtre commun (TMRCA)")} v={node.tmrca} low={node.tmrcaLow} high={node.tmrcaHigh} />
       </div>
+      {!shared && <TribesOf nodeId={node.id} />}
       {!shared && <StoriesOf kind="branch" refId={node.id} />}
       {!shared && <ArticlesOf kind="branch" refId={node.id} />}
 
@@ -609,5 +616,23 @@ function Attribution({ info, flags }) {
       {t("extrait (sous-arbre {{root}}) et réorganisé pour ce site ; YFull n’est pas associé à ce site et ne l’approuve pas.", { root: info.root })}
       {flags && <> · {t("Drapeaux :")} <a className="link" href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener noreferrer">flag-icons</a> ({t("licence")} MIT)</>}
     </p>
+  );
+}
+
+/** V0.8.39 the tribes of the Library linked to this branch */
+function TribesOf({ nodeId }) {
+  const { t } = useTranslation();
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    let live = true;
+    api(`/api/library/branch-tribes/${nodeId}`).then(d => live && setItems(d.items)).catch(() => live && setItems([]));
+    return () => { live = false; };
+  }, [nodeId]);
+  if (!items.length) return null;
+  return (
+    <div className="st-of">
+      <h3 className="small">🏕 {t("Tribus")} ({items.length})</h3>
+      <ul>{items.map(x => <li key={x.id}><Link to={`/library?id=${x.id}#tribes`}><bdi>{x.nameLat || x.nameAr}</bdi>{x.nameLat && x.nameAr && <> · <bdi dir="rtl" lang="ar">{x.nameAr}</bdi></>}</Link></li>)}</ul>
+    </div>
   );
 }

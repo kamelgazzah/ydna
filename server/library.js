@@ -5,6 +5,8 @@ import { config } from "./config.js";
 import { requireUser } from "./roles.js";
 import { Bad, wrap } from "./shares.js";
 import { searchKey } from "./tree/namesearch.js";
+import { treesFor } from "./phylo/routes.js";
+import { familiesFor } from "./tree/routes.js";
 
 // V0.8.2 — Library: reference lists of tribes and places, the base of the stories (V0.8.3), of the members' links and of
 // the map. PostgreSQL schema "lib", created at startup, additive only, no data inserted here: the admin types the entries
@@ -70,6 +72,21 @@ export async function migrateLibrary() {
       at          TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS lib_change_log_entity ON lib.change_log (entity, entity_id);
+
+    -- V0.8.39 the Y-DNA branches (haplogroups) found in a tribe: one or more branches of the Y-SNP trees.
+    CREATE TABLE IF NOT EXISTS lib.tribe_branch (
+      tribe_id    INT NOT NULL REFERENCES lib.tribe(id) ON DELETE CASCADE,
+      node_id     INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      created_by  TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tribe_id, node_id)
+    );
+    CREATE INDEX IF NOT EXISTS lib_tribe_branch_node ON lib.tribe_branch (node_id);
+
+    -- V0.8.39 the town or village and the tribe (ksar, ‘arch…) of a family tree: the same family name can belong to
+    -- unrelated families of two places, or of two tribes of the same town. Empty until the admin fills them in.
+    ALTER TABLE tree.family ADD COLUMN IF NOT EXISTS place_id INT REFERENCES lib.place(id) ON DELETE SET NULL;
+    ALTER TABLE tree.family ADD COLUMN IF NOT EXISTS tribe_id INT REFERENCES lib.tribe(id) ON DELETE SET NULL;
   `);
 }
 
@@ -227,6 +244,16 @@ library.get("/library/places-near", wrapX(async (req, res) => {
   res.json({ items: r.rows.map(x => ({ ...placeOut(x), km: Math.round(x.km * 10) / 10 })) });
 }));
 
+// V0.8.39 the tribes linked to a branch of a Y-SNP tree this member sees (card of the branch)
+library.get("/library/branch-tribes/:id", wrapX(async (req, res) => {
+  const id = idOf(req);
+  const trees = (await treesFor(req.user)).map(t => t.id);
+  const r = await pool.query(`SELECT tr.id, tr.name_ar, tr.name_lat FROM lib.tribe_branch b JOIN lib.tribe tr ON tr.id = b.tribe_id
+                               JOIN phylo.node n ON n.id = b.node_id WHERE b.node_id = $1 AND n.tree_id = ANY($2)
+                               ORDER BY coalesce(tr.name_lat, tr.name_ar)`, [id, trees]);
+  res.json({ items: r.rows.map(x => ({ id: x.id, nameAr: x.name_ar, nameLat: x.name_lat })) });
+}));
+
 library.get("/library/:entity", wrapX(async (req, res) => {
   const entity = entityOf(req);
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200), offset = Math.max(Number(req.query.offset) || 0, 0);
@@ -268,6 +295,10 @@ library.get("/library/:entity/:id", wrapX(async (req, res) => {
   const r = await pool.query(`SELECT ${entity === "place" ? PLACE_COLS : TRIBE_COLS} FROM lib.${entity} WHERE id = $1`, [id]);
   if (!r.rows[0]) throw new Bad(404, "Introuvable ou supprimé");
   const out = (entity === "place" ? placeOut : tribeOut)(r.rows[0]);
+  // V0.8.39 the family trees of this place or tribe (those this member may open), and the branches of a tribe
+  const fams = (await familiesFor(req.user)).filter(f => f[entity === "place" ? "placeId" : "tribeId"] === id);
+  out.families = fams.map(f => ({ slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat, placeLat: f.placeLat, placeAr: f.placeAr, tribeLat: f.tribeLat, tribeAr: f.tribeAr }));
+  if (entity === "tribe") out.branches = await branchesOf(id, req.user);
   if (req.user.role === "admin") {
     out.log = (await pool.query(`SELECT action, changes, by_email AS "by", at FROM lib.change_log WHERE entity = $1 AND entity_id = $2 ORDER BY id DESC LIMIT 50`, [entity, id])).rows;
   }
@@ -424,6 +455,37 @@ libraryAdmin.patch("/admin/library/:entity/:id", wrapX(async (req, res) => {
   res.json((entity === "place" ? placeOut : tribeOut)(r));
 }));
 
+// V0.8.39 the branches of a tribe, in the Y-SNP trees this user sees
+async function branchesOf(tribeId, user) {
+  const trees = (await treesFor(user)).map(t => t.id);
+  const r = await pool.query(`SELECT n.id, n.name, t.slug, t.root_name FROM lib.tribe_branch b JOIN phylo.node n ON n.id = b.node_id JOIN phylo.tree t ON t.id = n.tree_id
+                               WHERE b.tribe_id = $1 AND n.tree_id = ANY($2) ORDER BY t.root_name, length(n.name), n.name`, [tribeId, trees]);
+  return r.rows.map(x => ({ id: x.id, name: x.name, tree: x.slug, treeRoot: x.root_name }));
+}
+libraryAdmin.post("/admin/library/tribes/:id/branches", wrapX(async (req, res) => {
+  const id = idOf(req), nodeId = Number(req.body?.nodeId);
+  if (!Number.isInteger(nodeId) || nodeId < 1) throw new Bad(400, "Choisissez une branche");
+  await tx(async db => {
+    if (!(await db.query(`SELECT 1 FROM lib.tribe WHERE id = $1`, [id])).rowCount) throw new Bad(404, "Introuvable ou supprimé");
+    const n = (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [nodeId])).rows[0];
+    if (!n) throw new Bad(404, "Branche introuvable");
+    const r = await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [id, nodeId, req.user.email]);
+    if (r.rowCount) await log(db, "tribe", id, "branch-add", { branch: n.name, nodeId }, req.user.email);
+  });
+  res.json({ branches: await branchesOf(id, req.user) });
+}));
+libraryAdmin.delete("/admin/library/tribes/:id/branches/:node", wrapX(async (req, res) => {
+  const id = idOf(req), nodeId = Number(req.params.node) || 0;
+  await tx(async db => {
+    const r = await db.query(`DELETE FROM lib.tribe_branch WHERE tribe_id = $1 AND node_id = $2 RETURNING node_id`, [id, nodeId]);
+    if (r.rowCount) {
+      const n = (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [nodeId])).rows[0];
+      await log(db, "tribe", id, "branch-remove", { branch: n?.name || null, nodeId }, req.user.email);
+    }
+  });
+  res.json({ branches: await branchesOf(id, req.user) });
+}));
+
 // merge: « id » disappears into « into »; its names become variants of « into » (and its GeoNames number is never imported again)
 libraryAdmin.post("/admin/library/:entity/:id/merge", wrapX(async (req, res) => {
   const entity = entityOf(req), id = idOf(req), into = Number(req.body?.into);
@@ -433,6 +495,10 @@ libraryAdmin.post("/admin/library/:entity/:id/merge", wrapX(async (req, res) => 
     const gone = rows.find(x => x.id === id), keep = rows.find(x => x.id === into);
     if (!gone || !keep) throw new Bad(404, "Introuvable ou supprimé");
     if (entity === "place" && gone.country !== keep.country) throw new Bad(400, "Deux lieux de pays différents ne se fusionnent pas");
+    // V0.8.39 the family trees and the branches of the entry that disappears go to the one kept
+    await db.query(`UPDATE tree.family SET ${entity}_id = $2 WHERE ${entity}_id = $1`, [id, into]);
+    if (entity === "tribe") await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at)
+                                            SELECT $2, node_id, created_by, created_at FROM lib.tribe_branch WHERE tribe_id = $1 ON CONFLICT DO NOTHING`, [id, into]);
     const fill = (a, b) => a ?? b;
     const nameAr = fill(keep.name_ar, gone.name_ar), nameLat = fill(keep.name_lat, gone.name_lat);
     const variants = cleanVariants([...keep.variants, gone.name_ar, gone.name_lat, ...gone.variants], [nameAr, nameLat]);

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import { famLabel } from "../../lib/treeLabel.js";
 
 // V0.8.28 — Administration → Arbres → « Personnes hors arbre »: the persons of no tree (spouses, mothers, fathers of
 // spouses… created from a card), why they exist, and the tree of their family name: join it, create it, or choose
@@ -136,7 +137,7 @@ function Row({ x, families, busy, join, setName }) {
         {families.length > 0 && (
           <select className="search op-other" value={other} disabled={busy} aria-label={t("Autre arbre…")} onChange={e => { const v = e.target.value; setOther(""); if (v) join([x.id], v); }}>
             <option value="">{t("Autre arbre…")}</option>
-            {families.map(f => <option key={f.slug} value={f.slug}>{f.nameLat || f.nameAr || f.slug}</option>)}
+            {families.map(f => <option key={f.slug} value={f.slug}>{famLabel(f)}</option>)}
           </select>
         )}
       </div>

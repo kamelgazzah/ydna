@@ -526,6 +526,7 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
                    [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: the parent keeps the countries of the merged branch
+  await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at) SELECT tribe_id, $2, created_by, created_at FROM lib.tribe_branch WHERE node_id = $1 ON CONFLICT DO NOTHING`, [n.id, p.id]);   // V0.8.39 its tribes too
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before?.agesBefore, req.user.email);
@@ -619,6 +620,7 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
                    [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: B0 keeps the countries of the removed B2
+  await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at) SELECT tribe_id, $2, created_by, created_at FROM lib.tribe_branch WHERE node_id = $1 ON CONFLICT DO NOTHING`, [n.id, p.id]);   // V0.8.39 its tribes too
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
   await restoreAges(db, n.tree_id, before.agesBefore, req.user.email);

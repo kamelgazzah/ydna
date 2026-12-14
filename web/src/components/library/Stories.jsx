@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, Fragment } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
@@ -9,6 +9,8 @@ import ImportDoc, { size } from "./ImportDoc.jsx";
 import { ArticlesOf } from "./Articles.jsx";
 import { authClient } from "../../lib/auth-client.js";
 import EntryForm, { nameFields, nameOf, HOME } from "./EntryForm.jsx";
+import { countryList, countryName } from "../../lib/countries.js";
+import { flagUrl } from "../ysnp/Flags.jsx";
 
 // V0.8.3 — stories of the Library: list (tab « Récits »), reading page, editor. Written by the admin or a contributor
 // of a Y-SNP tree; a contributor's story waits for the admin (« à valider »). Links to branches, tribes, places,
@@ -18,8 +20,8 @@ const [PATCH, POST] = ["PATCH", "POST"];
 /** « a · b · c », each part isolated (Arabic page, Latin name, date) */
 const dots = list => list.filter(Boolean).map((x, i) => <Fragment key={i}>{i > 0 && " · "}<bdi>{x}</bdi></Fragment>);
 const STATUS = { draft: "Brouillon", review: "À valider", published: "Publié" };
-const MESSAGES = { branch: "Branche", tribe: "Tribu", place: "Lieu", family: "Famille", person: "Personne", story: "Récit", branches: "Branches", tribes: "Tribus", places: "Lieux", families: "Familles" };
-export const KIND_ICON = { branch: "🧬", tribe: "🏕", place: "📍", family: "🌳", person: "👤", story: "📖" };
+const MESSAGES = { branch: "Branche", tribe: "Tribu", place: "Lieu", family: "Famille", person: "Personne", story: "Récit", country: "Pays", branches: "Branches", tribes: "Tribus", places: "Lieux", families: "Familles" };
+export const KIND_ICON = { branch: "🧬", tribe: "🏕", place: "📍", family: "🌳", person: "👤", story: "📖", country: "🌍" };
 const dirOf = lang => (lang === "ar" ? "rtl" : "ltr");
 
 /** Where a link of a story leads */
@@ -28,17 +30,21 @@ export function linkHref(l) {
   if (l.kind === "place") return `/library?id=${l.ref}#places`;
   if (l.kind === "family") return `/tree?f=${encodeURIComponent(l.ref)}`;
   if (l.kind === "story") return `/library/stories/${l.ref}`;            // V0.8.5 links of an article
+  if (l.kind === "country") return `/library?country=${l.ref}#stories`;   // V0.8.39 the stories of that country
   if (l.kind === "person") return null;                   // shown as a name (the tree opens with its own search)
   return null;
 }
 export function Chip({ l, onRemove }) {
   const { t } = useTranslation();
   const href = linkHref(l);
-  const body = <><span aria-hidden="true">{KIND_ICON[l.kind]} </span><bdi>{l.label}</bdi></>;
+  const label = l.kind === "country" ? countryName(l.ref, locale()) : l.label;     // V0.8.39 in the reader's language
+  const body = l.kind === "country"
+    ? <><img className="lib-flag" src={flagUrl(l.ref)} alt="" width="14" height="14" /> <bdi>{label}</bdi></>
+    : <><span aria-hidden="true">{KIND_ICON[l.kind]} </span><bdi>{label}</bdi></>;
   return (
     <span className={`st-chip k-${l.kind}`} title={t(MESSAGES[l.kind])}>
       {href ? <Link to={href}>{body}</Link> : body}
-      {onRemove && <button type="button" className="st-chip-x" onClick={onRemove} aria-label={t("Retirer « {{name}} »", { name: l.label })}>✕</button>}
+      {onRemove && <button type="button" className="st-chip-x" onClick={onRemove} aria-label={t("Retirer « {{name}} »", { name: label })}>✕</button>}
     </span>
   );
 }
@@ -49,7 +55,12 @@ const period = (s, t) => (s.periodFrom == null && s.periodTo == null ? "" : s.pe
 export function StoryList() {
   const { t } = useTranslation();
   const loc = locale();
+  const location = useLocation();
   const [q, setQ] = useState("");
+  const [country, setCountry] = useState(() => new URLSearchParams(location.search).get("country") || "");   // V0.8.39
+  const [countries, setCountries] = useState([]);
+  useEffect(() => { const c = new URLSearchParams(location.search).get("country"); if (c) setCountry(c); }, [location.search]);
+  useEffect(() => { api("/api/stories/countries").then(d => setCountries(d.items)).catch(() => {}); }, []);
   const [lang, setLang] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -61,13 +72,14 @@ export function StoryList() {
     const n = ++seq.current;
     const p = new URLSearchParams({ q, limit: "30", offset: String(offset) });
     if (lang) p.set("lang", lang);
+    if (country) p.set("country", country);
     if (from) p.set("from", from);
     if (to) p.set("to", to);
     if (status === "mine") p.set("mine", "1"); else if (status) p.set("status", status);
     api(`/api/stories?${p}`).then(d => { if (n === seq.current) { setError(""); setData(prev => (offset && prev ? { ...d, items: [...prev.items, ...d.items] } : d)); } })
       .catch(e => n === seq.current && setError(e.message));
   };
-  useEffect(() => { const h = setTimeout(() => load(0), q ? 250 : 0); return () => clearTimeout(h); }, [q, lang, from, to, status]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = setTimeout(() => load(0), q ? 250 : 0); return () => clearTimeout(h); }, [q, lang, country, from, to, status]);   // eslint-disable-line react-hooks/exhaustive-deps
   const writer = data?.write;
   return (
     <div className="lib-body">
@@ -77,6 +89,15 @@ export function StoryList() {
           <option value="">{t("Toutes les langues")}</option>
           {LANGS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
+        {(countries.length > 0 || country) && (
+          <select className="search st-small" value={country} onChange={e => setCountry(e.target.value)} aria-label={t("Pays")}>
+            <option value="">{t("Tous les pays")}</option>
+            {[...countries.map(c => c.code), ...(country && !countries.some(c => c.code === country) ? [country] : [])]
+              .map(code => ({ code, name: countryName(code, loc), n: countries.find(c => c.code === code)?.n }))
+              .sort((a, b) => a.name.localeCompare(b.name, loc))
+              .map(c => <option key={c.code} value={c.code}>{c.name}{c.n ? ` (${c.n})` : ""}</option>)}
+          </select>
+        )}
         <label className="small st-period">{t("Période")} <input className="search" value={from} onChange={e => setFrom(e.target.value.replace(/[^\d-]/g, ""))} placeholder={t("de")} inputMode="numeric" dir="ltr" aria-label={t("Période : de l’année")} />
           <input className="search" value={to} onChange={e => setTo(e.target.value.replace(/[^\d-]/g, ""))} placeholder={t("à")} inputMode="numeric" dir="ltr" aria-label={t("Période : à l’année")} /></label>
         {writer && (
@@ -95,7 +116,7 @@ export function StoryList() {
       )}
       {error && <p className="error small">{error}</p>}
       {data?.storage && <p className="muted small st-storage">💾 {t("Fichiers joints aux récits : {{n}} ({{size}}) · base de données : {{db}}", { n: data.storage.count, size: size(data.storage.files), db: size(data.storage.db) })}</p>}
-      {!data ? <p className="muted small">{t("Chargement…")}</p> : !data.items.length ? <p className="muted small">{q || lang || from || to || status ? t("Aucun résultat.") : t("Aucun récit pour l’instant.")}</p> : (
+      {!data ? <p className="muted small">{t("Chargement…")}</p> : !data.items.length ? <p className="muted small">{q || lang || country || from || to || status ? t("Aucun résultat.") : t("Aucun récit pour l’instant.")}</p> : (
         <>
           <p className="muted small">{t("{{n}} résultat(s)", { n: data.total })}</p>
           <ul className="st-list">
@@ -346,8 +367,10 @@ function StoryEditor({ id }) {
         <h3 className="small">{t("Le récit parle de")}</h3>
         <p className="st-chips">{v.links.length ? v.links.map(l => <Chip key={`${l.kind}:${l.ref}`} l={l} onRemove={() => set("links", v.links.filter(x => x !== l))} />) : <span className="muted small">{t("Aucun lien : utilisez « Proposer des mots-clés » ou les recherches ci-dessous.")}</span>}</p>
         <div className="st-add">
+          <LinkSearch kind="branch" url={q => `/api/library/branches?q=${encodeURIComponent(q)}`} map={x => ({ ref: x.ref, label: x.label, sub: x.tree })} onPick={addLink} placeholder={t("Ajouter un haplogroupe (branche Y-ADN)")} />
           <LinkSearch kind="tribe" url={q => `/api/library/tribes?q=${encodeURIComponent(q)}&limit=6`} map={x => ({ ref: String(x.id), label: x.nameLat || x.nameAr })} onPick={addLink} placeholder={t("Ajouter une tribu")} />
           <LinkSearch kind="place" url={q => `/api/library/places?q=${encodeURIComponent(q)}&limit=6`} map={x => ({ ref: String(x.id), label: x.nameLat || x.nameAr, sub: x.region })} onPick={addLink} placeholder={t("Ajouter un lieu")} />
+          <CountryPick onPick={addLink} taken={v.links.filter(l => l.kind === "country").map(l => l.ref)} />
           <LinkSearch kind="person" url={q => `/api/stories/persons?q=${encodeURIComponent(q)}`} map={x => ({ ref: x.ref, label: x.label, sub: [x.years, x.family].filter(Boolean).join(" · ") })} onPick={addLink} placeholder={t("Ajouter une personne décédée")} />
         </div>
       </div>
@@ -391,7 +414,7 @@ export function LinkSearch({ kind, url, map, onPick, placeholder, country }) {
   const [done, setDone] = useState("");            // the query whose results are shown
   const [adding, setAdding] = useState(null);      // V0.8.33 the new place being typed (admin)
   const { data: session } = authClient.useSession();
-  const canAdd = kind === "place" && session?.user?.role === "admin";
+  const canAdd = (kind === "place" || kind === "tribe") && session?.user?.role === "admin";   // V0.8.39 tribes too
   useEffect(() => {
     if (q.trim().length < 2) { setList([]); setDone(""); return; }
     const h = setTimeout(() => api(url(q)).then(d => { setList(d.items.map(map)); setDone(q); }).catch(() => { setList([]); setDone(q); }), 250);
@@ -400,7 +423,7 @@ export function LinkSearch({ kind, url, map, onPick, placeholder, country }) {
   const pickPlace = (id, label) => { onPick({ kind, ref: String(id), label }); setAdding(null); setQ(""); setList([]); };
   if (adding) return (
     <div className="st-ls">
-      <EntryForm entity="places" value={adding} pick onCancel={() => setAdding(null)} onSaved={r => pickPlace(r.id, nameOf(r))} onOpen={pickPlace} />
+      <EntryForm entity={kind === "tribe" ? "tribes" : "places"} value={adding} pick onCancel={() => setAdding(null)} onSaved={r => pickPlace(r.id, nameOf(r))} onOpen={pickPlace} />
     </div>
   );
   return (
@@ -412,9 +435,21 @@ export function LinkSearch({ kind, url, map, onPick, placeholder, country }) {
       )}
       {q.trim().length >= 2 && !list.length && done === q && <p className="muted small">{t("Aucun résultat.")}</p>}
       {canAdd && q.trim().length >= 2 && done === q && (
-        <button type="button" className="btn btn-ghost btn-sm st-ls-add" onClick={() => setAdding({ ...nameFields(q), country: country || HOME })}>
+        <button type="button" className="btn btn-ghost btn-sm st-ls-add" onClick={() => setAdding(kind === "tribe" ? nameFields(q) : { ...nameFields(q), country: country || HOME })}>
           ＋ {t("Ajouter « {{q}} » à la Bibliothèque", { q: q.trim() })}</button>
       )}
     </div>
+  );
+}
+
+/** V0.8.39 a country of the world (stories): chosen in the list, in the interface language */
+export function CountryPick({ onPick, taken = [] }) {
+  const { t } = useTranslation();
+  const loc = locale();
+  return (
+    <select className="search st-small" value="" onChange={e => e.target.value && onPick({ kind: "country", ref: e.target.value, label: countryName(e.target.value, "fr") })} aria-label={t("Ajouter un pays")}>
+      <option value="">🌍 {t("Ajouter un pays")}</option>
+      {countryList(loc).filter(c => !taken.includes(c.code)).map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+    </select>
   );
 }

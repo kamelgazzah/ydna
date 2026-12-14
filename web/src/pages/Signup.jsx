@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { authClient } from "../lib/auth-client.js";
 import { api } from "../lib/api.js";
 import { LANGS } from "../i18n/index.js";
+import { famLabel } from "../lib/treeLabel.js";
 
 // V0.6.0 — Public sign-up: identity, language, family, lineage (father, grandfather… as far as known), consent.
 // The account stays "pending" until an administrator approves it (see server/signup.js).
@@ -30,7 +31,6 @@ export default function Signup() {
   const set = k => e => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const setGen = (i, k) => e => setLineage(l => l.map((g, j) => (j === i ? { ...g, [k]: e.target.value } : g)));
   const genLabel = i => (i < GEN_LABELS.length ? t(GEN_LABELS[i]) : t("Ancêtre (génération {{n}})", { n: i + 1 }));
-  const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat || f.nameAr) || f.slug;
 
   // live preview: "Ali ben Hilel ben Mohamed" / "علي بن هلال بن محمد"
   const chain = [{ nameAr: form.firstNameAr, nameLat: form.firstNameLat }, ...lineage].filter(g => g.nameAr || g.nameLat);
@@ -104,7 +104,7 @@ export default function Signup() {
           <legend>{t("Votre famille")}</legend>
           <label>{t("Arbre généalogique de votre famille")}
             <select value={form.familySlug} onChange={set("familySlug")}>
-              {families.map(f => <option key={f.slug} value={f.slug}>{famName(f)}</option>)}
+              {families.map(f => <option key={f.slug} value={f.slug}>{famLabel(f, i18n.language === "ar")}</option>)}
               <option value="">{t("Autre famille / je ne sais pas")}</option>
             </select>
           </label>

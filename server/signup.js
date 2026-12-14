@@ -133,7 +133,11 @@ export const signupPublic = Router();
 
 // Trees the user can choose from (names only)
 signupPublic.get("/signup/families", async (_req, res) => {
-  const r = await pool.query(`SELECT slug, name_ar AS "nameAr", name_lat AS "nameLat" FROM tree.family ORDER BY name_lat NULLS LAST, slug`);
+  // V0.8.39 with the town or village and the tribe: two trees can carry the same family name
+  const r = await pool.query(`SELECT f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", pl.name_lat AS "placeLat", pl.name_ar AS "placeAr",
+                                     tr.name_lat AS "tribeLat", tr.name_ar AS "tribeAr"
+                                FROM tree.family f LEFT JOIN lib.place pl ON pl.id = f.place_id LEFT JOIN lib.tribe tr ON tr.id = f.tribe_id
+                               ORDER BY f.name_lat NULLS LAST, pl.name_lat NULLS LAST, f.slug`);
   res.json({ families: r.rows });
 });
 

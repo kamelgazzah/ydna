@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.43] — 2026-12-14
+
+### Corrigé
+- **Haplotypes STR** (ordinateur) : avec un tableau long, la rangée des boutons d’origine (Toutes, Test SNP, Déclaré, Prédit, À classer) était écrasée en une fine barre ; seule la zone du tableau (qui défile) se réduit désormais.
+
 ## [0.8.42] — 2026-12-14
 
 ### Ajouté

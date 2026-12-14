@@ -1892,3 +1892,24 @@ details.card[open] > summary { margin-bottom: .8rem; }
    (the origin buttons, overflow hidden, were squeezed to a thin line on desktop) */
 .hp-panel > :not(.str-scroll) { flex-shrink: 0; }
 .hp-panel > .str-scroll { min-height: 12rem; }
+
+/* V0.8.44 — shared Y-SNP link: the view tabs in the bar of the share (one line less above the tree) */
+.shared-bar-views { display: flex; align-items: center; }
+@media (min-width: 761px) {
+  .shared-bar.with-views { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title views" "title actions"; align-items: center; gap: .35rem .9rem; }
+  .shared-bar.with-views .shared-bar-title { grid-area: title; min-width: 0; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
+  .shared-bar.with-views .shared-bar-title > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shared-bar.with-views .shared-bar-views { grid-area: views; justify-content: flex-end; }
+  .shared-bar.with-views .shared-bar-actions { grid-area: actions; justify-content: flex-end; }
+  .shared-bar.with-views .tree-views { flex-wrap: nowrap; }
+}
+.shared-lite .shared-bar .tree-views { margin: 0; gap: .3rem; flex-wrap: wrap; }
+.shared-lite .shared-bar .tree-views .tab { padding: .3rem .8rem; font-size: .86rem; }
+.shared-lite.views-in-bar .viz, .shared-lite.views-in-bar .tree-stage.sized .viz { height: calc(100vh - 245px); }
+.shared-lite.views-in-bar .viz.sb, .shared-lite.views-in-bar .tree-stage.sized .viz.sb, .shared-lite.views-in-bar .ph-stage.sized .viz.sb { height: calc(100vh - 245px); max-height: none; }
+.shared-lite.views-in-bar .pub-scroll, .shared-lite.views-in-bar .tree-box, .shared-lite.views-in-bar .ph-tree { max-height: calc(100vh - 130px); }
+@media (max-width: 760px) {
+  .shared-bar-views { order: 3; flex: 1 1 100%; min-width: 0; }
+  .shared-lite .shared-bar .tree-views { flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 0; }
+  .shared-lite.views-in-bar .viz, .shared-lite.views-in-bar .tree-stage.sized .viz, .shared-lite.views-in-bar .viz.sb, .shared-lite.views-in-bar .ph-stage.sized .viz.sb { height: calc(100vh - 300px); min-height: 320px; }
+}

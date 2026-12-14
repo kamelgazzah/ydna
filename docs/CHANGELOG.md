@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.44] — 2026-12-14
+
+### Modifié
+- **Lien partagé d’un arbre Y-SNP** : les onglets de vue (Liste, Arbre, Chronogramme, Chemin de lignée) sont dans la barre du partage elle-même, à côté du titre, avec les boutons d’export et « Suggérer un changement » en dessous ; sur téléphone, sur une seconde ligne de la barre (à faire glisser). Une ligne de moins au-dessus de l’arbre, et le dessin occupe la hauteur de l’écran.
+
+### Ajouté
+- **Vues Circulaire et Éventail dans les liens partagés** d’un arbre Y-SNP (zoom, export PNG / SVG de la barre).
+
 ## [0.8.43] — 2026-12-14
 
 ### Corrigé

@@ -98,7 +98,7 @@ function scoped(tree, nodes, scope) {
 
 // V0.6.14: « Partager » saves the view, the scope, the orientation and the live state (selection, open branches, filter)
 
-const SHARED_VIEWS = ["list", "graph", "chrono", "path"];
+const SHARED_VIEWS = ["list", "graph", "chrono", "radial", "fan", "path"];   // V0.8.44: + Circulaire, Éventail
 
 // V0.8.0: a saved view opened (menu « Vues », or /ysnp/<slug>?view=<id>) mounts the page again on its display
 export function PhyloTree(props) {
@@ -304,8 +304,15 @@ function PhyloTreePage({ slug, shared = null }) {
   };
   if (tv.root) walk(tv.root);
 
+  // V0.8.44: on a shared link, the tabs are in the bar of the share (except in full screen)
+  const viewTabs = (
+    <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
+      {shownViews.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
+      <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
+    </div>
+  );
   return (
-    <section className={["container page ysnp", shared && "shared-lite", wide && !shared && "tree-wide"].filter(Boolean).join(" ")}>
+    <section className={["container page ysnp", shared && "shared-lite", shared && !full && "views-in-bar", wide && !shared && "tree-wide"].filter(Boolean).join(" ")}>
       <div className="ysnp-head">
         <div>
           <p className="kicker">{t("Phylogénie Y-SNP")}</p>
@@ -317,7 +324,7 @@ function PhyloTreePage({ slug, shared = null }) {
         </div>
       </div>
 
-      {shared && <SharedBar share={shared} title={info.root} map={view === "map"} onExport={view === "map" ? null : format => {
+      {shared && <SharedBar share={shared} title={info.root} map={view === "map"} views={full ? null : viewTabs} onExport={view === "map" ? null : format => {
         // V0.6.14: image of the shared display; the list (no drawing) shows the "Arbre" view first
         const file = `${fileSafe(info.root)}-${fileSafe(shared.label) || "partage"}.${format}`;
         const box = () => document.querySelector(".ysnp-layout");
@@ -328,10 +335,7 @@ function PhyloTreePage({ slug, shared = null }) {
       }} />}
 
       <div ref={fullRef} className={["ph-full", full && "full"].filter(Boolean).join(" ")}>
-      <div className="tree-views" role="tablist" aria-label={t("Affichage")}>
-        {shownViews.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? "tab active" : "tab"} onClick={() => setView(v)}>{t(label)}</button>)}
-        <HelpLink topic="ysnp-vues" section={{ list: 1, graph: 2, timeline: 3, chrono: 7, phylo: 8, radial: 9, path: 10 }[view] ?? 0} label={t("Aide sur cette vue")} />
-      </div>
+      {(!shared || full) && viewTabs}
 
       <div className="tree-toolbar card">
         <div className="tree-search">

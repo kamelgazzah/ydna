@@ -1787,3 +1787,16 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .gas-script textarea { font: .78rem/1.4 ui-monospace, Consolas, monospace; width: 100%; }
 .help h2 + ol { margin-top: .4rem; }
 .help ol + p + h2, .help p + h2 { margin-top: 1.4rem; }
+/* V0.8.36 step-by-step guide of the Google relay */
+.linklike { background: none; border: 0; padding: 0; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
+.gas-guide h3 { margin: 1.2rem 0 .4rem; font-size: 1rem; color: var(--gold); }
+.gas-guide summary .muted { margin-inline-start: .4rem; }
+.guide-progress li { padding: .15rem 0; }
+.guide-steps { padding-inline-start: 1.4rem; display: grid; gap: .9rem; }
+.guide-steps > li { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.guide-steps > li.is-next { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.guide-steps > li > strong { display: block; margin-bottom: .3rem; }
+.guide-steps ul { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: .25rem; font-size: .92em; }
+.guide-steps p { margin: .5rem 0 0; }
+.guide-faq dt { font-weight: 600; margin-top: .6rem; }
+.guide-faq dd { margin: .15rem 0 0; margin-inline-start: 1rem; }

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.35**
+**Version actuelle : V0.8.36**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -99,6 +99,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.33 | Bibliothèque — chercher et ajouter un lieu absent de l’import | ✅ | Fait le 2026-12-14 : filtre Source, « ＋ Ajouter « … » » depuis la recherche, lieux à moins de 5 km, ajout depuis les sélecteurs de lieu des formulaires ; administrateur seulement | V0.8.32 |
 | V0.8.34 | E-mails — Brevo (HTTPS), Gmail, SMTP, avec secours | ✅ | Fait le 2026-12-14 : transport principal et secours, vérification de la clé et de l’expéditeur, test, journal des envois, bandeau tant que rien ne part ; à configurer par l’admin (compte Brevo) | V0.8.33 |
 | V0.8.35 | E-mails — relais Google (Apps Script) | ✅ | Fait le 2026-12-14 : script dans le compte Google de l’admin, appelé en HTTPS avec un secret ; envoi avec son Gmail (~90/jour) ; script à copier, vérification, test ; à déployer par l’admin | V0.8.34 |
+| V0.8.36 | E-mails — guide pas à pas du relais Google | ✅ | Fait le 2026-12-14 : progression lue dans les réglages, 7 étapes détaillées, nouveau secret, problèmes fréquents ; en français, anglais et arabe | V0.8.35 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

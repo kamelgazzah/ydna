@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.36] — 2026-12-14
+
+### Ajouté
+- Administration → E-mail : **guide pas à pas** de la mise en place du relais Google, ouvert d’office tant que le relais n’est pas en place (bouton « 📘 Guide pas à pas » dans la carte Google et dans la colonne d’aide). On y trouve : « Où en êtes-vous ? » (secret, adresse, vérification, transport choisi, test), avec l’étape suivante encadrée ; ce qu’il faut avant de commencer ; 7 étapes détaillées, avec chaque clic dans SmartDNA et dans Apps Script (autorisation « application non vérifiée », déploiement en application Web, adresse /exec) ; pourquoi « Tout le monde » ; nouveau secret ou nouveau script ; 6 problèmes fréquents et leur solution.
+
 ## [0.8.35] — 2026-12-14
 
 ### Ajouté

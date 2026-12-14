@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { authClient } from "../../lib/auth-client.js";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
+import GasGuide from "./GasGuide.jsx";
 
 // V0.8.35 — Google Apps Script relay (the admin's Gmail, called over HTTPS), first and simplest.
 // V0.8.34 — Administration → E-mail: Brevo (recommended: API over HTTPS, allowed on Render's free plan), Gmail (OAuth,
@@ -30,6 +31,7 @@ export default function EmailSettings() {
   const [check, setCheck] = useState(null);
   const [script, setScript] = useState("");               // the Apps Script source, secret included (shown on demand)
   const [ping, setPing] = useState(null);
+  const [guide, setGuide] = useState(null);               // step-by-step guide open (default: open while the relay is not set up)
 
   const load = c => {
     setCfg(c);
@@ -84,6 +86,8 @@ export default function EmailSettings() {
   const ready = cfg.mail.ready;
   const clientReady = cfg.clientId && cfg.hasClientSecret;
   const loc = locale();
+  const guideOpen = guide ?? !ready.gas;
+  const openGuide = () => { setGuide(true); setTimeout(() => document.getElementById("gas-guide")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
   const opt = name => <option key={name} value={name}>{NAMES[name]}{ready[name] ? "" : ` — ${t("non configuré")}`}</option>;
 
   return (
@@ -114,7 +118,7 @@ export default function EmailSettings() {
 
           <form className="card form gas-card" onSubmit={saveMail}>
             <h2>Google (Apps Script) <span className="tag-reco">{t("le plus simple")}</span></h2>
-            <p className="muted small">{t("Un petit script dans votre compte Google envoie les e-mails avec votre Gmail ; SmartDNA l’appelle en HTTPS (autorisé par Render). Gratuit, environ 90 e-mails par jour.")}</p>
+            <p className="muted small">{t("Un petit script dans votre compte Google envoie les e-mails avec votre Gmail ; SmartDNA l’appelle en HTTPS (autorisé par Render). Gratuit, environ 90 e-mails par jour.")} <button type="button" className="linklike" onClick={openGuide}>📘 {t("Guide pas à pas")}</button></p>
             <div className="actions wrap">
               <button type="button" className={cfg.mail.gas.hasSecret ? "btn btn-ghost" : "btn btn-primary"} disabled={!!busy} onClick={newSecret}>{cfg.mail.gas.hasSecret ? t("Nouveau secret") : t("1. Générer le secret")}</button>
               {cfg.mail.gas.hasSecret && <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={showScript} aria-expanded={!!script}>{script ? t("Masquer le script") : t("Afficher le script à copier")}</button>}
@@ -135,6 +139,8 @@ export default function EmailSettings() {
             </div>
             {ping && <p className="success small" role="status">✓ {t("Le relais répond : envoi depuis {{email}} ; {{n}} e-mail(s) envoyé(s) aujourd’hui sur {{max}} ; quota Google restant : {{q}}.", { email: ping.email, n: ping.sentToday, max: ping.max, q: ping.googleQuota })}</p>}
           </form>
+
+          <GasGuide cfg={cfg} pinged={!!ping} open={guideOpen} onToggle={setGuide} />
 
           <form className="card form" onSubmit={saveMail}>
             <h2>Brevo</h2>
@@ -230,6 +236,7 @@ export default function EmailSettings() {
 
         <div className="card help">
           <h2>{t("Mise en place du relais Google (une seule fois)")}</h2>
+          <p><button type="button" className="btn btn-primary btn-sm" onClick={openGuide}>📘 {t("Ouvrir le guide pas à pas détaillé")}</button></p>
           <ol>
             <li>{t("Ici : « 1. Générer le secret », puis « Afficher le script à copier » et « Copier le script ».")}</li>
             <li><a href="https://script.google.com/home/projects/create" {...ext}>{t("Nouveau projet Apps Script")}</a> {t("(connecté au compte Google qui enverra les e-mails) : remplacez tout le code par le script copié, puis Enregistrer (nom « SmartDNA e-mails »).")}</li>

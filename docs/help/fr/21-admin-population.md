@@ -36,6 +36,10 @@ Le tableau **Prénoms sans sexe** regroupe les écritures d’un même prénom e
 
 **Remplacer un début de nom de famille** change le début de tous les noms qui commencent par un texte, par exemple « ابن » → « بن » (« ابن علي » devient « بن علي »). Par défaut seulement en mot entier (suivi d’un espace). **Aperçu** montre les personnes et les noms concernés, et ceux qui rejoignent un nom existant ; rien n’est écrit avant votre confirmation. Le latin et la grande famille suivent ; les noms corrigés à la main ne sont pas touchés. Une règle retenue est réappliquée après chaque import.
 
+## Même père : ajout à un arbre
+
+Filtrez un **Père** (et de préférence le nom de famille et le **Grand-père**) : le bouton **Ces personnes descendent du même père…** ouvre un panneau. Cochez les personnes (50 au plus), choisissez l’arbre (celui du nom de famille est proposé) puis le père : une personne déjà dans l’arbre (celles qui ont le même grand-père sont signalées) ou un nouveau père, avec son propre père existant, créé ou aucun. Rien n’est écrit avant votre confirmation. Les personnes sans date de décès sont « vivant : inconnu », donc cachées des membres jusqu’à votre décision. Chaque ajout peut être annulé. La colonne **Dans l’arbre** (oui / non) mène à la fiche de la personne.
+
 ## Grande famille
 
 La colonne **Grande famille** (une petite tribu) regroupe plusieurs noms de famille : par exemple « باية الشطي » est une branche de « الشطي ». Le fichier importé ne la contient pas : après chaque import, elle reprend le nom de famille, ou la grande famille d’une règle retenue. La zone **Grandes familles** propose les noms de famille dont une partie est elle-même un nom de la liste (en arabe sans « ال », en latin sans « El / Ben ») ; vous pouvez changer la proposition avant de l’appliquer, et chaque proposition appliquée est retenue pour les imports suivants. Une grande famille réglée à la main sur une personne (✎) n’est jamais remplacée ; l’application propose alors la même pour les autres personnes du même nom. Filtrez la liste par grande famille avec son sélecteur ou d’un clic dans la colonne.

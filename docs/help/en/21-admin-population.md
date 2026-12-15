@@ -36,6 +36,10 @@ The **First names without sex** table groups the ways of writing a first name an
 
 **Replace the start of family names** changes the start of every name beginning with a text, for instance « ابن » → « بن » (« ابن علي » becomes « بن علي »). By default only as a whole word (followed by a space). **Preview** shows the persons and names concerned, and those joining an existing name; nothing is written before your confirmation. The Latin and the wider family follow; names corrected by hand are not touched. A kept rule is applied again after each import.
 
+## Same father: added to a tree
+
+Filter a **Father** (preferably with the family name and the **Grandfather**): the button **These persons descend from the same father…** opens a panel. Tick the persons (50 at most), choose the tree (the one of the family name is proposed), then the father: a person already in the tree (those with the same grandfather are marked) or a new father, with his own father existing, created or none. Nothing is written before your confirmation. Persons without a date of death are « living: unknown », so hidden from members until you decide. Each addition can be undone. The **In the tree** column (yes / no) leads to the person's page.
+
 ## Wider family
 
 The **Wider family** column (a small tribe) groups several family names: for instance « باية الشطي » is a branch of « الشطي ». The imported file does not hold it: after each import it takes the family name, or the wider family of a kept rule. The **Wider families** zone proposes the family names one part of which is itself a name of the list (Arabic without « ال », Latin without « El / Ben »); you may change the proposal before applying it, and each proposal applied is kept for the next imports. A wider family set by hand on a person (✎) is never replaced; the application then proposes the same for the other persons of that name. Filter the list by wider family with its picker or with a click in the column.

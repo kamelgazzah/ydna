@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.60] — 2026-12-15
+
+### Ajouté
+- **Filtres Père et Grand-père** dans la liste des personnes de la population (les plus fréquents d’abord, liste qui se resserre à chaque lettre).
+- **« Ces personnes descendent du même père »** (quand un père est filtré) : les personnes cochées (50 au plus) sont ajoutées à l’arbre choisi (proposé d’après le nom de famille) comme enfants d’un père déjà présent dans cet arbre ou créé pour l’occasion (avec son propre père, existant, créé ou aucun) ; confirmation avant d’écrire ; sans date de décès, « vivant : inconnu » (caché des membres jusqu’à la décision de l’administrateur) ; lot `tree.import_batch` (format `population`), journal des modifications, **annulation** de l’ajout. Le lien est gardé dans la population (`tree_person_id`, `tree_father_id`, ajout seul).
+- **Colonne et filtre « Dans l’arbre : oui / non »**, avec lien vers la fiche de la personne dans l’arbre.
+
 ## [0.8.59] — 2026-12-15
 
 ### Ajouté

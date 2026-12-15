@@ -2092,3 +2092,13 @@ details.card[open] > summary { margin-bottom: .8rem; }
 /* V0.8.58 — start of family names replaced */
 .pop-prefix .pop-filters label { display: inline-flex; align-items: center; gap: .35rem; }
 .pop-prefix-prev { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; }
+/* V0.8.60 — persons of the same father added to a family tree */
+.pop-sib { margin: .6rem 0 1rem; padding: .8rem 1rem; }
+.pop-sib-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.pop-sib-head h3 { margin: 0; font-size: 1rem; }
+.pop-sib h4 { margin: .9rem 0 .35rem; font-size: .9rem; }
+.pop-sib-choices { display: flex; flex-direction: column; gap: .3rem; }
+.pop-sib-choices label { display: flex; align-items: baseline; gap: .35rem; flex-wrap: wrap; }
+.pop-sib-grand { margin: .5rem 0 0 1.4rem; }
+.pop-sib .pop-hint { color: var(--gold); }
+.pop-intree { white-space: nowrap; }

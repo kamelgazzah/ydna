@@ -853,6 +853,10 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  // V0.8.61 same father: family name required
+  "Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.": "Also choose a family name to link these persons to the same father.",
+  "Choisissez aussi un nom de famille": "Choose a family name too",
+  "Ces personnes n’ont pas le même nom de famille": "These persons do not have the same family name",
   // V0.8.60 father / grandfather filters, persons added to a tree
   "Grand-père…": "Grandfather…",
   "nouveau père « {{f}} »": "new father « {{f}} »",

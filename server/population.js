@@ -766,6 +766,7 @@ const yearOf = d => (d instanceof Date ? d.getUTCFullYear() : d ? Number(String(
 /** The persons of the filters (father required) and the tree proposed for them */
 router.get("/admin/pop/siblings", async (req, res) => {
   if (!req.query.father) return res.status(400).json({ error: "Choisissez d’abord un père" });
+  if (!req.query.family) return res.status(400).json({ error: "Choisissez aussi un nom de famille" });   // never the same father across family names
   const w = where(req.query);
   const rows = (await pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY first_name, src_id LIMIT 201`, w.args)).rows;
   const st = await treeStatus(rows);
@@ -807,6 +808,7 @@ router.post("/admin/pop/siblings/commit", async (req, res) => {
     if (!pops.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes sont déjà dans un arbre" }); }
     const fathers = new Set(pops.map(p => arKey(p.father || "")));
     if (fathers.size !== 1 || !pops[0].father) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même père" }); }
+    if (new Set(pops.map(p => p.family || "")).size !== 1 || !pops[0].family) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même nom de famille" }); }
     const batch = (await client.query(`INSERT INTO tree.import_batch (family_id, filename, format, stats, created_by) VALUES ($1, 'population', 'population', $2, $3) RETURNING id`,
       [fam.id, { persons: pops.length }, email])).rows[0].id;
     const put = async (p, extra = {}) => {

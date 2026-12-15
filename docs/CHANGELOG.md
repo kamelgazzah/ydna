@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.61] — 2026-12-15
+
+### Modifié
+- **« Ces personnes descendent du même père »** : bouton affiché seulement quand un **nom de famille** et un père sont filtrés ; le serveur refuse d’associer au même père des personnes de noms de famille différents.
+
 ## [0.8.60] — 2026-12-15
 
 ### Ajouté

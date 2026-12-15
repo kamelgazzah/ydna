@@ -853,6 +853,10 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  // V0.8.61 same father: family name required
+  "Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.": "اختر لقبًا أيضًا لربط هؤلاء الأشخاص بالأب نفسه.",
+  "Choisissez aussi un nom de famille": "اختر لقبًا أيضًا",
+  "Ces personnes n’ont pas le même nom de famille": "ليس لهؤلاء الأشخاص اللقب نفسه",
   // V0.8.60 father / grandfather filters, persons added to a tree
   "Grand-père…": "الجد…",
   "nouveau père « {{f}} »": "أب جديد « {{f}} »",

@@ -38,7 +38,7 @@ Le tableau **Prénoms sans sexe** regroupe les écritures d’un même prénom e
 
 ## Même père : ajout à un arbre
 
-Filtrez un **Père** (et de préférence le nom de famille et le **Grand-père**) : le bouton **Ces personnes descendent du même père…** ouvre un panneau. Cochez les personnes (50 au plus), choisissez l’arbre (celui du nom de famille est proposé) puis le père : une personne déjà dans l’arbre (celles qui ont le même grand-père sont signalées) ou un nouveau père, avec son propre père existant, créé ou aucun. Rien n’est écrit avant votre confirmation. Les personnes sans date de décès sont « vivant : inconnu », donc cachées des membres jusqu’à votre décision. Chaque ajout peut être annulé. La colonne **Dans l’arbre** (oui / non) mène à la fiche de la personne.
+Filtrez un **nom de famille** et un **Père** (et de préférence le **Grand-père**) : le bouton **Ces personnes descendent du même père…** ouvre un panneau. Cochez les personnes (50 au plus), choisissez l’arbre (celui du nom de famille est proposé) puis le père : une personne déjà dans l’arbre (celles qui ont le même grand-père sont signalées) ou un nouveau père, avec son propre père existant, créé ou aucun. Rien n’est écrit avant votre confirmation. Les personnes sans date de décès sont « vivant : inconnu », donc cachées des membres jusqu’à votre décision. Chaque ajout peut être annulé. La colonne **Dans l’arbre** (oui / non) mène à la fiche de la personne.
 
 ## Grande famille
 

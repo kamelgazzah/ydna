@@ -38,7 +38,7 @@ The **First names without sex** table groups the ways of writing a first name an
 
 ## Same father: added to a tree
 
-Filter a **Father** (preferably with the family name and the **Grandfather**): the button **These persons descend from the same father…** opens a panel. Tick the persons (50 at most), choose the tree (the one of the family name is proposed), then the father: a person already in the tree (those with the same grandfather are marked) or a new father, with his own father existing, created or none. Nothing is written before your confirmation. Persons without a date of death are « living: unknown », so hidden from members until you decide. Each addition can be undone. The **In the tree** column (yes / no) leads to the person's page.
+Filter a **family name** and a **Father** (preferably with the **Grandfather**): the button **These persons descend from the same father…** opens a panel. Tick the persons (50 at most), choose the tree (the one of the family name is proposed), then the father: a person already in the tree (those with the same grandfather are marked) or a new father, with his own father existing, created or none. Nothing is written before your confirmation. Persons without a date of death are « living: unknown », so hidden from members until you decide. Each addition can be undone. The **In the tree** column (yes / no) leads to the person's page.
 
 ## Wider family
 

@@ -1296,7 +1296,7 @@ export default function PopulationAdmin() {
             <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>
           </select>
           {f.firstKey && <button type="button" className="chip on pop-fam-chosen" onClick={() => set({ firstKey: "" })} title={t("Retirer le filtre")}><small>{t("Prénom")} : </small><span dir="auto">{firstLabel || f.firstKey}</span> ✕</button>}
-          <FamilyPick value={f.family} filters={f} onPick={family => set({ family })} />
+          <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) setSib(false); }} />
           <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
           <FamilyPick of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
           <FamilyPick of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
@@ -1318,10 +1318,11 @@ export default function PopulationAdmin() {
           <label className="pop-showid small"><input type="checkbox" checked={showTree} onChange={e => toggleTree(e.target.checked)} /> {t("Afficher l’arbre")}</label>
           {filtered && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(""); setF({ ...EMPTY, sort: f.sort, dir: f.dir, page: 1 }); }}>{t("Effacer les filtres")}</button>}
         </div>
-        {f.father && !sib && list?.total > 0 && (
+        {f.father && !f.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}</p>}
+        {f.father && f.family && !sib && list?.total > 0 && (
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}
-        {f.father && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
+        {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
 
         {list && (
           <>

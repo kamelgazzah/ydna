@@ -151,7 +151,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
       });
       centre.select("title").remove();
       centre.append("title").text(p.parent ? tt("Clic : remonter d’une génération") : "");
-      setTotal(p.value - (p.data.virtual ? 0 : 1));
+      setTotal(new Set(p.descendants().filter(d => !d.data.virtual && d !== p).map(d => d.data.id)).size);   // V0.8.52: each person once
       setFocusName(p.data.virtual ? "" : ls.join(" · "));
       // mothers of the centre's children (a man only): the checkboxes, when there is more than one
       const kids = (p === filtered ? allKids : p.children) || [];
@@ -224,7 +224,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     // back to the previous centre (or its nearest ancestor still in the fan), without animation
     let start = root;
     if (keep.length) {
-      const byId = new Map(root.descendants().filter(d => d.data.id != null).map(d => [d.data.id, d]));
+      const byId = new Map(root.descendants().filter(d => d.data.id != null && !d.data.dupKey).map(d => [d.data.id, d]));
       start = keep.map(id => byId.get(id)).find(Boolean) || root;
     }
     if (start !== root) zoomTo(start, true); else setCentre(root);
@@ -233,7 +233,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
   useEffect(() => {
     if (!focus?.id || !api.current.root) return;
-    const n = api.current.root.descendants().find(d => d.data.id === focus.id);
+    const n = api.current.root.descendants().find(d => d.data.id === focus.id && !d.data.dupKey) || api.current.root.descendants().find(d => d.data.id === focus.id);
     if (n) api.current.zoomTo(n.children ? n : n.parent);
   }, [focus?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -275,7 +275,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => api.current.zoomTo(api.current.root)}>{tt("Vue d’ensemble")}</button>
         {selected && <button className="btn btn-ghost btn-sm" onClick={() => {
-          const n = api.current.root.descendants().find(d => d.data.id === selected);
+          const n = api.current.root.descendants().find(d => d.data.id === selected && !d.data.dupKey) || api.current.root.descendants().find(d => d.data.id === selected);
           if (n) api.current.zoomTo(n.children ? n : n.parent);
         }}>{tt("Zoomer sur la sélection")}</button>}
         <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")}>{tt("Exporter PNG")}</button>

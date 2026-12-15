@@ -80,7 +80,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const toScreen = (u, v) => (orient === "h" ? [dir * v, u] : [dir * u, v]);
 
   // "+" on a card: children in this tree (father), or children of a woman of this tree recorded elsewhere (V0.6.5)
-  const hasKids = id => (id === "loose" && t.loose.length > 0) || (girls ? (t.kin.get(id) || []).length > 0 : t.children.has(id)) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
+  const hasKids = id => (id === "loose" && t.loose.length > 0) || (girls ? (t.kin.get(id) || []).length > 0 || (t.dup?.get(id) || []).length > 0 : t.children.has(id)) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
 
   function layout() {
     // V0.8.51: « Descendance par les filles » = the whole descent; otherwise the line through the fathers only
@@ -153,7 +153,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     s.append("text").attr("text-anchor", "middle").attr("y", 4.5).text("∞");
   };
   // key of a drawn node: a child shown a second time under his mother has his own key (V0.6.5)
-  const kOf = d => (d.data.mat ? `m${d.data.matOf}:${d.data.id}` : d.data.id);
+  const kOf = d => (d.data.dupKey ? `${d.data.dupKey}:${d.data.id}` : d.data.mat ? `m${d.data.matOf}:${d.data.id}` : d.data.id);   // V0.8.52: copies under the mother
 
   function draw(sourceId) {
     const st = state.current;
@@ -198,7 +198,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .on("mouseenter", (e, d) => { if (!d.data.virtual) { st.hover = d.data.id; draw(); } })
       .on("mouseleave", () => { st.hover = null; draw(); });
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
-      .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked).classed("out", d => !!d.data.out);
+      .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked).classed("out", d => !!d.data.out).classed("dup", d => !!d.data.dupKey);
     all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 8);
     all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + (COMPACT ? 4 : 6)).attr("width", 4).attr("height", H - (COMPACT ? 8 : 12)).attr("rx", 2)
       .attr("fill", d => (d.data.virtual ? GOLD : d.data.masked ? "#56677a" : GENDER[d.data.gender] || "#56677a"));
@@ -211,6 +211,8 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
         g.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
           .attr("y", ls.length === 2 ? (COMPACT ? (i === 0 ? -3 : 11) : (i === 0 ? -4 : 12)) : (COMPACT ? 4 : 5)).style("direction", ar ? "rtl" : "ltr").text(clip(s, ar ? 24 : 22));
       });
+      if (d.data.dup) g.append("text").attr("class", "t-dup").attr("text-anchor", rtl ? "end" : "start").attr("x", rtl ? W / 2 - 7 : -W / 2 + 9).attr("y", -H / 2 + 10).text("↪")
+        .append("title").text(tt("Aussi affiché sous son père"));
       if (count) g.append("text").attr("class", "t-count").attr("text-anchor", rtl ? "start" : "end")
         .attr("x", rtl ? -W / 2 + 7 : W / 2 - 7).attr("y", -H / 2 + 10).text(count);
     });
@@ -222,7 +224,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .call(g => { g.append("circle").attr("r", TOUCH ? 12 : 9); g.append("text").attr("text-anchor", "middle").attr("y", 4).text("↥"); g.append("title").text(tt("+1 génération au-dessus")); });
     all.select("g.tog").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
-      if ((d.data.virtual && d.data.id !== "loose") || (d.data.mat && !t.okids?.has(d.data.id)) || !hasKids(d.data.id)) return;
+      if ((d.data.virtual && d.data.id !== "loose") || (d.data.mat && !d.data.dup && !t.okids?.has(d.data.id)) || !hasKids(d.data.id)) return;
       const open = st.expanded.has(d.data.id);
       const R = TOUCH ? 12 : 8;
       const [x, y] = orient === "h" ? [dir * (W / 2 + R + 2), 0] : [0, H / 2 + R + 2];
@@ -263,7 +265,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .attr("transform", () => { const p = posOf(root, sourceId); return `translate(${p.x},${p.y})`; }).remove();
 
     // positions of the person cards, and of the spouse cards (to centre on a spouse coming from elsewhere)
-    st.pos = new Map(nodes.filter(d => !d.data.mat).map(d => [d.data.id, { x: d.px, y: d.py }]));
+    st.pos = new Map(nodes.filter(d => !d.data.mat && !d.data.dupKey).map(d => [d.data.id, { x: d.px, y: d.py }]));
     for (const d of nodes) {
       d.sp.forEach((s, j) => { if (!st.pos.has(s.person.id)) st.pos.set(s.person.id, { x: d.px + d.spPos[j][0], y: d.py + d.spPos[j][1] }); });
       for (const b of d.inl) b.ps.forEach((p, i) => { if (!st.pos.has(p.id)) st.pos.set(p.id, { x: d.px + b.pos[i][0], y: d.py + b.pos[i][1] }); });

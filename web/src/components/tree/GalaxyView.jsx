@@ -16,11 +16,13 @@ export default function GalaxyView({ t, family, script, selected, onSelect, girl
       const root = toHierarchy(t, family, { girls }).sum(d => (d.virtual ? 0 : 1));
       const top = root.children?.[0] && root.children[0].value > root.value * 0.8 ? root.children[0] : root;
       const colorOf = branchColorer(top);
-      const nodes = root.descendants().filter(d => !d.data.virtual).map(d => ({
+      // V0.8.52: a force graph links a child to his mother too, instead of drawing him twice
+      const nodes = root.descendants().filter(d => !d.data.virtual && !d.data.dupKey).map(d => ({
         id: d.data.id, p: d.data, depth: d.depth, val: 1 + Math.sqrt((girls ? t.descAll : t.desc).get(d.data.id) || 0) / 3,
         color: d.data.masked ? "#56677a" : colorOf(d),
       }));
-      const links = root.links().filter(l => !l.source.data.virtual).map(l => ({ source: l.source.data.id, target: l.target.data.id }));
+      const links = root.links().filter(l => !l.source.data.virtual && (!l.target.data.dupKey || l.target.data.dup) && !l.source.data.dupKey)
+        .map(l => ({ source: l.source.data.id, target: l.target.data.id }));
       const el = ref.current;
       const g = ForceGraph3D({ controlType: "orbit" })(el)
         .width(el.clientWidth).height(el.clientHeight)

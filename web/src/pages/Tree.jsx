@@ -368,7 +368,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   };
   const selectPerson = p => selectId(p.id);
   const toggle = id => setExpanded(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const expandAll = () => setExpanded(new Set(girls ? [...t.kin.keys()] : data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
+  const expandAll = () => setExpanded(new Set(girls ? [...t.kin.keys(), ...(t.dup?.keys() || [])] : data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
   const collapse = () => setExpanded(new Set(t.roots.map(r => r.id)));
 
   // Admin edits: update the local list (the tree and every view are rebuilt from it)
@@ -671,20 +671,22 @@ function Label({ p, script }) {
   return <bdi dir={script === "ar" ? "rtl" : "auto"} className={script === "ar" ? "n-ar" : "n-lat"}>{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>;
 }
 
-function Node({ p, t, script, expanded, toggle, selected, select, showSpouses, girls = false }) {
+function Node({ p, t, script, expanded, toggle, selected, select, showSpouses, girls = false, copy = false }) {
   const { t: tt } = useTranslation();
-  const kids = (girls ? t.kin : t.children).get(p.id) || [];
+  // V0.8.52: under a woman, also her children shown under their father (copies, marked ↪)
+  const kids = girls ? [...(t.kin.get(p.id) || []), ...(t.dup?.get(p.id) || []).map(c => ({ ...c, dupOf: p.id }))] : t.children.get(p.id) || [];
   const open = expanded.has(p.id);
   const count = (girls ? t.descAll : t.desc).get(p.id) || 0;
   const out = !t.byId.has(p.id);      // V0.8.51: a descendant through a daughter (another line)
   return (
-    <li id={`node-${p.id}`}>
+    <li id={copy ? undefined : `node-${p.id}`}>
       <div className={`tree-node ${selected === p.id ? "sel" : ""} ${p.gender === "F" ? "g-f" : p.gender === "M" ? "g-m" : ""} ${p.masked ? "masked" : ""} ${out ? "out" : ""}`}>
         {kids.length
           ? <button className="caret" aria-label={open ? tt("Replier") : tt("Déplier")} aria-expanded={open} onClick={() => toggle(p.id)}>{open ? "▾" : script === "ar" ? "◂" : "▸"}</button>
           : <span className="caret leaf">•</span>}
         <button className="tree-name" onClick={() => select(p.id)}>
           {p.masked && <span aria-hidden="true">👤 </span>}
+          {p.dupOf != null && <span className="muted small" title={tt("Aussi affiché sous son père")}>↪ </span>}
           <Label p={p} script={script} />
           {out && !p.masked && (p.familyLat || p.familyAr) && <span className="muted small"> <bdi dir="auto">{script === "ar" ? p.familyAr || p.familyLat : p.familyLat || p.familyAr}</bdi></span>}
         </button>
@@ -695,7 +697,7 @@ function Node({ p, t, script, expanded, toggle, selected, select, showSpouses, g
       </div>
       {open && kids.length > 0 && (
         <ul className="tree-list">
-          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} showSpouses={showSpouses} girls={girls} />)}
+          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} showSpouses={showSpouses} girls={girls} copy={copy || c.dupOf != null} />)}
         </ul>
       )}
     </li>

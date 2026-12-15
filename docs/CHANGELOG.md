@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.52] — 2026-12-15
+
+### Ajouté
+- **Filles mariées dans le même arbre** (cousin paternel de tout degré, ou autre homme de l’arbre) : avec « Descendance par les filles », leurs enfants et toute leur descendance s’affichent aussi sous elles, avec + / −, dans les vues Arbre, Liste, Éventail et Poster ; ce sont les mêmes personnes (trait en pointillés, signe **↪** « aussi affiché sous son père »), leur place principale reste sous leur père ; la Galaxie 3D relie l’enfant à sa mère sans le dupliquer. Compteurs de la case de la mère incluant ces enfants ; totaux de l’Éventail et du Poster comptant chaque personne une fois ; recherche et liens ouvrent la place principale ; « Tout déplier » de la Liste ouvre aussi ces mères.
+
 ## [0.8.51] — 2026-12-15
 
 ### Ajouté

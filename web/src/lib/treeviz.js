@@ -39,8 +39,12 @@ export function toHierarchy(t, family, { expanded, includeLoose = true, personRo
     if (expanded && !expanded.has(d.id)) return null;
     // V0.8.51 « Descendance par les filles »: every child (sons and daughters), each person once (see buildTree `kin`)
     if (girls) {
-      const k = t.kin?.get(d.id);
-      return k?.length ? k.map(x => (t.byId.has(x.id) ? x : { ...x, out: true, viaMother: t.up.get(x.id) === x.motherId && x.motherId !== x.fatherId })) : null;
+      // V0.8.52: under a woman, also her children shown under their father (`dup`: same persons; their subtree keys get a prefix)
+      const mk = x => (t.byId.has(x.id) ? x : { ...x, out: true, viaMother: t.up.get(x.id) === x.motherId && x.motherId !== x.fatherId });
+      const pre = d.dupKey, copy = `${pre ? pre + "/" : ""}d${d.id}`;
+      const k = [...(t.kin?.get(d.id) || []).map(x => (pre ? { ...mk(x), dupKey: pre } : mk(x))),
+                 ...(t.dup?.get(d.id) || []).map(x => ({ ...mk(x), dup: true, mat: true, matOf: d.id, dupKey: copy }))];
+      return k.length ? k : null;
     }
     if (byPar && (d.mat || (!t.children.has(d.id) && t.byId.get(d.id)?.gender === "F"))) {
       const k = byPar.get(d.id);

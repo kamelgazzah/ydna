@@ -56,7 +56,7 @@ export default function PosterView({ t, family, script, selected, onSelect, girl
     c.append("circle").attr("r", 70).attr("fill", "#12263b").attr("stroke", GOLD).attr("stroke-width", 1.5);
     c.append("text").attr("class", "ps-title-ar").attr("dy", "-0.15em").text(family?.nameAr || "");
     c.append("text").attr("class", "ps-title").attr("dy", "1.2em").text(family?.nameLat || family?.slug || "");
-    c.append("text").attr("class", "ps-sub").attr("dy", "2.9em").text(tt("{{n}} personnes", { n: root.value }));
+    c.append("text").attr("class", "ps-sub").attr("dy", "2.9em").text(tt("{{n}} personnes", { n: new Set(root.descendants().filter(d => !d.data.virtual).map(d => d.data.id)).size }));   // V0.8.52: each person once
 
     function highlight(id) {
       const ids = id ? lineageIds(t, id) : new Set();

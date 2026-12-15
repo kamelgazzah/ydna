@@ -80,11 +80,29 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
   }
   for (const [par, list] of kin) if (!children.has(par)) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
   // mixed lists (children of a man of the tree + none): keep the tree order; under a woman: order, year, id (done above)
-  const descAll = new Map();
-  const seen = new Set(), post = [];
-  for (const stack = [...roots]; stack.length; ) { const p = stack.pop(); if (seen.has(p.id)) continue; seen.add(p.id); post.push(p); for (const c of kin.get(p.id) || []) stack.push(c); }
-  for (let i = post.length - 1; i >= 0; i--) { const p = post[i]; descAll.set(p.id, (kin.get(p.id) || []).reduce((n, c) => n + 1 + (descAll.get(c.id) || 0), 0)); }
-  return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc, kin, up, descAll };
+  // V0.8.52: a woman of this descent whose children are shown under their father (he is in the descent too: a cousin…)
+  // shows them again under her (`dup`: copies, the same persons)
+  const dup = new Map();
+  for (const id of desc_) {
+    const w = all.get(id);
+    if (!w || w.gender !== "F") continue;
+    const own = new Set((kin.get(id) || []).map(c => c.id));
+    const list = (byParent.get(id) || []).filter(c => c.motherId === id && !own.has(c.id) && desc_.has(c.id));
+    if (list.length) dup.set(id, list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id));
+  }
+  // descendants of each person (copies under the mother included), memoised; a guard against a loop in bad data
+  const descAll = new Map(), busy = new Set();
+  const count = id => {
+    if (descAll.has(id)) return descAll.get(id);
+    if (busy.has(id)) return 0;
+    busy.add(id);
+    let n = 0;
+    for (const c of [...(kin.get(id) || []), ...(dup.get(id) || [])]) n += 1 + count(c.id);
+    busy.delete(id); descAll.set(id, n);
+    return n;
+  };
+  for (const id of desc_) count(id);
+  return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc, kin, up, dup, descAll };
 }
 
 /** V0.6.4: spouses of a person, in order (rank, then year) — [{ marriage, person }] */

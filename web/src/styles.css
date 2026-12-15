@@ -762,6 +762,7 @@ button.ph-tog:hover { color: var(--text); }
 .g-link.mat { stroke: rgba(243, 208, 138, .7); stroke-dasharray: 5 4; }
 /* V0.8.51: descendants through a daughter (another line): dashed card */
 .g-node.out .card { stroke-dasharray: 6 3; }
+.g-node .t-dup { fill: var(--gold); font-size: 11px; font-weight: 700; }
 .tree-node.out .tree-name { font-style: italic; }
 .girls-check { white-space: nowrap; }
 .g-node .root-up { cursor: pointer; }

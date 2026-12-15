@@ -853,6 +853,7 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  "Aussi affiché sous son père": "يظهر أيضًا تحت أبيه",
   "Descendant(e) d’une fille de cet arbre (autre lignée) : ne fait partie d’aucun arbre.": "من ذرية إحدى بنات هذه الشجرة (نسب آخر): لا ينتمي إلى أي شجرة.",
   "Descendance par les filles": "الذرية من جهة البنات",
   "Afficher toute la descendance : enfants des fils et des filles, quel que soit leur nom de famille. Décoché : la lignée par les pères seulement.": "عرض كل الذرية: أبناء الأبناء وأبناء البنات، مهما كان لقبهم. دون تحديد: النسب من جهة الآباء فقط.",

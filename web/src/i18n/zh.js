@@ -7,6 +7,7 @@ export default {
   "Site public": "公开网站",
   "Mon espace": "我的空间",
   "Arbre généalogique": "家谱树",
+  "Personnes": "人物",
   "Phylogénie Y-SNP": "Y-SNP 系统发育",
   "Carte": "地图",
   "Bibliothèque": "资料库",

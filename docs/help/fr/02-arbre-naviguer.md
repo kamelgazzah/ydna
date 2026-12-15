@@ -29,3 +29,6 @@ Tapez un prénom dans le champ **Rechercher** : les résultats montrent la lign�
 
 ## Sur téléphone
 Toucher une personne ouvre sa fiche dans un **panneau en bas de l’écran** ; l’arbre se centre au-dessus. La poignée du panneau passe de moitié à plein écran puis à réduit ; **✕** le ferme.
+
+## La page Personnes
+Le menu **Personnes** liste toutes les personnes que vous pouvez voir : pour un membre, celles des arbres auxquels il a accès (sans les personnes masquées) ; pour l’administrateur, toute la base, y compris les personnes **hors arbre**. 50 personnes par page, avec **Précédent / Suivant**. Chaque ligne montre le prénom et le nom (latin et arabe), les années, le **père** et la **mère** — en lien vers leur fiche quand ils sont reliés, sinon le nom écrit sur la fiche, marqué ✎ — et le ou les arbres. Le menu à droite filtre par arbre (ou **Hors arbre**, administrateur). La recherche accepte la même chaîne de noms que la recherche de l’arbre (« Ali ben Mohamed », en arabe ou en latin). Un clic sur un nom ou sur un arbre ouvre la personne dans l’arbre. L’adresse garde la recherche, le filtre et la page : vous pouvez la mettre en favori ou la partager avec un membre qui a les mêmes accès.

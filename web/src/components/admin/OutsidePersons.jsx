@@ -141,6 +141,11 @@ function Row({ x, families, busy, join, setName, save }) {
   const f = k => ({ value: edit[k], onChange: e => setEdit(o => ({ ...o, [k]: e.target.value })) });
   const links = x.links.map(l => t(LINK[l.kind], { name: nm(l) }) + (l.trees?.length ? ` (${l.trees.join(", ")})` : ""));
   const has = Boolean((x.familyLat || "").trim() || (x.familyAr || "").trim());
+  const person = p => p ? (p.trees?.length ? <Link to={`/tree?f=${p.trees[0]}&p=${p.id}`}><bdi dir="auto">{nm(p)}</bdi></Link> : <bdi dir="auto">{nm(p)}</bdi>) : null;
+  const cand = c => <>
+    <Link to={`/tree?f=${c.trees[0]}&p=${c.id}`}><bdi dir="auto">{nm(c)}</bdi></Link>
+    {(c.fatherLat || c.fatherAr) && <span className="muted"> · <bdi dir="auto">{t("père : {{name}}", { name: c.fatherLat || c.fatherAr })}</bdi></span>}
+    {c.birthYear && <span className="muted"> · {c.birthYear}</span>}<span className="muted"> · 🌳 {c.trees.join(", ")}</span></>;
   return (
     <li className="op-row">
       <div className="op-who">
@@ -153,6 +158,18 @@ function Row({ x, families, busy, join, setName, save }) {
           {(x.birthYear || x.deathYear) && ` · ${x.birthYear || "?"}${x.deathYear ? `–${x.deathYear}` : ""}`}{x.notes && <> · <bdi dir="auto">{x.notes.slice(0, 80)}</bdi></>}
           {" "}<button type="button" className="link-btn small" onClick={() => (edit ? setEdit(null) : open())} aria-expanded={!!edit}>✎ {t("Modifier")}</button>
         </p>
+        {/* V0.8.46: father and mother (linked person, else the name typed), and possible attachments in the trees */}
+        <p className="small op-parents">
+          <span><span className="muted">{t("Père :")}</span> {person(x.father) || (father.length ? <><bdi dir="auto">{father.join(" · ")}</bdi> <span className="muted" title={t("Nom écrit sur la fiche (personne non reliée)")}>✎</span></> : <span className="muted">?</span>)}</span>
+          <span><span className="muted">{t("Mère :")}</span> {person(x.mother) || (x.motherNameLat || x.motherNameAr ? <><bdi dir="auto">{[x.motherNameLat, x.motherNameAr].filter(Boolean).join(" · ")}</bdi> <span className="muted" title={t("Nom écrit sur la fiche (personne non reliée)")}>✎</span></> : <span className="muted">?</span>)}</span>
+        </p>
+        {x.hints && (
+          <div className="op-hints small">
+            <strong>{t("Rattachements possibles")}</strong>
+            {x.hints.same.map(c => <div key={`s${c.id}`}>🟰 {t("Même personne ?")} {cand(c)}</div>)}
+            {x.hints.father.map(c => <div key={`f${c.id}`}>👤 {t("Son père ?")} {cand(c)}</div>)}
+          </div>
+        )}
         {edit && (
           <form className="op-edit" onSubmit={submit}>
             <label>{t("Prénom (arabe)")}<input dir="rtl" {...f("nameAr")} /></label>

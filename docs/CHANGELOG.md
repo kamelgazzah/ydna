@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.46] — 2026-12-15
+
+### Ajouté
+- **Page « Personnes »** (menu de l’application) : toutes les personnes que l’on peut voir — l’administrateur toute la base, y compris les personnes hors arbre ; un membre les personnes des arbres auxquels il a accès, sans les personnes masquées. 50 par page, filtre par arbre (et « Hors arbre » pour l’administrateur), recherche par chaîne de noms (« Ali ben Mohamed », arabe ou latin). Chaque ligne : prénom et nom (latin et arabe), années, père et mère (en lien quand ils sont reliés, sinon le nom écrit sur la fiche), arbres ; un clic ouvre la personne dans l’arbre. Recherche, filtre et page dans l’adresse.
+- **Personnes hors arbre** (administration) : père et mère de chaque personne, et **rattachements possibles** trouvés dans les arbres du même nom de famille (le nom de l’arbre compte quand la fiche n’en a pas) : « Même personne ? » (même prénom et même prénom du père) et « Son père ? » (prénom = celui du père écrit sur la fiche). Simples pistes : rien n’est relié automatiquement.
+
 ## [0.8.45] — 2026-12-14
 
 ### Ajouté

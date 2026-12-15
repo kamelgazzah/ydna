@@ -1913,3 +1913,28 @@ details.card[open] > summary { margin-bottom: .8rem; }
   .shared-lite .shared-bar .tree-views { flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 0; }
   .shared-lite.views-in-bar .viz, .shared-lite.views-in-bar .tree-stage.sized .viz, .shared-lite.views-in-bar .viz.sb, .shared-lite.views-in-bar .ph-stage.sized .viz.sb { height: calc(100vh - 300px); min-height: 320px; }
 }
+
+/* V0.8.46 — page « Personnes » (every person the user may see) and « Personnes hors arbre »: parents, attachments */
+.persons-head h1 { display: flex; align-items: center; gap: .5rem; margin-bottom: .2rem; }
+.persons-tools { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0 .4rem; }
+.persons-tools input.search { flex: 1 1 320px; min-width: 0; }
+.persons-tools select.search { flex: 0 1 300px; min-width: 0; max-width: 100%; }
+.persons-list { list-style: none; margin: .4rem 0 1rem; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.persons-list.busy { opacity: .55; }
+.person-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: .3rem 1rem; align-items: center; padding: .6rem .9rem; border-top: 1px solid var(--line); }
+.person-row:first-child { border-top: 0; }
+.person-row:nth-child(even) { background: rgba(255, 255, 255, .02); }
+.pr-name { min-width: 0; overflow-wrap: anywhere; }
+.pr-g { display: inline-block; width: 1.2rem; text-align: center; margin-inline-end: .3rem; color: var(--muted); }
+.pr-g.m { color: #6fb3ff; } .pr-g.f { color: #ff9ec7; }
+.pr-parents { display: flex; flex-direction: column; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.pr-trees { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; }
+.pr-trees .chip { text-decoration: none; font-size: .78rem; padding: .2rem .6rem; white-space: normal; }
+.chip.chip-muted { cursor: default; color: var(--muted); }
+.persons-page .pager { display: flex; align-items: center; justify-content: center; gap: .8rem; margin: .5rem 0 1.5rem; }
+@media (max-width: 760px) {
+  .person-row { grid-template-columns: 1fr; }
+  .pr-trees { justify-content: flex-start; }
+}
+.op-parents { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin: .15rem 0; }
+.op-hints { margin: .35rem 0; padding: .45rem .7rem; border-inline-start: 3px solid var(--gold, #f3d08a); background: rgba(243, 208, 138, .07); border-radius: 8px; display: flex; flex-direction: column; gap: .2rem; }

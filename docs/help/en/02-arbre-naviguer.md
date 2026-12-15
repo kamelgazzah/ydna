@@ -29,3 +29,6 @@ Type a first name in **Search**: results show the lineage (« ben … ») to tel
 
 ## On a phone
 Tapping a person opens their card in a **panel at the bottom of the screen**; the tree centres above it. The panel's handle switches between half, full screen and minimised; **✕** closes it.
+
+## The Persons page
+The **Persons** menu lists every person you may see: for a member, those of the trees they have access to (without the hidden persons); for the administrator, the whole database, persons **outside any tree** included. 50 persons per page, with **Previous / Next**. Each line shows the first name and family name (Latin and Arabic), the years, the **father** and the **mother** — linked to their card when they are linked, otherwise the name typed on the card, marked ✎ — and the tree(s). The menu on the right filters by tree (or **Outside any tree**, administrator). The search takes the same chain of names as the search of the tree (« Ali ben Mohamed », in Arabic or Latin). A click on a name or on a tree opens the person in the tree. The address keeps the search, the filter and the page: you can bookmark it or share it with a member who has the same access.

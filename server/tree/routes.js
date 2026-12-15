@@ -57,6 +57,90 @@ tree.get("/tree/persons-search", async (req, res) => {
     birthYear: p.birthYear, trees: p.trees })) });
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.46 — page « Personnes »: every person the user may see, 50 per page, filtered by tree, with search. The admin
+// sees every person (and those of no tree); a member the persons of the trees he was given access to, except those
+// hidden from members (his own card always). Father and mother: the linked person, else the name typed on the card.
+// Order: family name (that of the tree when the card has none), then first name.
+// ---------------------------------------------------------------------------------------------------------------
+const PERSONS_PAGE = 50;
+const LIST_COLS = `p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+  p.gender, p.birth_year AS "birthYear", p.death_year AS "deathYear", p.living, p.hidden_from_members AS hidden,
+  p.father_id AS "fatherId", fa.first_name_ar AS "faAr", fa.first_name_lat AS "faLat", fa.family_name_ar AS "faFamAr", fa.family_name_lat AS "faFamLat", fa.hidden_from_members AS "faHidden",
+  p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat",
+  p.mother_id AS "motherId", mo.first_name_ar AS "moAr", mo.first_name_lat AS "moLat", mo.family_name_ar AS "moFamAr", mo.family_name_lat AS "moFamLat", mo.hidden_from_members AS "moHidden",
+  p.mother_name_ar AS "motherNameAr", p.mother_name_lat AS "motherNameLat"`;
+const LIST_JOIN = `LEFT JOIN tree.person fa ON fa.id = p.father_id LEFT JOIN tree.person mo ON mo.id = p.mother_id`;
+
+/** trees of these persons, restricted to the trees the user may see (null: all) */
+async function treesOf(ids, familyIds) {
+  if (!ids.length) return new Map();
+  const r = (await pool.query(`
+    SELECT x.person_id AS id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat"
+      FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id
+     WHERE x.person_id = ANY($1::int[]) AND ($2::int[] IS NULL OR f.id = ANY($2::int[])) ORDER BY f.name_lat NULLS LAST, f.slug`, [ids, familyIds])).rows;
+  const m = new Map();
+  for (const { id, ...t } of r) (m.get(id) || m.set(id, []).get(id)).push(t);
+  return m;
+}
+
+function personRow(p, admin, own, trees) {
+  const parent = (id, ar, lat, famAr, famLat, hidden, typedAr, typedLat) => {
+    if (id && (admin || !hidden || own.has(id))) return { id, nameAr: ar, nameLat: lat, familyAr: famAr, familyLat: famLat, trees: trees.get(id) || [] };
+    if (id) return { masked: true };
+    return typedAr || typedLat ? { typedAr: typedAr || null, typedLat: typedLat || null } : null;
+  };
+  const out = { id: p.id, nameAr: p.nameAr, nameLat: p.nameLat, familyAr: p.familyAr, familyLat: p.familyLat, gender: p.gender,
+    birthYear: p.birthYear, deathYear: p.deathYear, trees: trees.get(p.id) || [],
+    father: parent(p.fatherId, p.faAr, p.faLat, p.faFamAr, p.faFamLat, p.faHidden, p.fatherNameAr, p.fatherNameLat),
+    mother: parent(p.motherId, p.moAr, p.moLat, p.moFamAr, p.moFamLat, p.moHidden, p.motherNameAr, p.motherNameLat) };
+  if (admin) Object.assign(out, { living: p.living, hidden: Boolean(p.hidden) });
+  return out;
+}
+
+tree.get("/tree/persons", async (req, res) => {
+  const admin = isAdmin(req.user);
+  const [fams, me] = await Promise.all([familiesFor(req.user), linkedPerson(req.user)]);
+  const own = new Set(me === null ? [] : [me]);
+  const family = String(req.query.family || "all");
+  const outside = family === "outside";
+  if (outside && !admin) return res.status(403).json({ error: "Réservé à l’administrateur" });
+  let ids = fams.map(f => f.id);
+  if (!outside && family !== "all") {
+    ids = fams.filter(f => f.slug === family).map(f => f.id);
+    if (!ids.length) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
+  }
+  const scope = admin && family === "all" ? null : ids;   // null: every person (admin)
+  const facets = { families: fams.map(f => ({ slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat, persons: f.persons })),
+    outside: admin ? (await pool.query(`SELECT count(*)::int AS n FROM tree.person p WHERE NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)`)).rows[0].n : null };
+  if (!admin && !fams.length) return res.json({ persons: [], total: 0, page: 1, pages: 0, perPage: PERSONS_PAGE, facets, admin });
+  const page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  let rows, total;
+  if (q) {
+    // search: the same chain of names as the search of the tree (« Ali ben Mohamed »), the best 1 000, paged here
+    const found = await searchPersons(q, { familyIds: outside ? null : scope, member: !admin, limit: 1000, outside });
+    total = found.length;
+    const pageIds = found.slice((page - 1) * PERSONS_PAGE, page * PERSONS_PAGE).map(x => x.id);
+    const byId = new Map((pageIds.length ? (await pool.query(`SELECT ${LIST_COLS} FROM tree.person p ${LIST_JOIN} WHERE p.id = ANY($1::int[])`, [pageIds])).rows : []).map(x => [x.id, x]));
+    rows = pageIds.map(id => byId.get(id)).filter(Boolean);
+  } else {
+    const where = `(${outside ? "$1::int[] IS NULL AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)"
+      : "$1::int[] IS NULL OR EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id AND x.family_id = ANY($1::int[]))"})
+      AND ($2 OR NOT p.hidden_from_members OR p.id = $3)`;
+    const args = [outside ? null : scope, admin, me ?? -1];
+    total = (await pool.query(`SELECT count(*)::int AS n FROM tree.person p WHERE ${where}`, args)).rows[0].n;
+    rows = (await pool.query(`SELECT ${LIST_COLS} FROM tree.person p ${LIST_JOIN} WHERE ${where}
+      ORDER BY lower(coalesce(nullif(trim(p.family_name_lat), ''), (SELECT min(f.name_lat) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id WHERE x.person_id = p.id),
+                 nullif(trim(p.family_name_ar), ''))) NULLS LAST,
+               lower(coalesce(nullif(trim(p.first_name_lat), ''), p.first_name_ar)) NULLS LAST, p.id
+      LIMIT ${PERSONS_PAGE} OFFSET $4`, [...args, (page - 1) * PERSONS_PAGE])).rows;
+  }
+  const trees = await treesOf([...new Set(rows.flatMap(p => [p.id, p.fatherId, p.motherId]).filter(Boolean))], admin ? null : fams.map(f => f.id));
+  res.json({ persons: rows.map(p => personRow(p, admin, own, trees)), total, page, pages: Math.ceil(total / PERSONS_PAGE), perPage: PERSONS_PAGE,
+    capped: Boolean(q) && total >= 1000, facets, admin });
+});
+
 tree.get("/tree/families/:slug", async (req, res) => {
   const fams = await familiesFor(req.user);
   const fam = fams.find(f => f.slug === req.params.slug);
@@ -624,6 +708,7 @@ treeAdmin.get("/admin/tree/outside", async (_req, res) => {
     SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
            p.gender, p.birth_year AS "birthYear", p.death_year AS "deathYear", p.created_at AS "createdAt", p.notes,
            p.father_name_ar AS "fatherNameAr", p.father_name_lat AS "fatherNameLat", p.living,
+           p.father_id AS "fatherId", p.mother_id AS "motherId", p.mother_name_ar AS "motherNameAr", p.mother_name_lat AS "motherNameLat",
            p.place_id AS "placeId", p.place_text AS "placeText", pl.name_lat AS "placeLat", pl.name_ar AS "placeAr", pl.country AS "placeCountry",
            ib.id AS "importId", ib.filename AS "importFile",
            c.user_email AS "createdBy", c.changes AS created
@@ -639,22 +724,69 @@ treeAdmin.get("/admin/tree/outside", async (_req, res) => {
     SELECT m.wife_id AS id, 'spouse' AS kind, m.husband_id AS other FROM tree.marriage m WHERE m.wife_id = ANY($1::int[])
     UNION ALL SELECT m.husband_id, 'spouse', m.wife_id FROM tree.marriage m WHERE m.husband_id = ANY($1::int[])
     UNION ALL SELECT c.mother_id, 'mother', c.id FROM tree.person c WHERE c.mother_id = ANY($1::int[])
-    UNION ALL SELECT c.father_id, 'father', c.id FROM tree.person c WHERE c.father_id = ANY($1::int[])`, [ids])).rows : [];
+    UNION ALL SELECT c.father_id, 'father', c.id FROM tree.person c WHERE c.father_id = ANY($1::int[])
+    UNION ALL SELECT p.id, 'pfather', p.father_id FROM tree.person p WHERE p.id = ANY($1::int[]) AND p.father_id IS NOT NULL
+    UNION ALL SELECT p.id, 'pmother', p.mother_id FROM tree.person p WHERE p.id = ANY($1::int[]) AND p.mother_id IS NOT NULL`, [ids])).rows : [];
   const others = [...new Set(rel.map(r => r.other))];
   const info = new Map(others.length ? (await pool.query(`
     SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
            (SELECT array_agg(f.slug ORDER BY f.slug) FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id WHERE x.person_id = p.id) AS trees
       FROM tree.person p WHERE p.id = ANY($1::int[])`, [others])).rows.map(x => [x.id, x]) : []);
   const all = (await pool.query(`SELECT id, slug, name_ar, name_lat FROM tree.family ORDER BY name_lat NULLS LAST, slug`)).rows;
+  const hints = await attachHints(rows);
   const persons = rows.map(r => {
-    const links = rel.filter(x => x.id === r.id).map(x => ({ kind: x.kind, ...info.get(x.other) })).filter(x => x.id);
+    const mine = rel.filter(x => x.id === r.id);
+    const parent = kind => { const x = mine.find(l => l.kind === kind); return x ? info.get(x.other) || null : null; };
+    const links = mine.filter(x => x.kind !== "pfather" && x.kind !== "pmother").map(x => ({ kind: x.kind, ...info.get(x.other) })).filter(x => x.id);
     const fam = familyOfName(all, r.familyAr, r.familyLat);
     const why = r.created?.spouseOf ? "spouse" : r.created?.parentOf ? (r.created.role === "father" ? "father" : "mother") : r.importId ? "import" : null;
-    return { ...r, created: undefined, why, links: links.slice(0, 6),
+    return { ...r, created: undefined, why, links: links.slice(0, 6), father: parent("pfather"), mother: parent("pmother"), hints: hints.get(r.id) || null,
       match: fam ? { slug: fam.slug, nameAr: fam.name_ar, nameLat: fam.name_lat } : null };
   });
   res.json({ persons, families: all.map(f => ({ slug: f.slug, nameAr: f.name_ar, nameLat: f.name_lat })), imports: await listPersonImports() });
 });
+
+// V0.8.46 — possible attachments of the persons of no tree, from the persons of the trees with the same family name:
+//   « same »: same first name and same father's first name (the same person entered twice?)
+//   « father »: first name = the father's first name of the person (her father, to link?)
+// Names compared without accents, Arabic letters unified (searchKey); the father's first name is the linked father's,
+// else the first word of the typed filiation (« Mohamed ben Ali » → Mohamed).
+async function attachHints(rows) {
+  const keyOf = (ar, lat) => [searchKey(lat), searchKey(ar)].filter(Boolean);
+  const famKeys = r => [famKey(r.familyLat), famKeyAr(r.familyAr)].filter(Boolean);
+  // a person of a tree often carries no family name of her own: the name of her tree(s) stands for it
+  const candKeys = c => [...famKeys(c), ...(c.treeLat || []).map(famKey), ...(c.treeAr || []).map(famKeyAr)].filter(Boolean);
+  const wanted = new Set(rows.flatMap(famKeys));
+  if (!wanted.size) return new Map();
+  const cands = (await pool.query(`
+    SELECT p.id, p.first_name_ar AS "nameAr", p.first_name_lat AS "nameLat", p.family_name_ar AS "familyAr", p.family_name_lat AS "familyLat",
+           p.birth_year AS "birthYear", f.first_name_ar AS "fatherAr", f.first_name_lat AS "fatherLat",
+           (SELECT array_agg(fa.slug ORDER BY fa.slug) FROM tree.family_person x JOIN tree.family fa ON fa.id = x.family_id WHERE x.person_id = p.id) AS trees,
+           (SELECT array_agg(fa.name_lat) FROM tree.family_person x JOIN tree.family fa ON fa.id = x.family_id WHERE x.person_id = p.id) AS "treeLat",
+           (SELECT array_agg(fa.name_ar) FROM tree.family_person x JOIN tree.family fa ON fa.id = x.family_id WHERE x.person_id = p.id) AS "treeAr"
+      FROM tree.person p LEFT JOIN tree.person f ON f.id = p.father_id
+     WHERE EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)`)).rows.filter(c => candKeys(c).some(k => wanted.has(k)));
+  const byFam = new Map();
+  for (const c of cands) for (const k of new Set(candKeys(c))) (byFam.get(k) || byFam.set(k, []).get(k)).push(c);
+  const fathers = new Map((await pool.query(`SELECT id, first_name_ar AS ar, first_name_lat AS lat FROM tree.person WHERE id = ANY($1::int[])`,
+    [rows.map(r => r.fatherId).filter(Boolean)])).rows.map(f => [f.id, f]));
+  const firstWord = s => String(s || "").trim().split(/\s+/)[0] || "";
+  const out = new Map();
+  for (const r of rows) {
+    const pool_ = [...new Set(famKeys(r).flatMap(k => byFam.get(k) || []))];
+    if (!pool_.length) continue;
+    const f = fathers.get(r.fatherId);
+    const fk = new Set(f ? keyOf(f.ar, f.lat) : keyOf(firstWord(r.fatherNameAr), firstWord(r.fatherNameLat)));
+    const nk = new Set(keyOf(r.nameAr, r.nameLat));
+    const hit = (a, set) => a.some(k => set.has(k));
+    const brief = c => ({ id: c.id, nameAr: c.nameAr, nameLat: c.nameLat, familyAr: c.familyAr, familyLat: c.familyLat, fatherAr: c.fatherAr, fatherLat: c.fatherLat,
+      birthYear: c.birthYear, trees: c.trees || [] });
+    const same = fk.size ? pool_.filter(c => hit(keyOf(c.nameAr, c.nameLat), nk) && hit(keyOf(c.fatherAr, c.fatherLat), fk)).slice(0, 3).map(brief) : [];
+    const father = fk.size && !r.fatherId ? pool_.filter(c => hit(keyOf(c.nameAr, c.nameLat), fk) && !same.some(s => s.id === c.id)).slice(0, 3).map(brief) : [];
+    if (same.length || father.length) out.set(r.id, { same, father });
+  }
+  return out;
+}
 
 // V0.8.40 imports of lists of persons: the list, and undo (persons still outside any tree and linked to nobody)
 treeAdmin.get("/admin/tree/persons-imports", async (_req, res) => res.json({ imports: await listPersonImports() }));
@@ -857,7 +989,8 @@ treeAdmin.post("/admin/tree/persons/:id/trees", (req, res) => send(res, async ()
 
 // V0.8.28: search of persons by chain of names, in one tree (familyId), in a list of trees (familyIds: what a member may
 // see) or everywhere (admin). Each result carries its trees (slug and names) so that a click opens the right tree.
-async function searchPersons(q, { gender = null, familyId = null, familyIds = null, member = false } = {}) {
+// V0.8.46: limit (50 by default; the « Personnes » page takes more and pages them) and outside (persons of no tree)
+async function searchPersons(q, { gender = null, familyId = null, familyIds = null, member = false, limit = 50, outside = false } = {}) {
   const tokens = queryTokens(String(q || "").trim().slice(0, 120));
   if (!tokens.length || tokens.join("").length < 2) return [];
   // same unification as searchKey(): Arabic letters and diacritics, Latin accents
@@ -876,9 +1009,10 @@ async function searchPersons(q, { gender = null, familyId = null, familyIds = nu
        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM tree.family_person y WHERE y.person_id = p.id AND y.family_id = $3))
        AND ($4::int[] IS NULL OR EXISTS (SELECT 1 FROM tree.family_person y WHERE y.person_id = p.id AND y.family_id = ANY($4::int[])))
        AND (NOT $5 OR NOT p.hidden_from_members)
+       AND (NOT $6 OR NOT EXISTS (SELECT 1 FROM tree.family_person y WHERE y.person_id = p.id))
        AND (replace(${norm.replace("%s", "p.first_name_ar")}, ' ', '') LIKE '%' || $1 || '%'
             OR replace(replace(replace(${norm.replace("%s", "p.first_name_lat")}, ' ', ''), '-', ''), '''', '') LIKE '%' || $1 || '%')
-     LIMIT 5000`, [tokens[0], gender, familyId, familyIds, member]);
+     LIMIT 5000`, [tokens[0], gender, familyId, familyIds, member, outside]);
   const scored = [];
   for (const x of r.rows) {
     // levels: the person, then the father in the tree or, beyond the known ancestors, the father's name typed by hand
@@ -895,7 +1029,7 @@ async function searchPersons(q, { gender = null, familyId = null, familyIds = nu
     if (s) scored.push([s, x]);
   }
   scored.sort((a, b) => b[0] - a[0] || String(a[1].nameLat || "").localeCompare(String(b[1].nameLat || "")) || a[1].id - b[1].id);
-  const top = scored.slice(0, 50).map(([, x]) => x);
+  const top = scored.slice(0, limit).map(([, x]) => x);
   const trees = top.length ? (await pool.query(`
     SELECT x.person_id AS id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat"
       FROM tree.family_person x JOIN tree.family f ON f.id = x.family_id

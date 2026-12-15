@@ -22,7 +22,7 @@ export function HelpLink({ topic, section = 0, label }) {
   );
 }
 
-const pageOf = path => (path.startsWith("/tree") ? "tree" : path.startsWith("/ysnp") ? "ysnp"
+const pageOf = path => (path.startsWith("/tree") || path.startsWith("/persons") ? "tree" : path.startsWith("/ysnp") ? "ysnp"
   : path.startsWith("/admin") || path.startsWith("/dashboard") ? "admin" : "account");
 
 export function HelpProvider({ children }) {

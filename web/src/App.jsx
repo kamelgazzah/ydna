@@ -12,6 +12,7 @@ import Admin from "./pages/Admin.jsx";
 import SetPassword from "./pages/SetPassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Tree from "./pages/Tree.jsx";
+import Persons from "./pages/Persons.jsx";
 import Signup from "./pages/Signup.jsx";
 import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
@@ -80,6 +81,7 @@ function Header() {
           <a href={staticSite()}>{t("Site public")} ↗</a>
           {user && <Link to="/me">{t("Mon espace")}</Link>}
           {user && <Link to="/tree">{t("Arbre généalogique")}</Link>}
+          {user && <Link to="/persons" className={loc.pathname.startsWith("/persons") ? "active" : undefined}>{t("Personnes")}</Link>}
           {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"} className={inYsnp ? "nav-ysnp active" : "nav-ysnp"}>
             <bdi dir="ltr">{phylo.length === 1 ? phylo[0].root : t("Phylogénie Y-SNP")}</bdi></Link>}
           {phylo.length > 0 && <Link to="/map" className={loc.pathname.startsWith("/map") ? "nav-map active" : "nav-map"}>{t("Carte")}</Link>}
@@ -149,6 +151,7 @@ export default function App() {
           <Route path="/me" element={<Protected><MySpace /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/tree" element={<Protected><Tree /></Protected>} />
+          <Route path="/persons" element={<Protected><Persons /></Protected>} />{/* V0.8.46 */}
           {/* V0.6.14: not wrapped in Protected — a public link opens without an account; a private one sends to sign-in */}
           <Route path="/tree/s/:shareId" element={<SharedView kind="tree" />} />
           <Route path="/ysnp/s/:shareId" element={<SharedView kind="phylo" />} />

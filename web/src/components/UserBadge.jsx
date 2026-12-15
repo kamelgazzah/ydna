@@ -66,6 +66,7 @@ export default function UserBadge({ user }) {
             <Link to="/me">{t("Mon espace")}</Link>
             <Link to="/profile">{t("Mon profil et paramètres")}</Link>
             <Link to="/tree">{t("Arbre généalogique")}</Link>
+            <Link to="/persons">{t("Personnes")}</Link>
             {/* V0.6.18: one line whatever the number of Y-SNP trees (the list would keep growing): the trees page, or the tree itself when there is only one */}
             {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"}>{t("Phylogénie Y-SNP")}</Link>}
             {phylo.length > 0 && <Link to="/map">{t("Carte")}</Link>}

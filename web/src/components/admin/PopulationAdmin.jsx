@@ -1,0 +1,1017 @@
+import { Fragment, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../lib/api.js";
+import { Link } from "react-router-dom";
+import { locale } from "../../i18n/index.js";
+
+// V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
+// by a tab, first line = column names) into the separate schema « pop », sent in packets of 2000 lines; then the
+// persons imported: count by place, most frequent family names, list with search and filters. Nothing enters a tree.
+const COLUMNS = ["id", "name", "prenom", "prenom_pere", "prenom_grandpere", "fam_name", "wilaya", "delegation", "imada", "sexe", "death_date"];
+const PACKET = 2000;
+const fmt = d => (d ? new Date(d).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "—");
+const num = n => Number(n || 0).toLocaleString(locale());
+const mb = b => `${(Number(b || 0) / 1048576).toLocaleString(locale(), { maximumFractionDigits: 1 })} Mo`;
+
+/** TSV text → { columns, rows, unknown }; rows are objects keyed by the known column names */
+export function readTsv(text) {
+  // empty fields exported by « bcp » are NUL bytes: removed
+  const lines = text.replace(/^\uFEFF/, "").replace(/\u0000/g, "").split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return { columns: [], rows: [], unknown: [] };
+  const head = lines[0].split("\t").map(h => h.trim().toLowerCase());
+  const rows = lines.slice(1).map(l => {
+    const v = l.split("\t"), o = {};
+    head.forEach((h, i) => { if (COLUMNS.includes(h)) o[h] = v[i] ?? ""; });
+    return o;
+  });
+  return { columns: head.filter(h => COLUMNS.includes(h)), rows, unknown: head.filter(h => !COLUMNS.includes(h)) };
+}
+
+function Import({ onDone }) {
+  const { t } = useTranslation();
+  const [file, setFile] = useState(null);
+  const [data, setData] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const input = useRef(null);
+
+  const choose = async f => {
+    setMsg(null); setProgress(null); setData(null); setFile(f || null);
+    if (!f) return;
+    const d = readTsv(await f.text());
+    if (!d.columns.includes("id")) setMsg({ type: "error", text: t("Colonne « id » absente : la première ligne doit donner les noms des colonnes, séparés par une tabulation.") });
+    setData(d);
+  };
+  const run = async () => {
+    setMsg(null);
+    const total = { added: 0, updated: 0, rejected: 0, kept: 0 };
+    try {
+      const { id } = await api("/api/admin/pop/batches", { method: "POST", body: { fileName: file.name } });
+      for (let i = 0; i < data.rows.length; i += PACKET) {
+        setProgress({ done: i, total: data.rows.length });
+        const r = await api(`/api/admin/pop/batches/${id}/rows`, { method: "POST", body: { rows: data.rows.slice(i, i + PACKET) } });
+        total.added += r.added; total.updated += r.updated; total.rejected += r.rejected; total.kept += r.kept || 0;
+      }
+      await api(`/api/admin/pop/batches/${id}/finish`, { method: "POST", body: {} });
+      setProgress({ done: data.rows.length, total: data.rows.length });
+      setMsg({ type: "ok", text: t("Import terminé : {{added}} ajoutée(s), {{updated}} mise(s) à jour, {{rejected}} rejetée(s).", { added: num(total.added), updated: num(total.updated), rejected: num(total.rejected) })
+        + (total.kept ? ` ${t("{{n}} personne(s) modifiée(s) à la main conservée(s) telle(s) quelle(s).", { n: num(total.kept) })}` : "") });
+      setData(null); setFile(null); if (input.current) input.current.value = "";
+      onDone();
+    } catch (e) {
+      setMsg({ type: "error", text: `${e.message} — ${t("Relancez l’import avec le même fichier : les lignes déjà reçues sont mises à jour, sans doublon.")}` });
+    }
+  };
+  const busy = progress && progress.done < progress.total && !msg;
+
+  return (
+    <div className="pop-import">
+      <p className="muted small">{t("Fichier TSV en UTF-8 : une personne par ligne, colonnes séparées par une tabulation, première ligne = noms des colonnes. Colonnes lues : {{cols}}. Les personnes vont dans une table séparée et n’entrent dans aucun arbre. La colonne id (identifiant de la source) évite les doublons : réimporter le même fichier met les lignes à jour.", { cols: COLUMNS.join(", ") })}</p>
+      <input ref={input} type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain" disabled={busy} onChange={e => choose(e.target.files[0])} />
+      {data && (
+        <p className="small">
+          {t("{{n}} ligne(s) lue(s) dans {{file}}.", { n: num(data.rows.length), file: file?.name })}{" "}
+          {t("Colonnes reconnues : {{list}}.", { list: data.columns.join(", ") || "—" })}{" "}
+          {data.unknown.length > 0 && t("Colonnes ignorées : {{list}}.", { list: data.unknown.join(", ") })}
+        </p>
+      )}
+      {progress && <progress className="pop-progress" max={progress.total} value={progress.done} aria-label={t("Progression")} />}
+      {progress && <span className="small muted"> {num(progress.done)} / {num(progress.total)}</span>}
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      <div className="actions">
+        <button className="btn btn-primary" disabled={!data || !data.rows.length || !data.columns.includes("id") || busy} onClick={run}>{t("Importer")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Family name picker: most frequent names first, narrowed at each letter typed (the server folds the ways of writing) */
+function FamilyPick({ value, filters, onPick, of = "family" }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const [active, setActive] = useState(0);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => {
+      const qs = new URLSearchParams(Object.entries({ ...filters, prefix: text, of }).filter(([, v]) => v)).toString();
+      api(`/api/admin/pop/families?${qs}`).then(d => { setItems(d.families); setActive(0); }).catch(() => setItems([]));
+    }, 150);
+    return () => clearTimeout(id);
+  }, [open, text, filters.imada, filters.gender, filters.q, filters.family, filters.clan]);
+  useEffect(() => {
+    const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, []);
+  const pick = x => { onPick(x.family || ""); setText(""); setOpen(false); };
+  const key = e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, items.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && open && items[active]) { e.preventDefault(); pick(items[active]); }
+    else if (e.key === "Escape") setOpen(false);
+  };
+  if (value) return <button type="button" className="chip on pop-fam-chosen" onClick={() => onPick("")} title={t("Retirer le filtre")}>{of === "clan" && <small>{t("Grande famille")} : </small>}{value} ✕</button>;
+  return (
+    <div className="pop-fam" ref={box}>
+      <input className="search" dir="auto" value={text} placeholder={of === "clan" ? t("Grande famille…") : t("Nom de famille…")} aria-label={of === "clan" ? t("Grande famille") : t("Nom de famille")}
+             role="combobox" aria-expanded={open} aria-autocomplete="list"
+             onFocus={() => setOpen(true)} onChange={e => { setText(e.target.value); setOpen(true); }} onKeyDown={key} />
+      {open && (
+        <ul className="pop-fam-list" role="listbox">
+          {items.map((x, i) => (
+            <li key={x.family || "-"} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
+                onMouseEnter={() => setActive(i)} onMouseDown={e => { e.preventDefault(); pick(x); }}>
+              <span dir="auto">{x.family || t("(sans nom)")}</span><b>{num(x.n)}</b>
+            </li>
+          ))}
+          {!items.length && <li className="muted">{t("Aucun nom.")}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const EDIT_FIELDS = [["fullName", "Nom complet"], ["first", "Prénom"], ["father", "Père"], ["grandfather", "Grand-père"], ["family", "Nom de famille"],
+  ["clan", "Grande famille"], ["wilaya", "Wilaya"], ["delegation", "Délégation"], ["imada", "Imada"]];
+const LAT_FIELDS = [["firstLat", "Prénom (latin)"], ["fatherLat", "Père (latin)"], ["grandfatherLat", "Grand-père (latin)"], ["familyLat", "Nom de famille (latin)"],
+  ["clanLat", "Grande famille (latin)"]];
+const NAME_KEYS = ["first", "father", "grandfather", "family", "clan"];
+const NAME_LABEL = { first: "Prénom", father: "Père", grandfather: "Grand-père", family: "Nom de famille", clan: "Grande famille" };
+// the wider family still equal to the family name follows it (not once set by hand)
+const clanFollows = p => !p.clanEdited && (p.clan || "") === (p.family || "");
+const TO_AR = new Set(["lat", "mixed"]);   // a cell with Latin letters: to write again in Arabic
+
+/** Correction of one person of the population; kept as it is when the same file is imported again */
+function EditRow({ person, cols, onSaved, onCancel }) {
+  const { t } = useTranslation();
+  const [v, setV] = useState(() => ({ ...person, gender: person.gender || "", deathDate: person.deathDate || "" }));
+  const [keep, setKeep] = useState({});   // Latin fields whose pair Arabic ↔ Latin becomes a rule
+  const isAr = x => /[\u0600-\u06FF]/.test(x || "") && !/[A-Za-z]/.test(x || "");
+  const ruleable = k => (v[k] || "") !== (person[k] || "") && v[k] && isAr(v[k.replace("Lat", "")]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async e => {
+    e.preventDefault(); setBusy(true); setError("");
+    const body = Object.fromEntries([...EDIT_FIELDS.map(([k]) => k), "gender", "deathDate"].map(k => [k, v[k] ?? ""]));
+    // the Latin is sent only when changed by hand: from then on the transliteration leaves it as it is
+    for (const [k] of LAT_FIELDS) if ((v[k] || "") !== (person[k] || "")) body[k] = v[k] || "";
+    // the wider family is sent only when set by hand (when it only follows the family name, the server makes it follow)
+    if ((v.clan || "") === (person.clan || "") || (clanFollows(person) && (v.clan || "") === (v.family || ""))) delete body.clan;
+    if (!("clan" in body) && (v.clanLat || "") !== (person.clanLat || "") && clanFollows(person) && (v.clanLat || "") === (v.familyLat || "")) delete body.clanLat;
+    try {
+      const saved = await api(`/api/admin/pop/persons/${person.srcId}`, { method: "PATCH", body });
+      for (const [k] of LAT_FIELDS) if (keep[k] && ruleable(k)) await api("/api/admin/pop/rules", { method: "POST", body: { ar: v[k.replace("Lat", "")], lat: v[k] } });
+      onSaved(saved);
+    }
+    catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <tr className="pop-edit">
+      <td colSpan={cols}>
+        <form className="form pop-edit-form" onSubmit={save}>
+          {EDIT_FIELDS.map(([k, label]) => (
+            <label key={k} className={TO_AR.has(person.scripts?.[k]) ? "to-ar" : ""}>{t(label)}{TO_AR.has(person.scripts?.[k]) && <em> · {t("à remettre en arabe")}</em>}
+              <input dir="auto" value={v[k] || ""} onChange={e => { const val = e.target.value;
+                setV(x => ({ ...x, [k]: val, ...(k === "family" && clanFollows(person) && (x.clan || "") === (x.family || "") ? { clan: val } : {}) })); }} /></label>
+          ))}
+          {LAT_FIELDS.map(([k, label]) => (
+            <label key={k}>{t(label)}<input dir="ltr" value={v[k] || ""} onChange={e => { const val = e.target.value;
+              setV(x => ({ ...x, [k]: val, ...(k === "familyLat" && clanFollows(person) && (x.clanLat || "") === (x.familyLat || "") ? { clanLat: val } : {}) })); }} />
+              {ruleable(k) && <span className="pop-keep"><input type="checkbox" checked={!!keep[k]} onChange={e => setKeep(o => ({ ...o, [k]: e.target.checked }))} /> {t("Retenir cette règle")} <span dir="auto">({v[k.replace("Lat", "")]} → {v[k]})</span></span>}
+            </label>
+          ))}
+          <label>{t("Sexe")}
+            <select value={v.gender} onChange={e => setV(x => ({ ...x, gender: e.target.value }))}>
+              <option value="">{t("Sexe inconnu")}</option><option value="M">{t("Homme")}</option><option value="F">{t("Femme")}</option>
+            </select>
+          </label>
+          <label>{t("Décès")}<input type="date" value={v.deathDate} onChange={e => setV(x => ({ ...x, deathDate: e.target.value }))} /></label>
+          {error && <div className="error" role="alert">{error}</div>}
+          <div className="actions">
+            <button className="btn btn-primary btn-sm" disabled={busy}>{t("Enregistrer")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+            <span className="small muted">{t("Une personne modifiée à la main n’est plus remplacée quand le même fichier est réimporté.")}</span>
+          </div>
+        </form>
+      </td>
+    </tr>
+  );
+}
+
+/** Cells still in Latin: write them again in Arabic, by hand or with the proposal of the dictionaries */
+function ToArabic({ count, onChanged }) {
+  const { t } = useTranslation();
+  const [field, setField] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [typed, setTyped] = useState({});
+  const [keep, setKeep] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api(`/api/admin/pop/to-arabic?page=${page}${field ? `&field=${field}` : ""}`).then(setData).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { load(); }, [page, field, count]);
+  const k = x => `${x.srcId}|${x.field}`;
+  const save = async (items, rule) => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api("/api/admin/pop/to-arabic", { method: "POST", body: { items } });
+      if (rule && r.done) await api("/api/admin/pop/rules", { method: "POST", body: rule });
+      setMsg({ type: "ok", text: t("{{n}} cellule(s) écrite(s) en arabe.", { n: num(r.done) }) });
+      if (!r.done) setMsg({ type: "error", text: t("Rien n’a été enregistré : écrivez le nom en lettres arabes.") });
+      setTyped({}); onChanged();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const acceptAll = async () => {
+    if (!confirm(t("Écrire en arabe toutes les cellules qui ont une proposition ({{n}}) ?", { n: num(data.withProposal) }))) return;
+    setBusy(true); setMsg(null);
+    try { const r = await api("/api/admin/pop/to-arabic/all", { method: "POST", body: { field } }); setMsg({ type: "ok", text: t("{{n}} cellule(s) écrite(s) en arabe.", { n: num(r.done) }) }); onChanged(); }
+    catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  const label = NAME_LABEL;
+  return (
+    <>
+      <p className="muted small">{t("Ces noms sont écrits en lettres latines : ils ne sont pas translittérés. Écrivez-les en arabe à la main, ou acceptez la proposition. Une proposition n’est faite que si chaque mot est connu du dictionnaire des prénoms ou des noms déjà écrits dans vos arbres ; sinon la case reste vide.")}</p>
+      <div className="pop-filters">
+        <select value={field} onChange={e => { setField(e.target.value); setPage(1); }} aria-label={t("Colonne")}>
+          <option value="">{t("Toutes les colonnes")}</option>
+          {NAME_KEYS.map(x => <option key={x} value={x}>{t(label[x])}</option>)}
+        </select>
+        {data && <span className="small muted">{t("{{n}} cellule(s), dont {{p}} avec une proposition", { n: num(data.total), p: num(data.withProposal) })}</span>}
+        {data?.withProposal > 0 && <button className="btn btn-gold btn-sm" disabled={busy} onClick={acceptAll}>{t("Accepter toutes les propositions")}</button>}
+      </div>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {data && (
+        <div className="pop-table-wrap">
+          <table className="table small pop-table">
+            <thead><tr><th>{t("Nom complet")}</th><th>{t("Colonne")}</th><th>{t("Écrit en latin")}</th><th>{t("En arabe")}</th><th></th></tr></thead>
+            <tbody>
+              {data.items.map(x => {
+                const val = typed[k(x)] ?? x.proposal ?? "";
+                return (
+                  <tr key={k(x)}>
+                    <td dir="auto">{x.fullName}</td><td>{t(label[x.field])}</td><td dir="ltr">{x.value}</td>
+                    <td><input className="pop-ar-input" dir="rtl" lang="ar" value={val} placeholder={t("à écrire")}
+                               onChange={e => setTyped(o => ({ ...o, [k(x)]: e.target.value }))} />
+                      {x.proposal && typed[k(x)] === undefined && <span className="small muted"> {t("proposé")}</span>}</td>
+                    <td className="pop-save-cell">
+                      <button className="btn btn-ghost btn-sm" disabled={busy || !val.trim()}
+                              onClick={() => save([{ srcId: x.srcId, field: x.field, value: val }], keep[k(x)] ? { ar: val, lat: x.value } : null)}>{t("Enregistrer")}</button>
+                      <label className="pop-keep"><input type="checkbox" checked={!!keep[k(x)]} onChange={e => setKeep(o => ({ ...o, [k(x)]: e.target.checked }))} /> {t("Retenir cette règle")}</label>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!data.items.length && <tr><td colSpan={5} className="muted">{t("Plus aucun nom à remettre en arabe.")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {pages > 1 && (
+        <nav className="pager" aria-label={t("Pages")}>
+          <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹ {t("Précédent")}</button>
+          <span className="small">{t("Page {{p}} sur {{n}}", { p: num(page), n: num(pages) })}</span>
+          <button className="btn btn-ghost btn-sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t("Suivant")} ›</button>
+        </nav>
+      )}
+    </>
+  );
+}
+
+/** Script of the name cells and the Arabic → Latin transliteration */
+function Scripts({ stamp, onChanged }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { api("/api/admin/pop/scripts").then(setD).catch(e => setMsg({ type: "error", text: e.message })); }, [stamp]);
+  const run = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api("/api/admin/pop/transliterate", { method: "POST", body: {} });
+      setMsg({ type: "ok", text: t("Translittération faite : {{cells}} nom(s) en arabe → latin ({{rules}} d’après vos règles, {{trees}} d’après vos arbres, {{dict}} d’après le dictionnaire, {{letters}} lettre par lettre, à vérifier). {{lat}} nom(s) écrit(s) en latin laissé(s) à remettre en arabe.", { cells: num(r.cells), rules: num(r.rules), trees: num(r.trees), dict: num(r.dictionary), letters: num(r.letters), lat: num(r.latin) }) });
+      onChanged();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  if (!d) return msg ? <div className="error">{msg.text}</div> : null;
+  const label = NAME_LABEL;
+  return (
+    <section className="pop-scripts">
+      <h3>{t("Écriture des noms")}</h3>
+      <table className="table small">
+        <thead><tr><th>{t("Colonne")}</th><th className="num">{t("Arabe")}</th><th className="num">{t("Latin")}</th><th className="num">{t("Mélangé")}</th><th className="num">{t("Vide")}</th></tr></thead>
+        <tbody>{NAME_KEYS.map(k => (
+          <tr key={k}><td>{t(label[k])}</td><td className="num">{num(d.fields[k].ar)}</td>
+            <td className={d.fields[k].lat ? "num to-ar" : "num"}>{num(d.fields[k].lat)}</td><td className={d.fields[k].mixed ? "num to-ar" : "num"}>{num(d.fields[k].mixed)}</td>
+            <td className="num muted">{num(d.fields[k].empty)}</td></tr>
+        ))}</tbody>
+      </table>
+      <p className="small muted">{t("{{n}} personne(s) ont déjà des noms en latin ; {{e}} avec un latin corrigé à la main (jamais remplacé).", { n: num(d.withLatin), e: num(d.latEdited) })}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      <div className="actions">
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={run}>{busy ? t("Translittération…") : t("Translittérer en latin")}</button>
+        <span className="small muted">{t("Seuls les noms écrits en arabe sont translittérés ; ceux écrits en latin sont signalés « à remettre en arabe ».")}</span>
+      </div>
+      <Rules stamp={stamp} />
+    </section>
+  );
+}
+
+/** Rules kept by the admin (Arabic ↔ Latin), used first by the transliteration and the Arabic proposals */
+function Rules({ stamp }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [add, setAdd] = useState({ ar: "", lat: "" });
+  const [msg, setMsg] = useState(null);
+  const load = () => api("/api/admin/pop/rules").then(d => setList(d.rules)).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { load(); }, [stamp]);
+  const act = async (fn, after) => { setMsg(null); try { await fn(); after?.(); load(); } catch (e) { setMsg({ type: "error", text: e.message }); } };
+  if (!list) return null;
+  return (
+    <details className="pop-rules">
+      <summary>{t("Règles retenues ({{n}})", { n: num(list.length) })}</summary>
+      <p className="small muted">{t("Une règle donne l’écriture latine d’un nom arabe (nom entier ou un mot). Elle passe avant les arbres, le dictionnaire et le lettre par lettre, et sert aussi aux propositions en arabe. Relancez « Translittérer en latin » pour l’appliquer aux noms déjà traités.")}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      <table className="table small">
+        <thead><tr><th>{t("Arabe")}</th><th>{t("Latin")}</th><th className="num">{t("Noms concernés")}</th><th></th></tr></thead>
+        <tbody>
+          {list.map(r => edit?.id === r.id ? (
+            <tr key={r.id}>
+              <td><input className="pop-ar-input" dir="rtl" value={edit.ar} onChange={e => setEdit(x => ({ ...x, ar: e.target.value }))} /></td>
+              <td><input className="pop-ar-input" dir="ltr" value={edit.lat} onChange={e => setEdit(x => ({ ...x, lat: e.target.value }))} /></td>
+              <td className="num">{num(r.uses)}</td>
+              <td><button className="btn btn-ghost btn-sm" onClick={() => act(() => api(`/api/admin/pop/rules/${r.id}`, { method: "PATCH", body: edit }), () => setEdit(null))}>{t("Enregistrer")}</button>
+                <button className="link-btn small" onClick={() => setEdit(null)}>{t("Annuler")}</button></td>
+            </tr>
+          ) : (
+            <tr key={r.id}>
+              <td dir="rtl">{r.ar}</td><td dir="ltr">{r.lat}</td><td className="num">{num(r.uses)}</td>
+              <td><button className="link-btn" onClick={() => setEdit({ id: r.id, ar: r.ar, lat: r.lat })}>{t("Modifier")}</button>{" · "}
+                <button className="link-btn danger" onClick={() => confirm(t("Supprimer la règle {{ar}} → {{lat}} ?", { ar: r.ar, lat: r.lat })) && act(() => api(`/api/admin/pop/rules/${r.id}`, { method: "DELETE" }))}>{t("Supprimer")}</button></td>
+            </tr>
+          ))}
+          <tr>
+            <td><input className="pop-ar-input" dir="rtl" lang="ar" placeholder={t("Nom en arabe")} value={add.ar} onChange={e => setAdd(x => ({ ...x, ar: e.target.value }))} /></td>
+            <td><input className="pop-ar-input" dir="ltr" placeholder={t("Nom en latin")} value={add.lat} onChange={e => setAdd(x => ({ ...x, lat: e.target.value }))} /></td>
+            <td></td>
+            <td><button className="btn btn-ghost btn-sm" disabled={!add.ar.trim() || !add.lat.trim()} onClick={() => act(() => api("/api/admin/pop/rules", { method: "POST", body: add }), () => setAdd({ ar: "", lat: "" }))}>{t("Ajouter la règle")}</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+/** Sex from the first name: rules learned from the persons whose sex is known (or set by the admin), applied on click */
+/** First names of the persons still without sex, grouped (ways of writing put together): one sex for all at once */
+function MissingFirst({ stamp, onChanged, onShow }) {
+  const { t } = useTranslation();
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [sel, setSel] = useState(new Map());   // key → persons without sex (kept across the pages)
+  const [keep, setKeep] = useState(true);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => api(`/api/admin/pop/gender/missing?${new URLSearchParams({ q, page })}`).then(setData)
+      .catch(e => setMsg({ type: "error", text: e.message })), 200);
+    return () => clearTimeout(id);
+  }, [q, page, stamp]);
+  const go = async (keys, gender, n) => {
+    if (!confirm(t("Mettre « {{g}} » pour {{n}} personne(s) sans sexe ({{k}} prénom(s)) ?", { g: gender === "M" ? t("Homme") : t("Femme"), n: num(n), k: num(keys.length) }))) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api("/api/admin/pop/gender/bulk", { method: "POST", body: { keys, gender, keep } });
+      setMsg({ type: "ok", text: [t("Sexe mis pour {{n}} personne(s).", { n: num(r.done) }), r.kept ? t("{{n}} règle(s) retenue(s).", { n: num(r.kept) }) : ""].filter(Boolean).join(" ") });
+      setSel(new Map()); onChanged();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const toggle = (x, on) => setSel(m => { const n = new Map(m); on ? n.set(x.key, x.missing) : n.delete(x.key); return n; });
+  const selN = [...sel.values()].reduce((s, n) => s + n, 0);
+  const pages = data ? Math.max(1, Math.ceil(data.names / data.size)) : 1;
+  const hint = x => (x.m && !x.f ? 1 : x.f && !x.m ? 2 : 0);   // 1: always a man, 2: always a woman
+  return (
+    <section className="pop-missing">
+      <h3>{t("Prénoms sans sexe")} {data && <small className="muted">{t("{{k}} prénom(s) · {{n}} personne(s)", { k: num(data.names), n: num(data.persons) })}</small>}</h3>
+      <p className="small muted">{t("Les écritures d’un même prénom sont regroupées. « Homme » ou « Femme » donne ce sexe à toutes les personnes de ce prénom encore sans sexe ; un sexe connu ou réglé à la main n’est jamais changé. Les colonnes M et F comptent les personnes de ce prénom dont le sexe est déjà connu (liste et arbres).")}</p>
+      <div className="pop-filters">
+        <input className="search" dir="auto" placeholder={t("Rechercher un prénom…")} value={q} onChange={e => { setQ(e.target.value); setPage(1); }} />
+        <label className="pop-keep small"><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> {t("Retenir aussi la règle prénom → sexe")}</label>
+      </div>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {sel.size > 0 && (
+        <div className="actions pop-missing-sel">
+          <span className="small">{t("{{k}} prénom(s) choisi(s) · {{n}} personne(s)", { k: num(sel.size), n: num(selN) })}</span>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go([...sel.keys()], "M", selN)}>{t("Homme pour la sélection")}</button>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go([...sel.keys()], "F", selN)}>{t("Femme pour la sélection")}</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setSel(new Map())}>{t("Vider la sélection")}</button>
+        </div>
+      )}
+      {data && (
+        <div className="pop-table-wrap">
+          <table className="table small">
+            <thead><tr>
+              <th><input type="checkbox" aria-label={t("Choisir la page")} checked={data.items.length > 0 && data.items.every(x => sel.has(x.key))}
+                         onChange={e => data.items.forEach(x => toggle(x, e.target.checked))} /></th>
+              <th>{t("Prénom")}</th><th className="num">{t("Sans sexe")}</th><th className="num">M</th><th className="num">F</th><th>{t("Règle")}</th><th></th>
+            </tr></thead>
+            <tbody>
+              {data.items.map(x => (
+                <tr key={x.key} className={sel.has(x.key) ? "active" : ""}>
+                  <td><input type="checkbox" checked={sel.has(x.key)} onChange={e => toggle(x, e.target.checked)} aria-label={x.spellings[0]?.first} /></td>
+                  <td dir="auto">{x.spellings.map((s, i) => <span key={s.first} className={i ? "muted small" : ""}>{i ? " · " : ""}{s.first}{x.spellings.length > 1 && <small className="muted"> ({num(s.n)})</small>}</span>)}</td>
+                  <td className="num">{num(x.missing)}</td>
+                  <td className={["num", hint(x) === 1 && "pop-hint"].filter(Boolean).join(" ")}>{x.m ? num(x.m) : ""}</td>
+                  <td className={["num", hint(x) === 2 && "pop-hint"].filter(Boolean).join(" ")}>{x.f ? num(x.f) : ""}</td>
+                  <td>{x.rule ? (x.rule === "M" ? t("Homme") : t("Femme")) : ""}</td>
+                  <td className="pop-missing-act">
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => go([x.key], "M", x.missing)}>{t("Homme")}</button>
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => go([x.key], "F", x.missing)}>{t("Femme")}</button>
+                    <button className="link-btn small" onClick={() => onShow(x.key, x.spellings[0]?.first)}>{t("voir")}</button>
+                  </td>
+                </tr>
+              ))}
+              {!data.items.length && <tr><td colSpan={7} className="muted">{t("Plus aucun prénom sans sexe.")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && pages > 1 && (
+        <nav className="pager" aria-label={t("Pages")}>
+          <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>‹ {t("Précédent")}</button>
+          <span className="small">{t("Page {{p}} sur {{n}}", { p: num(page), n: num(pages) })}</span>
+          <button className="btn btn-ghost btn-sm" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>{t("Suivant")} ›</button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
+function GenderRules({ stamp, onChanged }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [q, setQ] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [add, setAdd] = useState({ first: "", gender: "M" });
+  const load = () => api(`/api/admin/pop/gender${q ? `?q=${encodeURIComponent(q)}` : ""}`).then(setD).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { const id = setTimeout(load, 250); return () => clearTimeout(id); }, [stamp, q]);
+  const act = async (fn, text) => {
+    setBusy(true); setMsg(null);
+    try { const r = await fn(); setMsg({ type: "ok", text: text(r) }); await load(); onChanged(); } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const applied = r => t("Sexe donné à {{n}} personne(s).", { n: num(r.done) });
+  const rule = (first, gender) => act(() => api("/api/admin/pop/gender/rules", { method: "POST", body: { first, gender } }), () => t("Règle enregistrée : {{first}} → {{g}}.", { first, g: gender }));
+  if (!d) return msg ? <div className="error">{msg.text}</div> : null;
+  const G = g => (g === "M" ? t("Homme") : t("Femme"));
+  return (
+    <>
+      <p className="muted small">{t("{{n}} personne(s) sans sexe. Les règles « prénom → sexe » en couvrent {{c}}. Rien n’est écrit sans votre clic ; un sexe corrigé à la main n’est jamais changé.", { n: num(d.noSex), c: num(d.covered) })}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+
+      <section className="pop-gender-learn">
+        <h3>{t("Apprendre des personnes dont le sexe est connu")}</h3>
+        <p className="small muted">{t("Prénoms toujours du même sexe (au moins {{min}} personnes, dans cette liste et dans vos arbres) : {{n}}, qui donneraient un sexe à {{m}} personne(s).", { min: 3, n: num(d.clear.count), m: num(d.clear.missing) })}</p>
+        {d.clear.count > 0 && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => act(() => api("/api/admin/pop/gender/learn", { method: "POST", body: {} }), r => t("{{n}} règle(s) retenue(s). Appliquez-les ci-dessous.", { n: num(r.added) }))}>{t("Retenir ces {{n}} règles", { n: num(d.clear.count) })}</button>}
+        {d.clear.list.length > 0 && (
+          <details><summary className="small">{t("Voir les prénoms")}</summary>
+            <table className="table small"><thead><tr><th>{t("Prénom")}</th><th className="num">M</th><th className="num">F</th><th className="num">{t("Sans sexe")}</th></tr></thead>
+              <tbody>{d.clear.list.map(x => <tr key={x.first}><td dir="auto">{x.first}</td><td className="num">{num(x.m)}</td><td className="num">{num(x.f)}</td><td className="num">{num(x.missing)}</td></tr>)}</tbody></table>
+          </details>
+        )}
+        {d.ambiguous.count > 0 && (
+          <details><summary className="small">{t("Prénoms ambigus (hommes et femmes) : {{n}}, {{m}} personne(s) sans sexe — à décider", { n: num(d.ambiguous.count), m: num(d.ambiguous.missing) })}</summary>
+            <table className="table small"><thead><tr><th>{t("Prénom")}</th><th className="num">M</th><th className="num">F</th><th className="num">{t("Sans sexe")}</th><th></th></tr></thead>
+              <tbody>{d.ambiguous.list.map(x => (
+                <tr key={x.first}><td dir="auto">{x.first}</td><td className="num">{num(x.m)}</td><td className="num">{num(x.f)}</td><td className="num">{num(x.missing)}</td>
+                  <td><button className="link-btn" disabled={busy} onClick={() => rule(x.first, "M")}>→ {G("M")}</button>{" · "}<button className="link-btn" disabled={busy} onClick={() => rule(x.first, "F")}>→ {G("F")}</button></td></tr>
+              ))}</tbody></table>
+          </details>
+        )}
+      </section>
+
+      <section className="pop-gender-rules">
+        <h3>{t("Règles prénom → sexe ({{n}})", { n: num(d.rules) })}</h3>
+        <div className="pop-filters">
+          <input className="search" dir="auto" placeholder={t("Chercher un prénom…")} value={q} onChange={e => setQ(e.target.value)} />
+          {d.covered > 0 && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => confirm(t("Donner leur sexe à {{n}} personne(s) d’après toutes les règles ?", { n: num(d.covered) })) && act(() => api("/api/admin/pop/gender/apply", { method: "POST", body: {} }), applied)}>{t("Appliquer toutes les règles ({{n}})", { n: num(d.covered) })}</button>}
+        </div>
+        <table className="table small">
+          <thead><tr><th>{t("Prénom")}</th><th>{t("Sexe")}</th><th>{t("Origine")}</th><th className="num">{t("Sans sexe")}</th><th className="num">{t("Sexe opposé")}</th><th></th></tr></thead>
+          <tbody>
+            {d.rulesList.map(r => (
+              <tr key={r.id}>
+                <td dir="auto">{r.first}</td>
+                <td><select className="pop-sex" value={r.gender} disabled={busy} onChange={e => act(() => api(`/api/admin/pop/gender/rules/${r.id}`, { method: "PATCH", body: { gender: e.target.value } }), () => t("Règle modifiée."))}>
+                  <option value="M">{G("M")}</option><option value="F">{G("F")}</option></select></td>
+                <td className="small muted">{r.source === "learned" ? t("apprise") : t("à la main")}</td>
+                <td className="num">{num(r.missing)}</td>
+                <td className={r.opposite ? "num to-ar" : "num muted"} title={r.opposite ? t("Des personnes de ce prénom ont l’autre sexe : elles ne sont pas modifiées.") : undefined}>{num(r.opposite)}</td>
+                <td>{r.missing > 0 && <button className="link-btn" disabled={busy} onClick={() => act(() => api("/api/admin/pop/gender/apply", { method: "POST", body: { ids: [r.id] } }), applied)}>{t("Appliquer ({{n}})", { n: num(r.missing) })}</button>}
+                  {r.missing > 0 && " · "}<button className="link-btn danger" disabled={busy} onClick={() => confirm(t("Supprimer la règle {{first}} → {{g}} ?", { first: r.first, g: G(r.gender) })) && act(() => api(`/api/admin/pop/gender/rules/${r.id}`, { method: "DELETE" }), () => t("Règle supprimée."))}>{t("Supprimer")}</button></td>
+              </tr>
+            ))}
+            <tr>
+              <td><input className="pop-ar-input" dir="auto" placeholder={t("Prénom")} value={add.first} onChange={e => setAdd(x => ({ ...x, first: e.target.value }))} /></td>
+              <td><select className="pop-sex" value={add.gender} onChange={e => setAdd(x => ({ ...x, gender: e.target.value }))}><option value="M">{G("M")}</option><option value="F">{G("F")}</option></select></td>
+              <td colSpan={3}></td>
+              <td><button className="btn btn-ghost btn-sm" disabled={busy || !add.first.trim()} onClick={() => { rule(add.first, add.gender); setAdd({ first: "", gender: add.gender }); }}>{t("Ajouter la règle")}</button></td>
+            </tr>
+          </tbody>
+        </table>
+        {d.rules > d.rulesList.length && <p className="small muted">{t("Les 200 premières règles sont affichées (celles qui concernent le plus de personnes) ; cherchez un prénom pour les autres.")}</p>}
+      </section>
+    </>
+  );
+}
+
+/** After a sex set by hand: the same sex for the persons without sex who carry the same first name? */
+// a banner shown under the edited line, brought into view
+const useShown = () => { const ref = useRef(null); useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []); return ref; };
+
+function SameFirst({ s, onDone, onClose }) {
+  const ref = useShown();
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const go = async keep => {
+    setBusy(true);
+    try {
+      const r = await api("/api/admin/pop/gender/same", { method: "POST", body: { srcId: s.srcId, keep } });
+      setMsg([r.done ? t("Sexe donné à {{n}} personne(s).", { n: num(r.done) }) : "", keep ? t("Règle retenue.") : ""].filter(Boolean).join(" ")); onDone();
+    }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const g = s.gender === "M" ? t("Homme") : t("Femme");
+  return (
+    <div className="pop-same" role="status" ref={ref}>
+      {msg ? <span>{msg}</span> : s.missing > 0
+        ? <span>{t("{{n}} autre(s) personne(s) s’appellent {{first}} et n’ont pas de sexe : leur donner « {{g}} » ?", { n: num(s.missing), first: s.first, g })}
+            {s.opposite > 0 && <em> {t("({{n}} de ce prénom ont l’autre sexe : elles ne changent pas.)", { n: num(s.opposite) })}</em>}</span>
+        : <span>{t("Retenir la règle « {{first}} → {{g}} » pour les prochaines personnes de ce prénom ?", { first: s.first, g })}
+            {s.opposite > 0 && <em> {t("({{n}} de ce prénom ont l’autre sexe : elles ne changent pas.)", { n: num(s.opposite) })}</em>}</span>}
+      {!msg && s.missing > 0 && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go(false)}>{t("Oui")}</button>}
+      {!msg && !s.ruled && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => go(true)}>{s.missing > 0 ? t("Oui, et retenir la règle") : t("Retenir la règle")}</button>}
+      <button className="btn btn-ghost btn-sm" onClick={onClose}>{msg ? t("Fermer") : t("Non")}</button>
+    </div>
+  );
+}
+
+/** After a family name corrected by hand: the same correction for the persons carrying the original spelling? */
+function SameFamily({ s, onDone, onClose }) {
+  const ref = useShown();
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const go = async keep => {
+    setBusy(true);
+    try {
+      const r = await api("/api/admin/pop/family-fix/apply", { method: "POST", body: { original: s.original, final: s.final, keep } });
+      setMsg([r.done ? t("Nom de famille corrigé pour {{n}} personne(s).", { n: num(r.done) }) : "", keep ? t("Correction retenue.") : ""].filter(Boolean).join(" ")); onDone();
+    }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="pop-same" role="status" ref={ref}>
+      {msg ? <span>{msg}</span> : s.count > 0
+        ? <span>{t("{{n}} autre(s) personne(s) ont le nom de famille « {{original}} » : le corriger aussi en « {{final}} » ?", { n: num(s.count), original: s.original, final: s.final })}</span>
+        : <span>{t("Retenir la correction « {{original}} → {{final}} » pour un prochain import ?", { original: s.original, final: s.final })}</span>}
+      {!msg && s.count > 0 && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go(false)}>{t("Oui")}</button>}
+      {!msg && !s.kept && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => go(true)}>{s.count > 0 ? t("Oui, et retenir la correction") : t("Retenir la correction")}</button>}
+      <button className="btn btn-ghost btn-sm" onClick={onClose}>{msg ? t("Fermer") : t("Non")}</button>
+    </div>
+  );
+}
+
+/** After a wider family set by hand: the same one for the other persons of that family name? */
+function SameClan({ s, onDone, onClose }) {
+  const ref = useShown();
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const go = async keep => {
+    setBusy(true);
+    try {
+      const r = await api("/api/admin/pop/clans/apply", { method: "POST", body: { family: s.family, clan: s.clan, keep } });
+      setMsg([r.done ? t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) }) : "", keep ? t("Règle retenue.") : ""].filter(Boolean).join(" ")); onDone();
+    }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="pop-same" role="status" ref={ref}>
+      {msg ? <span>{msg}</span> : s.count > 0
+        ? <span>{t("{{n}} autre(s) personne(s) portent le nom « {{family}} » : les mettre aussi dans la grande famille « {{clan}} » ?", { n: num(s.count), family: s.family, clan: s.clan })}</span>
+        : <span>{t("Retenir « {{family}} » dans la grande famille « {{clan}} » pour un prochain import ?", { family: s.family, clan: s.clan })}</span>}
+      {!msg && s.count > 0 && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go(false)}>{t("Oui")}</button>}
+      {!msg && !s.kept && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => go(true)}>{s.count > 0 ? t("Oui, et retenir la règle") : t("Retenir la règle")}</button>}
+      <button className="btn btn-ghost btn-sm" onClick={onClose}>{msg ? t("Fermer") : t("Non")}</button>
+    </div>
+  );
+}
+
+/** Wider families: proposals (a family name containing another family name), rules kept, the largest ones */
+function Clans({ stamp, onChanged, onFilter }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState(null);
+  const [props, setProps] = useState(null);
+  const [choice, setChoice] = useState({});   // family → wider family proposed (editable)
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => Promise.all([api("/api/admin/pop/clans"), api("/api/admin/pop/clans/proposals")])
+    .then(([d, p]) => { setData(d); setProps(p); }).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { load(); }, [stamp]);
+  const act = async (fn, text) => {
+    setBusy(true); setMsg(null);
+    try { const r = await fn(); if (text) setMsg({ type: "ok", text: text(r) }); onChanged(); } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  if (!data || !props) return msg ? <div className="error">{msg.text}</div> : <p className="muted small">{t("Chargement…")}</p>;
+  const clanOf = x => (choice[x.family] ?? x.clan).trim();
+  const done = r => t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) });
+  return (
+    <>
+      <p className="small muted">{t("La grande famille (une petite tribu) regroupe plusieurs noms de famille : par exemple « باية الشطي » est une branche de la grande famille « الشطي ». Au départ elle reprend le nom de famille, y compris après chaque import ; une règle retenue la règle aussi pour les imports suivants. Une grande famille réglée à la main sur une personne n’est jamais remplacée.")}</p>
+      <p className="small">{t("{{c}} grande(s) famille(s) pour {{f}} nom(s) de famille · {{g}} personne(s) rattachée(s) à une grande famille différente de leur nom.", { c: num(data.clans), f: num(data.families), g: num(data.grouped) })}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+
+      <h3>{t("Propositions ({{n}})", { n: num(props.total) })}</h3>
+      {props.items.length > 0 ? (
+        <>
+          <p className="small muted">{t("Noms de famille dont une partie est elle-même un nom de famille de la liste (comparés sans « ال » en arabe, sans « El / Ben » en latin). Vous pouvez changer la grande famille proposée avant d’appliquer ; chaque proposition appliquée est retenue comme règle.")}</p>
+          <div className="actions">
+            <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => confirm(t("Appliquer les {{n}} propositions affichées ({{p}} personne(s)) et les retenir comme règles ?", { n: num(props.items.length), p: num(props.items.reduce((s, x) => s + x.free, 0)) }))
+              && act(() => api("/api/admin/pop/clans/apply-all", { method: "POST", body: { items: props.items.map(x => ({ family: x.family, clan: clanOf(x) })).filter(x => x.clan) } }), done)}>
+              {t("Appliquer toutes les propositions ({{n}})", { n: num(props.items.length) })}</button>
+          </div>
+          <div className="pop-table-wrap">
+            <table className="table small">
+              <thead><tr><th>{t("Nom de famille")}</th><th className="num">{t("Personnes")}</th><th>{t("Grande famille proposée")}</th><th className="num">{t("Personnes de la grande famille")}</th><th></th></tr></thead>
+              <tbody>{props.items.map(x => (
+                <tr key={x.family}>
+                  <td dir="auto">{x.family}{x.familyLat && <div className="pop-lat" dir="ltr">{x.familyLat}</div>}</td>
+                  <td className="num">{num(x.free)}</td>
+                  <td><input className="pop-ar-input" dir="auto" value={choice[x.family] ?? x.clan} aria-label={t("Grande famille")}
+                             onChange={e => setChoice(o => ({ ...o, [x.family]: e.target.value }))} />
+                    {x.clanLat && (choice[x.family] ?? x.clan) === x.clan && <div className="pop-lat" dir="ltr">{x.clanLat}</div>}</td>
+                  <td className="num">{num(x.clanN)}</td>
+                  <td><button className="link-btn" disabled={busy || !clanOf(x)} onClick={() => act(() => api("/api/admin/pop/clans/apply", { method: "POST", body: { family: x.family, clan: clanOf(x), keep: true } }), done)}>{t("Appliquer")}</button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {props.total > props.items.length && <p className="small muted">{t("Les {{n}} premières propositions sont affichées.", { n: num(props.items.length) })}</p>}
+        </>
+      ) : <p className="small muted">{t("Aucune proposition.")}</p>}
+
+      {data.top.length > 0 && (
+        <>
+          <h3>{t("Grandes familles regroupant plusieurs noms")}</h3>
+          <div className="pop-families">
+            {data.top.map(x => (
+              <button key={x.clan} className="chip" onClick={() => onFilter(x.clan)} title={x.clanLat || undefined}>
+                <span dir="auto">{x.clan}</span> <b>{num(x.n)}</b> <small className="muted">· {t("{{n}} nom(s)", { n: num(x.families) })}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <details className="pop-rules">
+        <summary>{t("Règles retenues ({{n}})", { n: num(data.rules.length) })}</summary>
+        <table className="table small">
+          <thead><tr><th>{t("Nom de famille")}</th><th>{t("Grande famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Encore à régler")}</th><th></th></tr></thead>
+          <tbody>
+            {data.rules.map(r => (
+              <tr key={r.id}>
+                <td dir="auto">{r.family}</td><td dir="auto">{r.clan}</td><td className="num">{num(r.persons)}</td><td className="num">{num(r.remaining)}</td>
+                <td>{r.remaining > 0 && <><button className="link-btn" disabled={busy} onClick={() => act(() => api(`/api/admin/pop/clans/rules/${r.id}/apply`, { method: "POST", body: {} }), done)}>{t("Appliquer ({{n}})", { n: num(r.remaining) })}</button>{" · "}</>}
+                  <button className="link-btn danger" disabled={busy} onClick={() => {
+                    if (!confirm(t("Supprimer la règle {{a}} → {{b}} ?", { a: r.family, b: r.clan }))) return;
+                    const back = confirm(t("Remettre aussi le nom de famille comme grande famille pour ces personnes (sauf celles réglées à la main) ?"));
+                    const url = `/api/admin/pop/clans/rules/${r.id}${["", "?back=1"][+back]}`;
+                    act(() => api(url, { method: "DELETE" }));
+                  }}>{t("Supprimer")}</button></td>
+              </tr>
+            ))}
+            {!data.rules.length && <tr><td colSpan={5} className="muted">{t("Aucune règle.")}</td></tr>}
+          </tbody>
+        </table>
+      </details>
+    </>
+  );
+}
+
+/** Corrections of family names kept (original → final), applied again to the persons still carrying the original */
+function FamilyFixes({ stamp, onChanged }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [add, setAdd] = useState({ original: "", final: "" });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api("/api/admin/pop/family-fix").then(d => setList(d.fixes)).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { load(); }, [stamp]);
+  const act = async (fn, text) => {
+    setBusy(true); setMsg(null);
+    try { const r = await fn(); if (text) setMsg({ type: "ok", text: text(r) }); await load(); onChanged(); } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  if (!list) return null;
+  const fixed = r => t("Nom de famille corrigé pour {{n}} personne(s).", { n: num(r.done) });
+  return (
+    <details className="pop-rules pop-fixes">
+      <summary>{t("Corrections de noms de famille retenues ({{n}})", { n: num(list.length) })}</summary>
+      <p className="small muted">{t("Une correction remplace exactement l’orthographe d’origine par la corrigée. Les personnes dont le nom a été corrigé à la main ne sont pas touchées ; le latin suit, sauf s’il a été écrit à la main.")}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      <table className="table small">
+        <thead><tr><th>{t("Orthographe d’origine")}</th><th>{t("Orthographe corrigée")}</th><th className="num">{t("Encore à corriger")}</th><th></th></tr></thead>
+        <tbody>
+          {list.map(x => edit?.id === x.id ? (
+            <tr key={x.id}>
+              <td><input className="pop-ar-input" dir="auto" value={edit.original} onChange={e => setEdit(o => ({ ...o, original: e.target.value }))} /></td>
+              <td><input className="pop-ar-input" dir="auto" value={edit.final} onChange={e => setEdit(o => ({ ...o, final: e.target.value }))} /></td>
+              <td className="num">{num(x.remaining)}</td>
+              <td><button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act(() => api(`/api/admin/pop/family-fix/${x.id}`, { method: "PATCH", body: edit }).then(r => { setEdit(null); return r; }))}>{t("Enregistrer")}</button>
+                <button className="link-btn small" onClick={() => setEdit(null)}>{t("Annuler")}</button></td>
+            </tr>
+          ) : (
+            <tr key={x.id}>
+              <td dir="auto">{x.original}</td><td dir="auto">{x.final}</td><td className="num">{num(x.remaining)}</td>
+              <td>{x.remaining > 0 && <><button className="link-btn" disabled={busy} onClick={() => act(() => api(`/api/admin/pop/family-fix/${x.id}/apply`, { method: "POST", body: {} }), fixed)}>{t("Appliquer ({{n}})", { n: num(x.remaining) })}</button>{" · "}</>}
+                <button className="link-btn" onClick={() => setEdit({ id: x.id, original: x.original, final: x.final })}>{t("Modifier")}</button>{" · "}
+                <button className="link-btn danger" disabled={busy} onClick={() => confirm(t("Supprimer la correction {{a}} → {{b}} ? Les noms déjà corrigés restent corrigés.", { a: x.original, b: x.final })) && act(() => api(`/api/admin/pop/family-fix/${x.id}`, { method: "DELETE" }))}>{t("Supprimer")}</button></td>
+            </tr>
+          ))}
+          <tr>
+            <td><input className="pop-ar-input" dir="auto" placeholder={t("Orthographe d’origine")} value={add.original} onChange={e => setAdd(o => ({ ...o, original: e.target.value }))} /></td>
+            <td><input className="pop-ar-input" dir="auto" placeholder={t("Orthographe corrigée")} value={add.final} onChange={e => setAdd(o => ({ ...o, final: e.target.value }))} /></td>
+            <td></td>
+            <td><button className="btn btn-ghost btn-sm" disabled={busy || !add.original.trim() || !add.final.trim()} onClick={() => act(() => api("/api/admin/pop/family-fix", { method: "POST", body: add }).then(r => { setAdd({ original: "", final: "" }); return r; }))}>{t("Ajouter la correction")}</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+const TREE_MARK = { found: ["✔", "Trouvée dans l’arbre"], probable: ["≈", "Probable (prénom et père identiques)"], tree: ["🌳", "Arbre du nom, personne non trouvée"] };
+function TreeCell({ s }) {
+  const { t } = useTranslation();
+  if (!s || s.level === "none") return <span className="muted">—</span>;
+  const [mark, title] = TREE_MARK[s.level];
+  const to = `/tree?f=${encodeURIComponent(s.slug)}${s.personId ? `&p=${s.personId}` : ""}`;
+  return <Link className={`pop-tree ${s.level}`} to={to} title={`${t(title)} — ${s.tree}`}>{mark} <span dir="auto">{s.tree}</span></Link>;
+}
+const NameCell = ({ p, k }) => {
+  const { t } = useTranslation();
+  const bad = TO_AR.has(p.scripts?.[k]);
+  return (
+    <td dir="auto" className={bad ? "to-ar" : ""} title={bad ? t("à remettre en arabe") : undefined}>
+      {p[k]}{p[`${k}Lat`] && <div className="pop-lat" dir="ltr">{p[`${k}Lat`]}</div>}
+    </td>
+  );
+};
+
+/** A card whose content folds with +/− (kept mounted: an import goes on while folded) */
+function Fold({ title, extra, open: initial = false, className = "", children }) {
+  const [open, setOpen] = useState(initial);
+  return (
+    <div className={`card pop-fold ${className}`}>
+      <h2>
+        <button type="button" className="pop-fold-btn" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          <span className="pop-fold-sign" aria-hidden="true">{open ? "−" : "+"}</span>{title}
+        </button>
+        {extra}
+      </h2>
+      <div hidden={!open}>{children}</div>
+    </div>
+  );
+}
+
+export default function PopulationAdmin() {
+  const { t } = useTranslation();
+  const [sum, setSum] = useState(null);
+  const [list, setList] = useState(null);
+  const EMPTY = { q: "", imada: "", family: "", clan: "", firstKey: "", gender: "", script: "", tree: "" };
+  // sort by the column clicked, remembered on this browser
+  const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
+    if (!sort) sort = "id";
+    if (dir !== "desc") dir = "asc";
+    if (sort === "death" && localStorage.getItem("pop.showDeath") !== "1") sort = "id";
+    return { ...EMPTY, sort, dir, page: 1 }; });
+  useEffect(() => { localStorage.setItem("pop.sort", `${f.sort}:${f.dir}`); }, [f.sort, f.dir]);
+  // 1st click A → Z, 2nd Z → A, 3rd back to the order of the source (the id column only switches its direction)
+  const sortBy = k => set(f.sort !== k ? { sort: k, dir: "asc" } : f.dir === "asc" ? { dir: "desc" } : k === "id" ? { dir: "asc" } : { sort: "id", dir: "asc" });
+  const Th = ({ k, children }) => {
+    const on = f.sort === k;
+    return (
+      <th aria-sort={on ? (f.dir === "asc" ? "ascending" : "descending") : "none"}>
+        <button type="button" className={["pop-sort", on && "on"].filter(Boolean).join(" ")} onClick={() => sortBy(k)} title={t("Trier")}>
+          {children}<span className="pop-sort-mark" aria-hidden="true">{on ? (f.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+        </button>
+      </th>
+    );
+  };
+  const [q, setQ] = useState("");
+  const [error, setError] = useState("");
+  const [stamp, setStamp] = useState(0);
+  const [editing, setEditing] = useState(null);
+  const [same, setSame] = useState(null);   // proposal after a sex set by hand
+  const [sameFam, setSameFam] = useState(null);   // proposal after a family name corrected by hand
+  const [firstLabel, setFirstLabel] = useState("");   // first name shown by « voir »
+  const [sameCl, setSameCl] = useState(null);   // proposal after a wider family set by hand
+  const [showId, setShowId] = useState(() => localStorage.getItem("pop.showId") !== "0");   // remembered on this browser
+  const toggleId = on => { setShowId(on); localStorage.setItem("pop.showId", on ? "1" : "0"); };
+  const [showDeath, setShowDeath] = useState(() => localStorage.getItem("pop.showDeath") === "1");   // hidden unless asked, remembered
+  const toggleDeath = on => { setShowDeath(on); localStorage.setItem("pop.showDeath", on ? "1" : "0"); if (!on && f.sort === "death") set({ sort: "id", dir: "asc" }); };
+  const [showTree, setShowTree] = useState(() => localStorage.getItem("pop.showTree") === "1");   // hidden unless asked, remembered
+  const toggleTree = on => { setShowTree(on); localStorage.setItem("pop.showTree", on ? "1" : "0"); };
+  const cols = 9 + (showId ? 1 : 0) + (showDeath ? 1 : 0) + (showTree ? 1 : 0);
+
+  const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
+  useEffect(() => {
+    const { page, sort, dir, tree, ...filters } = f;
+    api(`/api/admin/pop/summary?${query(filters)}`).then(setSum).catch(e => setError(e.message));
+    api(`/api/admin/pop/persons?${query(f)}`).then(d => { setList(d); setError(""); }).catch(e => setError(e.message));
+  }, [f, stamp]);
+  useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);
+  const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
+
+  const erase = async () => {
+    if (!confirm(t("Effacer toutes les personnes de la population et le journal des imports ? Les arbres ne sont pas touchés."))) return;
+    try { await api("/api/admin/pop?confirm=1", { method: "DELETE" }); setStamp(s => s + 1); } catch (e) { setError(e.message); }
+  };
+
+  const pages = list ? Math.max(1, Math.ceil(list.total / list.size)) : 1;
+  const filtered = f.q || f.imada || f.firstKey || f.family || f.clan || f.gender || f.script || f.tree;
+  const journal = sum?.batches?.length > 0 && (
+    <details className="pop-batches">
+      <summary>{t("Journal des imports")}</summary>
+      <table className="table small">
+        <thead><tr><th>{t("Fichier")}</th><th>{t("Date")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Ajoutées")}</th><th className="num">{t("Mises à jour")}</th><th className="num">{t("Rejetées")}</th></tr></thead>
+        <tbody>{sum.batches.map(b => (
+          <tr key={b.id}><td>{b.fileName || "—"}{!b.finishedAt && <span className="muted"> ({t("interrompu")})</span>}</td><td>{fmt(b.createdAt)}</td>
+            <td className="num">{num(b.rowsRead)}</td><td className="num">{num(b.added)}</td><td className="num">{num(b.updated)}</td><td className="num">{num(b.rejected)}</td></tr>
+        ))}</tbody>
+      </table>
+    </details>
+  );
+  return (
+    <>
+      {error && <div className="error" role="alert">{error}</div>}
+      <Fold className="pop-import-card" title={t("Importer une liste de population")}>
+        <Import onDone={() => setStamp(s => s + 1)} />
+        {journal}
+        {sum?.all > 0 && <div className="actions"><button className="btn btn-ghost btn-sm danger" onClick={erase}>{t("Tout effacer")}</button></div>}
+      </Fold>
+
+      <Fold className="pop-admin" title={t("Population")} extra={sum && <small>{t("{{n}} personne(s)", { n: num(sum.all) })} · {mb(sum.bytes)}</small>}>
+        <p className="muted small">{t("Visible des administrateurs seulement. Ces personnes ne sont reliées à aucun arbre ; elles serviront aux statistiques des noms de famille et aux propositions d’arbre.")}</p>
+        {sum && sum.places.length > 0 && (
+          <div className="pop-stats">
+            <section>
+              <h3>{t("Par lieu")}</h3>
+              <table className="table small">
+                <thead><tr><th>{t("Wilaya")}</th><th>{t("Délégation")}</th><th>{t("Imada")}</th><th className="num">{t("Personnes")}</th></tr></thead>
+                <tbody>
+                  {sum.places.map(p => (
+                    <tr key={`${p.delegation}|${p.imada}`} className={f.imada === p.imada ? "active" : ""}>
+                      <td>{p.wilaya || "—"}</td><td>{p.delegation || "—"}</td>
+                      <td><button className="link-btn" onClick={() => set({ imada: f.imada === p.imada ? "" : p.imada || "" })}>{p.imada || "—"}</button></td>
+                      <td className="num">{num(p.n)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <section>
+              <h3>{t("Noms de famille les plus fréquents")} {filtered && <small className="muted">({t("selon les filtres")})</small>}</h3>
+              <div className="pop-families">
+                {sum.families.map(x => (
+                  <button key={x.family || "-"} className={f.family === x.family ? "chip on" : "chip"} disabled={!x.family}
+                          onClick={() => set({ family: f.family === x.family ? "" : x.family })}>
+                    {x.family || t("(sans nom)")} <b>{num(x.n)}</b>
+                  </button>
+                ))}
+              </div>
+              <p className="small muted">{t("Sexe renseigné : {{g}} · date de décès : {{d}} (sur {{n}}).", { g: num(sum.g), d: num(sum.d), n: num(sum.n) })}</p>
+            </section>
+          </div>
+        )}
+        {sum?.all > 0 && <Scripts stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
+        {sum?.all > 0 && <FamilyFixes stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
+      </Fold>
+
+      {sum?.all > 0 && (
+        <Fold className="pop-clans" title={t("Grandes familles")}>
+          <Clans stamp={stamp} onChanged={() => setStamp(s => s + 1)} onFilter={clan => set({ clan })} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-to-ar" title={t("Remettre en arabe")}>
+          <ToArabic count={stamp} onChanged={() => setStamp(s => s + 1)} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-gender" title={t("Sexe d’après le prénom")}>
+          <GenderRules stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
+          <MissingFirst stamp={stamp} onChanged={() => setStamp(s => s + 1)}
+            onShow={(firstKey, label) => { setFirstLabel(label || firstKey); set({ firstKey, gender: "none" }); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />
+        </Fold>
+      )}
+
+      <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small>{t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
+        <div className="pop-filters">
+          <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} />
+          <select value={f.imada} onChange={e => set({ imada: e.target.value })} aria-label={t("Imada")}>
+            <option value="">{t("Toutes les imadas")}</option>
+            {[...new Set((sum?.places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+          <select value={f.gender} onChange={e => set({ gender: e.target.value })} aria-label={t("Sexe")}>
+            <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>
+          </select>
+          {f.firstKey && <button type="button" className="chip on pop-fam-chosen" onClick={() => set({ firstKey: "" })} title={t("Retirer le filtre")}><small>{t("Prénom")} : </small><span dir="auto">{firstLabel || f.firstKey}</span> ✕</button>}
+          <FamilyPick value={f.family} filters={f} onPick={family => set({ family })} />
+          <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
+          <select value={f.script} onChange={e => set({ script: e.target.value })} aria-label={t("Écriture")}>
+            <option value="">{t("Toutes les écritures")}</option><option value="toar">{t("À remettre en arabe")}</option>
+          </select>
+          <select value={f.tree} onChange={e => set({ tree: e.target.value })} aria-label={t("Arbre")}>
+            <option value="">{t("Arbre : tous")}</option><option value="found">{t("✔ Trouvée dans un arbre")}</option>
+            <option value="probable">{t("≈ Probable")}</option><option value="tree">{t("🌳 Arbre du nom seulement")}</option><option value="none">{t("Sans arbre")}</option>
+          </select>
+          <label className="pop-showid small"><input type="checkbox" checked={showId} onChange={e => toggleId(e.target.checked)} /> {t("Afficher l’id")}</label>
+          <label className="pop-showid small"><input type="checkbox" checked={showDeath} onChange={e => toggleDeath(e.target.checked)} /> {t("Afficher le décès")}</label>
+          <label className="pop-showid small"><input type="checkbox" checked={showTree} onChange={e => toggleTree(e.target.checked)} /> {t("Afficher l’arbre")}</label>
+          {filtered && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(""); setF({ ...EMPTY, sort: f.sort, dir: f.dir, page: 1 }); }}>{t("Effacer les filtres")}</button>}
+        </div>
+
+        {list && (
+          <>
+            <div className="pop-table-wrap">
+              <table className="table small pop-table">
+                <thead><tr>{showId && <Th k="id">id</Th>}<Th k="fullName">{t("Nom complet")}</Th><Th k="first">{t("Prénom")}</Th><Th k="father">{t("Père")}</Th>
+                  <Th k="grandfather">{t("Grand-père")}</Th><Th k="family">{t("Nom de famille")}</Th><Th k="clan">{t("Grande famille")}</Th><Th k="imada">{t("Imada")}</Th>
+                  <Th k="gender">{t("Sexe")}</Th>{showDeath && <Th k="death">{t("Décès")}</Th>}{showTree && <th>{t("Arbre")}</th>}<th></th></tr></thead>
+                <tbody>
+                  {list.persons.map(p => (
+                    <Fragment key={p.srcId}>
+                    <tr className={p.editedAt ? "edited" : ""}>
+                      {showId && <td className="num muted">{p.srcId}</td>}<td dir="auto">{p.fullName}</td><NameCell p={p} k="first" /><NameCell p={p} k="father" />
+                      <NameCell p={p} k="grandfather" />
+                      <td dir="auto" className={TO_AR.has(p.scripts?.family) ? "to-ar" : ""}><button className="link-btn" onClick={() => set({ family: p.family || "" })} disabled={!p.family}>{p.family}</button>
+                        {p.familyLat && <div className="pop-lat" dir="ltr">{p.familyLat}</div>}</td>
+                      <td dir="auto" className={[TO_AR.has(p.scripts?.clan) ? "to-ar" : "", p.clan && p.clan === p.family ? "pop-clan-same" : "pop-clan"].join(" ")}
+                          title={p.clan && p.clan === p.family ? t("Même nom que la famille (à préciser)") : undefined}>
+                        <button className="link-btn" onClick={() => set({ clan: p.clan || "" })} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
+                        {p.clanLat && <div className="pop-lat" dir="ltr">{p.clanLat}</div>}</td>
+                      <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.tree} /></td>}
+                      <td><button type="button" className="link-btn" onClick={() => setEditing(editing === p.srcId ? null : p.srcId)}
+                                  title={p.editedAt ? t("Modifiée à la main le {{d}}", { d: fmt(p.editedAt) }) : t("Modifier")} aria-label={t("Modifier")}>{p.editedAt ? "✎•" : "✎"}</button></td>
+                    </tr>
+                    {editing === p.srcId && <EditRow person={p} cols={cols} onCancel={() => setEditing(null)}
+                      onSaved={np => { setEditing(null); setList(l => ({ ...l, persons: l.persons.map(x => (x.srcId === np.srcId ? np : x)) }));
+                        const sf = np.sameFirst, fm = np.sameFamily, cl = np.sameClan, at = Date.now();
+                        setSameCl(cl && (cl.count > 0 || !cl.kept) ? { ...cl, srcId: np.srcId, at } : null);
+                        setSame(sf && (sf.missing > 0 || !sf.ruled) ? { ...sf, srcId: np.srcId, at } : null);
+                        setSameFam(fm && (fm.count > 0 || !fm.kept) ? { ...fm, srcId: np.srcId, at } : null); }} />}
+                    {[same, sameFam, sameCl].some(x => String(x?.srcId) === String(p.srcId)) && editing !== p.srcId && (
+                      <tr className="pop-same-row"><td colSpan={cols}>
+                        {String(same?.srcId) === String(p.srcId) && <SameFirst key={same.at} s={same} onDone={() => setStamp(x => x + 1)} onClose={() => setSame(null)} />}
+                        {String(sameFam?.srcId) === String(p.srcId) && <SameFamily key={sameFam.at} s={sameFam} onDone={() => setStamp(x => x + 1)} onClose={() => setSameFam(null)} />}
+                        {String(sameCl?.srcId) === String(p.srcId) && <SameClan key={sameCl.at} s={sameCl} onDone={() => setStamp(x => x + 1)} onClose={() => setSameCl(null)} />}
+                      </td></tr>
+                    )}
+                    </Fragment>
+                  ))}
+                  {!list.persons.length && <tr><td colSpan={cols} className="muted">{t("Aucune personne.")}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <nav className="pager" aria-label={t("Pages")}>
+              <button className="btn btn-ghost btn-sm" disabled={f.page <= 1} onClick={() => set({ page: f.page - 1 })}>‹ {t("Précédent")}</button>
+              <span className="small">{t("Page {{p}} sur {{n}}", { p: num(f.page), n: num(pages) })}</span>
+              <button className="btn btn-ghost btn-sm" disabled={f.page >= pages} onClick={() => set({ page: f.page + 1 })}>{t("Suivant")} ›</button>
+            </nav>
+          </>
+        )}
+
+      </Fold>
+    </>
+  );
+}

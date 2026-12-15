@@ -1,0 +1,41 @@
+---
+id: admin-population
+title: Administration — population
+audience: admin
+page: admin
+order: 35
+keywords: population | import | tsv | imada | delegation | governorate | family name | first name | sex | transliteration | latin | arabic | rule | correction | tree | duplicate
+questions: How do I import a population list? | How do I transliterate the names into Latin? | How do I give a sex from the first name? | How do I correct a family name for every person?
+---
+
+Administration → **Population** receives a list of persons (first name, father, grandfather, family name, governorate, delegation, imada) in a separate table: these persons **enter no tree** and only administrators see them. The zones fold with **+ / −**; only the list of persons is open at first.
+
+## Import
+
+Zone **Import a population list**: choose a **UTF-8 TSV** file (one person per line, columns separated by a tab, first line = column names: id, name, prenom, prenom_pere, prenom_grandpere, fam_name, wilaya, delegation, imada, sexe, death_date). It is sent in packets of 2,000 lines. The **id** column prevents duplicates: importing the same file again updates the lines, except the persons corrected by hand. An empty sex in the file does not erase a known sex. The **import log** and **Erase all** are in this zone.
+
+## Search and filter
+
+Click on a column header to sort the list: ▲ then ▼, a third click goes back to the order of the source; empty values stay at the end. The search covers the first name, father, grandfather and name, whatever the way of writing (أ/ا, ة/ه, ى/ي, short vowels). The **Family name…** field lists the names from the most to the least frequent and narrows at each letter typed. Other filters: imada, sex, script (**to write again in Arabic**), tree. **Show the id** shows or hides the id column.
+
+## Correct a person
+
+The **✎** button opens the card: names in Arabic and Latin, place, sex, date of death. After a change of **sex**, the app offers to give the same sex to the other persons with the same first name and no sex, and to keep the rule. After a correction of the **family name**, it offers the same correction for the persons carrying exactly the old spelling, and to keep it. The kept corrections are listed in the Population zone.
+
+## Script of the names
+
+The Population zone shows, by column, the names written in Arabic, in Latin, mixed or empty. **Transliterate into Latin** fills the Latin columns from the names in Arabic only: your rules first, then your trees, the dictionary, and last letter by letter (to check). The names written in Latin are marked **to write again in Arabic**: the **Write again in Arabic** zone proposes an Arabic spelling when every word is known, otherwise you write it. A Latin corrected by hand is never replaced; tick **Keep this rule** so that it serves the next transliterations.
+
+## Sex from the first name
+
+The **Sex from the first name** zone learns the first names always of the same sex (at least 3 persons, in this list and in your trees) and lists the ambiguous first names apart. Keep the rules, then apply them rule by rule or all together. Nothing is written without your click, and a sex corrected by hand is never changed.
+
+The **First names without sex** table groups the ways of writing a first name and shows how many persons of that first name are already men (M) or women (F). **Man** or **Woman** gives that sex to every person of that first name still without sex; tick several first names for a global update. The « Also keep the rule » box keeps the first name for the next imports; **show** filters the list of persons.
+
+## Wider family
+
+The **Wider family** column (a small tribe) groups several family names: for instance « باية الشطي » is a branch of « الشطي ». The imported file does not hold it: after each import it takes the family name, or the wider family of a kept rule. The **Wider families** zone proposes the family names one part of which is itself a name of the list (Arabic without « ال », Latin without « El / Ben »); you may change the proposal before applying it, and each proposal applied is kept for the next imports. A wider family set by hand on a person (✎) is never replaced; the application then proposes the same for the other persons of that name. Filter the list by wider family with its picker or with a click in the column.
+
+## Tree
+
+The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees.

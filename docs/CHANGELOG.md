@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.56] — 2026-12-15
+
+### Ajouté
+- **Administration → Population** : import d’une liste de population (fichier TSV en UTF-8, envoyé par paquets de 2 000 lignes) dans un schéma séparé `pop` (tables `pop.person`, `pop.import_batch`, ajout seul) ; aucune personne n’entre dans un arbre ; visible des administrateurs seulement. L’identifiant de la source évite les doublons : un réimport met les lignes à jour, sauf les personnes modifiées à la main ; un sexe vide n’efface pas un sexe connu. Octets nuls des champs vides et formes de présentation arabes (noms extraits de PDF) normalisés.
+- **Zones pliables** (import, population, remettre en arabe, sexe d’après le prénom : pliées ; personnes : dépliée) ; statistiques par lieu et noms de famille les plus fréquents ; liste paginée avec recherche insensible aux façons d’écrire (colonne de recherche précalculée), filtres imada, sexe, écriture, arbre, et colonnes décès et arbre cachées par défaut (cases « Afficher le décès », « Afficher l’arbre »), et **sélecteur de nom de famille** qui se resserre à chaque lettre ; colonne id affichable ou non.
+- **Modification d’une personne** (✎), noms arabes et latins ; colonnes latines (prénom, père, grand-père, nom) ; **Translittérer en latin** des seuls noms écrits en arabe (règles, arbres, dictionnaire, puis lettre par lettre) ; noms écrits en latin signalés **à remettre en arabe**, avec propositions tirées des dictionnaires ; **règles retenues** arabe ↔ latin (`pop.name_rule`).
+- **Colonne Arbre** : arbre du nom de famille puis personne par la chaîne prénom → père → grand-père (✔ trouvée, ≈ probable, 🌳 arbre du nom), en lecture seule.
+- **Sexe d’après le prénom** : règles apprises des personnes dont le sexe est connu (liste et arbres, au moins 3 cas, sans ambiguïté) ou posées à la main (`pop.gender_rule`), appliquées sur clic ; après un sexe corrigé, proposition pour le même prénom. **Correction d’un nom de famille** proposée pour la même orthographe exacte, corrections retenues (`pop.family_fix`).
+- **Grande famille** (petite tribu, colonne `clan` / `clan_lat`, table `pop.clan_rule`, ajout seul) : absente du fichier importé, remplie après chaque import par le nom de famille ou par la règle retenue ; suit le nom de famille tant qu’elle lui est égale (modification, correction d’orthographe) ; jamais remplacée une fois réglée à la main. Zone **Grandes familles** : propositions (nom de famille contenant un autre nom de la liste, en arabe ou en latin), application une à une ou toutes, règles retenues, grandes familles regroupant plusieurs noms ; filtre et sélecteur ; après un réglage à la main, proposition pour les autres personnes du même nom.
+- **Tri par colonne** : clic sur l’en-tête (id, nom complet, prénom, père, grand-père, nom de famille, grande famille, imada, sexe, décès) : ▲ puis ▼ puis ordre de la source ; noms comparés comme dans la recherche, valeurs vides à la fin, égalités par prénom puis père ; tri mémorisé dans le navigateur (remplace la liste « Tri »).
+- **Prénoms sans sexe** (zone Sexe d’après le prénom) : prénoms des personnes sans sexe regroupés par écriture, les plus fréquents d’abord, avec les sexes déjà connus (liste et arbres) et la règle retenue ; **Homme / Femme** pour un prénom ou pour une sélection (mise à jour globale), règle prénom → sexe retenue sur demande ; « voir » filtre la liste des personnes sur ce prénom.
+- Aide : nouvelle rubrique « Administration — population » (fr, en, ar).
+
 ## [0.8.55] — 2026-12-15
 
 ### Ajouté

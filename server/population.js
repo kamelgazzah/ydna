@@ -1,0 +1,773 @@
+import express from "express";
+import { pool } from "./db.js";
+import { requireAdmin } from "./roles.js";
+import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, arKey, latinOf, noAl, latNoEl, isFamily } from "./popnames.js";
+import { latinKey } from "./tree/translit.js";
+
+// V0.8.56 — Administration → Population: persons of a population list (TSV file exported from the local population
+// base, read in the browser and sent in packets). They live in their own schema « pop », apart from the trees: nothing
+// enters a tree. The source id is the key: importing the same file again updates the rows, never duplicates them.
+// Administrators only (list, statistics by imada and by family name, erase all).
+export const PACKET = 2000;
+// a field left empty in SQL Server comes out of « bcp » as a NUL byte, which PostgreSQL refuses: removed everywhere.
+// Names extracted from PDF files are written with Arabic « presentation forms » (one glyph per letter position):
+// NFKC turns them back into ordinary letters, as typed on a keyboard.
+const clip = (v, n = 200) => {
+  const s = String(v ?? "").replace(/\u0000/g, "").normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, n);
+  return s || null;
+};
+const day = v => { const s = String(v ?? "").replace(/\u0000/g, "").trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+const sex = v => { const s = String(v ?? "").replace(/\u0000/g, "").trim().toUpperCase(); return s === "M" || s === "F" ? s : null; };
+
+export async function migratePopulation() {
+  await pool.query(`
+    CREATE SCHEMA IF NOT EXISTS pop;
+    CREATE TABLE IF NOT EXISTS pop.import_batch (
+      id          SERIAL PRIMARY KEY,
+      file_name   TEXT,
+      created_by  TEXT,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      rows_read   INT NOT NULL DEFAULT 0,
+      added       INT NOT NULL DEFAULT 0,
+      updated     INT NOT NULL DEFAULT 0,
+      rejected    INT NOT NULL DEFAULT 0,
+      finished_at TIMESTAMPTZ
+    );
+    CREATE TABLE IF NOT EXISTS pop.person (
+      id          SERIAL PRIMARY KEY,
+      src_id      BIGINT NOT NULL UNIQUE,
+      full_name   TEXT,
+      first_name  TEXT,
+      father      TEXT,
+      grandfather TEXT,
+      family      TEXT,
+      wilaya      TEXT,
+      delegation  TEXT,
+      imada       TEXT,
+      gender      CHAR(1),
+      death_date  DATE,
+      batch_id    INT REFERENCES pop.import_batch(id) ON DELETE SET NULL,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS pop_person_family_idx ON pop.person (family);
+    CREATE INDEX IF NOT EXISTS pop_person_place_idx ON pop.person (delegation, imada);
+  `);
+  // rows imported before the NFKC step: presentation forms turned into ordinary letters (once; then nothing matches)
+  const forms = cols => cols.map(c => `${c} = normalize(${c}, NFKC)`).join(", ");
+  await pool.query(`UPDATE pop.person SET ${forms(["full_name", "first_name", "father", "grandfather", "family", "wilaya", "delegation", "imada"])}
+    WHERE concat(full_name, first_name, father, grandfather, family, wilaya, delegation, imada) ~ '[\\uFB50-\\uFDFF\\uFE70-\\uFEFF]'`);
+  // V0.8.56 search keys computed by PostgreSQL (ways of writing folded), persons corrected by hand (kept on re-import)
+  const all = ["full_name", "first_name", "father", "grandfather", "family"].map(c => `coalesce(${c}, '')`).join(" || ' ' || ");
+  await pool.query(`
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS search_key TEXT GENERATED ALWAYS AS (${FOLD_SQL(all)}) STORED;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS family_key TEXT GENERATED ALWAYS AS (${FOLD_SQL("coalesce(family, '')")}) STORED;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS edited_by TEXT;
+    ALTER TABLE pop.import_batch ADD COLUMN IF NOT EXISTS kept INT NOT NULL DEFAULT 0;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS first_lat TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS father_lat TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS grandfather_lat TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS family_lat TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS lat_edited BOOLEAN NOT NULL DEFAULT false;
+    -- rules kept by the admin: a name written by hand (Arabic ↔ Latin), used first by the transliteration and the
+    -- Arabic proposals; one Latin for each Arabic name (key = Arabic folded, without spaces)
+    -- sex from the first name: key of the first name (ways of writing folded, no spaces), sex set by hand (never
+    -- changed by a rule), rules first name → sex (learned from the persons whose sex is known, or set by the admin)
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS first_key TEXT GENERATED ALWAYS AS (replace(${FOLD_SQL("coalesce(first_name, '')")}, ' ', '')) STORED;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS gender_edited BOOLEAN NOT NULL DEFAULT false;
+    CREATE INDEX IF NOT EXISTS pop_person_first_key_idx ON pop.person (first_key);
+    CREATE TABLE IF NOT EXISTS pop.gender_rule (
+      id         SERIAL PRIMARY KEY,
+      first_key  TEXT NOT NULL UNIQUE,
+      first      TEXT NOT NULL,
+      gender     CHAR(1) NOT NULL CHECK (gender IN ('M', 'F')),
+      source     TEXT NOT NULL DEFAULT 'admin' CHECK (source IN ('learned', 'admin')),
+      created_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    -- spelling of family names corrected by the admin: the person (never changed by a correction applied to others),
+    -- and the corrections kept « original → final », proposed again for the persons still carrying the original
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS family_edited BOOLEAN NOT NULL DEFAULT false;
+    CREATE TABLE IF NOT EXISTS pop.family_fix (
+      id         SERIAL PRIMARY KEY,
+      original   TEXT NOT NULL UNIQUE,
+      final      TEXT NOT NULL,
+      created_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    -- wider family (« grande famille », a small tribe): the family name at first, then set by the admin,
+    -- e.g. « باية الشطي » is a branch of « الشطي »; never in the imported file, filled after each import
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS clan TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS clan_lat TEXT;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS clan_edited BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS clan_key TEXT GENERATED ALWAYS AS (${FOLD_SQL("coalesce(clan, '')")}) STORED;
+    CREATE INDEX IF NOT EXISTS pop_person_clan ON pop.person (clan);
+    CREATE TABLE IF NOT EXISTS pop.clan_rule (
+      id         SERIAL PRIMARY KEY,
+      family     TEXT NOT NULL UNIQUE,
+      clan       TEXT NOT NULL,
+      created_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    UPDATE pop.person SET clan = family, clan_lat = family_lat WHERE clan IS NULL AND family IS NOT NULL AND NOT clan_edited;
+    CREATE TABLE IF NOT EXISTS pop.name_rule (
+      id         SERIAL PRIMARY KEY,
+      ar         TEXT NOT NULL,
+      lat        TEXT NOT NULL,
+      ar_key     TEXT NOT NULL UNIQUE,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+}
+
+// search without caring for the ways of writing a letter: hamza forms of alif, ta marbuta / ha, alif maqsura / ya,
+// short vowels and tatweel; Latin letters without case or accents
+const FOLD_FROM = "أإآٱىة", FOLD_TO = "اااايه";
+export const fold = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+  .replace(/[أإآٱىة]/g, c => FOLD_TO[FOLD_FROM.indexOf(c)]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const FOLD_SQL = x => `lower(regexp_replace(normalize(translate(regexp_replace(normalize(${x}, NFKC), '[\\u064B-\\u065F\\u0670\\u0640]', '', 'g'), '${FOLD_FROM}', '${FOLD_TO}'), NFD), '[\\u0300-\\u036f]', '', 'g'))`;
+
+const router = express.Router();
+router.use("/admin/pop", requireAdmin);
+
+// a new import: one batch per file
+router.post("/admin/pop/batches", async (req, res) => {
+  const r = await pool.query(`INSERT INTO pop.import_batch (file_name, created_by) VALUES ($1, $2) RETURNING id`,
+    [clip(req.body?.fileName, 200), req.user?.id || null]);
+  res.json({ id: r.rows[0].id });
+});
+
+// one packet of rows (at most PACKET): inserted, or updated when the source id is already there — except the persons
+// corrected by hand (edited_at), kept as they are
+router.post("/admin/pop/batches/:id/rows", async (req, res) => {
+  const batch = Number(req.params.id);
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : null;
+  if (!Number.isInteger(batch) || !rows) return res.status(400).json({ error: "Données invalides" });
+  if (rows.length > PACKET) return res.status(400).json({ error: "Paquet trop gros" });
+  const ok = [], seen = new Set();
+  let rejected = 0;
+  for (const r of rows) {
+    const src = Number(String(r?.id ?? "").replace(/\u0000/g, "").trim());
+    if (!Number.isSafeInteger(src) || src <= 0 || seen.has(src)) { rejected++; continue; }
+    seen.add(src);
+    ok.push([src, clip(r.name, 400), clip(r.prenom), clip(r.prenom_pere), clip(r.prenom_grandpere), clip(r.fam_name),
+      clip(r.wilaya, 100), clip(r.delegation, 100), clip(r.imada, 100), sex(r.sexe), day(r.death_date)]);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const b = await client.query(`SELECT id FROM pop.import_batch WHERE id = $1 FOR UPDATE`, [batch]);
+    if (!b.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Import introuvable" }); }
+    let added = 0, updated = 0, kept = 0;
+    if (ok.length) {
+      const col = i => ok.map(x => x[i]);
+      const r = await client.query(`
+        INSERT INTO pop.person (src_id, full_name, first_name, father, grandfather, family, wilaya, delegation, imada, gender, death_date, batch_id)
+        SELECT *, $12::int FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+                                       $8::text[], $9::text[], $10::char(1)[], $11::date[])
+        ON CONFLICT (src_id) DO UPDATE SET full_name = EXCLUDED.full_name, first_name = EXCLUDED.first_name,
+          father = EXCLUDED.father, grandfather = EXCLUDED.grandfather, family = EXCLUDED.family, wilaya = EXCLUDED.wilaya,
+          delegation = EXCLUDED.delegation, imada = EXCLUDED.imada, gender = coalesce(EXCLUDED.gender, pop.person.gender), death_date = EXCLUDED.death_date,
+          batch_id = EXCLUDED.batch_id, updated_at = now(), first_lat = NULL, father_lat = NULL, grandfather_lat = NULL, family_lat = NULL
+        WHERE pop.person.edited_at IS NULL
+        RETURNING (xmax = 0) AS inserted`,
+        [...Array.from({ length: 11 }, (_, i) => col(i)), batch]);
+      added = r.rows.filter(x => x.inserted).length;
+      updated = r.rowCount - added;
+      kept = ok.length - r.rowCount;
+      // the file has no wider family: the family name, or the one of a rule kept by the admin (not the persons corrected by hand)
+      await client.query(`UPDATE pop.person p SET clan = coalesce((SELECT r.clan FROM pop.clan_rule r WHERE r.family = p.family), p.family),
+        clan_lat = NULL WHERE p.src_id = ANY($1::bigint[]) AND p.edited_at IS NULL AND NOT p.clan_edited`, [col(0)]);
+    }
+    await client.query(`UPDATE pop.import_batch SET rows_read = rows_read + $2, added = added + $3, updated = updated + $4,
+      rejected = rejected + $5, kept = kept + $6 WHERE id = $1`, [batch, rows.length, added, updated, rejected, kept]);
+    await client.query("COMMIT");
+    res.json({ added, updated, rejected, kept });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally { client.release(); }
+});
+
+router.post("/admin/pop/batches/:id/finish", async (req, res) => {
+  const r = await pool.query(`UPDATE pop.import_batch SET finished_at = now() WHERE id = $1
+    RETURNING id, rows_read AS "rowsRead", added, updated, rejected, kept`, [Number(req.params.id) || 0]);
+  if (!r.rowCount) return res.status(404).json({ error: "Import introuvable" });
+  res.json(r.rows[0]);
+});
+
+// filters shared by the list and the statistics
+const like = k => k.replace(/[\\%_]/g, m => "\\" + m);
+function where(q, { family = true, clan = true } = {}) {
+  const conds = [], args = [];
+  const add = (sql, v) => { args.push(v); conds.push(sql.replaceAll("$?", `$${args.length}`)); };
+  if (q.delegation) add(`delegation = $?`, String(q.delegation));
+  if (q.imada) add(`imada = $?`, String(q.imada));
+  if (q.firstKey) add(`first_key = $?`, String(q.firstKey));
+  if (family && q.family) add(`family = $?`, String(q.family));
+  if (clan && q.clan) add(`clan = $?`, String(q.clan));
+  if (q.gender === "M" || q.gender === "F") add(`gender = $?`, q.gender);
+  if (q.gender === "none") conds.push(`gender IS NULL`);
+  if (q.script === "toar") conds.push(`(${NAME_FIELDS.map(f => LATIN_SQL(f.col)).join(" OR ")})`);   // cells to write again in Arabic
+  for (const w of String(q.q || "").trim().split(/\s+/).filter(Boolean).slice(0, 6)) {
+    const k = fold(w);
+    if (k) add(`search_key LIKE $?`, `%${like(k)}%`);
+  }
+  return { sql: conds.length ? `WHERE ${conds.join(" AND ")}` : "", args };
+}
+
+router.get("/admin/pop/summary", async (req, res) => {
+  const w = where(req.query);
+  const [total, places, families, batches, size] = await Promise.all([
+    pool.query(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
+    pool.query(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
+    pool.query(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
+    pool.query(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
+      added, updated, rejected, kept FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
+    pool.query(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),
+  ]);
+  res.json({ ...total.rows[0], all: places.rows.reduce((s, r) => s + r.n, 0), places: places.rows, families: families.rows,
+    batches: batches.rows, bytes: Number(size.rows[0].bytes) });
+});
+
+const COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "first", father, grandfather, family, wilaya,
+  delegation, imada, gender, to_char(death_date, 'YYYY-MM-DD') AS "deathDate", edited_at AS "editedAt", lat_edited AS "latEdited",
+  first_lat AS "firstLat", father_lat AS "fatherLat", grandfather_lat AS "grandfatherLat", family_lat AS "familyLat",
+  clan, clan_lat AS "clanLat", clan_edited AS "clanEdited"`;
+const TREE_LEVELS = ["found", "probable", "tree", "none"];
+const withScripts = p => ({ ...p, scripts: Object.fromEntries(NAME_FIELDS.map(f => [f.key, script(p[f.key])])) });
+
+// sort by a column (header clicked): names compared as in the search (forms of alif, ta marbuta…), empty values last
+// in both directions; ties by first name, then father, then the order of the source
+const SORT = {
+  fullName: FOLD_SQL("nullif(full_name, '')"), first: "nullif(first_key, '')", father: FOLD_SQL("nullif(father, '')"),
+  grandfather: FOLD_SQL("nullif(grandfather, '')"), family: "nullif(family_key, '')", clan: "nullif(clan_key, '')",
+  imada: FOLD_SQL("nullif(imada, '')"), gender: "CASE gender WHEN 'M' THEN 0 WHEN 'F' THEN 1 END", death: "death_date",
+};
+function orderBy(q) {
+  const dir = q.dir === "desc" ? "DESC" : "ASC";
+  const e = SORT[q.sort];
+  if (!e) return `src_id ${dir}`;
+  const ties = ["family", "clan", "imada"].includes(q.sort) ? `, first_key, ${SORT.father} NULLS LAST` : "";
+  return `${e} ${dir} NULLS LAST${ties}, src_id`;
+}
+router.get("/admin/pop/persons", async (req, res) => {
+  const w = where(req.query);
+  const size = 50, page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
+  const order = orderBy(req.query);
+  const tree = TREE_LEVELS.includes(req.query.tree) ? req.query.tree : "";
+  if (tree) {
+    // the family trees are looked up for every person of the filters, then the page is cut
+    const all = (await pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order}`, w.args)).rows;
+    const st = await treeStatus(all);
+    const keep = all.map((p, i) => ({ ...p, tree: st[i] })).filter(p => p.tree.level === tree);
+    return res.json({ persons: keep.slice((page - 1) * size, page * size).map(withScripts), total: keep.length, page, size });
+  }
+  const [rows, n] = await Promise.all([
+    pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`, w.args),
+    pool.query(`SELECT count(*)::int n FROM pop.person ${w.sql}`, w.args),
+  ]);
+  const st = await treeStatus(rows.rows);
+  res.json({ persons: rows.rows.map((p, i) => withScripts({ ...p, tree: st[i] })), total: n.rows[0].n, page, size });
+});
+
+// script of the name cells: Arabic, Latin, mixed, empty (by column), and the Latin already written
+router.get("/admin/pop/scripts", async (_req, res) => {
+  const cnt = c => `count(*) FILTER (WHERE coalesce(${c}, '') = '')::int AS "${c}:empty",
+    count(*) FILTER (WHERE ${c} ~ '[\\u0600-\\u06FF]' AND NOT ${LATIN_SQL(c)})::int AS "${c}:ar",
+    count(*) FILTER (WHERE ${LATIN_SQL(c)} AND NOT ${c} ~ '[\\u0600-\\u06FF]')::int AS "${c}:lat",
+    count(*) FILTER (WHERE ${LATIN_SQL(c)} AND ${c} ~ '[\\u0600-\\u06FF]')::int AS "${c}:mixed"`;
+  const r = (await pool.query(`SELECT ${NAME_FIELDS.map(f => cnt(f.col)).join(", ")},
+    count(*) FILTER (WHERE ${NAME_FIELDS.map(f => `${f.lat} IS NOT NULL`).join(" OR ")})::int AS "withLatin",
+    count(*) FILTER (WHERE lat_edited)::int AS "latEdited",
+    count(*) FILTER (WHERE ${NAME_FIELDS.map(f => LATIN_SQL(f.col)).join(" OR ")})::int AS "toArabic" FROM pop.person`)).rows[0];
+  const fields = Object.fromEntries(NAME_FIELDS.map(f => [f.key, Object.fromEntries(["ar", "lat", "mixed", "empty"].map(k => [k, r[`${f.col}:${k}`]]))]));
+  res.json({ fields, withLatin: r.withLatin, latEdited: r.latEdited, toArabic: r.toArabic });
+});
+
+// Arabic → Latin for the cells in Arabic (the cells in Latin are left for the admin to write again in Arabic)
+router.post("/admin/pop/transliterate", async (_req, res) => res.json(await transliterateAll()));
+
+// the cells to write again in Arabic, with the proposals of the dictionaries
+router.get("/admin/pop/to-arabic", async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  res.json(await toArabicList({ page, field: NAME_FIELDS.some(f => f.key === req.query.field) ? req.query.field : "" }));
+});
+// Arabic written for some cells (a proposal accepted, or typed by the admin): only Arabic is accepted
+async function writeArabic(items, user) {
+  let done = 0;
+  for (const it of items.slice(0, 5000)) {
+    const f = NAME_FIELDS.find(x => x.key === it?.field), v = clip(it?.value);
+    if (!f || !v || script(v) !== "ar") continue;
+    const r = await pool.query(`UPDATE pop.person SET ${f.col} = $2, ${f.lat} = CASE WHEN lat_edited THEN ${f.lat} ELSE $3 END,
+      edited_at = now(), edited_by = $4, updated_at = now() WHERE src_id = $1 AND ${LATIN_SQL(f.col)}`,
+      [Number(it.srcId) || 0, v, await latinOf(v, f.key === "first" ? undefined : "M"), user]);
+    done += r.rowCount;
+  }
+  return done;
+}
+router.post("/admin/pop/to-arabic", async (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : null;
+  if (!items) return res.status(400).json({ error: "Données invalides" });
+  res.json({ done: await writeArabic(items, req.user?.id || null) });
+});
+// every proposal accepted at once (one column, or all)
+router.post("/admin/pop/to-arabic/all", async (req, res) => {
+  const field = NAME_FIELDS.some(f => f.key === req.body?.field) ? req.body.field : "";
+  const list = await toArabicList({ page: 1, size: 1e9, field });
+  const items = list.items.filter(x => x.proposal).map(x => ({ srcId: x.srcId, field: x.field, value: x.proposal }));
+  res.json({ done: await writeArabic(items, req.user?.id || null) });
+});
+
+// family names for the picker: most frequent first, narrowed letter by letter (names starting with the letters typed
+// first, then names containing them, e.g. after « ال »); the other filters (imada, sex, search) apply
+router.get("/admin/pop/families", async (req, res) => {
+  const of = req.query.of === "clan" ? "clan" : "family";
+  const w = where(req.query, { [of]: false });
+  const k = fold(String(req.query.prefix || "").trim().slice(0, 60));
+  const args = [...w.args];
+  let match = "", rank = "0";
+  if (k) {
+    args.push(`${like(k)}%`, `%${like(k)}%`);
+    const a = args.length - 1, b = args.length;
+    match = `${w.sql ? " AND" : " WHERE"} ${of}_key LIKE $${b}`;
+    rank = `CASE WHEN ${of}_key LIKE $${a} THEN 0 ELSE 1 END`;
+  }
+  const r = await pool.query(`SELECT ${of} AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
+    GROUP BY 1 ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`, args);
+  res.json({ families: r.rows.map(({ family, n }) => ({ family, n })) });
+});
+
+// a person corrected by hand: kept as it is when the same file is imported again
+const EDIT = { fullName: ["full_name", 400], first: ["first_name", 200], father: ["father", 200], grandfather: ["grandfather", 200],
+  family: ["family", 200], clan: ["clan", 200], wilaya: ["wilaya", 100], delegation: ["delegation", 100], imada: ["imada", 100] };
+const EDIT_LAT = { firstLat: "first_lat", fatherLat: "father_lat", grandfatherLat: "grandfather_lat", familyLat: "family_lat", clanLat: "clan_lat" };
+router.patch("/admin/pop/persons/:srcId", async (req, res) => {
+  const src = Number(req.params.srcId), b = req.body || {};
+  if (!Number.isSafeInteger(src)) return res.status(400).json({ error: "Données invalides" });
+  const sets = [], args = [src];
+  const put = (col, v) => { args.push(v); sets.push(`${col} = $${args.length}`); };
+  for (const [k, [col, n]] of Object.entries(EDIT)) if (k in b) put(col, clip(b[k], n));
+  if ("gender" in b) put("gender", sex(b.gender));
+  if ("deathDate" in b) {
+    const d = day(b.deathDate);
+    if (b.deathDate && !d) return res.status(400).json({ error: "Date non reconnue" });
+    put("death_date", d);
+  }
+  // Latin written by hand: kept from then on (never replaced by the transliteration)
+  const latHand = Object.keys(EDIT_LAT).some(k => k in b);
+  for (const [k, col] of Object.entries(EDIT_LAT)) if (k in b) put(col, clip(b[k]));
+  if (latHand) sets.push("lat_edited = true");
+  // an Arabic name changed, Latin not written by hand: its Latin follows
+  for (const f of NAME_FIELDS) {
+    const k = f.key;
+    if (k in b && !(`${k}Lat` in b)) {
+      const v = clip(b[k]);
+      args.push(await latinOf(v, k === "first" ? sex(b.gender) || undefined : "M"));
+      sets.push(`${f.lat} = CASE WHEN lat_edited THEN ${f.lat} ELSE $${args.length} END`);
+    }
+  }
+  if (!sets.length) return res.status(400).json({ error: "Données invalides" });
+  const before = (await pool.query(`SELECT gender, family, clan, clan_edited FROM pop.person WHERE src_id = $1`, [src])).rows[0];
+  const sexChanged = before && "gender" in b && (sex(b.gender) || null) !== (before.gender || null);
+  if (sexChanged) sets.push("gender_edited = true");
+  const familyChanged = before && "family" in b && (clip(b.family) || null) !== (before.family || null);
+  if (familyChanged) sets.push("family_edited = true");
+  const clanChanged = before && "clan" in b && (clip(b.clan) || null) !== (before.clan || null);
+  if (clanChanged) sets.push("clan_edited = true");
+  // the wider family still equal to the family name follows it (not when set by hand)
+  if (familyChanged && !("clan" in b) && !before.clan_edited && (before.clan || null) === (before.family || null)) {
+    const fam = clip(b.family);
+    const ruled = fam && (await pool.query(`SELECT clan FROM pop.clan_rule WHERE family = $1`, [fam])).rows[0]?.clan;
+    put("clan", ruled || fam);
+    args.push("familyLat" in b && !ruled ? clip(b.familyLat) : await latinOf(ruled || fam, "M"));
+    sets.push(`clan_lat = CASE WHEN lat_edited AND NOT $${args.length + 1} THEN clan_lat ELSE $${args.length} END`);
+    args.push("familyLat" in b);
+  }
+  put("edited_by", req.user?.id || null);
+  const r = await pool.query(`UPDATE pop.person SET ${sets.join(", ")}, edited_at = now(), updated_at = now() WHERE src_id = $1
+    RETURNING ${COLS}`, args);
+  if (!r.rowCount) return res.status(404).json({ error: "Personne introuvable" });
+  const [tree] = await treeStatus(r.rows);
+  const out = withScripts({ ...r.rows[0], tree });
+  if (sexChanged && out.gender) out.sameFirst = await sameFirst(src);
+  if (familyChanged && before.family && out.family) {
+    // proposed also when nobody else carries the original: the correction can still be kept for a later import
+    const x = (await pool.query(`SELECT (SELECT count(*) FROM pop.person WHERE family = $1 AND NOT family_edited)::int AS n,
+      EXISTS (SELECT 1 FROM pop.family_fix WHERE original = $1 AND final = $2) AS kept`, [before.family, out.family])).rows[0];
+    out.sameFamily = { original: before.family, final: out.family, count: x.n, kept: x.kept };
+  }
+  if (clanChanged && out.family && out.clan) out.sameClan = { srcId: src, ...(await sameClan(out.family, out.clan)) };
+  res.json(out);
+});
+
+// ---------- sex from the first name ----------
+const KEY_SQL = c => `replace(${FOLD_SQL(`coalesce(${c}, '')`)}, ' ', '')`;
+/** The persons without sex who carry the same first name as this one (and those with the other sex) */
+async function sameFirst(src) {
+  const r = (await pool.query(`SELECT p.first_name AS first, p.gender,
+      (SELECT count(*) FROM pop.person o WHERE o.first_key = p.first_key AND o.gender IS NULL AND NOT o.gender_edited)::int AS missing,
+      (SELECT count(*) FROM pop.person o WHERE o.first_key = p.first_key AND o.gender IS NOT NULL AND o.gender <> p.gender)::int AS opposite,
+      EXISTS (SELECT 1 FROM pop.gender_rule r WHERE r.first_key = p.first_key AND r.gender = p.gender) AS ruled
+    FROM pop.person p WHERE p.src_id = $1 AND p.first_key <> ''`, [src])).rows[0];
+  return r && { srcId: src, ...r };
+}
+// counts of the known sexes by first name (population list and family trees), with a spelling to show
+const KNOWN = `
+  WITH k AS (
+    SELECT first_key AS key, first_name AS first, gender FROM pop.person WHERE gender IS NOT NULL AND first_key <> ''
+    UNION ALL SELECT ${KEY_SQL("first_name_ar")}, first_name_ar, gender FROM tree.person WHERE gender IS NOT NULL AND coalesce(first_name_ar, '') <> ''
+  ) SELECT key, min(first) AS first, count(*) FILTER (WHERE gender = 'M')::int AS m, count(*) FILTER (WHERE gender = 'F')::int AS f FROM k GROUP BY key`;
+const MISSING = `SELECT first_key AS key, count(*)::int AS missing FROM pop.person WHERE gender IS NULL AND NOT gender_edited AND first_key <> '' GROUP BY first_key`;
+export const MIN_CASES = 3;
+
+router.get("/admin/pop/gender", async (req, res) => {
+  const q = fold(String(req.query.q || "")).replace(/ /g, "");
+  const [rules, cand, totals] = await Promise.all([
+    pool.query(`WITH miss AS (${MISSING}), opp AS (SELECT p.first_key AS key, r.id, count(*)::int AS n FROM pop.person p JOIN pop.gender_rule r
+        ON r.first_key = p.first_key AND p.gender IS NOT NULL AND p.gender <> r.gender GROUP BY 1, 2)
+      SELECT r.id, r.first, r.gender, r.source, coalesce(miss.missing, 0) AS missing, coalesce(opp.n, 0) AS opposite
+        FROM pop.gender_rule r LEFT JOIN miss ON miss.key = r.first_key LEFT JOIN opp ON opp.id = r.id
+       WHERE $1 = '' OR r.first_key LIKE '%' || $1 || '%'
+       ORDER BY missing DESC, r.first LIMIT 200`, [q]),
+    pool.query(`WITH c AS (${KNOWN}), miss AS (${MISSING})
+      SELECT c.first, c.m, c.f, coalesce(miss.missing, 0) AS missing,
+             CASE WHEN c.m > 0 AND c.f > 0 THEN 'ambiguous' WHEN c.m + c.f < ${MIN_CASES} THEN 'rare' ELSE 'clear' END AS kind
+        FROM c LEFT JOIN miss ON miss.key = c.key
+       WHERE NOT EXISTS (SELECT 1 FROM pop.gender_rule r WHERE r.first_key = c.key)
+       ORDER BY missing DESC, c.m + c.f DESC`),
+    pool.query(`WITH miss AS (${MISSING}) SELECT
+        (SELECT count(*) FROM pop.person WHERE gender IS NULL)::int AS "noSex",
+        (SELECT coalesce(sum(miss.missing), 0) FROM miss JOIN pop.gender_rule r ON r.first_key = miss.key)::int AS covered,
+        (SELECT count(*) FROM pop.gender_rule)::int AS rules`),
+  ]);
+  const by = kind => cand.rows.filter(x => x.kind === kind);
+  const clear = by("clear"), ambiguous = by("ambiguous");
+  res.json({ ...totals.rows[0], rulesList: rules.rows,
+    clear: { count: clear.length, missing: clear.reduce((s, x) => s + x.missing, 0), list: clear.slice(0, 100) },
+    ambiguous: { count: ambiguous.length, missing: ambiguous.reduce((s, x) => s + x.missing, 0), list: ambiguous.slice(0, 100) },
+    rare: by("rare").length });
+});
+// keep as rules every first name whose known sex is always the same (at least MIN_CASES persons)
+// first names of the persons still without sex, grouped by their folded key (ways of writing put together), most
+// frequent first; the known sexes of that first name (list and trees) and the rule kept help to decide
+router.get("/admin/pop/gender/missing", async (req, res) => {
+  const q = fold(String(req.query.q || "")).replace(/ /g, "");
+  const size = 50, page = Math.max(1, Math.min(1000, Number(req.query.page) || 1));
+  const args = [q];
+  const r = await pool.query(`WITH miss AS (
+      SELECT first_key AS key, count(*)::int AS missing
+        FROM pop.person WHERE gender IS NULL AND NOT gender_edited AND first_key <> ''
+         AND ($1 = '' OR first_key LIKE '%' || $1 || '%') GROUP BY first_key),
+    known AS (${KNOWN})
+    SELECT miss.key, miss.missing, coalesce(known.m, 0) AS m, coalesce(known.f, 0) AS f, r.gender AS rule,
+           count(*) OVER ()::int AS names, sum(miss.missing) OVER ()::int AS persons
+      FROM miss LEFT JOIN known ON known.key = miss.key LEFT JOIN pop.gender_rule r ON r.first_key = miss.key
+     ORDER BY CASE WHEN miss.key LIKE $1 || '%' THEN 0 ELSE 1 END, miss.missing DESC, miss.key
+     LIMIT ${size} OFFSET ${(page - 1) * size}`, args);
+  const top = r.rows[0];
+  // the most frequent spelling first
+  const items = r.rows.map(({ names, persons, ...x }) => x);
+  if (items.length) {
+    const sp = (await pool.query(`SELECT first_key AS key, first_name, count(*)::int AS n FROM pop.person
+      WHERE first_key = ANY($1::text[]) AND gender IS NULL AND NOT gender_edited GROUP BY 1, 2 ORDER BY n DESC`, [items.map(x => x.key)])).rows;
+    for (const x of items) x.spellings = sp.filter(s => s.key === x.key).slice(0, 6).map(s => ({ first: s.first_name, n: s.n }));
+  }
+  res.json({ names: top?.names || 0, persons: top?.persons || 0, page, size, items });
+});
+// one sex given at once to every person without sex of these first names (not those set by hand); the rule kept on demand
+router.post("/admin/pop/gender/bulk", async (req, res) => {
+  const g = sex(req.body?.gender);
+  const keys = (Array.isArray(req.body?.keys) ? req.body.keys : []).map(k => String(k || "")).filter(Boolean).slice(0, 2000);
+  if (!g || !keys.length) return res.status(400).json({ error: "Données invalides" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const r = await client.query(`UPDATE pop.person SET gender = $2, updated_at = now()
+      WHERE first_key = ANY($1::text[]) AND gender IS NULL AND NOT gender_edited`, [keys, g]);
+    let kept = 0;
+    if (req.body?.keep) {
+      const k = await client.query(`INSERT INTO pop.gender_rule (first_key, first, gender, source, created_by)
+        SELECT DISTINCT ON (first_key) first_key, first_name, $2, 'admin', $3 FROM (
+          SELECT first_key, first_name, count(*) n FROM pop.person WHERE first_key = ANY($1::text[]) GROUP BY 1, 2) s
+         ORDER BY first_key, n DESC
+        ON CONFLICT (first_key) DO UPDATE SET gender = EXCLUDED.gender, source = 'admin', updated_at = now()`, [keys, g, req.user?.id || null]);
+      kept = k.rowCount;
+    }
+    await client.query("COMMIT");
+    res.json({ done: r.rowCount, kept });
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+});
+router.post("/admin/pop/gender/learn", async (req, res) => {
+  const r = await pool.query(`WITH c AS (${KNOWN})
+    INSERT INTO pop.gender_rule (first_key, first, gender, source, created_by)
+    SELECT key, first, CASE WHEN m > 0 THEN 'M' ELSE 'F' END, 'learned', $1 FROM c
+     WHERE key <> '' AND (m = 0 OR f = 0) AND m + f >= ${MIN_CASES}
+    ON CONFLICT (first_key) DO NOTHING`, [req.user?.id || null]);
+  res.json({ added: r.rowCount });
+});
+router.post("/admin/pop/gender/rules", async (req, res) => {
+  const first = clip(req.body?.first), g = sex(req.body?.gender);
+  const key = fold(first || "").replace(/ /g, "");
+  if (!key || !g) return res.status(400).json({ error: "Données invalides" });
+  await pool.query(`INSERT INTO pop.gender_rule (first_key, first, gender, source, created_by) VALUES ($1, $2, $3, 'admin', $4)
+    ON CONFLICT (first_key) DO UPDATE SET gender = EXCLUDED.gender, source = 'admin', updated_at = now()`, [key, first, g, req.user?.id || null]);
+  res.json({ ok: true });
+});
+router.patch("/admin/pop/gender/rules/:id", async (req, res) => {
+  const g = sex(req.body?.gender);
+  if (!g) return res.status(400).json({ error: "Données invalides" });
+  const r = await pool.query(`UPDATE pop.gender_rule SET gender = $2, source = 'admin', updated_at = now() WHERE id = $1`, [Number(req.params.id) || 0, g]);
+  if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ ok: true });
+});
+router.delete("/admin/pop/gender/rules/:id", async (req, res) => {
+  const r = await pool.query(`DELETE FROM pop.gender_rule WHERE id = $1`, [Number(req.params.id) || 0]);
+  if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ ok: true });
+});
+// the sex of the rules given to the persons without sex (some rules, or all); a sex set by hand is never touched
+router.post("/admin/pop/gender/apply", async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : null;
+  const r = await pool.query(`UPDATE pop.person p SET gender = r.gender, updated_at = now() FROM pop.gender_rule r
+    WHERE p.first_key = r.first_key AND p.gender IS NULL AND NOT p.gender_edited ${ids ? "AND r.id = ANY($1::int[])" : ""}`, ids ? [ids] : []);
+  res.json({ done: r.rowCount });
+});
+// after a sex set by hand: the same sex for the persons without sex who carry the same first name (and the rule kept)
+router.post("/admin/pop/gender/same", async (req, res) => {
+  const src = Number(req.body?.srcId);
+  const p = (await pool.query(`SELECT first_key, first_name, gender FROM pop.person WHERE src_id = $1`, [src])).rows[0];
+  if (!p?.gender || !p.first_key) return res.status(400).json({ error: "Données invalides" });
+  const r = await pool.query(`UPDATE pop.person SET gender = $2, updated_at = now() WHERE first_key = $1 AND gender IS NULL AND NOT gender_edited`,
+    [p.first_key, p.gender]);
+  if (req.body?.keep) await pool.query(`INSERT INTO pop.gender_rule (first_key, first, gender, source, created_by) VALUES ($1, $2, $3, 'admin', $4)
+    ON CONFLICT (first_key) DO UPDATE SET gender = EXCLUDED.gender, source = 'admin', updated_at = now()`, [p.first_key, p.first_name, p.gender, req.user?.id || null]);
+  res.json({ done: r.rowCount });
+});
+
+// ---------- wider family (« grande famille »): a branch of a larger family, e.g. « باية الشطي » of « الشطي » ----------
+/** The others of the same family name whose wider family is not yet this one (not those set by hand) */
+async function sameClan(family, clan) {
+  return (await pool.query(`SELECT $1::text AS family, $2::text AS clan,
+      (SELECT count(*) FROM pop.person WHERE family = $1 AND NOT clan_edited AND clan IS DISTINCT FROM $2)::int AS count,
+      EXISTS (SELECT 1 FROM pop.clan_rule WHERE family = $1 AND clan = $2) AS kept`, [family, clan])).rows[0];
+}
+/** « family » belongs to the wider family « clan »: every person of that family name (not those set by hand) */
+async function setClan(family, clan) {
+  const lat = await latinOf(clan, "M");
+  const r = await pool.query(`UPDATE pop.person SET clan = $2, clan_lat = CASE WHEN lat_edited THEN clan_lat ELSE $3 END, updated_at = now()
+    WHERE family = $1 AND NOT clan_edited AND clan IS DISTINCT FROM $2`, [family, clan, lat]);
+  return r.rowCount;
+}
+async function keepClan(family, clan, user) {
+  await pool.query(`INSERT INTO pop.clan_rule (family, clan, created_by) VALUES ($1, $2, $3)
+    ON CONFLICT (family) DO UPDATE SET clan = EXCLUDED.clan, updated_at = now()`, [family, clan, user]);
+}
+const clanPair = b => {
+  const family = clip(b?.family), clan = clip(b?.clan);
+  return family && clan ? { family, clan } : null;
+};
+router.post("/admin/pop/clans/apply", async (req, res) => {
+  const p = clanPair(req.body);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  const done = await setClan(p.family, p.clan);
+  if (req.body.keep !== false) await keepClan(p.family, p.clan, req.user?.id || null);
+  res.json({ done, kept: req.body.keep !== false });
+});
+// several proposals accepted at once (each one kept as a rule, for the next imports)
+router.post("/admin/pop/clans/apply-all", async (req, res) => {
+  const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 2000).map(clanPair).filter(Boolean);
+  let done = 0;
+  for (const p of items) { done += await setClan(p.family, p.clan); await keepClan(p.family, p.clan, req.user?.id || null); }
+  res.json({ done, families: items.length });
+});
+
+// proposals: a family name made of several words, one part of which is itself a family name of the list
+// (Arabic compared without « ال », Latin without « el / ben »); the longest part wins, then the most frequent family
+router.get("/admin/pop/clans/proposals", async (_req, res) => {
+  const fams = (await pool.query(`SELECT family, max(family_lat) AS lat, count(*)::int AS n,
+      count(*) FILTER (WHERE NOT clan_edited AND clan IS NOT DISTINCT FROM family)::int AS free
+    FROM pop.person WHERE coalesce(family, '') <> '' GROUP BY family`)).rows;
+  const ruled = new Set((await pool.query(`SELECT family FROM pop.clan_rule`)).rows.map(r => r.family));
+  const keyOf = (v, sc) => (sc === "ar" ? `a:${noAl(arKey(v))}` : `l:${latNoEl(latinKey(v))}`);
+  const index = new Map();   // key → most frequent family carrying it (Arabic name, or its Latin)
+  const put = (k, f) => { if (k.length > 4 && (!index.get(k) || index.get(k).n < f.n)) index.set(k, f); };
+  for (const f of fams) {
+    const sc = script(f.family);
+    if (sc === "ar") put(keyOf(f.family, "ar"), f);
+    if (sc === "lat") put(keyOf(f.family, "lat"), f);
+    if (f.lat && script(f.lat) === "lat") put(keyOf(f.lat, "lat"), f);
+  }
+  const items = [];
+  for (const f of fams) {
+    if (!f.free || ruled.has(f.family)) continue;
+    const sc = script(f.family);
+    if (sc !== "ar" && sc !== "lat") continue;
+    const words = f.family.trim().split(/[\s-]+/).filter(Boolean);
+    if (words.length < 2) continue;
+    let best = null;
+    for (let len = words.length - 1; len >= 1 && !best; len--) {
+      for (let i = 0; i + len <= words.length; i++) {
+        const g = index.get(keyOf(words.slice(i, i + len).join(" "), sc));
+        if (g && g.family !== f.family && (!best || g.n > best.n)) best = g;
+      }
+    }
+    if (best) items.push({ family: f.family, familyLat: f.lat, n: f.n, free: f.free, clan: best.family, clanN: best.n });
+  }
+  items.sort((a, b) => b.clanN - a.clanN || b.n - a.n);
+  for (const it of items.slice(0, 300)) it.clanLat = await latinOf(it.clan, "M");
+  res.json({ total: items.length, persons: items.reduce((s, x) => s + x.free, 0), items: items.slice(0, 300) });
+});
+
+// the wider families made of several family names, and the rules kept
+router.get("/admin/pop/clans", async (_req, res) => {
+  const [top, n, rules] = await Promise.all([
+    pool.query(`SELECT clan, max(clan_lat) AS "clanLat", count(*)::int AS n, count(DISTINCT family)::int AS families
+      FROM pop.person WHERE clan IS NOT NULL GROUP BY clan HAVING count(DISTINCT family) > 1 ORDER BY n DESC LIMIT 40`),
+    pool.query(`SELECT count(DISTINCT clan)::int AS clans, count(DISTINCT family)::int AS families,
+      count(*) FILTER (WHERE clan IS DISTINCT FROM family)::int AS grouped, count(*) FILTER (WHERE clan_edited)::int AS hand FROM pop.person`),
+    pool.query(`SELECT r.id, r.family, r.clan, r.updated_at AS "updatedAt",
+      (SELECT count(*) FROM pop.person p WHERE p.family = r.family)::int AS persons,
+      (SELECT count(*) FROM pop.person p WHERE p.family = r.family AND NOT p.clan_edited AND p.clan IS DISTINCT FROM r.clan)::int AS remaining
+      FROM pop.clan_rule r ORDER BY r.clan, r.family`),
+  ]);
+  res.json({ ...n.rows[0], top: top.rows, rules: rules.rows });
+});
+router.post("/admin/pop/clans/rules/:id/apply", async (req, res) => {
+  const r = (await pool.query(`SELECT family, clan FROM pop.clan_rule WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!r) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ done: await setClan(r.family, r.clan) });
+});
+// a rule removed: the persons keep their wider family (« back » puts the family name again, not for those set by hand)
+router.delete("/admin/pop/clans/rules/:id", async (req, res) => {
+  const r = (await pool.query(`DELETE FROM pop.clan_rule WHERE id = $1 RETURNING family, clan`, [Number(req.params.id) || 0])).rows[0];
+  if (!r) return res.status(404).json({ error: "Règle introuvable" });
+  let back = 0;
+  if (req.query.back === "1") back = (await pool.query(`UPDATE pop.person SET clan = family, clan_lat = CASE WHEN lat_edited THEN clan_lat ELSE family_lat END,
+    updated_at = now() WHERE family = $1 AND clan = $2 AND NOT clan_edited`, [r.family, r.clan])).rowCount;
+  res.json({ ok: true, back });
+});
+
+// ---------- spelling of family names: the same correction for the others ----------
+/** « original » → « final » for every person carrying exactly the original (not those corrected by hand) */
+async function fixFamily(original, final) {
+  const lat = await latinOf(final, "M");
+  const ruled = (await pool.query(`SELECT clan FROM pop.clan_rule WHERE family = $1`, [final])).rows[0]?.clan;
+  const clanLat = ruled ? await latinOf(ruled, "M") : lat;
+  const r = await pool.query(`UPDATE pop.person SET family = $2, family_lat = CASE WHEN lat_edited THEN family_lat ELSE $3 END,
+      clan = CASE WHEN clan_edited OR clan IS DISTINCT FROM family THEN clan ELSE $4 END,
+      clan_lat = CASE WHEN clan_edited OR clan IS DISTINCT FROM family OR lat_edited THEN clan_lat ELSE $5 END, updated_at = now()
+    WHERE family = $1 AND NOT family_edited`, [original, final, lat, ruled || final, clanLat]);
+  return r.rowCount;
+}
+async function keepFix(original, final, user) {
+  await pool.query(`INSERT INTO pop.family_fix (original, final, created_by) VALUES ($1, $2, $3)
+    ON CONFLICT (original) DO UPDATE SET final = EXCLUDED.final, updated_at = now()`, [original, final, user]);
+}
+const fixPair = b => {
+  const original = clip(b?.original), final = clip(b?.final);
+  return original && final && original !== final ? { original, final } : null;
+};
+router.post("/admin/pop/family-fix/apply", async (req, res) => {
+  const p = fixPair(req.body);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  const done = await fixFamily(p.original, p.final);
+  if (req.body?.keep) await keepFix(p.original, p.final, req.user?.id || null);
+  res.json({ done });
+});
+router.get("/admin/pop/family-fix", async (_req, res) => {
+  const r = await pool.query(`SELECT x.id, x.original, x.final, x.updated_at AS "updatedAt",
+      (SELECT count(*) FROM pop.person p WHERE p.family = x.original AND NOT p.family_edited)::int AS remaining
+    FROM pop.family_fix x ORDER BY remaining DESC, x.original`);
+  res.json({ fixes: r.rows });
+});
+router.post("/admin/pop/family-fix", async (req, res) => {
+  const p = fixPair(req.body);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  await keepFix(p.original, p.final, req.user?.id || null);
+  res.json({ ok: true });
+});
+router.patch("/admin/pop/family-fix/:id", async (req, res) => {
+  const p = fixPair(req.body);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  try {
+    const r = await pool.query(`UPDATE pop.family_fix SET original = $2, final = $3, updated_at = now() WHERE id = $1`, [Number(req.params.id) || 0, p.original, p.final]);
+    if (!r.rowCount) return res.status(404).json({ error: "Correction introuvable" });
+  } catch (e) {
+    if (e.code === "23505") return res.status(400).json({ error: "Une correction existe déjà pour ce nom" });
+    throw e;
+  }
+  res.json({ ok: true });
+});
+router.delete("/admin/pop/family-fix/:id", async (req, res) => {
+  const r = await pool.query(`DELETE FROM pop.family_fix WHERE id = $1`, [Number(req.params.id) || 0]);
+  if (!r.rowCount) return res.status(404).json({ error: "Correction introuvable" });
+  res.json({ ok: true });
+});
+router.post("/admin/pop/family-fix/:id/apply", async (req, res) => {
+  const x = (await pool.query(`SELECT original, final FROM pop.family_fix WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!x) return res.status(404).json({ error: "Correction introuvable" });
+  res.json({ done: await fixFamily(x.original, x.final) });
+});
+
+// ---------- rules kept by the admin ----------
+function rulePair(b) {
+  const ar = clip(b?.ar), lat = clip(b?.lat);
+  if (!ar || script(ar) !== "ar") throw Object.assign(new Error("Le nom arabe doit être écrit en lettres arabes"), { status: 400 });
+  if (!lat || script(lat) !== "lat") throw Object.assign(new Error("Le nom latin doit être écrit en lettres latines"), { status: 400 });
+  return { ar, lat };
+}
+const ruleError = (e, res) => { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e; };
+router.get("/admin/pop/rules", async (_req, res) => {
+  const list = (await pool.query(`SELECT id, ar, lat, ar_key AS key, updated_at AS "updatedAt" FROM pop.name_rule ORDER BY ar`)).rows;
+  // how many name cells each rule applies to (the whole name or one of its words)
+  const uses = new Map(list.map(r => [r.key, 0]));
+  if (uses.size) {
+    const cells = (await pool.query(`SELECT ${NAME_FIELDS.map(f => f.col).join(", ")} FROM pop.person`)).rows;
+    for (const c of cells) for (const f of NAME_FIELDS) {
+      const v = c[f.col];
+      if (!v) continue;
+      const keys = new Set([arKey(v), ...v.split(" ").map(arKey)]);
+      for (const k of keys) if (uses.has(k)) uses.set(k, uses.get(k) + 1);
+    }
+  }
+  res.json({ rules: list.map(({ key, ...r }) => ({ ...r, uses: uses.get(key) || 0 })) });
+});
+// keep a rule (a new one, or the new Latin of an Arabic name already kept)
+router.post("/admin/pop/rules", async (req, res) => {
+  try {
+    const { ar, lat } = rulePair(req.body);
+    const r = await pool.query(`INSERT INTO pop.name_rule (ar, lat, ar_key, created_by) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (ar_key) DO UPDATE SET ar = EXCLUDED.ar, lat = EXCLUDED.lat, updated_at = now() RETURNING id`, [ar, lat, arKey(ar), req.user?.id || null]);
+    res.json({ id: r.rows[0].id });
+  } catch (e) { ruleError(e, res); }
+});
+router.patch("/admin/pop/rules/:id", async (req, res) => {
+  try {
+    const { ar, lat } = rulePair(req.body);
+    const r = await pool.query(`UPDATE pop.name_rule SET ar = $2, lat = $3, ar_key = $4, updated_at = now() WHERE id = $1`, [Number(req.params.id) || 0, ar, lat, arKey(ar)]);
+    if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.code === "23505") return res.status(400).json({ error: "Une règle existe déjà pour ce nom arabe" });
+    ruleError(e, res);
+  }
+});
+router.delete("/admin/pop/rules/:id", async (req, res) => {
+  const r = await pool.query(`DELETE FROM pop.name_rule WHERE id = $1`, [Number(req.params.id) || 0]);
+  if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ ok: true });
+});
+
+// erase everything (persons and imports), on the admin's explicit request
+router.delete("/admin/pop", async (req, res) => {
+  if (req.query.confirm !== "1") return res.status(400).json({ error: "Confirmation manquante" });
+  const r = await pool.query(`DELETE FROM pop.person`);
+  await pool.query(`DELETE FROM pop.import_batch`);
+  res.json({ deleted: r.rowCount });
+});
+
+export const population = router;

@@ -2001,3 +2001,82 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .tree-pick { display: flex; align-items: center; gap: .4rem; }
 .fav-btn { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 1.2rem; line-height: 1; padding: .35rem .5rem; cursor: pointer; }
 .fav-btn.on { color: var(--gold); border-color: var(--gold); }
+
+/* V0.8.56: Administration → Population */
+.pop-import input[type=file] { color: var(--text); font: .9rem var(--font); }
+.pop-import input[type=file]::file-selector-button { background: rgba(0, 0, 0, .25); color: var(--gold); border: 1px solid var(--gold); border-radius: 999px; padding: .45rem 1rem; margin-inline-end: .8rem; font: 600 .9rem var(--font); cursor: pointer; }
+.pop-import input[type=file]::file-selector-button:hover { background: rgba(243, 208, 138, .12); }
+.pop-fold > h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .6rem; margin: 0; }
+.pop-fold > div:not([hidden]) { margin-top: .9rem; }
+.pop-fold-btn { display: inline-flex; align-items: baseline; gap: .6rem; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.pop-fold-sign { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--line); border-radius: 6px; font: 600 1rem var(--font); color: var(--gold); align-self: center; }
+.pop-fold-btn:hover .pop-fold-sign { border-color: var(--gold); }
+.pop-fold > h2 small { font: .85rem var(--font); color: var(--muted); }
+.pop-progress { width: min(420px, 100%); vertical-align: middle; }
+.pop-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; margin: .8rem 0; }
+@media (max-width: 800px) { .pop-stats { grid-template-columns: 1fr; } }
+.pop-stats h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.pop-stats tr.active td { color: var(--gold); }
+.pop-families { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .5rem; }
+.pop-families .chip b { color: var(--muted); font-weight: 600; margin-inline-start: .25rem; }
+.pop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .8rem 0 .4rem; }
+.pop-filters > .search { flex: 2 1 300px; min-width: 240px; }
+.pop-filters select { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: .85rem var(--font); padding: .4rem .7rem; max-width: 16rem; }
+.pop-filters select option { background: var(--ink-2); }
+.pop-table-wrap { overflow-x: auto; }
+.pop-lat { font-size: .78rem; color: var(--muted); direction: ltr; text-align: start; }
+.pop-table td.to-ar, .pop-scripts td.to-ar { color: var(--gold); text-decoration: underline dashed rgba(243, 208, 138, .6); text-underline-offset: 3px; }
+.pop-edit-form label.to-ar input { border-color: var(--gold); }
+.pop-edit-form label.to-ar em { color: var(--gold); font-style: normal; }
+.pop-tree { text-decoration: none; white-space: nowrap; }
+.pop-tree.found { color: var(--teal); }
+.pop-tree.probable { color: var(--gold); }
+.pop-tree.tree { color: var(--muted); }
+.pop-scripts { margin-top: 1rem; }
+.pop-keep { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--gold); cursor: pointer; }
+.pop-save-cell { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pop-rules { margin-top: .8rem; }
+.pop-gender-learn, .pop-gender-rules { margin-top: 1rem; }
+.pop-gender-learn h3, .pop-gender-rules h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.pop-gender-learn details { margin-top: .6rem; }
+.pop-gender-learn summary { cursor: pointer; color: var(--gold); }
+.pop-sex { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .85rem var(--font); padding: .25rem .4rem; }
+.pop-sex option { background: var(--ink-2); }
+.pop-same { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .6rem 0; padding: .7rem .9rem; border: 1px solid rgba(243, 208, 138, .45); border-radius: 10px; background: rgba(243, 208, 138, .06); }
+.pop-same-row td { white-space: normal; }
+.pop-same em { color: var(--muted); font-style: normal; }
+.pop-rules summary { cursor: pointer; color: var(--gold); }
+.pop-scripts h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.pop-ar-input { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .95rem var(--font); padding: .35rem .5rem; min-width: 12rem; }
+.pop-showid { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.pop-fam { position: relative; flex: 0 1 220px; }
+.pop-fam .search { width: 100%; box-sizing: border-box; }
+.pop-fam-list { position: absolute; z-index: 20; inset-inline: 0; top: calc(100% + 4px); max-height: 320px; overflow-y: auto; margin: 0; padding: .3rem 0; list-style: none; background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.pop-fam-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem .8rem; cursor: pointer; font-size: .9rem; }
+.pop-fam-list li.on { background: rgba(243, 208, 138, .12); color: var(--gold); }
+.pop-fam-list li b { color: var(--muted); font-weight: 600; }
+.pop-table tr.edited td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+.pop-edit td { white-space: normal; background: rgba(0, 0, 0, .18); }
+.pop-edit-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem .8rem; padding: .4rem 0; }
+.pop-edit-form label { display: grid; gap: .25rem; font-size: .8rem; color: var(--muted); }
+.pop-edit-form input, .pop-edit-form select { padding: .45rem .6rem; font-size: .9rem; }
+.pop-edit-form .actions, .pop-edit-form .error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.pop-table td { white-space: nowrap; }
+.pop-batches { margin-top: .8rem; }
+/* V0.8.56 — wider family (« grande famille ») of the population list */
+.pop-table td.pop-clan-same .link-btn { opacity: .55; }
+.pop-table td.pop-clan .link-btn { font-weight: 600; }
+.pop-fam-chosen small { opacity: .75; }
+.pop-clans h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+/* V0.8.56 — population list sorted by the column clicked */
+.pop-table th .pop-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: .25rem; font-weight: 600; white-space: nowrap; }
+.pop-table th .pop-sort:focus-visible { outline: 2px solid var(--gold, #c9a227); outline-offset: 2px; border-radius: 3px; }
+.pop-table th .pop-sort-mark { font-size: .7em; opacity: .35; }
+.pop-table th .pop-sort.on .pop-sort-mark { opacity: 1; }
+.pop-table th .pop-sort:hover .pop-sort-mark { opacity: .8; }
+/* V0.8.56 — first names without sex, one sex for all at once */
+.pop-missing { margin-top: 1.2rem; }
+.pop-missing .pop-hint { font-weight: 700; color: var(--gold, #c9a227); }
+.pop-missing-act { white-space: nowrap; }
+.pop-missing-act .btn { margin-inline-end: .25rem; }
+.pop-missing-sel { align-items: center; gap: .5rem; flex-wrap: wrap; }

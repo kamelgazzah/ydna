@@ -1,0 +1,41 @@
+---
+id: admin-population
+title: Administration — population
+audience: admin
+page: admin
+order: 35
+keywords: population | import | tsv | imada | délégation | wilaya | nom de famille | prénom | sexe | translittération | latin | arabe | règle | correction | arbre | doublon
+questions: Comment importer une liste de population ? | Comment translittérer les noms en latin ? | Comment donner un sexe d’après le prénom ? | Comment corriger un nom de famille pour toutes les personnes ?
+---
+
+Administration → **Population** reçoit une liste de personnes (prénom, père, grand-père, nom de famille, wilaya, délégation, imada) dans une table à part : ces personnes **n’entrent dans aucun arbre** et ne sont visibles que des administrateurs. Les zones se plient avec **+ / −** ; seule la liste des personnes est ouverte au départ.
+
+## Importer
+
+Zone **Importer une liste de population** : choisissez un fichier **TSV en UTF-8** (une personne par ligne, colonnes séparées par une tabulation, première ligne = noms des colonnes : id, name, prenom, prenom_pere, prenom_grandpere, fam_name, wilaya, delegation, imada, sexe, death_date). L’envoi se fait par paquets de 2 000 lignes. La colonne **id** évite les doublons : réimporter le même fichier met les lignes à jour, sauf les personnes modifiées à la main. Un sexe vide dans le fichier n’efface pas un sexe déjà connu. Le **journal des imports** et **Tout effacer** sont dans cette zone.
+
+## Rechercher et filtrer
+
+Cliquez sur l’en-tête d’une colonne pour trier la liste : ▲ puis ▼, un troisième clic revient à l’ordre de la source ; les valeurs vides restent à la fin. La recherche porte sur le prénom, le père, le grand-père et le nom, sans tenir compte des façons d’écrire (أ/ا, ة/ه, ى/ي, voyelles brèves). Le champ **Nom de famille…** liste les noms du plus fréquent au moins fréquent et se resserre à chaque lettre tapée. Autres filtres : imada, sexe, écriture (**à remettre en arabe**), arbre. **Afficher l’id** montre ou cache la colonne id.
+
+## Corriger une personne
+
+Le bouton **✎** ouvre la fiche : noms en arabe et en latin, lieu, sexe, date de décès. Après un changement du **sexe**, l’appli propose de donner le même sexe aux autres personnes du même prénom sans sexe, et de retenir la règle. Après une correction du **nom de famille**, elle propose la même correction pour les personnes qui portent exactement l’ancienne orthographe, et de la retenir. Les corrections retenues sont listées dans la zone Population.
+
+## Écriture des noms
+
+La zone Population montre, par colonne, les noms écrits en arabe, en latin, mélangés ou vides. **Translittérer en latin** remplit les colonnes latines à partir des noms en arabe seulement : vos règles d’abord, puis vos arbres, le dictionnaire, et en dernier le lettre par lettre (à vérifier). Les noms écrits en latin sont signalés **à remettre en arabe** : la zone **Remettre en arabe** propose une écriture arabe quand chaque mot est connu, sinon vous l’écrivez. Un latin corrigé à la main n’est jamais remplacé ; cochez **Retenir cette règle** pour qu’il serve aux prochaines translittérations.
+
+## Sexe d’après le prénom
+
+La zone **Sexe d’après le prénom** apprend les prénoms toujours du même sexe (au moins 3 personnes, dans cette liste et dans vos arbres) et liste à part les prénoms ambigus. Retenez les règles, puis appliquez-les règle par règle ou toutes ensemble. Rien n’est écrit sans votre clic, et un sexe corrigé à la main n’est jamais changé.
+
+Le tableau **Prénoms sans sexe** regroupe les écritures d’un même prénom et montre combien de personnes de ce prénom sont déjà hommes (M) ou femmes (F). **Homme** ou **Femme** donne ce sexe à toutes les personnes de ce prénom encore sans sexe ; cochez plusieurs prénoms pour une mise à jour globale. La case « Retenir aussi la règle » garde le prénom pour les imports suivants ; **voir** filtre la liste des personnes.
+
+## Grande famille
+
+La colonne **Grande famille** (une petite tribu) regroupe plusieurs noms de famille : par exemple « باية الشطي » est une branche de « الشطي ». Le fichier importé ne la contient pas : après chaque import, elle reprend le nom de famille, ou la grande famille d’une règle retenue. La zone **Grandes familles** propose les noms de famille dont une partie est elle-même un nom de la liste (en arabe sans « ال », en latin sans « El / Ben ») ; vous pouvez changer la proposition avant de l’appliquer, et chaque proposition appliquée est retenue pour les imports suivants. Une grande famille réglée à la main sur une personne (✎) n’est jamais remplacée ; l’application propose alors la même pour les autres personnes du même nom. Filtrez la liste par grande famille avec son sélecteur ou d’un clic dans la colonne.
+
+## Arbre
+
+La colonne **Arbre** cherche l’arbre du nom de famille, puis la personne par la chaîne prénom → père → grand-père : **✔** trouvée, **≈** probable (prénom et père), **🌳** arbre du nom seulement, **—** sans arbre. Un clic ouvre la personne ou l’arbre. Rien n’est ajouté aux arbres.

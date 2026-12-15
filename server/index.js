@@ -32,6 +32,7 @@ import { library, libraryAdmin, migrateLibrary } from "./library.js";
 import { articles, articlesAdmin, migrateArticles } from "./articles.js";
 import { stories, migrateStories, createStoryHandler, updateStoryHandler, uploadFileHandler, MAX_FILE } from "./stories.js";
 import { servePage } from "./og.js";
+import { population, migratePopulation } from "./population.js";
 
 checkConfig();
 
@@ -67,6 +68,8 @@ app.post("/api/library/files", requireUser, express.raw({ type: () => true, limi
 // V0.8.7 STR import: a whole file of kits (2 MB), editors of the tree checked inside
 app.post("/api/phylo/trees/:slug/str/preview", requireUser, express.json({ limit: "2mb" }), strPreviewHandler);
 app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit: "2mb" }), strImportHandler);
+// V0.8.56 population list: packets of 2000 rows, admin checked BEFORE the body is read
+app.post("/api/admin/pop/batches/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());
 app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0.8.5 summaries of a few thousand characters
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
@@ -82,6 +85,7 @@ app.use("/api", phyloAdmin);
 app.use("/api", inquiryAdmin);                                 // V0.8.37 /api/admin/site/inquiries, inquiry-settings, search-misses
 app.use("/api", socialAdmin);                                  // V0.8.19 /api/admin/site/social, /api/admin/site/comments
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
+app.use("/api", population);                                    // V0.8.56 /api/admin/pop/* (Administration → Population)
 app.use("/api", admin);
 app.use("/api", tree);
 app.use("/api", kinship);                                       // V0.8.47 /api/tree/kin/:id, /api/tree/kin/:a/:b (signed in)
@@ -135,6 +139,7 @@ await migrateStories();
 await migrateArticles();
 await migrateMembers();
 await migrateStr();
+await migratePopulation();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

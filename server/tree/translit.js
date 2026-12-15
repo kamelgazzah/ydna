@@ -166,3 +166,30 @@ export function transliterate(name, gender) {
   }
   return out.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
+
+/** V0.8.56: true when the whole name, or each of its words, is in the dictionary (no letter-by-letter guess) */
+export function fromDictionary(name) {
+  const clean = arabicKey(name).replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean || !/[؀-ۿ]/.test(clean)) return false;
+  if (GENDERED[clean] || DICT.has(clean.replace(/ /g, ""))) return true;
+  const tokens = clean.split(" ");
+  for (let i = 0; i < tokens.length; i++) {
+    if (i + 1 < tokens.length && DICT.has(tokens[i] + tokens[i + 1])) { i++; continue; }
+    if (tokens[i] === "الدين" && i > 0) continue;
+    if (!DICT.has(tokens[i])) return false;
+  }
+  return true;
+}
+
+/** V0.8.56: Latin → Arabic pairs of the dictionary (« mohamed » → « محمد »), the first Arabic spelling of each Latin
+ *  name; key = Latin in lower case, letters only */
+export const latinKey = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+export function reverseDictionary() {
+  const m = new Map();
+  for (const [ar, lat] of Object.entries(RAW)) {
+    const k = latinKey(lat);
+    if (k && !lat.startsWith("(") && !m.has(k)) m.set(k, cleanArabic(ar));
+  }
+  for (const g of Object.entries(GENDERED)) for (const lat of Object.values(g[1])) if (!m.has(latinKey(lat))) m.set(latinKey(lat), g[0]);
+  return m;
+}

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.55**
+**Version actuelle : V0.8.56**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -120,6 +120,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.53 | Nom de famille proposé à la création d’un enfant ou d’un père | ✅ | Fait le 2026-12-15 : champs nom de famille (arabe, latin) préremplis avec celui du père (ou de l’enfant, sinon de l’arbre), modifiables ; vides pour une mère | V0.8.52 |
 | V0.8.54 | Éventail centré sur la personne sélectionnée | ✅ | Fait le 2026-12-15 : la personne choisie dans une autre vue devient le centre de l’Éventail à son ouverture | V0.8.53 |
 | V0.8.55 | Dernier arbre mémorisé + arbres favoris | ✅ | Fait le 2026-12-15 : la page rouvre le dernier arbre choisi ; favoris ☆ / ★ dans le compte, en tête de la liste | V0.8.54 |
+| V0.8.56 | Administration → Population | ✅ | Fait le 2026-12-15 : import TSV dans le schéma séparé `pop`, recherche et filtres, modification, translittération et remise en arabe avec règles retenues, colonne Arbre, sexe d’après le prénom, corrections de noms de famille, grande famille (petite tribu) | V0.8.55 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

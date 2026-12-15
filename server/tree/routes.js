@@ -153,6 +153,7 @@ tree.get("/tree/families/:slug", async (req, res) => {
   res.json(await familyPayload(fam, req.user));
 });
 
+const MAX_DESCENT = 20000;    // V0.8.51: safety limit of persons loaded with a tree
 /** Data of a family tree as a member sees it. V0.6.14: user = null → a PUBLIC shared link: like a member (persons hidden
  *  from members stay masked: their names never leave the server), and without notes nor photos. */
 export async function familyPayload(fam, user) {
@@ -190,16 +191,17 @@ export async function familyPayload(fam, user) {
   const known0 = new Set(outside);
   const mk = [];
   for (const x of (await pool.query(`SELECT id FROM tree.person WHERE mother_id = ANY($1::int[])`, [ids])).rows) if (!inTree.has(x.id)) { mk.push(x.id); if (!known0.has(x.id)) outside.push(x.id); }
-  // V0.8.13: when such a child belongs to no tree (his father is in none), his own line is nowhere else: load his spouses,
-  // children, their spouses… (every generation), so that they stay under their grandmother
+  // V0.8.51: the WHOLE descent of these children (sons and daughters, every generation, whatever their tree), with their
+  // spouses (the other parent); spouses are loaded but their own other children are not (they are not descendants)
   const seen = new Set([...ids, ...outside]);
-  for (let front = mk, depth = 0; front.length && depth < 40; depth++) {
-    const free = (await pool.query(`SELECT id FROM tree.person p WHERE id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM tree.family_person x WHERE x.person_id = p.id)`, [front])).rows.map(x => x.id);
-    if (!free.length) break;
-    front = (await pool.query(`SELECT id FROM tree.person WHERE father_id = ANY($1::int[]) OR mother_id = ANY($1::int[])
-                               UNION SELECT CASE WHEN husband_id = ANY($1::int[]) THEN wife_id ELSE husband_id END FROM tree.marriage
-                                WHERE husband_id = ANY($1::int[]) OR wife_id = ANY($1::int[])`, [free])).rows.map(x => x.id).filter(id => !seen.has(id));
-    for (const id of front) { seen.add(id); outside.push(id); }
+  const deep = new Set();       // descendants beyond the children of the women of this tree (masked for a member without access)
+  for (let front = mk, depth = 0; front.length && depth < 60 && seen.size < MAX_DESCENT; depth++) {
+    const kids = (await pool.query(`SELECT id FROM tree.person WHERE father_id = ANY($1::int[]) OR mother_id = ANY($1::int[])`, [front])).rows.map(x => x.id).filter(id => !seen.has(id));
+    const mates = (await pool.query(`SELECT CASE WHEN husband_id = ANY($1::int[]) THEN wife_id ELSE husband_id END AS id FROM tree.marriage
+                                      WHERE husband_id = ANY($1::int[]) OR wife_id = ANY($1::int[])`, [front])).rows.map(x => x.id).filter(id => !seen.has(id));
+    for (const id of mates) { seen.add(id); outside.push(id); }
+    for (const id of kids) { seen.add(id); outside.push(id); deep.add(id); }
+    front = kids;
   }
   if (outside.length > spouseIds.length) {
     // marriages between these ancestors (father ∞ mother of a spouse…)
@@ -214,9 +216,13 @@ export async function familyPayload(fam, user) {
                   WHERE x.person_id = p.id) AS families
       FROM tree.person p WHERE p.id = ANY($1::int[])`, [outside])).rows : [];
   const strip = p => (pub ? { ...p, notes: undefined, photoUrl: undefined } : p);
+  // V0.8.51: a member (or a public link) does not see the names of descendants who belong only to trees he has no access to
+  const open = admin ? null : new Set(pub ? [fam.slug] : (await familiesFor(user)).map(f => f.slug));
+  const hide = p => !admin && deep.has(p.id) && (p.families || []).length > 0 && !(p.families || []).some(f => open.has(f));
   return { family: fam, admin, me, persons: r.rows.map(p => strip(personOut(p, admin, own))),
            marriages: pub ? marriages.map(m => ({ ...m, notes: undefined })) : marriages,
-           spouses: spouses.map(p => strip({ ...personOut(p, admin, own), outside: true, families: pub ? [] : p.families || [] })) };
+           spouses: spouses.map(p => hide(p) ? { ...personOut({ ...p, hidden_from_members: true }, false, own), outside: true, deep: true, families: [] }
+                                             : strip({ ...personOut(p, admin, own), outside: true, deep: deep.has(p.id) || undefined, families: pub ? [] : p.families || [] })) };
 }
 
 export function personOut(p, admin, own = null) {

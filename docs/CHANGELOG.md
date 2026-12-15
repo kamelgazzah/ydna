@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.51] — 2026-12-15
+
+### Ajouté
+- **Descendance par les filles** dans les vues Arbre, Éventail, Poster, Galaxie 3D et Liste (case commune, cochée par défaut, mémorisée et gardée dans les vues enregistrées) : toute la descendance est affichable, par les fils comme par les filles et quel que soit le nom de famille (enfants d’une fille, leurs enfants… sans limite de génération), avec pli / dépli. Chaque personne une seule fois : sous son père s’il fait partie de la descendance, sinon sous sa mère. Personnes d’une autre lignée : case en pointillés et nom de famille ; compteurs de descendants les incluant ; la recherche ou un lien vers l’une d’elles ouvre le chemin. Décochée : la lignée par les pères seulement. Remplace la case « Descendants des filles » de l’Éventail.
+- Serveur : un arbre charge toute la descendance des femmes de l’arbre (fils et filles, avec leurs conjoints, plafond de sécurité) ; un membre ou un lien public ne voit pas les noms des descendants qui ne sont que dans des arbres auxquels il n’a pas accès (« Personne masquée »).
+
 ## [0.8.50] — 2026-12-15
 
 ### Ajouté

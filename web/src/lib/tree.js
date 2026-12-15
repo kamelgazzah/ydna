@@ -62,7 +62,29 @@ export function buildTree(persons, { marriages = [], extra = [] } = {}) {
   for (const id of okids.keys()) if (!desc.has(id)) desc.set(id, odesc(id));
   const main = roots.filter((r, i) => i === 0 || (desc.get(r.id) || 0) > 0);
   const loose = roots.filter(r => !main.includes(r));
-  return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc };
+  // V0.8.51: the whole descent, through sons AND daughters. `kin`: each person once, under his father when the father
+  // is in this descent, otherwise under his mother; the persons of this tree keep their place (under their father).
+  const desc_ = new Set(byId.keys());
+  const byParent = new Map();
+  for (const p of all.values()) for (const par of new Set([p.fatherId, p.motherId])) if (par != null) (byParent.get(par) || byParent.set(par, []).get(par)).push(p);
+  for (const queue = [...desc_]; queue.length; ) for (const c of byParent.get(queue.pop()) || []) if (!desc_.has(c.id)) { desc_.add(c.id); queue.push(c.id); }
+  const kin = new Map([...children].map(([k, v]) => [k, [...v]]));
+  const up = new Map();      // person outside the tree → the parent he is shown under
+  for (const id of desc_) {
+    if (byId.has(id)) continue;
+    const p = all.get(id);
+    const par = p.fatherId != null && desc_.has(p.fatherId) ? p.fatherId : p.motherId;
+    if (par == null || !desc_.has(par)) continue;
+    up.set(id, par);
+    (kin.get(par) || kin.set(par, []).get(par)).push(p);
+  }
+  for (const [par, list] of kin) if (!children.has(par)) list.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999) || a.id - b.id);
+  // mixed lists (children of a man of the tree + none): keep the tree order; under a woman: order, year, id (done above)
+  const descAll = new Map();
+  const seen = new Set(), post = [];
+  for (const stack = [...roots]; stack.length; ) { const p = stack.pop(); if (seen.has(p.id)) continue; seen.add(p.id); post.push(p); for (const c of kin.get(p.id) || []) stack.push(c); }
+  for (let i = post.length - 1; i >= 0; i--) { const p = post[i]; descAll.set(p.id, (kin.get(p.id) || []).reduce((n, c) => n + 1 + (descAll.get(c.id) || 0), 0)); }
+  return { byId, all, spouses, children, mkids, okids, roots: main, loose, desc, kin, up, descAll };
 }
 
 /** V0.6.4: spouses of a person, in order (rank, then year) — [{ marriage, person }] */

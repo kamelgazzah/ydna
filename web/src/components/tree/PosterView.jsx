@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { toHierarchy, lines, clip, branchColorer, lineageIds, exportView, treeTitle, GOLD, SURFACE } from "../../lib/treeviz.js";
 
 // View 3 — radial "poster": every person on one circular tree, leaves labelled around; hover = lineage; PNG/SVG export.
-export default function PosterView({ t, family, script, selected, onSelect }) {
+export default function PosterView({ t, family, script, selected, onSelect, girls = false }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), api = useRef({});
 
   useEffect(() => {
-    const root = toHierarchy(t, family, { includeLoose: true }).sum(d => (d.virtual ? 0 : 1));
+    const root = toHierarchy(t, family, { includeLoose: true, girls }).sum(d => (d.virtual ? 0 : 1));
     const leaves = root.leaves().length;
     const R = Math.max(520, (leaves * 13) / (2 * Math.PI));
     const pad = script === "both" ? 300 : 190;
@@ -71,7 +71,7 @@ export default function PosterView({ t, family, script, selected, onSelect }) {
     svg.call(z);
     api.current = { highlight, z, svg, selected };
     highlight(selected);
-  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language, girls]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { api.current.selected = selected; api.current.highlight?.(selected); }, [selected]);
 

@@ -9,14 +9,13 @@ const LEVELS = 6;
 // mother of a child: her id, else the name written at the import (same name = same mother), else unknown
 const motherKey = d => (d.motherId != null ? d.motherId : (d.motherAr || d.motherLat) ? `txt:${(d.motherAr || d.motherLat).trim()}` : "none");
 
-export default function SunburstView({ t, family, script, selected, onSelect, focus }) {
+export default function SunburstView({ t, family, script, selected, onSelect, focus, girls = false }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), tip = useRef(null), api = useRef({});
   const zoomT = useRef(zoomIdentity);           // V0.8.22: wheel / pinch / buttons zoom, kept across rebuilds
   const [focusName, setFocusName] = useState("");
   const [legend, setLegend] = useState([]);
-  // V0.8.16: descendants of the daughters (children of a woman of the tree, father outside it) shown or not; total at the bottom
-  const [girls, setGirls] = useState(() => localStorage.getItem("tree.fan.girls") === "1");
+  // V0.8.16 → V0.8.51: descendants of the daughters: the common option « Descendance par les filles » of the tree page (whole descent)
   const [total, setTotal] = useState(0);
   // V0.8.21: the centre survives a change of option (daughters, script, language), a reload of the tree and a change of
   // view: kept per tree for the session as the path centre → root (ids), restored on the nearest one still present
@@ -32,7 +31,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     let keep = [];
     try { keep = JSON.parse(sessionStorage.getItem(focusKey) || "[]"); } catch { keep = []; }
     const size = 760, radius = size / 2, ring = radius / (LEVELS + 1);
-    const h = toHierarchy(t, family, { maternal: girls, maternalAll: girls });
+    const h = toHierarchy(t, family, { girls });
     // wives filter: only the children of the checked mothers under the centre (the others are left out of the fan)
     let filtered = null, allKids = null;
     if (wf?.off.size) {
@@ -279,7 +278,6 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
           const n = api.current.root.descendants().find(d => d.data.id === selected);
           if (n) api.current.zoomTo(n.children ? n : n.parent);
         }}>{tt("Zoomer sur la sélection")}</button>}
-        <label className="small"><input type="checkbox" checked={girls} onChange={e => { localStorage.setItem("tree.fan.girls", e.target.checked ? "1" : "0"); setGirls(e.target.checked); }} /> {tt("Descendants des filles")}</label>
         <button className="btn btn-ghost btn-sm" onClick={() => exportImage("png")}>{tt("Exporter PNG")}</button>
         <button className="btn btn-ghost btn-sm hide-mobile" onClick={() => exportImage("svg")}>{tt("Exporter SVG (impression)")}</button>
         {focusName && <span className="muted small">{tt("Centre :")} <bdi>{focusName}</bdi></span>}

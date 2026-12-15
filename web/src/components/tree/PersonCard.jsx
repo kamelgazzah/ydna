@@ -59,7 +59,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
       {script !== "lat" && <p className="lineage" dir="rtl"><bdi>{lineage(t.all, p, "ar", 8)}</bdi></p>}
       {script !== "ar" && <p className="lineage" dir="ltr">{lineage(t.all, p, "lat", 8)}</p>}
 
-      {p.outside && <OutsideNote p={p} families={families} spouse={spouses.some(x => t.byId.has(x.person.id))} mother={mother && t.byId.has(mother.id) ? mother : null} script={scr} />}
+      {p.outside && <OutsideNote p={p} families={families} spouse={spouses.some(x => t.byId.has(x.person.id))} mother={mother && t.byId.has(mother.id) ? mother : null} script={scr} descent={t.up?.has(p.id)} />}
       {shared && <p className="warn small">{tt("Ancêtre commun à plusieurs arbres ({{list}}) : toute modification apparaît dans chacun.", { list: p.families.join(", ") })}</p>}
 
       <dl className="kv">
@@ -450,11 +450,12 @@ function PersonTrees({ p, slug, families, kids, script, onCancel, onDone }) {
   );
 }
 
-function OutsideNote({ p, families, spouse, mother, script }) {
+function OutsideNote({ p, families, spouse, mother, script, descent = false }) {
   const { t } = useTranslation();
   const mine = (p.families || []).filter(slug => families.some(f => f.slug === slug));
   // V0.6.8: child of a woman of this tree and of a father in no tree
   if (!mine.length && mother && !spouse) return <p className="muted small">{t("Enfant de {{name}} et d’un père qui n’est dans aucun arbre : affiché sous sa mère (bouton « + » de sa case).", { name: nameOf(mother, script) })}</p>;
+  if (!mine.length && descent && !spouse) return <p className="muted small">{t("Descendant(e) d’une fille de cet arbre (autre lignée) : ne fait partie d’aucun arbre.")}</p>;   // V0.8.51
   if (!mine.length) return <p className="muted small">{spouse ? t("Conjoint(e) ajouté(e) depuis cette fiche : ne fait partie d’aucun arbre.") : t("Ascendant d’un conjoint, ajouté depuis une fiche : ne fait partie d’aucun arbre.")}</p>;
   return (
     <p className="small">{t("Fait partie de l’arbre")} {mine.map((slug, i) => {

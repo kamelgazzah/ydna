@@ -11,6 +11,8 @@ questions: How do I know how I am related to someone? | How do I print the tree?
 ## Choose a view
 The tabs above the tree change how the same data is shown: **Tree**, **Public site**, **Fan**, **My lineage**, **Poster**, **3D galaxy**, **List**. The selected person stays the same from one view to another.
 
+**Descent through daughters** (box ticked by default, in the Tree, Fan, Poster, Galaxy 3D and List views): the whole descent can be shown, through sons and daughters, whatever the family name: a daughter's children, their children, and so on, with **+ / −** to fold and unfold. Everyone appears once: under the father when he is part of the descent, otherwise under the mother. Persons of another line have a dashed card and their family name. The number of descendants on each card counts them. Unticked, the box goes back to the line through the fathers only (useful for Y-DNA). A member does not see the names of descendants who are only in trees they have no access to (« Hidden person »).
+
 ## Tree
 Linked boxes, horizontal or vertical (**Orientation**). Hovering a box shows its lineage in gold. **Export PNG** or **Export SVG (print)** saves the picture of the open branches.
 

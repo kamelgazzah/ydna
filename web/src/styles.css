@@ -760,6 +760,10 @@ button.ph-tog:hover { color: var(--text); }
 .inlaws-check { display: inline-flex; align-items: center; gap: .4rem; font-size: .88rem; color: var(--muted); white-space: nowrap; }
 .lg-mother { display: block; color: var(--muted); }
 .g-link.mat { stroke: rgba(243, 208, 138, .7); stroke-dasharray: 5 4; }
+/* V0.8.51: descendants through a daughter (another line): dashed card */
+.g-node.out .card { stroke-dasharray: 6 3; }
+.tree-node.out .tree-name { font-style: italic; }
+.girls-check { white-space: nowrap; }
 .g-node .root-up { cursor: pointer; }
 .g-node .root-up circle { fill: var(--ink); stroke: var(--gold); stroke-width: 1.4; }
 .g-node .root-up text { fill: var(--gold); font-size: 12px; font-weight: 700; }

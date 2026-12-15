@@ -4,7 +4,7 @@ import { toHierarchy, lines, branchColorer, lineageIds, GOLD, SURFACE } from "..
 
 // View 5 — 3D galaxy: every person is a star, generations are concentric shells; the selected lineage glows.
 // The 3D engine (three.js) is loaded only when this view is opened.
-export default function GalaxyView({ t, family, script, selected, onSelect }) {
+export default function GalaxyView({ t, family, script, selected, onSelect, girls = false }) {
   const { t: tt, i18n } = useTranslation();     // "t" is the tree here
   const ref = useRef(null), graph = useRef(null);
   const [status, setStatus] = useState("Chargement du moteur 3D…");
@@ -13,11 +13,11 @@ export default function GalaxyView({ t, family, script, selected, onSelect }) {
     let disposed = false;
     import("3d-force-graph").then(({ default: ForceGraph3D }) => {
       if (disposed) return;
-      const root = toHierarchy(t, family).sum(d => (d.virtual ? 0 : 1));
+      const root = toHierarchy(t, family, { girls }).sum(d => (d.virtual ? 0 : 1));
       const top = root.children?.[0] && root.children[0].value > root.value * 0.8 ? root.children[0] : root;
       const colorOf = branchColorer(top);
       const nodes = root.descendants().filter(d => !d.data.virtual).map(d => ({
-        id: d.data.id, p: d.data, depth: d.depth, val: 1 + Math.sqrt(t.desc.get(d.data.id) || 0) / 3,
+        id: d.data.id, p: d.data, depth: d.depth, val: 1 + Math.sqrt((girls ? t.descAll : t.desc).get(d.data.id) || 0) / 3,
         color: d.data.masked ? "#56677a" : colorOf(d),
       }));
       const links = root.links().filter(l => !l.source.data.virtual).map(l => ({ source: l.source.data.id, target: l.target.data.id }));
@@ -45,7 +45,7 @@ export default function GalaxyView({ t, family, script, selected, onSelect }) {
     const onResize = () => graph.current?.g.width(ref.current.clientWidth).height(ref.current.clientHeight);
     window.addEventListener("resize", onResize);
     return () => { disposed = true; window.removeEventListener("resize", onResize); graph.current?.g._destructor?.(); graph.current = null; };
-  }, [t, family, script, i18n.language]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, family, script, i18n.language, girls]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function fly(n) {
     const g = graph.current?.g;

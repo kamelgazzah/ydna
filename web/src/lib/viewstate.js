@@ -5,7 +5,7 @@
 //   tree.view.<slug>.<scope>.graph        Arbre view: open branches, zoom / position, orientation
 //   tree.public.hidden.<slug>.<scope>     Site public view: folded persons (since V0.5.2)
 //   tree.public.scroll.<slug>.<scope>     Site public view: scroll position
-// Display preferences: tree.view, tree.script, tree.spouses, tree.inlaws, tree.height, tree.wide, tree.orient.
+// Display preferences: tree.view, tree.script, tree.spouses, tree.inlaws, tree.height, tree.wide, tree.orient, tree.girls (V0.8.51).
 //
 // V0.6.14 — shared views: every read and write goes through `store`. While a shared link is open, `store` works on
 // an in-memory copy of the shared state (overlay): the shared display is shown exactly, the visitor can move around
@@ -65,7 +65,7 @@ export function forgetKeys(keys) {
 // V0.8.0 — keys of the display of one tree, as saved by « Partager » (V0.6.14) and by the saved views
 // family tree: display preferences + every remembered key of that family; Y-SNP tree: view, orientation, scope and the
 // « live » state (selection, open branches, paragroups, country, flags) written only at the moment of saving
-export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient"];
+export const TREE_PREFS = ["tree.view", "tree.script", "tree.spouses", "tree.inlaws", "tree.height", "tree.wide", "tree.orient", "tree.girls"];
 export const treeKeys = slug => [`tree.state.${slug}`, `tree.view.${slug}.`, `tree.public.hidden.${slug}.`, `tree.public.scroll.${slug}.`];
 export const ysnpKeys = slug => ["ysnp.view", "ysnp.orient", `ysnp.scope.${slug}`, `ysnp.live.${slug}`, `ysnp.map.${slug}`];   // V0.8.11: + map display
 

@@ -90,6 +90,9 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   // V0.6.5: parents of the spouses above their cards (with "Avec épouses" only)
   const [showInLaws, setShowInLaws] = useState(() => store.get("tree.inlaws") === "1");
   useEffect(() => { store.set("tree.inlaws", showInLaws ? "1" : "0"); }, [showInLaws]);
+  // V0.8.51: « Descendance par les filles » — the whole descent in every view (on by default); off = the line through the fathers
+  const [girls, setGirls] = useState(() => store.get("tree.girls") !== "0");
+  useEffect(() => { store.set("tree.girls", girls ? "1" : "0"); }, [girls]);
   const [full, setFull] = useState(false);        // full screen (native when available, CSS overlay otherwise)
   const stageRef = useRef(null);
   // Enlarging the tree window (V0.5.5): drag handle for the height (remembered), "Agrandir" = full page width
@@ -155,6 +158,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
         if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) { setScope(saved.scope); sharedWide.current = saved.scope.wide || null; sharedScoped.current = !!shared; }
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
         const asked = shared ? 0 : Number(new URLSearchParams(location.search).get("p"));
+        if (asked && !t.byId.has(asked) && t.up?.has(asked) && store.get("tree.girls") !== "0") setPendingOutside(asked);   // V0.8.51
         if (asked && t.byId.has(asked)) {
           setScope(null); setPendingFocus(asked);
           // V0.8.48: &edit=father|mother (from the kin page) opens the father / mother form of the card
@@ -301,6 +305,18 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
 
   const focus = p => {
     setSheet("half"); revealAboveSheet(".viz-main");   // V0.6.8: phones — tree above, card in the bottom panel
+    // V0.8.51: a descendant through a daughter (shown in the descent): open the parents he is shown under, up to the tree
+    if (!t.byId.has(p.id) && girls && t.up?.has(p.id)) {
+      const open = new Set(expanded);
+      let q = p.id;
+      for (let n = 0; t.up.has(q) && n < 80; n++) { q = t.up.get(q); open.add(q); }
+      if (t.byId.has(q)) for (const a of ancestors(t.byId, t.byId.get(q))) open.add(a.id);
+      if (tv && !tv.byId.has(q)) setScope(null);
+      setExpanded(open); setSelected(p.id); setQuery("");
+      setFocusReq(r => ({ id: p.id, n: (r?.n || 0) + 1 }));
+      setTimeout(() => document.getElementById(`node-${p.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+      return;
+    }
     if (!t.byId.has(p.id)) {
       // V0.6.5: spouse from elsewhere, or parent of such a spouse: centre on the person of this tree next to whom she is drawn
       const anchor = anchorOf(t, p.id);
@@ -352,7 +368,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   };
   const selectPerson = p => selectId(p.id);
   const toggle = id => setExpanded(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const expandAll = () => setExpanded(new Set(data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
+  const expandAll = () => setExpanded(new Set(girls ? [...t.kin.keys()] : data.persons.filter(p => t.children.has(p.id)).map(p => p.id)));
   const collapse = () => setExpanded(new Set(t.roots.map(r => r.id)));
 
   // Admin edits: update the local list (the tree and every view are rebuilt from it)
@@ -550,6 +566,11 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
             <button className={showSpouses ? "seg-btn active" : "seg-btn"} aria-pressed={showSpouses} onClick={() => setShowSpouses(true)}>∞ {tt("Avec épouses")}</button>
           </div>
         )}
+        {["graph", "list", "sunburst", "poster", "galaxy"].includes(view) && (
+          <label className="check girls-check" title={tt("Afficher toute la descendance : enfants des fils et des filles, quel que soit leur nom de famille. Décoché : la lignée par les pères seulement.")}>
+            <input type="checkbox" checked={girls} onChange={e => setGirls(e.target.checked)} /> {tt("Descendance par les filles")}
+          </label>
+        )}
         {view === "graph" && showSpouses && (
           <label className="check inlaws-check" title={tt("Afficher le père et la mère de chaque épouse ou époux venu d’une autre famille, au-dessus de sa case")}>
             <input type="checkbox" checked={showInLaws} onChange={e => setShowInLaws(e.target.checked)} /> {tt("Parents des conjoints")}
@@ -598,12 +619,12 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
         <div className={view === "lineage" ? "tree-layout" : "tree-layout viz-layout"}>
           <div className="viz-main">
             <ViewBoundary view={view}><Suspense fallback={<div className="card center muted">{tt("Chargement de la vue…")}</div>}>
-              {view === "graph" && <GraphView upOne={!shared && !scope?.wide && scope?.mode === "from" && (scope.up || 0) < upMax ? () => setUp((scope.up || 0) + 1) : null} showSpouses={showSpouses} showInLaws={showSpouses && showInLaws} onLineage={onLineage} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={openLine} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
-              {view === "sunburst" && <SunburstView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "graph" && <GraphView upOne={!shared && !scope?.wide && scope?.mode === "from" && (scope.up || 0) < upMax ? () => setUp((scope.up || 0) + 1) : null} showSpouses={showSpouses} showInLaws={showSpouses && showInLaws} onLineage={onLineage} girls={girls} key={mountKey} stateKey={`tree.view.${slug}.${viewKey}.graph`} openAll={openLine} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
+              {view === "sunburst" && <SunburstView girls={girls} key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
               {view === "lineage" && <LineageView t={t} persons={data.persons} script={script} selected={selected} onSelect={selectPerson} />}
-              {view === "poster" && <PosterView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "poster" && <PosterView girls={girls} key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
               {view === "public" && <PublicView key={mountKey} openAll={openLine} scopeKey={viewKey} full={t} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} focus={focusReq} />}
-              {view === "galaxy" && <GalaxyView key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
+              {view === "galaxy" && <GalaxyView girls={girls} key={mountKey} t={tv} family={fam} script={script} selected={selected} onSelect={selectPerson} />}
             </Suspense></ViewBoundary>
             {resizer}
           </div>
@@ -615,13 +636,13 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
           <div className="card tree-box" dir={script === "ar" ? "rtl" : "ltr"}>
             <p className="muted small">{tt("{{n}} personnes · {{m}} masquées aux membres", { n: data.persons.length, m: data.persons.filter(p => p.masked).length })}</p>
             <ul className="tree-list root">
-              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} />)}
+              {tv.roots.map(r => <Node key={r.id} p={r} t={tv} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} girls={girls} />)}
             </ul>
             {!scopePerson && t.loose.length > 0 && (
               <details className="tree-loose">
                 <summary>{tt("{{n}} personnes non rattachées (père absent des données)", { n: t.loose.length })}</summary>
                 <ul className="tree-list">
-                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} />)}
+                  {t.loose.map(r => <Node key={r.id} p={r} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={selectId} showSpouses={showSpouses} girls={girls} />)}
                 </ul>
               </details>
             )}
@@ -650,20 +671,22 @@ function Label({ p, script }) {
   return <bdi dir={script === "ar" ? "rtl" : "auto"} className={script === "ar" ? "n-ar" : "n-lat"}>{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>;
 }
 
-function Node({ p, t, script, expanded, toggle, selected, select, showSpouses }) {
+function Node({ p, t, script, expanded, toggle, selected, select, showSpouses, girls = false }) {
   const { t: tt } = useTranslation();
-  const kids = t.children.get(p.id) || [];
+  const kids = (girls ? t.kin : t.children).get(p.id) || [];
   const open = expanded.has(p.id);
-  const count = t.desc.get(p.id) || 0;
+  const count = (girls ? t.descAll : t.desc).get(p.id) || 0;
+  const out = !t.byId.has(p.id);      // V0.8.51: a descendant through a daughter (another line)
   return (
     <li id={`node-${p.id}`}>
-      <div className={`tree-node ${selected === p.id ? "sel" : ""} ${p.gender === "F" ? "g-f" : p.gender === "M" ? "g-m" : ""} ${p.masked ? "masked" : ""}`}>
+      <div className={`tree-node ${selected === p.id ? "sel" : ""} ${p.gender === "F" ? "g-f" : p.gender === "M" ? "g-m" : ""} ${p.masked ? "masked" : ""} ${out ? "out" : ""}`}>
         {kids.length
           ? <button className="caret" aria-label={open ? tt("Replier") : tt("Déplier")} aria-expanded={open} onClick={() => toggle(p.id)}>{open ? "▾" : script === "ar" ? "◂" : "▸"}</button>
           : <span className="caret leaf">•</span>}
         <button className="tree-name" onClick={() => select(p.id)}>
           {p.masked && <span aria-hidden="true">👤 </span>}
           <Label p={p} script={script} />
+          {out && !p.masked && (p.familyLat || p.familyAr) && <span className="muted small"> <bdi dir="auto">{script === "ar" ? p.familyAr || p.familyLat : p.familyLat || p.familyAr}</bdi></span>}
         </button>
         {count > 0 && <span className="tree-count" title={tt("Descendants")}>{count}</span>}
         {showSpouses && spousesOf(t, p.id).length > 0 && (
@@ -672,7 +695,7 @@ function Node({ p, t, script, expanded, toggle, selected, select, showSpouses })
       </div>
       {open && kids.length > 0 && (
         <ul className="tree-list">
-          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} showSpouses={showSpouses} />)}
+          {kids.map(c => <Node key={c.id} p={c} t={t} script={script} expanded={expanded} toggle={toggle} selected={selected} select={select} showSpouses={showSpouses} girls={girls} />)}
         </ul>
       )}
     </li>

@@ -11,6 +11,8 @@ questions: Comment savoir quel lien de parenté j’ai avec quelqu’un ? | Comm
 ## Choisir une vue
 Les onglets en haut de l’arbre changent la présentation des mêmes données : **Arbre**, **Site public**, **Éventail**, **Ma lignée**, **Poster**, **Galaxie 3D**, **Liste**. La personne sélectionnée reste la même d’une vue à l’autre.
 
+**Descendance par les filles** (case cochée par défaut, dans les vues Arbre, Éventail, Poster, Galaxie 3D et Liste) : toute la descendance est affichable, par les fils comme par les filles, quel que soit le nom de famille : les enfants d’une fille, leurs enfants, etc., avec **+ / −** pour plier et déplier. Chacun n’apparaît qu’une fois : sous son père quand celui-ci fait partie de la descendance, sinon sous sa mère. Les personnes d’une autre lignée ont une case en pointillés et leur nom de famille. Le nombre de descendants de chaque case les compte. Décochée, la case revient à la lignée par les pères seulement (utile pour l’ADN-Y). Un membre ne voit pas les noms des descendants qui ne sont que dans des arbres auxquels il n’a pas accès (« Personne masquée »).
+
 ## Arbre
 Cases reliées, horizontales ou verticales (**Orientation**). Survoler une case montre sa lignée en doré. **Exporter PNG** ou **Exporter SVG (impression)** enregistre l’image des branches ouvertes.
 

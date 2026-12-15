@@ -22,7 +22,7 @@ const LOOSE = "Non rattachés"; // i18n
  * starts at that person.
  * expanded: Set of person ids whose children are shown (undefined = everything); "loose" opens the unattached group.
  */
-export function toHierarchy(t, family, { expanded, includeLoose = true, personRoot = false, maternal = false, maternalAll = false } = {}) {
+export function toHierarchy(t, family, { expanded, includeLoose = true, personRoot = false, maternal = false, maternalAll = false, girls = false } = {}) {
   // V0.8.17 (fan view): maternalAll = under a woman, ALL her children and their whole line, even when the father is in
   // this tree too (they then also stay in their father's branch)
   const byPar = maternalAll ? new Map() : null;
@@ -37,6 +37,11 @@ export function toHierarchy(t, family, { expanded, includeLoose = true, personRo
     // V0.8.49: the « Non rattachés » group folds like a person (key "loose" in `expanded`; folded by default)
     if (d.id === "loose") return expanded && !expanded.has("loose") ? null : t.loose;
     if (expanded && !expanded.has(d.id)) return null;
+    // V0.8.51 « Descendance par les filles »: every child (sons and daughters), each person once (see buildTree `kin`)
+    if (girls) {
+      const k = t.kin?.get(d.id);
+      return k?.length ? k.map(x => (t.byId.has(x.id) ? x : { ...x, out: true, viaMother: t.up.get(x.id) === x.motherId && x.motherId !== x.fatherId })) : null;
+    }
     if (byPar && (d.mat || (!t.children.has(d.id) && t.byId.get(d.id)?.gender === "F"))) {
       const k = byPar.get(d.id);
       return k?.length ? k.map(x => ({ ...x, mat: true, matOf: d.id })) : null;
@@ -56,8 +61,10 @@ export function lines(d, script) {
     return script === "lat" ? [lat] : script === "ar" ? [ar || lat] : [ar, lat].filter(Boolean);
   }
   if (d.masked) return [script === "ar" ? MASKED.ar : script === "lat" ? tr(MASKED.lat) : "👤 " + MASKED.ar];
-  if (script === "both") return [d.nameAr || d.nameLat, d.nameLat].filter(Boolean);
-  return [nameOf(d, script)];
+  // V0.8.51: a descendant through a daughter (another line): his family name, when known, follows his first name
+  const fa = d.out && d.familyAr ? " " + d.familyAr : "", fl = d.out && (d.familyLat || d.familyAr) ? " " + (d.familyLat || d.familyAr) : "";
+  if (script === "both") return [(d.nameAr || d.nameLat) + (d.nameAr ? fa : fl), d.nameLat ? d.nameLat + fl : null].filter(Boolean);
+  return [nameOf(d, script) + (script === "ar" ? fa || fl : fl)];
 }
 // V0.8.25 — title of an exported family tree: « Arbre généalogique de <person> <family name> » (the family alone
 // when there is no single person); Arabic names when the interface or the script is Arabic, Latin names otherwise

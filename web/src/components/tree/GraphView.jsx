@@ -13,7 +13,7 @@ const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)"
 const COMPACT = !TOUCH && typeof window !== "undefined" && window.innerWidth >= 760;
 const W = 160, GAP_DEPTH = COMPACT ? 28 : 40, GAP_BREADTH = COMPACT ? 3 : 6, DUR = 450;
 
-export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null, showSpouses = false, showInLaws = false, onLineage = null, upOne = null }) {
+export default function GraphView({ t, family, script, selected, onSelect, focus, openAll = false, stateKey = null, showSpouses = false, showInLaws = false, onLineage = null, upOne = null, girls = false }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const svgRef = useRef(null), miniRef = useRef(null), state = useRef(null);
   const [orient, setOrient] = useState(() => store.get("tree.orient") || (window.innerWidth < 760 ? "v" : "h"));
@@ -26,7 +26,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const saved = stateKey && loadJson(stateKey);
     const expanded = saved?.expanded
       ? new Set(saved.expanded.filter(id => id === "loose" || t.byId.has(id) || t.all.has(id)))
-      : new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
+      : new Set(openAll ? [...(girls ? t.kin : t.children).keys()] : t.roots.map(r => r.id));
     state.current = { saved, t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
     const oldTop = state.current.t.roots[0];
@@ -80,10 +80,11 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const toScreen = (u, v) => (orient === "h" ? [dir * v, u] : [dir * u, v]);
 
   // "+" on a card: children in this tree (father), or children of a woman of this tree recorded elsewhere (V0.6.5)
-  const hasKids = id => (id === "loose" && t.loose.length > 0) || t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
+  const hasKids = id => (id === "loose" && t.loose.length > 0) || (girls ? (t.kin.get(id) || []).length > 0 : t.children.has(id)) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
 
   function layout() {
-    const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true, maternal: true });
+    // V0.8.51: « Descendance par les filles » = the whole descent; otherwise the line through the fathers only
+    const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true, girls });
     let band = false;
     root.each(d => {
       d.sp = showSpouses && !d.data.virtual ? spousesOf(t, d.data.id) : [];
@@ -179,7 +180,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     L.enter().append("path").attr("class", "g-link").attr("d", () => edge(src, src))
       .merge(L)
       .classed("hl", l => hl.has(l.target.data.id) && (l.source.data.virtual || hl.has(l.source.data.id)))
-      .classed("mat", l => !!l.target.data.mat)     // V0.6.5: child shown under his mother
+      .classed("mat", l => !!l.target.data.mat || !!l.target.data.viaMother)     // V0.6.5: child shown under his mother
       .transition().duration(DUR).attr("d", l => edge(from(l), { x: l.target.px, y: l.target.py }));
     L.exit().transition().duration(DUR).attr("d", () => { const p = posOf(root, sourceId); return edge(p, p); }).remove();
 
@@ -197,14 +198,14 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .on("mouseenter", (e, d) => { if (!d.data.virtual) { st.hover = d.data.id; draw(); } })
       .on("mouseleave", () => { st.hover = null; draw(); });
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
-      .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked);
+      .classed("virtual", d => !!d.data.virtual).classed("masked", d => !!d.data.masked).classed("out", d => !!d.data.out);
     all.select("rect.card").attr("x", -W / 2).attr("y", -H / 2).attr("width", W).attr("height", H).attr("rx", 8);
     all.select("rect.stripe").attr("x", rtl ? W / 2 - 4 : -W / 2).attr("y", -H / 2 + (COMPACT ? 4 : 6)).attr("width", 4).attr("height", H - (COMPACT ? 8 : 12)).attr("rx", 2)
       .attr("fill", d => (d.data.virtual ? GOLD : d.data.masked ? "#56677a" : GENDER[d.data.gender] || "#56677a"));
     all.select("g.txt").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
       const ls = lines(d.data, script);
-      const count = d.data.virtual ? null : t.desc.get(d.data.id) || 0;
+      const count = d.data.virtual ? null : (girls ? t.descAll : t.desc).get(d.data.id) || 0;
       ls.forEach((s, i) => {
         const ar = /[؀-ۿ]/.test(s);
         g.append("text").attr("class", ar ? "t-ar" : "t-lat").attr("text-anchor", "middle")
@@ -345,6 +346,8 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     if (firstFocus.current) { firstFocus.current = false; if (openAll) return; }
     if (!focus?.id) return;
     let p = t.byId.get(focus.id);
+    // V0.8.51: a descendant through a daughter: open the parents he is shown under, up to the tree
+    if (!p && girls) for (let q = focus.id, n = 0; q != null && !p && n < 80; n++) { const par = t.up.get(q); if (par == null) break; state.current.expanded.add(par); if (t.byId.has(par)) p = t.byId.get(par); else q = par; }
     // V0.8.14: a person outside the tree shown under a grandmother: open his parents up to the tree
     for (let q = p ? null : t.all.get(focus.id), n = 0; q && !p && n < 40; n++) {
       const par = [q.motherId, q.fatherId].map(id => t.all.get(id)).find(x => x && ([...(t.okids?.get(x.id) || []), ...(t.mkids?.get(x.id) || [])].some(k => k.id === q.id)));

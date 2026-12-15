@@ -623,6 +623,23 @@ router.get("/admin/pop/clans/proposals", async (_req, res) => {
 });
 
 // the wider families made of several family names, and the rules kept
+// V0.8.57 — statistics of the wider families: the largest ones (top 10 to 50), counts only (no person), over the whole
+// list or one imada; the rest of the persons are counted together
+router.get("/admin/pop/clans/stats", async (req, res) => {
+  const top = [10, 20, 30, 50].includes(Number(req.query.top)) ? Number(req.query.top) : 20;
+  const args = [], conds = [];
+  if (req.query.imada) { args.push(String(req.query.imada)); conds.push(`imada = $${args.length}`); }
+  const w = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+  const [tot, items] = await Promise.all([
+    pool.query(`SELECT count(*)::int AS total, count(DISTINCT clan)::int AS clans, count(*) FILTER (WHERE coalesce(clan, '') = '')::int AS "noClan"
+      FROM pop.person ${w}`, args),
+    pool.query(`SELECT clan, max(clan_lat) AS "clanLat", count(*)::int AS n, count(DISTINCT family)::int AS families
+      FROM pop.person ${w ? `${w} AND` : "WHERE"} coalesce(clan, '') <> '' GROUP BY clan ORDER BY n DESC, clan LIMIT ${top}`, args),
+  ]);
+  const t = tot.rows[0];
+  const shown = items.rows.reduce((s, x) => s + x.n, 0);
+  res.json({ ...t, top, imada: req.query.imada || "", items: items.rows, rest: t.total - shown, at: new Date().toISOString() });
+});
 router.get("/admin/pop/clans", async (_req, res) => {
   const [top, n, rules] = await Promise.all([
     pool.query(`SELECT clan, max(clan_lat) AS "clanLat", count(*)::int AS n, count(DISTINCT family)::int AS families

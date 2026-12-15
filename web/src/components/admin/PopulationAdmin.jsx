@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
 import { locale } from "../../i18n/index.js";
+import { exportView, SURFACE } from "../../lib/treeviz.js";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
 // by a tab, first line = column names) into the separate schema « pop », sent in packets of 2000 lines; then the
@@ -714,6 +715,133 @@ function Clans({ stamp, onChanged, onFilter }) {
   );
 }
 
+/** V0.8.57 — statistics of the wider families: table and ranked horizontal bars, exported as PNG / SVG */
+const MEASURES = [["n", "Nombre de personnes"], ["pct", "% du total"], ["p10k", "Pour 10 000"]];
+const BAR = "#3fd1bd", GRID = "rgba(255,255,255,.09)", INK = "#e8eef4", MUTED = "#9fb2c4", HOVER = "rgba(255,255,255,.05)", TRANSPARENT = "transparent";
+const one = v => v.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function measureOf(n, total, m) {
+  if (m === "pct") return total ? (n * 100) / total : 0;
+  if (m === "p10k") return total ? (n * 10000) / total : 0;
+  return n;
+}
+const showMeasure = (v, m) => (m === "pct" ? `${one(v)} %` : m === "p10k" ? one(v) : num(v));
+// round axis steps: 1, 2, 2.5, 5 × 10^k, about 4 ticks
+function ticks(max) {
+  if (!(max > 0)) return [0];
+  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw);
+  const out = [];
+  for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+function ClanChart({ data, measure, script, svgRef, label }) {
+  const { t } = useTranslation();
+  const [hover, setHover] = useState(null);
+  const rows = data.items.map(x => ({ ...x, v: measureOf(x.n, data.total, measure), label: (script === "lat" && x.clanLat) || x.clan }));
+  const W = 900, labelW = 250, valueW = 78, top = 26, rowH = 24, barH = 14;
+  const plotW = W - labelW - valueW, H = top + rows.length * rowH + 6;
+  const max = Math.max(...rows.map(r => r.v), 0);
+  const tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
+  const x = v => labelW + (v / scaleMax) * plotW;
+  return (
+    <div className="pop-chart-wrap">
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" className="pop-chart"
+           aria-label={label} onMouseLeave={() => setHover(null)}>
+        {tk.map(v => (
+          <g key={v}>
+            <line x1={x(v)} x2={x(v)} y1={top - 6} y2={H - 4} stroke={GRID} strokeWidth="1" />
+            <text x={x(v)} y={top - 11} fill={MUTED} fontSize="10.5" textAnchor="middle" fontFamily="Inter, system-ui, sans-serif">{showMeasure(v, measure)}</text>
+          </g>
+        ))}
+        {rows.map((r, i) => {
+          const y = top + i * rowH, w = Math.max(1, x(r.v) - labelW);
+          return (
+            <g key={r.clan} onMouseEnter={() => setHover(i)}>
+              <rect x="0" y={y} width={W} height={rowH} fill={[TRANSPARENT, HOVER][+(hover === i)]} />
+              <text x={labelW - 10} y={y + rowH / 2 + 4} fill={INK} fontSize="12.5" textAnchor="end" fontFamily="Inter, system-ui, sans-serif">{r.label}</text>
+              <path d={`M${labelW},${y + (rowH - barH) / 2} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h${-Math.max(0, w - 4)} z`} fill={BAR} />
+              <text x={labelW + w + 6} y={y + rowH / 2 + 4} fill={INK} fontSize="11.5" fontFamily="Inter, system-ui, sans-serif">{showMeasure(r.v, measure)}</text>
+            </g>
+          );
+        })}
+        <line x1={labelW} x2={labelW} y1={top - 6} y2={H - 4} stroke={MUTED} strokeWidth="1" opacity=".5" />
+      </svg>
+      {hover != null && rows[hover] && (
+        <div className="pop-chart-tip" style={{ top: `${((top + hover * rowH + rowH) / H) * 100}%` }}>
+          <b dir="auto">{rows[hover].clan}</b>{rows[hover].clanLat && <span className="muted"> · {rows[hover].clanLat}</span>}
+          <div>{num(rows[hover].n)} · {one(measureOf(rows[hover].n, data.total, "pct"))} % · {one(measureOf(rows[hover].n, data.total, "p10k"))} / 10 000</div>
+          <div className="muted small">{t("{{n}} nom(s) de famille", { n: num(rows[hover].families) })}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ClanStats({ stamp, places }) {
+  const { t } = useTranslation();
+  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", script: "ar", ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const svgRef = useRef(null);
+  useEffect(() => { localStorage.setItem("pop.stats", JSON.stringify(o)); }, [o]);
+  useEffect(() => {
+    api(`/api/admin/pop/clans/stats?${new URLSearchParams({ top: o.top, imada: o.imada })}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
+  }, [o.top, o.imada, stamp]);
+  const set = x => setO(p => ({ ...p, ...x }));
+  const mLabel = t(MEASURES.find(([k]) => k === o.measure)[1]);
+  const title = data && [t("Grandes familles"), o.imada || t("toute la liste"), t("Top {{n}}", { n: o.top }), mLabel,
+    t("{{n}} personne(s)", { n: num(data.total) })].join(" · ");
+  const exp = format => exportView(svgRef.current, `grandes-familles-top${o.top}${o.imada ? "-" + o.imada : ""}.${format}`, format, SURFACE, null, title);
+  return (
+    <>
+      <div className="pop-filters">
+        <label className="small">{t("Valeur")}
+          <select value={o.measure} onChange={e => set({ measure: e.target.value })}>{MEASURES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+        <label className="small">{t("Nombre")}
+          <select value={o.top} onChange={e => set({ top: Number(e.target.value) })}>{[10, 20, 30, 50].map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>
+        <label className="small">{t("Imada")}
+          <select value={o.imada} onChange={e => set({ imada: e.target.value })}>
+            <option value="">{t("Toutes les imadas")}</option>
+            {[...new Set((places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
+          </select></label>
+        <label className="small">{t("Noms dans le graphique")}
+          <select value={o.script} onChange={e => set({ script: e.target.value })}><option value="ar">{t("Arabe")}</option><option value="lat">{t("Latin")}</option></select></label>
+        {data?.items.length > 0 && <>
+          <button className="btn btn-ghost btn-sm" onClick={() => exp("png")}>{t("Exporter PNG")}</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => exp("svg")}>{t("Exporter SVG")}</button>
+        </>}
+      </div>
+      {error && <div className="error" role="alert">{error}</div>}
+      {data && (data.items.length ? (
+        <>
+          <h3 className="pop-chart-title">{title}</h3>
+          <ClanChart data={data} measure={o.measure} script={o.script} svgRef={svgRef} label={title} />
+          <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: o.imada || t("toute la liste") })}</p>
+          <div className="pop-table-wrap">
+            <table className="table small pop-stats-table">
+              <thead><tr><th className="num">#</th><th>{t("Grande famille")}</th><th className="num">{t("Noms de famille")}</th><th className="num">{t("Personnes")}</th>
+                {o.measure !== "n" && <th className="num">{mLabel}</th>}</tr></thead>
+              <tbody>
+                {data.items.map((x, i) => (
+                  <tr key={x.clan}><td className="num muted">{i + 1}</td>
+                    <td dir="auto">{x.clan}{x.clanLat && <div className="pop-lat" dir="ltr">{x.clanLat}</div>}</td>
+                    <td className="num">{num(x.families)}</td><td className="num">{num(x.n)}</td>
+                    {o.measure !== "n" && <td className="num">{showMeasure(measureOf(x.n, data.total, o.measure), o.measure)}</td>}</tr>
+                ))}
+                <tr className="muted"><td></td><td>{t("Autres grandes familles")}</td><td></td><td className="num">{num(data.rest)}</td>
+                  {o.measure !== "n" && <td className="num">{showMeasure(measureOf(data.rest, data.total, o.measure), o.measure)}</td>}</tr>
+                <tr className="pop-stats-total"><td></td><td>{t("Total")}</td><td className="num">{num(data.clans)}</td><td className="num">{num(data.total)}</td>
+                  {o.measure !== "n" && <td className="num">{showMeasure(measureOf(data.total, data.total, o.measure), o.measure)}</td>}</tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : <p className="muted small">{t("Aucune grande famille.")}</p>)}
+    </>
+  );
+}
+
 /** Corrections of family names kept (original → final), applied again to the persons still carrying the original */
 function FamilyFixes({ stamp, onChanged }) {
   const { t } = useTranslation();
@@ -918,6 +1046,12 @@ export default function PopulationAdmin() {
       {sum?.all > 0 && (
         <Fold className="pop-clans" title={t("Grandes familles")}>
           <Clans stamp={stamp} onChanged={() => setStamp(s => s + 1)} onFilter={clan => set({ clan })} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-clan-stats" title={t("Statistiques des grandes familles")}>
+          <ClanStats stamp={stamp} places={sum?.places} />
         </Fold>
       )}
 

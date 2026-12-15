@@ -36,6 +36,10 @@ Le tableau **Prénoms sans sexe** regroupe les écritures d’un même prénom e
 
 La colonne **Grande famille** (une petite tribu) regroupe plusieurs noms de famille : par exemple « باية الشطي » est une branche de « الشطي ». Le fichier importé ne la contient pas : après chaque import, elle reprend le nom de famille, ou la grande famille d’une règle retenue. La zone **Grandes familles** propose les noms de famille dont une partie est elle-même un nom de la liste (en arabe sans « ال », en latin sans « El / Ben ») ; vous pouvez changer la proposition avant de l’appliquer, et chaque proposition appliquée est retenue pour les imports suivants. Une grande famille réglée à la main sur une personne (✎) n’est jamais remplacée ; l’application propose alors la même pour les autres personnes du même nom. Filtrez la liste par grande famille avec son sélecteur ou d’un clic dans la colonne.
 
+## Statistiques des grandes familles
+
+La zone **Statistiques des grandes familles** classe les 10, 20, 30 ou 50 grandes familles les plus nombreuses, sur toute la liste ou une imada. La valeur peut être le nombre de personnes, le **% du total** ou le nombre **pour 10 000**, arrondis à un chiffre après la virgule. Le graphique en barres horizontales s’exporte en **PNG** ou **SVG**, avec titre, logo et date ; le tableau donne aussi les noms de famille regroupés et les autres grandes familles. Seuls des totaux sont montrés.
+
 ## Arbre
 
 La colonne **Arbre** cherche l’arbre du nom de famille, puis la personne par la chaîne prénom → père → grand-père : **✔** trouvée, **≈** probable (prénom et père), **🌳** arbre du nom seulement, **—** sans arbre. Un clic ouvre la personne ou l’arbre. Rien n’est ajouté aux arbres.

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.57] — 2026-12-15
+
+### Ajouté
+- **Statistiques des grandes familles** (Administration → Population) : les 10, 20, 30 ou 50 grandes familles les plus nombreuses, sur toute la liste ou une imada ; valeur en nombre de personnes, en **% du total** ou **pour 10 000** (arrondis à un chiffre après la virgule) ; tableau (noms de famille regroupés, autres grandes familles, total) et **graphique en barres horizontales classées** (noms en arabe ou en latin, infobulle au survol) ; **export PNG et SVG** avec titre, logo et date. Comptages seulement, aucune personne affichée.
+
 ## [0.8.56] — 2026-12-15
 
 ### Ajouté

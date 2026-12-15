@@ -36,6 +36,10 @@ The **First names without sex** table groups the ways of writing a first name an
 
 The **Wider family** column (a small tribe) groups several family names: for instance « باية الشطي » is a branch of « الشطي ». The imported file does not hold it: after each import it takes the family name, or the wider family of a kept rule. The **Wider families** zone proposes the family names one part of which is itself a name of the list (Arabic without « ال », Latin without « El / Ben »); you may change the proposal before applying it, and each proposal applied is kept for the next imports. A wider family set by hand on a person (✎) is never replaced; the application then proposes the same for the other persons of that name. Filter the list by wider family with its picker or with a click in the column.
 
+## Statistics of the wider families
+
+The **Statistics of the wider families** zone ranks the 10, 20, 30 or 50 largest wider families, over the whole list or one imada. The value may be the number of persons, the **% of the total** or the number **per 10,000**, rounded to one decimal. The horizontal bar chart is exported as **PNG** or **SVG**, with title, logo and date; the table also gives the family names grouped and the other wider families. Only totals are shown.
+
 ## Tree
 
 The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees.

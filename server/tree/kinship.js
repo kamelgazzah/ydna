@@ -178,7 +178,7 @@ kinship.get("/tree/kin/:id", async (req, res) => {
   }
   res.json({ person: { ...brief(G, S, id), father: me.f ? brief(G, S, me.f) : null, mother: me.m ? brief(G, S, me.m) : null }, degree, maxDegree: MAX_DEGREE,
     parents: gen(1), grandparents: gen(2), greatGrandparents: gen(3), siblings, children: kids, uncles: unclesList, nephews, cousins,
-    motherUnknown: !me.m });
+    motherUnknown: !me.m, admin: isAdmin(req.user) });
 });
 
 // ---- GET /api/tree/kin/:a/:b → the relation between two persons

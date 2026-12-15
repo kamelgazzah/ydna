@@ -9,7 +9,7 @@ questions: Comment ajouter un enfant ? | Comment supprimer une personne ? | Comm
 ---
 
 ## Où se trouvent les boutons
-Tous les boutons d’édition sont sur la **fiche** de la personne sélectionnée : **Modifier**, **+ Enfant**, **+ Frère / sœur**, **+ Père**, **+ Mère**, **+ Épouse** / **+ Époux**, **Changer le père**, **Supprimer**, **Historique**.
+Tous les boutons d’édition sont sur la **fiche** de la personne sélectionnée : **Modifier**, **+ Enfant**, **+ Frère / sœur**, **+ Père**, **+ Mère**, **+ Épouse** / **+ Époux**, **Père…**, **Mère…**, **Retirer le père**, **Retirer la mère**, **Supprimer**, **Historique**.
 
 ## Ajouter une personne
 **+ Enfant** et **+ Frère / sœur** créent une fiche dans l’arbre. Pour une épouse, un époux ou un parent : **Nouvelle personne** crée une fiche, **Personne existante** reprend une personne déjà connue (recherche dans tous les arbres, par le prénom puis le père et le grand-père, en arabe ou en lettres latines, par ex. « فاطمة بنت محمد بن حسن » ou « Fatma Mohamed Hassen » ; sur téléphone, la fiche passe en plein écran et la liste des résultats s’affiche sous le champ). Un conjoint ou un parent venu d’une autre famille n’entre dans aucun arbre : il s’affiche à côté de son conjoint.
@@ -19,8 +19,13 @@ Sur la fiche d’un époux venu d’ailleurs, **+ Enfant** crée un enfant commu
 ## Modifier une fiche
 **Modifier** : prénoms, noms, genre, années, notes. Laissez « Prénom (latin) » vide pour la translittération automatique. Une fiche modifiée à la main n’est plus écrasée par les imports.
 
-## Changer le père
-**Changer le père** déplace la personne **avec toute sa descendance** sous un autre père. Ses descendants ne peuvent pas être choisis (pas de boucle).
+## Père et mère
+Sur la fiche de toute personne (dans l’arbre ou non), **+ Père** / **Père…** et **+ Mère** / **Mère…** ajoutent ou changent le parent ; **Retirer le père** / **Retirer la mère** le détachent.
+- **Personne existante** : recherche dans **cet arbre** ou **tous les arbres** et parmi les personnes hors arbre (hommes seulement pour le père). Ses descendants ne peuvent pas être choisis (pas de boucle).
+- **Nouvelle personne** : prénom en arabe (obligatoire) et en latin, années ; pour une personne de l’arbre, le nom de famille est celui de l’arbre.
+- La personne passe sous son père **avec toute sa descendance**. Un père qui n’était pas dans l’arbre y entre et en devient la **racine**, rattachée directement au nom de famille ; on peut ensuite lui ajouter son propre père, et remonter ainsi génération par génération. Si le père est aussi dans un autre arbre, la personne y est ajoutée parmi ses enfants.
+- La mère peut être n’importe quelle femme ; si la personne a un père, elle devient son épouse si ce n’est pas déjà le cas. **Parmi les épouses du père** permet de la choisir en un clic. Une mère créée n’entre dans aucun arbre : elle s’affiche à côté de son mari.
+- Chaque changement est inscrit dans l’**Historique** de la fiche (« Parent ajouté », « Parent changé », « Parent retiré »). Les membres proposent ces changements par **Suggérer un changement**.
 
 ## Ordre des frères et sœurs
 **↑ Avant / ↓ Après** sur la fiche d’un enfant change sa place parmi ses frères et sœurs (aussi pour les enfants affichés sous leur mère).

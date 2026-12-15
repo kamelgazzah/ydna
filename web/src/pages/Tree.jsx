@@ -58,6 +58,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const [families, setFamilies] = useState(null);
   const [linked, setLinked] = useState(true);     // V0.6.6: false = approved account not yet linked to a person of the tree
   const [data, setData] = useState(null);
+  const [editAsk, setEditAsk] = useState(null);   // V0.8.48: form to open on the card asked by the URL
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [script, setScript] = useState(() => store.get("tree.script") || "both");
@@ -154,7 +155,12 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
         if (saved.scope && t.byId.has(saved.scope.id) && ["from", "to"].includes(saved.scope.mode)) { setScope(saved.scope); sharedWide.current = saved.scope.wide || null; sharedScoped.current = !!shared; }
         // V0.6.0: /tree?f=<family>&p=<person> (link from "Mon espace" or a sign-up request) opens that person
         const asked = shared ? 0 : Number(new URLSearchParams(location.search).get("p"));
-        if (asked && t.byId.has(asked)) { setScope(null); setPendingFocus(asked); }
+        if (asked && t.byId.has(asked)) {
+          setScope(null); setPendingFocus(asked);
+          // V0.8.48: &edit=father|mother (from the kin page) opens the father / mother form of the card
+          const edit = new URLSearchParams(location.search).get("edit");
+          if (d.admin && ["father", "mother"].includes(edit)) setEditAsk({ id: asked, mode: `p-${edit}` });
+        }
         else if (!shared && !stored && d.me != null && t.byId.has(d.me)) {
           // V0.6.6: a member's first visit: the tree from his great-great-grandfather (4 generations up, or the highest
           // known), his own card selected and centred; he goes further with "↥ +1 génération" / "Arbre complet"
@@ -456,7 +462,8 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const fam = families.find(f => f.slug === slug);
   const famName = f => (i18n.language === "ar" ? f.nameAr || f.nameLat : f.nameLat) || f.slug;
   const card = sel
-    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} onJoined={onJoined} onTrees={onTrees} families={families} />
+    ? <PersonCard p={sel} t={t} admin={data.admin && !shared} script={script} slug={slug} onSelect={focus} onSaved={onSaved} onCreated={onCreated} onDeleted={onDeleted} onReordered={onReordered} onMarriage={onMarriage} onParents={onParents} onLineage={onLineage} onJoined={onJoined} onTrees={onTrees} families={families}
+        initialMode={editAsk?.id === sel.id ? editAsk.mode : null} onInitialUsed={() => setEditAsk(null)} />
     : <div className="card muted">{tt("Cliquez sur une personne pour voir sa fiche.")}{data?.admin && !shared && <> {tt("Les boutons d’édition (ajouter, modifier, déplacer, supprimer) sont sur la fiche.")}</>}</div>;
 
   return (
@@ -524,12 +531,12 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
           )}
         </div>
         {/* V0.8.31: persons alone in this tree (no father, no child, no spouse here): shown in every view in « Non rattachés »;
-            the list leads to them (their card gives « Changer le père », « + Épouse » or « Arbres… » to link them) */}
+            the list leads to them (their card gives « Père… », « + Épouse » or « Arbres… » to link them) */}
         {t && t.loose.length > 0 && (
           <details className="loose-chip">
             <summary title={tt("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{tt("{{n}} non rattaché(s)", { n: t.loose.length })}</summary>
             <div className="loose-pop card">
-              {data?.admin && !shared && <p className="muted small">{tt("Ouvrez la fiche pour la rattacher : « Changer le père », « + Épouse / + Époux » ou « Arbres… ».")}</p>}
+              {data?.admin && !shared && <p className="muted small">{tt("Ouvrez la fiche pour la rattacher : « Père… », « + Épouse / + Époux » ou « Arbres… ».")}</p>}
               <ul>{t.loose.map(p => (
                 <li key={p.id}><button type="button" className="link-btn" onClick={e => { e.currentTarget.closest("details").open = false; focus(p); }}>
                   <bdi dir="auto">{nameOf(p, script === "ar" ? "ar" : "lat")}</bdi>{p.birthYear ? <span className="muted small"> · {p.birthYear}</span> : null}</button></li>

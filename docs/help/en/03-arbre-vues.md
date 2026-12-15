@@ -35,7 +35,7 @@ The tree as an expandable list, handy on small screens.
 **Without spouses | With spouses**: with, each person has their wives or husbands beside their box (man in blue, woman in pink). **Spouses' parents** also shows the father and mother of a spouse from another family.
 
 ## Unattached persons
-A tree can hold persons not yet linked to the others (no father, child or spouse in this tree). They are no longer hidden: in every view they appear in an **Unattached (n)** group, beside the families. The **n unattached** chip in the toolbar lists them; a click opens the person's card, where you can link them with **Change the father**, **+ Wife / + Husband** or **Trees…**. In Administration → Trees, the **Unattached** column gives their number for each tree.
+A tree can hold persons not yet linked to the others (no father, child or spouse in this tree). They are no longer hidden: in every view they appear in an **Unattached (n)** group, beside the families. The **n unattached** chip in the toolbar lists them; a click opens the person's card, where you can link them with **Father…**, **+ Wife / + Husband** or **Trees…**. In Administration → Trees, the **Unattached** column gives their number for each tree.
 
 ## From / down to a person
 On a person's card: **From this person** shows only them and their descendants; **Down to this person** shows only the line of their ancestors down to them. The banner then offers **Selection** (the limited display), **Nearby branches** (adds the brothers, uncles and cousins along the lineage) and **Whole tree** (the person stays selected, their lineage in gold); **✕** removes the limit.

@@ -1137,11 +1137,14 @@ treeAdmin.post("/admin/tree/persons/:id/parents", async (req, res) => {
     await client.query("BEGIN");
     const me = (await client.query(`SELECT id, father_id, mother_id FROM tree.person WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!me) return fail(404, "Personne introuvable");
-    if (role === "father" && me.father_id != null) return fail(409, "Cette personne a déjà un père");
-    if (role === "mother" && me.mother_id != null) return fail(409, "Cette personne a déjà une mère");
+    // V0.8.48: `replace` changes the father or the mother of a person (in a tree or not)
+    const replace = b.replace === true, previous = role === "father" ? me.father_id : me.mother_id;
+    if (!replace && role === "father" && me.father_id != null) return fail(409, "Cette personne a déjà un père");
+    if (!replace && role === "mother" && me.mother_id != null) return fail(409, "Cette personne a déjà une mère");
     let pid, created = false;
     if (b.personId != null) {
       pid = Number(b.personId) || 0;
+      if (previous != null && pid === previous) return fail(400, "Rien à modifier");
       const x = (await client.query(`SELECT id, gender FROM tree.person WHERE id = $1`, [pid])).rows[0];
       if (!x) return fail(400, role === "father" ? "Père introuvable" : "Mère introuvable");
       if (pid === id) return fail(400, "Une personne ne peut pas être son propre parent");
@@ -1171,15 +1174,24 @@ treeAdmin.post("/admin/tree/persons/:id/parents", async (req, res) => {
     }
     // the two parents are husband and wife
     const marriage = other != null ? await ensureMarriage(client, role === "father" ? pid : other, role === "father" ? other : pid, req.user.email) : null;
+    // V0.8.48: the father joins the trees of his child, where he becomes the root above him (attached to the family name)
+    const fatherJoined = [];
+    if (role === "father") {
+      const fams = (await client.query(`SELECT f.id, f.slug, f.name_ar, f.name_lat FROM tree.family f JOIN tree.family_person x ON x.family_id = f.id
+                                         WHERE x.person_id = $1 ORDER BY f.id`, [id])).rows;
+      for (const fam of fams) if ((await addToFamily(client, pid, fam, req.user.email)).added) fatherJoined.push(fam.slug);
+    }
     // a father who is in trees: his child joins them (shown among his children)
     const joined = role === "father" ? (await client.query(`
       INSERT INTO tree.family_person (family_id, person_id) SELECT x.family_id, $2 FROM tree.family_person x WHERE x.person_id = $1
       ON CONFLICT DO NOTHING RETURNING family_id`, [pid, id])).rows.map(r => r.family_id) : [];
-    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'parent-add', $2, $3)`,
-                       [id, { role, parent: pid, created, marriage: marriage?.id ?? null, joinedFamilies: joined }, req.user.email]);
+    const action = replace && previous != null ? "parent-change" : "parent-add";
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, $2, $3, $4)`,
+                       [id, action, { role, parent: pid, previous: action === "parent-change" ? previous : undefined, created,
+                                      marriage: marriage?.id ?? null, joinedFamilies: joined, fatherJoined }, req.user.email]);
     await client.query("COMMIT");
     res.status(201).json({ person: personOut(await loadPerson(id), true), parent: personOut(await loadPerson(pid), true), created,
-                           marriage: marriage ? marriageOut(marriage) : null, joinedFamilies: joined });
+                           marriage: marriage ? marriageOut(marriage) : null, joinedFamilies: joined, fatherJoined, previous: previous ?? null });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
@@ -1205,7 +1217,7 @@ treeAdmin.delete("/admin/tree/persons/:id/parents/:role", async (req, res) => {
     // trees the person joined through this father (logged when he was added) are left with him
     const left = [];
     if (role === "father") {
-      const log = (await client.query(`SELECT changes FROM tree.change_log WHERE person_id = $1 AND action = 'parent-add'
+      const log = (await client.query(`SELECT changes FROM tree.change_log WHERE person_id = $1 AND action IN ('parent-add', 'parent-change')
                                         AND changes->>'role' = 'father' AND (changes->>'parent')::int = $2 ORDER BY at DESC LIMIT 1`, [id, pid])).rows[0];
       const fams = (log?.changes?.joinedFamilies || []).map(Number).filter(Boolean);
       if (fams.length) left.push(...(await client.query(`DELETE FROM tree.family_person WHERE person_id = $1 AND family_id = ANY($2::int[]) RETURNING family_id`, [id, fams])).rows.map(r => r.family_id));

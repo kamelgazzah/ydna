@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.48] — 2026-12-15
+
+### Ajouté
+- **Père et mère de toute personne d’un arbre** (administrateur) : sur la fiche, **+ Père** / **Père…** et **+ Mère** / **Mère…** ajoutent ou changent le parent, choisi parmi les personnes existantes (cet arbre, tous les arbres, hors arbre) ou créé ; **Retirer le père** / **Retirer la mère** aussi pour les personnes de l’arbre. Le formulaire remplace l’ancien « Changer le père » (limité à l’arbre) et « Choisir la mère » (limité aux épouses du père, désormais proposées en un clic).
+- Un père nouveau, ou venu d’ailleurs, **entre dans l’arbre** de son enfant et en devient la **racine** (rattachée directement au nom de famille) ; l’enfant passe sous lui avec toute sa descendance, et l’on peut remonter génération par génération. Un père déjà dans un autre arbre y amène aussi l’enfant (règle existante). Pas de boucle, homme seulement.
+- La mère peut être n’importe quelle femme ; elle devient l’épouse du père si ce n’est pas déjà le cas ; une mère créée n’entre dans aucun arbre.
+- Historique : « Parent changé » (ancien parent conservé dans le journal) en plus de « Parent ajouté » / « Parent retiré ». Page Parenté : boutons **Père…** / **Mère…** pour l’administrateur (ouvrent la fiche dans l’arbre avec le formulaire, `&edit=father|mother`).
+
 ## [0.8.47] — 2026-12-15
 
 ### Ajouté

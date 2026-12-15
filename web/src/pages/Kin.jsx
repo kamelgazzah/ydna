@@ -83,6 +83,9 @@ export function KinPage() {
         {p.father && <span>{t("Père :")} <Who p={p.father} ar={ar} /></span>}
         {p.mother && <span>{t("Mère :")} <Who p={p.mother} ar={ar} /></span>}
         {treeLink(p) && <Link className="btn btn-ghost btn-sm" to={treeLink(p)}>🌳 {t("Voir dans l’arbre")}</Link>}
+        {/* V0.8.48: the admin opens the card in the tree with the father / mother form */}
+        {d.admin && treeLink(p) && <Link className="btn btn-ghost btn-sm" to={`${treeLink(p)}&edit=father`}>{p.father ? t("Père…") : t("+ Père")}</Link>}
+        {d.admin && treeLink(p) && <Link className="btn btn-ghost btn-sm" to={`${treeLink(p)}&edit=mother`}>{p.mother ? t("Mère…") : t("+ Mère")}</Link>}
         <button className="btn btn-ghost btn-sm" onClick={() => nav(`/persons/relation?a=${p.id}`)}>⚖️ {t("Comparer avec une autre personne")}</button>
       </p>
       {d.motherUnknown && <p className="muted small kin-note">ℹ️ {t("La mère n’est pas reliée à une personne de la base : le côté maternel ne peut pas être suivi.")}</p>}

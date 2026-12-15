@@ -9,7 +9,7 @@ questions: How do I add a child? | How do I delete a person? | How do I change a
 ---
 
 ## Where the buttons are
-All editing buttons are on the **card** of the selected person: **Edit**, **+ Child**, **+ Brother / sister**, **+ Father**, **+ Mother**, **+ Wife** / **+ Husband**, **Change the father**, **Delete**, **History**.
+All editing buttons are on the **card** of the selected person: **Edit**, **+ Child**, **+ Brother / sister**, **+ Father**, **+ Mother**, **+ Wife** / **+ Husband**, **Father…**, **Mother…**, **Remove the father**, **Remove the mother**, **Delete**, **History**.
 
 ## Add a person
 **+ Child** and **+ Brother / sister** create a card in the tree. For a wife, a husband or a parent: **New person** creates a card, **Existing person** reuses a person already known (search in all trees, by the first name then the father and the grandfather, in Arabic or Latin letters, e.g. « فاطمة بنت محمد بن حسن » or « Fatma Mohamed Hassen »; on a phone the card goes full screen and the results are listed under the field). A spouse or parent from another family joins no tree: they are shown beside their spouse.
@@ -19,8 +19,13 @@ On the card of a husband from elsewhere, **+ Child** creates a child shared with
 ## Edit a card
 **Edit**: first names, family names, gender, years, notes. Leave « First name (Latin) » empty for automatic transliteration. A card edited by hand is no longer overwritten by imports.
 
-## Change the father
-**Change the father** moves the person **with all their descendants** under another father. Their descendants cannot be chosen (no loop).
+## Father and mother
+On the card of any person (in the tree or not), **+ Father** / **Father…** and **+ Mother** / **Mother…** add or change the parent; **Remove the father** / **Remove the mother** unlink them.
+- **Existing person**: search in **this tree** or **all trees** and among the persons outside any tree (men only for the father). Their descendants cannot be chosen (no loop).
+- **New person**: first name in Arabic (required) and in Latin letters, years; for a person of the tree, the family name is the tree's.
+- The person moves under the father **with all their descendants**. A father who was not in the tree joins it and becomes its **root**, attached directly to the family name; you can then add his own father, and go up generation by generation. If the father is also in another tree, the person is added there among his children.
+- The mother can be any woman; if the person has a father, she becomes his wife if she is not already. **Among the father's wives** picks her in one click. A new mother joins no tree: she is shown beside her husband.
+- Every change is written in the card's **History** (« Parent added », « Parent changed », « Parent removed »). Members propose these changes with **Suggest a change**.
 
 ## Order of brothers and sisters
 **↑ Before / ↓ After** on a child's card changes their place among their brothers and sisters (also for children shown under their mother).

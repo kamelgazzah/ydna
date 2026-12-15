@@ -1006,7 +1006,7 @@ export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
-  const EMPTY = { q: "", imada: "", family: "", clan: "", firstKey: "", gender: "", script: "", tree: "" };
+  const EMPTY = { q: "", imada: "", family: "", clan: "", clanVs: "", firstKey: "", gender: "", script: "", tree: "" };
   // sort by the column clicked, remembered on this browser
   const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
     if (!sort) sort = "id";
@@ -1057,7 +1057,7 @@ export default function PopulationAdmin() {
   };
 
   const pages = list ? Math.max(1, Math.ceil(list.total / list.size)) : 1;
-  const filtered = f.q || f.imada || f.firstKey || f.family || f.clan || f.gender || f.script || f.tree;
+  const filtered = f.q || f.imada || f.firstKey || f.family || f.clan || f.clanVs || f.gender || f.script || f.tree;
   const journal = sum?.batches?.length > 0 && (
     <details className="pop-batches">
       <summary>{t("Journal des imports")}</summary>
@@ -1156,6 +1156,9 @@ export default function PopulationAdmin() {
           {f.firstKey && <button type="button" className="chip on pop-fam-chosen" onClick={() => set({ firstKey: "" })} title={t("Retirer le filtre")}><small>{t("Prénom")} : </small><span dir="auto">{firstLabel || f.firstKey}</span> ✕</button>}
           <FamilyPick value={f.family} filters={f} onPick={family => set({ family })} />
           <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
+          <select value={f.clanVs} onChange={e => set({ clanVs: e.target.value })} aria-label={t("Grande famille et nom de famille")}>
+            <option value="">{t("Grande famille : toutes")}</option><option value="diff">{t("Grande famille ≠ nom de famille")}</option><option value="same">{t("Grande famille = nom de famille")}</option>
+          </select>
           <select value={f.script} onChange={e => set({ script: e.target.value })} aria-label={t("Écriture")}>
             <option value="">{t("Toutes les écritures")}</option><option value="toar">{t("À remettre en arabe")}</option>
           </select>

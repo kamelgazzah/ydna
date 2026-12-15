@@ -16,7 +16,7 @@ Zone **Import a population list**: choose a **UTF-8 TSV** file (one person per l
 
 ## Search and filter
 
-Click on a column header to sort the list: ▲ then ▼, a third click goes back to the order of the source; empty values stay at the end. The search covers the first name, father, grandfather and name, whatever the way of writing (أ/ا, ة/ه, ى/ي, short vowels). The **Family name…** field lists the names from the most to the least frequent and narrows at each letter typed. Other filters: imada, sex, script (**to write again in Arabic**), tree. **Show the id** shows or hides the id column.
+Click on a column header to sort the list: ▲ then ▼, a third click goes back to the order of the source; empty values stay at the end. The search covers the first name, father, grandfather and name, whatever the way of writing (أ/ا, ة/ه, ى/ي, short vowels). The **Family name…** field lists the names from the most to the least frequent and narrows at each letter typed. Other filters: wider family ≠ or = family name, imada, sex, script (**to write again in Arabic**), tree. **Show the id** shows or hides the id column.
 
 ## Correct a person
 

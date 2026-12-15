@@ -853,6 +853,11 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  // V0.8.59 filter wider family vs family name
+  "Grande famille et nom de famille": "Wider family and family name",
+  "Grande famille : toutes": "Wider family: all",
+  "Grande famille ≠ nom de famille": "Wider family ≠ family name",
+  "Grande famille = nom de famille": "Wider family = family name",
   // V0.8.58 start of family names replaced
   "Remplacer le début « {{a}} » par « {{b}} » pour {{n}} personne(s) ({{k}} nom(s) de famille) ?": "Replace the start « {{a}} » with « {{b}} » for {{n}} person(s) ({{k}} family name(s))?",
   "Remplacer un début de nom de famille": "Replace the start of family names",

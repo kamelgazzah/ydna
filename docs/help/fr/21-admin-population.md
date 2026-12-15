@@ -16,7 +16,7 @@ Zone **Importer une liste de population** : choisissez un fichier **TSV en UTF-8
 
 ## Rechercher et filtrer
 
-Cliquez sur l’en-tête d’une colonne pour trier la liste : ▲ puis ▼, un troisième clic revient à l’ordre de la source ; les valeurs vides restent à la fin. La recherche porte sur le prénom, le père, le grand-père et le nom, sans tenir compte des façons d’écrire (أ/ا, ة/ه, ى/ي, voyelles brèves). Le champ **Nom de famille…** liste les noms du plus fréquent au moins fréquent et se resserre à chaque lettre tapée. Autres filtres : imada, sexe, écriture (**à remettre en arabe**), arbre. **Afficher l’id** montre ou cache la colonne id.
+Cliquez sur l’en-tête d’une colonne pour trier la liste : ▲ puis ▼, un troisième clic revient à l’ordre de la source ; les valeurs vides restent à la fin. La recherche porte sur le prénom, le père, le grand-père et le nom, sans tenir compte des façons d’écrire (أ/ا, ة/ه, ى/ي, voyelles brèves). Le champ **Nom de famille…** liste les noms du plus fréquent au moins fréquent et se resserre à chaque lettre tapée. Autres filtres : grande famille ≠ ou = nom de famille, imada, sexe, écriture (**à remettre en arabe**), arbre. **Afficher l’id** montre ou cache la colonne id.
 
 ## Corriger une personne
 

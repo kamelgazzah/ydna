@@ -222,6 +222,8 @@ function where(q, { family = true, clan = true } = {}) {
   if (q.firstKey) add(`first_key = $?`, String(q.firstKey));
   if (family && q.family) add(`family = $?`, String(q.family));
   if (clan && q.clan) add(`clan = $?`, String(q.clan));
+  if (q.clanVs === "diff") conds.push(`coalesce(clan, '') <> coalesce(family, '')`);   // wider family other than the family name
+  if (q.clanVs === "same") conds.push(`coalesce(clan, '') = coalesce(family, '')`);
   if (q.gender === "M" || q.gender === "F") add(`gender = $?`, q.gender);
   if (q.gender === "none") conds.push(`gender IS NULL`);
   if (q.script === "toar") conds.push(`(${NAME_FIELDS.map(f => LATIN_SQL(f.col)).join(" OR ")})`);   // cells to write again in Arabic

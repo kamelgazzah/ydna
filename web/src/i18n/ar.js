@@ -853,6 +853,11 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  // V0.8.59 filter wider family vs family name
+  "Grande famille et nom de famille": "العائلة الكبرى واللقب",
+  "Grande famille : toutes": "العائلة الكبرى: الكل",
+  "Grande famille ≠ nom de famille": "العائلة الكبرى ≠ اللقب",
+  "Grande famille = nom de famille": "العائلة الكبرى = اللقب",
   // V0.8.58 start of family names replaced
   "Remplacer le début « {{a}} » par « {{b}} » pour {{n}} personne(s) ({{k}} nom(s) de famille) ?": "استبدال البداية « {{a}} » بـ « {{b}} » لـ {{n}} شخص ({{k}} لقب)؟",
   "Remplacer un début de nom de famille": "استبدال بداية اللقب",

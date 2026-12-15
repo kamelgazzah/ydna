@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.59] — 2026-12-15
+
+### Ajouté
+- **Filtre « Grande famille ≠ nom de famille »** (et « = nom de famille ») dans la liste des personnes de la population : retrouver les personnes déjà rattachées à une autre grande famille, ou celles encore à préciser.
+
 ## [0.8.58] — 2026-12-15
 
 ### Ajouté

@@ -30,6 +30,10 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
   }, [t, p.id, p.gender]);   // eslint-disable-line react-hooks/exhaustive-deps
   const fatherWives = father ? spousesOf(t, father.id).filter(x => x.person.gender === "F").map(x => x.person) : [];
   const myWives = p.gender === "M" ? spouses.map(x => x.person) : [];
+  // V0.8.53: family name proposed for a new child / father: that of the father (or of the child), else the tree's name
+  const treeFam = families.find(f => f.slug === slug);
+  const famOf = (x, useTree = true) => (x && (x.familyAr || x.familyLat) ? { ar: x.familyAr || "", lat: x.familyLat || "" }
+    : useTree && treeFam ? { ar: treeFam.nameAr || "", lat: treeFam.nameLat || "" } : { ar: "", lat: "" });
 
   if (p.masked) {
     return (
@@ -111,13 +115,13 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
           setMode(null);
         }} />}
       {admin && mode === "edit" && <SpousesInEdit p={p} spouses={spouses} t={t} slug={slug} script={scr} onSelect={onSelect} onMarriage={onMarriage} onJoined={onJoined} />}
-      {admin && mode === "child" && <PersonForm mothers={myWives} defaultMother={outside ? (myWives.find(w => t.byId.has(w.id)) || myWives[0]) : null} requireMother={outside}
+      {admin && mode === "child" && <PersonForm mothers={myWives} defaultFamily={famOf(p, !outside)} defaultMother={outside ? (myWives.find(w => t.byId.has(w.id)) || myWives[0]) : null} requireMother={outside}
         script={scr} title={tt("Nouvel enfant de {{name}}", { name: nameOf(p, scr) })} onCancel={() => setMode(null)}
         onSubmit={outside
           // V0.6.8: father in no tree (husband of a woman of the tree): the child is shown under his mother
           ? async body => { const d = await api(`/api/admin/tree/persons/${p.id}/children`, { method: "POST", body }); setMode(null); onParents({ child: d.person }); }
           : body => create({ ...body, fatherId: p.id }, "child")} />}
-      {admin && mode === "sibling" && <PersonForm mothers={fatherWives} script={scr} title={father ? tt("Nouveau frère ou sœur (enfant de {{name}})", { name: nameOf(father, scr) }) : tt("Nouvelle personne sans père (racine)")}
+      {admin && mode === "sibling" && <PersonForm mothers={fatherWives} defaultFamily={famOf(father || p)} script={scr} title={father ? tt("Nouveau frère ou sœur (enfant de {{name}})", { name: nameOf(father, scr) }) : tt("Nouvelle personne sans père (racine)")}
         onCancel={() => setMode(null)} onSubmit={body => create({ ...body, fatherId: p.fatherId ?? null }, "sibling")} />}
       {slug && <StoriesOf kind="person" refId={p.id} />}   {/* only deceased persons can be linked (checked by the server) */}
       {admin && mode === "history" && <History p={p} onClose={() => setMode(null)} />}
@@ -127,6 +131,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         onDone={d => { onMarriage.added(d); onJoined(d.joined, d.spouse); setMode(null); }} />}
       {admin && (mode === "p-father" || mode === "p-mother") && <ParentForm p={p} slug={slug} role={mode === "p-father" ? "father" : "mother"} father={father} script={scr}
         inTree={!outside} current={mode === "p-father" ? father : mother} wives={fatherWives}
+        defaultFamily={mode === "p-father" ? famOf(p, !outside) : { ar: "", lat: "" }}
         onCancel={() => setMode(null)} onDone={d => { setMode(null); onParents(d); }} />}
     </div>
   );
@@ -218,7 +223,7 @@ function PersonLink({ p, script, onSelect }) {
 }
 
 /** Edit (p given) or create (p undefined) a person. onSubmit(body) may throw: the message is shown. */
-function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat", defaultMother = null, requireMother = false, canJoin = false }) {
+function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat", defaultMother = null, requireMother = false, canJoin = false, defaultFamily = null }) {
   const { t } = useTranslation();
   const [f, setF] = useState(p ? {
     nameAr: p.nameAr || "", nameLat: p.nameLatAuto ? "" : p.nameLat || "", gender: p.gender || "",
@@ -229,6 +234,7 @@ function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat"
     joinFamily: true,                                             // V0.8.28: a spouse in no tree joins the tree of his / her family name
     childrenAll: false,                                           // V0.8.50: also replace the family name of descendants who have one
   } : { nameAr: "", nameLat: "", gender: "M", living: "unknown", hiddenFromMembers: false, birthYear: "", deathYear: "", motherAr: "", motherLat: "", notes: "",
+        familyAr: defaultFamily?.ar || "", familyLat: defaultFamily?.lat || "",      // V0.8.53: the father's family name, editable
         motherId: defaultMother ? String(defaultMother.id) : mothers.length === 1 ? String(mothers[0].id) : "" });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -261,8 +267,8 @@ function PersonForm({ p, title, onCancel, onSubmit, mothers = [], script = "lat"
       <div className="row2">
         <label>{t("Prénom (arabe)")}<input dir="rtl" required value={f.nameAr} onChange={set("nameAr")} autoFocus={!p} /></label>
         <label>{t("Prénom (latin)")}<input dir="ltr" value={f.nameLat} placeholder={p ? t("Auto : {{name}}", { name: p.nameLat || "" }) : t("Auto")} onChange={set("nameLat")} /></label>
-        {p && <label>{t("Nom de famille (arabe)")}<input dir="rtl" value={f.familyAr} onChange={set("familyAr")} /></label>}
-        {p && <label>{t("Nom de famille (latin)")}<input dir="ltr" value={f.familyLat} onChange={set("familyLat")} /></label>}
+        <label>{t("Nom de famille (arabe)")}<input dir="rtl" value={f.familyAr} onChange={set("familyAr")} /></label>
+        <label>{t("Nom de famille (latin)")}<input dir="ltr" value={f.familyLat} onChange={set("familyLat")} /></label>
       </div>
       {p && (canJoin || famChanged) && <JoinFamily f={f} set={set} />}
       {famChanged && f.gender === "M" && heirs && (heirs.empty > 0 || heirs.other > 0) && (
@@ -659,12 +665,13 @@ function SpouseForm({ p, t: tree, slug, script, onCancel, onDone }) {
 // ---------------------------------------------------------------------------------------------------------------
 const PARENT_GENDER = Object.fromEntries([["father", "M"], ["mother", "F"]]);
 
-function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = false, current = null, wives = [] }) {
+function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = false, current = null, wives = [], defaultFamily = null }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState(inTree ? "existing" : "new");
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
-  const [f, setF] = useState({ nameAr: "", nameLat: "", familyAr: p.familyAr || "", familyLat: p.familyLat || "", fatherNameAr: "", fatherNameLat: "", living: "deceased", birthYear: "", deathYear: "" });
+  // V0.8.53: a new father bears the family name of his child (else the tree's); a new mother none (another family)
+  const [f, setF] = useState({ nameAr: "", nameLat: "", familyAr: defaultFamily ? defaultFamily.ar : p.familyAr || "", familyLat: defaultFamily ? defaultFamily.lat : p.familyLat || "", fatherNameAr: "", fatherNameLat: "", living: "deceased", birthYear: "", deathYear: "" });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const gender = PARENT_GENDER[role];

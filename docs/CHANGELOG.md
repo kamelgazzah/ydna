@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.53] — 2026-12-15
+
+### Ajouté
+- Création d’un **enfant** (+ Enfant, + Frère / sœur, enfant d’un époux venu d’ailleurs) : champs **Nom de famille** (arabe et latin) préremplis avec le nom du père, ou à défaut celui de l’arbre ; modifiables, enregistrés sur la nouvelle fiche.
+- Création d’un **père** : nom de famille de l’enfant (ou de l’arbre) proposé ; création d’une **mère** : champs vides (autre famille ; ils reprenaient à tort le nom de l’enfant).
+
 ## [0.8.52] — 2026-12-15
 
 ### Ajouté

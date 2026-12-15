@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.52**
+**Version actuelle : V0.8.53**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -117,6 +117,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.50 | Nom de famille transmis aux enfants + conjoints dans « Modifier » | ✅ | Fait le 2026-12-15 : nom d’un homme transmis à ses descendants par les fils (sans nom, ou tous en option), aperçu du nombre, entrée dans l’arbre du nom ; section conjoints et ajout (nouveau ou existant) dans le formulaire | V0.8.49 |
 | V0.8.51 | Descendance par les filles dans toutes les vues de l’arbre | ✅ | Fait le 2026-12-15 : toute la descendance (fils et filles, tout nom de famille) avec pli / dépli, autre lignée en pointillés, option cochée par défaut, masquage pour les membres sans accès | V0.8.50 |
 | V0.8.52 | Descendance des filles mariées dans le même arbre | ✅ | Fait le 2026-12-15 : enfants d’une fille mariée à un cousin (même arbre) affichés aussi sous elle (copies marquées ↪), toutes les vues, totaux sans doublon | V0.8.51 |
+| V0.8.53 | Nom de famille proposé à la création d’un enfant ou d’un père | ✅ | Fait le 2026-12-15 : champs nom de famille (arabe, latin) préremplis avec celui du père (ou de l’enfant, sinon de l’arbre), modifiables ; vides pour une mère | V0.8.52 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

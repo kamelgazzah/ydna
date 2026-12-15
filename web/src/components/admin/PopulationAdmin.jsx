@@ -842,6 +842,79 @@ function ClanStats({ stamp, places }) {
   );
 }
 
+/** V0.8.58 — start of family names replaced (« ابن … » → « بن … »): preview, then replacement confirmed by the admin */
+const NONE = "∅";   // replaced by nothing
+function PrefixFix({ stamp, onChanged }) {
+  const { t } = useTranslation();
+  const [v, setV] = useState({ prefix: "", repl: "", word: true, keep: true });
+  const [prev, setPrev] = useState(null);
+  const [rules, setRules] = useState([]);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api("/api/admin/pop/family-prefix").then(d => setRules(d.rules)).catch(() => {}); }, [stamp]);
+  const set = o => { setV(x => ({ ...x, ...o })); setPrev(null); };
+  const preview = async () => {
+    setBusy(true); setMsg(null);
+    try { setPrev(await api(`/api/admin/pop/family-prefix/preview?${new URLSearchParams({ prefix: v.prefix.trim(), repl: v.repl.trim(), word: v.word ? "1" : "0" })}`)); }
+    catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const run = async (fn, text) => {
+    setBusy(true); setMsg(null);
+    try { const r = await fn(); setMsg({ type: "ok", text: text(r) }); setPrev(null); onChanged(); } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const done = r => [t("Nom de famille corrigé pour {{n}} personne(s).", { n: num(r.done) }), r.kept ? t("Règle retenue.") : ""].filter(Boolean).join(" ");
+  const apply = () => confirm(t("Remplacer le début « {{a}} » par « {{b}} » pour {{n}} personne(s) ({{k}} nom(s) de famille) ?", { a: prev.prefix, b: prev.repl || NONE, n: num(prev.persons), k: num(prev.names) }))
+    && run(() => api("/api/admin/pop/family-prefix/apply", { method: "POST", body: { prefix: prev.prefix, repl: prev.repl, word: prev.word, keep: v.keep } }), done);
+  return (
+    <details className="pop-rules pop-prefix">
+      <summary>{t("Remplacer un début de nom de famille")}{rules.length > 0 && ` (${num(rules.length)})`}</summary>
+      <p className="small muted">{t("Par exemple « ابن » → « بن » : « ابن علي » devient « بن علي ». Le latin et la grande famille suivent ; les noms corrigés à la main ne sont pas touchés. Rien n’est écrit sans votre confirmation.")}</p>
+      <div className="pop-filters">
+        <label className="small">{t("Commence par")}<input className="pop-ar-input" dir="auto" value={v.prefix} onChange={e => set({ prefix: e.target.value })} /></label>
+        <label className="small">{t("Remplacer par")}<input className="pop-ar-input" dir="auto" value={v.repl} placeholder={t("(vide : supprimer)")} onChange={e => set({ repl: e.target.value })} /></label>
+        <label className="pop-keep small"><input type="checkbox" checked={v.word} onChange={e => set({ word: e.target.checked })} /> {t("Mot entier (suivi d’un espace)")}</label>
+        <button className="btn btn-ghost btn-sm" disabled={busy || !v.prefix.trim() || v.prefix.trim() === v.repl.trim()} onClick={preview}>{t("Aperçu")}</button>
+      </div>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {prev && (
+        <div className="pop-prefix-prev">
+          <p className="small">{t("{{n}} personne(s), {{k}} nom(s) de famille ; {{m}} nom(s) ({{mp}} personne(s)) rejoignent un nom qui existe déjà.", { n: num(prev.persons), k: num(prev.names), m: num(prev.merge), mp: num(prev.mergePersons) })}
+            {prev.hand > 0 && <> {t("{{n}} nom(s) corrigé(s) à la main restent tels quels.", { n: num(prev.hand) })}</>}</p>
+          {prev.examples.length > 0 && (
+            <table className="table small">
+              <thead><tr><th>{t("Avant")}</th><th>{t("Après")}</th><th className="num">{t("Personnes")}</th><th></th></tr></thead>
+              <tbody>{prev.examples.map(x => (
+                <tr key={x.from}><td dir="auto">{x.from}</td><td dir="auto">{x.to}</td><td className="num">{num(x.n)}</td>
+                  <td className="small muted">{x.exists ? t("nom existant") : ""}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+          {prev.persons > 0 && (
+            <div className="actions">
+              <label className="pop-keep small"><input type="checkbox" checked={v.keep} onChange={e => setV(x => ({ ...x, keep: e.target.checked }))} /> {t("Retenir la règle (appliquée aussi après chaque import)")}</label>
+              <button className="btn btn-gold btn-sm" disabled={busy} onClick={apply}>{t("Remplacer pour {{n}} personne(s)", { n: num(prev.persons) })}</button>
+            </div>
+          )}
+        </div>
+      )}
+      {rules.length > 0 && (
+        <table className="table small">
+          <thead><tr><th>{t("Commence par")}</th><th>{t("Remplacer par")}</th><th>{t("Mot entier")}</th><th className="num">{t("Encore à corriger")}</th><th></th></tr></thead>
+          <tbody>{rules.map(r => (
+            <tr key={r.id}><td dir="auto">{r.prefix}</td><td dir="auto">{r.repl || NONE}</td><td>{r.word ? "✔" : ""}</td><td className="num">{num(r.remaining)}</td>
+              <td>{r.remaining > 0 && <><button className="link-btn" disabled={busy} onClick={() => confirm(t("Remplacer le début « {{a}} » par « {{b}} » pour {{n}} personne(s) ?", { a: r.prefix, b: r.repl || NONE, n: num(r.remaining) }))
+                  && run(() => api(`/api/admin/pop/family-prefix/${r.id}/apply`, { method: "POST", body: {} }), done)}>{t("Appliquer ({{n}})", { n: num(r.remaining) })}</button>{" · "}</>}
+                <button className="link-btn danger" disabled={busy} onClick={() => confirm(t("Supprimer la règle {{a}} → {{b}} ? Les noms déjà corrigés restent corrigés.", { a: r.prefix, b: r.repl || NONE }))
+                  && run(() => api(`/api/admin/pop/family-prefix/${r.id}`, { method: "DELETE" }), () => t("Règle supprimée."))}>{t("Supprimer")}</button></td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </details>
+  );
+}
+
 /** Corrections of family names kept (original → final), applied again to the persons still carrying the original */
 function FamilyFixes({ stamp, onChanged }) {
   const { t } = useTranslation();
@@ -1041,6 +1114,7 @@ export default function PopulationAdmin() {
         )}
         {sum?.all > 0 && <Scripts stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
         {sum?.all > 0 && <FamilyFixes stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
+        {sum?.all > 0 && <PrefixFix stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
       </Fold>
 
       {sum?.all > 0 && (

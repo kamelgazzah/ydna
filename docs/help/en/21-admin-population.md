@@ -32,6 +32,10 @@ The **Sex from the first name** zone learns the first names always of the same s
 
 The **First names without sex** table groups the ways of writing a first name and shows how many persons of that first name are already men (M) or women (F). **Man** or **Woman** gives that sex to every person of that first name still without sex; tick several first names for a global update. The « Also keep the rule » box keeps the first name for the next imports; **show** filters the list of persons.
 
+## Start of family names
+
+**Replace the start of family names** changes the start of every name beginning with a text, for instance « ابن » → « بن » (« ابن علي » becomes « بن علي »). By default only as a whole word (followed by a space). **Preview** shows the persons and names concerned, and those joining an existing name; nothing is written before your confirmation. The Latin and the wider family follow; names corrected by hand are not touched. A kept rule is applied again after each import.
+
 ## Wider family
 
 The **Wider family** column (a small tribe) groups several family names: for instance « باية الشطي » is a branch of « الشطي ». The imported file does not hold it: after each import it takes the family name, or the wider family of a kept rule. The **Wider families** zone proposes the family names one part of which is itself a name of the list (Arabic without « ال », Latin without « El / Ben »); you may change the proposal before applying it, and each proposal applied is kept for the next imports. A wider family set by hand on a person (✎) is never replaced; the application then proposes the same for the other persons of that name. Filter the list by wider family with its picker or with a click in the column.

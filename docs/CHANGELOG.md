@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.58] — 2026-12-15
+
+### Ajouté
+- **Remplacer un début de nom de famille** (Administration → Population) : « commence par … → remplacer par … » (par exemple « ابن علي » → « بن علي »), en mot entier par défaut ; aperçu (personnes, noms, noms qui rejoignent un nom existant, exemples avant → après), remplacement confirmé par l’administrateur ; le latin et la grande famille suivent, les noms corrigés à la main ne sont pas touchés. Règle retenue (table `pop.family_prefix`, ajout seul), réappliquée après chaque import.
+
 ## [0.8.57] — 2026-12-15
 
 ### Ajouté

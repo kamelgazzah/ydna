@@ -111,6 +111,15 @@ export async function migratePopulation() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     UPDATE pop.person SET clan = family, clan_lat = family_lat WHERE clan IS NULL AND family IS NOT NULL AND NOT clan_edited;
+    -- V0.8.58: start of family names replaced (« ابن … » → « بن … »), applied again after each import
+    CREATE TABLE IF NOT EXISTS pop.family_prefix (
+      id         SERIAL PRIMARY KEY,
+      prefix     TEXT NOT NULL UNIQUE,
+      repl       TEXT NOT NULL DEFAULT '',
+      word       BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS pop.name_rule (
       id         SERIAL PRIMARY KEY,
       ar         TEXT NOT NULL,
@@ -178,6 +187,10 @@ router.post("/admin/pop/batches/:id/rows", async (req, res) => {
       added = r.rows.filter(x => x.inserted).length;
       updated = r.rowCount - added;
       kept = ok.length - r.rowCount;
+      // starts of family names replaced by a kept rule (e.g. « ابن … » → « بن … »), before the wider family
+      for (const p of (await client.query(`SELECT prefix, repl, word FROM pop.family_prefix`)).rows)
+        await client.query(`UPDATE pop.person SET family = ${PREFIX_NEW("$1", "$2")} WHERE src_id = ANY($4::bigint[]) AND edited_at IS NULL
+          AND ${PREFIX_MATCH("$1", "$3")} AND ${PREFIX_NEW("$1", "$2")} <> ''`, [p.prefix, p.repl, p.word, col(0)]);
       // the file has no wider family: the family name, or the one of a rule kept by the admin (not the persons corrected by hand)
       await client.query(`UPDATE pop.person p SET clan = coalesce((SELECT r.clan FROM pop.clan_rule r WHERE r.family = p.family), p.family),
         clan_lat = NULL WHERE p.src_id = ANY($1::bigint[]) AND p.edited_at IS NULL AND NOT p.clan_edited`, [col(0)]);
@@ -680,6 +693,60 @@ async function fixFamily(original, final) {
     WHERE family = $1 AND NOT family_edited`, [original, final, lat, ruled || final, clanLat]);
   return r.rowCount;
 }
+// ---------- V0.8.58 — start of family names replaced (e.g. « ابن … » → « بن … »), confirmed by the admin ----------
+// word: only when the start is followed by a space (« ابن علي », not « ابنية »); the new name never starts with a space
+const PREFIX_MATCH = (p, w) => `left(family, length(${p})) = ${p} AND length(family) > length(${p}) AND (NOT ${w} OR substr(family, length(${p}) + 1, 1) = ' ')`;
+const PREFIX_NEW = (p, r) => `CASE WHEN ${r} = '' THEN ltrim(substr(family, length(${p}) + 1)) ELSE ${r} || substr(family, length(${p}) + 1) END`;
+const prefixArgs = b => {
+  const prefix = clip(b?.prefix, 50), repl = clip(b?.repl, 50) || "";
+  const word = b?.word !== false && b?.word !== "0" && b?.word !== "false";
+  return prefix && prefix !== repl ? { prefix, repl, word } : null;
+};
+/** The family names concerned: old → new, persons (not corrected by hand), and whether the new name already exists */
+async function prefixNames({ prefix, repl, word }) {
+  return (await pool.query(`SELECT family AS "from", ${PREFIX_NEW("$1", "$2")} AS "to", count(*)::int AS n
+      FROM pop.person WHERE NOT family_edited AND ${PREFIX_MATCH("$1", "$3")} GROUP BY 1, 2 ORDER BY n DESC, 1`, [prefix, repl, word])).rows
+    .filter(x => x.to && x.to !== x.from);
+}
+router.get("/admin/pop/family-prefix/preview", async (req, res) => {
+  const p = prefixArgs(req.query);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  const names = await prefixNames(p);
+  const existing = new Set(names.length ? (await pool.query(`SELECT DISTINCT family FROM pop.person WHERE family = ANY($1::text[])`, [names.map(x => x.to)])).rows.map(r => r.family) : []);
+  const hand = (await pool.query(`SELECT count(*)::int AS n FROM pop.person WHERE family_edited AND ${PREFIX_MATCH("$1", "$2")}`, [p.prefix, p.word])).rows[0].n;
+  res.json({ ...p, persons: names.reduce((s, x) => s + x.n, 0), names: names.length, merge: names.filter(x => existing.has(x.to)).length,
+    mergePersons: names.filter(x => existing.has(x.to)).reduce((s, x) => s + x.n, 0), hand,
+    examples: names.slice(0, 12).map(x => ({ ...x, exists: existing.has(x.to) })) });
+});
+async function applyPrefix(p) {
+  let done = 0;
+  for (const x of await prefixNames(p)) done += await fixFamily(x.from, x.to);   // Latin and wider family follow, as for a correction
+  return done;
+}
+router.post("/admin/pop/family-prefix/apply", async (req, res) => {
+  const p = prefixArgs(req.body);
+  if (!p) return res.status(400).json({ error: "Données invalides" });
+  const done = await applyPrefix(p);
+  if (req.body.keep !== false) await pool.query(`INSERT INTO pop.family_prefix (prefix, repl, word, created_by) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (prefix) DO UPDATE SET repl = EXCLUDED.repl, word = EXCLUDED.word, updated_at = now()`, [p.prefix, p.repl, p.word, req.user?.id || null]);
+  res.json({ done, kept: req.body.keep !== false });
+});
+router.get("/admin/pop/family-prefix", async (_req, res) => {
+  const rules = (await pool.query(`SELECT id, prefix, repl, word, updated_at AS "updatedAt" FROM pop.family_prefix ORDER BY prefix`)).rows;
+  for (const r of rules) r.remaining = (await prefixNames(r)).reduce((s, x) => s + x.n, 0);
+  res.json({ rules });
+});
+router.post("/admin/pop/family-prefix/:id/apply", async (req, res) => {
+  const r = (await pool.query(`SELECT prefix, repl, word FROM pop.family_prefix WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!r) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ done: await applyPrefix(r) });
+});
+router.delete("/admin/pop/family-prefix/:id", async (req, res) => {
+  const r = await pool.query(`DELETE FROM pop.family_prefix WHERE id = $1`, [Number(req.params.id) || 0]);
+  if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
+  res.json({ ok: true });
+});
+
 async function keepFix(original, final, user) {
   await pool.query(`INSERT INTO pop.family_fix (original, final, created_by) VALUES ($1, $2, $3)
     ON CONFLICT (original) DO UPDATE SET final = EXCLUDED.final, updated_at = now()`, [original, final, user]);

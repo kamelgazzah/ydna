@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.54] — 2026-12-15
+
+### Modifié
+- **Éventail** : la personne sélectionnée dans une autre vue (Arbre, Liste, Poster…) devient le centre de l’Éventail à son ouverture ; sans sélection (ou personne absente de l’Éventail), le dernier centre mémorisé est repris. Une personne sans descendant affiché est aussi centrée, avec « Aucun descendant affiché ». Une ancienne demande de recentrage n’est plus rejouée à l’ouverture.
+
 ## [0.8.53] — 2026-12-15
 
 ### Ajouté

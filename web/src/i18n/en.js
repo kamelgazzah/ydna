@@ -853,6 +853,7 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  "Aucun descendant affiché": "No descendant shown",
   "Aussi affiché sous son père": "Also shown under the father",
   "Descendant(e) d’une fille de cet arbre (autre lignée) : ne fait partie d’aucun arbre.": "Descendant of a daughter of this tree (another line): belongs to no tree.",
   "Descendance par les filles": "Descent through daughters",

@@ -26,6 +26,8 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
   // V0.8.24: rotation of the fan (⟲ / ⟳, steps of 30°) and size of the names on the rings (A− / A+), remembered
   const rot = useRef(Number(localStorage.getItem("tree.fan.rot")) || 0);
   const [fs, setFs] = useState(() => Math.min(1.6, Math.max(0.6, Number(localStorage.getItem("tree.fan.font")) || 1)));
+  // V0.8.54: the person selected when the fan opens (coming from another view) becomes its centre
+  const askedCentre = useRef(selected ?? null);
 
   useEffect(() => {
     let keep = [];
@@ -223,15 +225,18 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
     api.current = { root, zoomTo, focus: root, z, size, rotate };
     // back to the previous centre (or its nearest ancestor still in the fan), without animation
     let start = root;
-    if (keep.length) {
-      const byId = new Map(root.descendants().filter(d => d.data.id != null && !d.data.dupKey).map(d => [d.data.id, d]));
-      start = keep.map(id => byId.get(id)).find(Boolean) || root;
-    }
+    const byId = new Map(root.descendants().filter(d => d.data.id != null && !d.data.dupKey && !d.data.virtual).map(d => [d.data.id, d]));
+    if (askedCentre.current != null && byId.has(askedCentre.current)) start = byId.get(askedCentre.current);   // V0.8.54
+    else if (keep.length) start = keep.map(id => byId.get(id)).find(Boolean) || root;
+    askedCentre.current = null;      // only when the fan opens: later rebuilds keep the centre chosen in the fan
     if (start !== root) zoomTo(start, true); else setCentre(root);
   }, [t, family, script, i18n.language, girls, wf, fs]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // external focus (search / card links): zoom on the person's father so the person is visible in its branch
+  const mounted = useRef(false);
   useEffect(() => {
+    // V0.8.54: a focus request made before the fan opened is not replayed (the selected person is already the centre)
+    if (!mounted.current) { mounted.current = true; return; }
     if (!focus?.id || !api.current.root) return;
     const n = api.current.root.descendants().find(d => d.data.id === focus.id && !d.data.dupKey) || api.current.root.descendants().find(d => d.data.id === focus.id);
     if (n) api.current.zoomTo(n.children ? n : n.parent);
@@ -300,7 +305,7 @@ export default function SunburstView({ t, family, script, selected, onSelect, fo
           {legend.map((l, i) => <li key={i}><span className="sw" style={{ background: l.color }} /><bdi dir="auto">{l.name}</bdi> <span className="muted">{l.n}</span></li>)}
         </ul>
       )}
-      <p className="sb-total"><strong>{tt("Total : {{n}} descendant(s)", { n: total })}</strong></p>
+      <p className="sb-total"><strong>{total === 0 && focusName ? tt("Aucun descendant affiché") : tt("Total : {{n}} descendant(s)", { n: total })}</strong></p>
       <p className="viz-hint muted small">{tt("Chaque anneau est une génération · la taille d’une branche = nombre de descendants · clic : zoomer · centre : remonter · couleurs = branches du centre")} · {tt("molette ou − / + : agrandir · glisser : déplacer")}</p>
     </div>
   );

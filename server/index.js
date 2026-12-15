@@ -13,6 +13,7 @@ import { requireAdmin } from "./roles.js";
 import { migrateTree } from "./tree/schema.js";
 import { tree, treeAdmin, importHandler } from "./tree/routes.js";
 import { personsImportHandler } from "./tree/personsImport.js";
+import { kinship } from "./tree/kinship.js";
 import { runSeeds } from "./tree/seeds/index.js";
 import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, purgeRejected } from "./signup.js";
 import { requireUser } from "./roles.js";
@@ -83,6 +84,7 @@ app.use("/api", socialAdmin);                                  // V0.8.19 /api/a
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", admin);
 app.use("/api", tree);
+app.use("/api", kinship);                                       // V0.8.47 /api/tree/kin/:id, /api/tree/kin/:a/:b (signed in)
 app.use("/api", sharesPublic);                                  // V0.6.14 /api/public/shares/* (no account; public links only)
 app.use("/api", sharesAdmin);                                   // V0.6.14 /api/admin/shares/* (Administration → Partages)
 app.use("/api", shares);                                        // V0.6.14 /api/shares/* (signed in)

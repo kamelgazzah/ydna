@@ -1938,3 +1938,51 @@ details.card[open] > summary { margin-bottom: .8rem; }
 }
 .op-parents { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin: .15rem 0; }
 .op-hints { margin: .35rem 0; padding: .45rem .7rem; border-inline-start: 3px solid var(--gold, #f3d08a); background: rgba(243, 208, 138, .07); border-radius: 8px; display: flex; flex-direction: column; gap: .2rem; }
+
+/* V0.8.47 — kinship: relatives of a person, relation between two persons */
+.chip.chip-kin { border-color: rgba(46, 211, 189, .45); }
+.kin-title { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: 1.6rem; margin: .2rem 0 .4rem; }
+.kin-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
+.kin-note { padding: .45rem .7rem; border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.kin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .6rem; margin: .8rem 0 1.2rem; align-items: start; }
+.kin-sec { border: 1px solid var(--line); border-radius: 12px; padding: .2rem .8rem; margin: 0 0 .6rem; background: rgba(255, 255, 255, .02); }
+.kin-sec > summary { cursor: pointer; padding: .45rem 0; font-weight: 700; display: flex; align-items: center; gap: .5rem; }
+.kin-n { min-width: 1.6rem; padding: 0 .45rem; border-radius: 999px; background: rgba(46, 211, 189, .15); color: var(--teal-2, #2ed3bd); font-size: .8rem; text-align: center; }
+.kin-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.kin-list > li { padding: .3rem 0; border-top: 1px dashed var(--line); overflow-wrap: anywhere; }
+.kin-who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .35rem; }
+.kin-tree { text-decoration: none; font-size: .85rem; }
+.kin-badges { display: inline-flex; flex-wrap: wrap; gap: .25rem; margin-inline-start: .4rem; vertical-align: middle; }
+.kin-b { font-size: .72rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.kin-b.side-paternal { border-color: rgba(111, 179, 255, .5); } .kin-b.side-maternal { border-color: rgba(255, 158, 199, .5); }
+.kin-b.lin-patri { background: rgba(111, 179, 255, .12); } .kin-b.lin-matri { background: rgba(255, 158, 199, .12); }
+.kin-cousins-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.kin-cousins-head h2 { margin: 0; }
+.kin-cousins-head select.search { width: 4.5rem; flex: none; padding: .25rem .6rem; }
+.kin-cousins-head .seg { flex-wrap: wrap; }
+.kin-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .6rem; align-items: start; margin: .8rem 0; }
+.kin-swap { margin-top: 1.6rem; }
+.kin-pick { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.kin-pick-label { font-weight: 700; font-size: .85rem; color: var(--muted); }
+.kin-pick-box { position: relative; }
+.kin-pick-box input { width: 100%; }
+.kin-pick-res { position: absolute; z-index: 30; inset-inline: 0; top: calc(100% + .2rem); list-style: none; margin: 0; padding: .3rem; max-height: 320px; overflow: auto;
+  background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.kin-pick-res button { display: block; width: 100%; text-align: start; background: none; border: 0; color: inherit; font: inherit; padding: .4rem .5rem; border-radius: 6px; cursor: pointer; }
+.kin-pick-res button:hover, .kin-pick-res button:focus { background: rgba(46, 211, 189, .12); }
+.kin-picked { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.kin-result { margin: .8rem 0; }
+.kin-sentence { font-size: 1.2rem; font-weight: 700; margin: 0 0 .5rem; }
+.kin-branches { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+.kin-branch { list-style: none; margin: .4rem 0 0; padding: 0; }
+.kin-branch > li { position: relative; padding: .3rem .6rem; margin-inline-start: .8rem; border-inline-start: 2px solid rgba(46, 211, 189, .45); }
+.kin-branch > li.top { font-weight: 700; border-color: var(--gold, #f3d08a); }
+.kin-branch > li.end { font-weight: 700; }
+.kin-branch > li::before { content: ""; position: absolute; inset-inline-start: -6px; top: .75rem; width: 10px; height: 10px; border-radius: 50%; background: var(--teal-2, #2ed3bd); }
+.kin-branch > li.top::before { background: var(--gold, #f3d08a); }
+@media (max-width: 760px) {
+  .kin-pair { grid-template-columns: 1fr; }
+  .kin-swap { margin: 0; justify-self: center; transform: rotate(90deg); }
+  .kin-branches { grid-template-columns: 1fr; }
+  .kin-title { font-size: 1.3rem; }
+}

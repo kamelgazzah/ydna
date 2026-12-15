@@ -34,7 +34,7 @@ export async function familiesFor(user) {
 }
 
 // V0.6.6: the person the member is linked to (null for the admin, a guest or a member waiting to be linked)
-async function linkedPerson(user) {
+export async function linkedPerson(user) {   // V0.8.47 also read by kinship.js
   if (isAdmin(user)) return null;
   return (await pool.query(`SELECT person_id FROM signup_request WHERE user_id = $1 AND status = 'approved' AND person_id IS NOT NULL`, [user.id])).rows[0]?.person_id ?? null;
 }

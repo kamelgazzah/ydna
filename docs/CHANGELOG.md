@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.47] — 2026-12-15
+
+### Ajouté
+- **Parenté d’une personne** (🔗 Parenté sur la page « Personnes », `/persons/:id`) : parents, grands-parents, arrière-grands-parents, frères et sœurs (demi par le père ou par la mère quand les deux parents sont connus), enfants, oncles et tantes, neveux et nièces, cousins par degré jusqu’au degré choisi (6 au plus). Numérotation courante : 1er degré = cousins germains, 2e degré = mêmes arrière-grands-parents… Chaque cousin : côté (paternel / maternel) et lignée (👨 paternelle — même ADN-Y attendu entre deux hommes —, 👩 maternelle, 🔀 mixte) ; filtres par côté et lignée paternelle.
+- **Parenté entre deux personnes** (`/persons/relation`) : choix des deux personnes par recherche, ancêtres communs les plus proches, relation nommée (« cousine du 5e degré », « tante paternelle », « décalé d’une génération »…), côté et lignée, les deux branches jusqu’à l’ancêtre commun ; à défaut, lien par alliance (époux, épouse, parent du conjoint).
+- Calcul côté serveur (`server/tree/kinship.js`, `/api/tree/kin/:id`, `/api/tree/kin/:a/:b`) ; un membre ne voit que les personnes des arbres auxquels il a accès (et les personnes hors arbre reliées à eux, comme dans l’arbre) : les autres ne sont jamais nommées.
+
 ## [0.8.46] — 2026-12-15
 
 ### Ajouté

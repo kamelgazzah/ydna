@@ -60,6 +60,7 @@ export default function Persons() {
       <div className="persons-head">
         <h1>👥 {t("Personnes")} <HelpLink topic="arbre-naviguer" section={6} /></h1>
         <p className="muted">{data?.admin ? t("Toutes les personnes de la base, arbres et hors arbre.") : t("Les personnes des arbres auxquels vous avez accès.")}</p>
+        <p><Link className="btn btn-ghost btn-sm" to="/persons/relation">⚖️ {t("Parenté entre deux personnes")}</Link></p>
       </div>
       <div className="persons-tools">
         <input className="search" type="search" value={text} onChange={e => typed(e.target.value)} placeholder={t("Rechercher : prénom, « Ali ben Mohamed », nom de famille…")} aria-label={t("Rechercher une personne")} />
@@ -96,6 +97,7 @@ export default function Persons() {
                 {!p.father && !p.mother && <span className="muted">{t("Parents inconnus")}</span>}
               </div>
               <div className="pr-trees small">
+                <Link className="chip chip-kin" to={`/persons/${p.id}`} title={t("Parenté de cette personne")}>🔗 {t("Parenté")}</Link>
                 {p.trees.length ? p.trees.map(tr => <Link key={tr.slug} className="chip" to={treeLink(p, tr.slug)}>🌳 <bdi dir="auto">{famLabel(tr, ar)}</bdi></Link>)
                   : <span className="chip chip-muted">{t("Hors arbre")}</span>}
               </div>

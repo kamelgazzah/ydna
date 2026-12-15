@@ -13,6 +13,7 @@ import SetPassword from "./pages/SetPassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Tree from "./pages/Tree.jsx";
 import Persons from "./pages/Persons.jsx";
+import { KinPage, RelationPage } from "./pages/Kin.jsx";
 import Signup from "./pages/Signup.jsx";
 import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
@@ -152,6 +153,8 @@ export default function App() {
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/tree" element={<Protected><Tree /></Protected>} />
           <Route path="/persons" element={<Protected><Persons /></Protected>} />{/* V0.8.46 */}
+          <Route path="/persons/relation" element={<Protected><RelationPage /></Protected>} />{/* V0.8.47 */}
+          <Route path="/persons/:id" element={<Protected><KinPage /></Protected>} />
           {/* V0.6.14: not wrapped in Protected — a public link opens without an account; a private one sends to sign-in */}
           <Route path="/tree/s/:shareId" element={<SharedView kind="tree" />} />
           <Route path="/ysnp/s/:shareId" element={<SharedView kind="phylo" />} />

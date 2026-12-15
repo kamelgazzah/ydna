@@ -19,6 +19,10 @@ Sur la fiche d’un époux venu d’ailleurs, **+ Enfant** crée un enfant commu
 ## Modifier une fiche
 **Modifier** : prénoms, noms, genre, années, notes. Laissez « Prénom (latin) » vide pour la translittération automatique. Une fiche modifiée à la main n’est plus écrasée par les imports.
 
+**Nom de famille transmis** : quand vous ajoutez ou changez le nom de famille d’un **homme**, il passe à ses enfants (fils et filles) puis aux enfants de ses fils, génération par génération, tant qu’une fiche n’a pas déjà son propre nom. Le formulaire indique avant l’enregistrement combien de fiches le recevront ; la case **Mettre aussi à jour le nom de famille des enfants qui en ont déjà un** remplace aussi les autres noms. Avec **Ajouter à l’arbre « … »**, la personne et ceux qui reçoivent le nom entrent dans l’arbre de ce nom (créé s’il n’existe pas) ; ils restent dans leurs autres arbres. Le nom d’une femme n’est pas transmis. Chaque fiche modifiée le garde dans son **Historique**.
+
+**Conjoints** : sous le formulaire **Modifier**, la section **Épouse(s)** / **Époux** montre les conjoints (avec **Modifier** pour le mariage) ; **+ Épouse** / **+ Époux** en ajoute un, nouveau ou existant, sans perdre ce qui est saisi dans le formulaire.
+
 ## Père et mère
 Sur la fiche de toute personne (dans l’arbre ou non), **+ Père** / **Père…** et **+ Mère** / **Mère…** ajoutent ou changent le parent ; **Retirer le père** / **Retirer la mère** le détachent.
 - **Personne existante** : recherche dans **cet arbre** ou **tous les arbres** et parmi les personnes hors arbre (hommes seulement pour le père). Ses descendants ne peuvent pas être choisis (pas de boucle).

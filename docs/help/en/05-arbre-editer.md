@@ -19,6 +19,10 @@ On the card of a husband from elsewhere, **+ Child** creates a child shared with
 ## Edit a card
 **Edit**: first names, family names, gender, years, notes. Leave « First name (Latin) » empty for automatic transliteration. A card edited by hand is no longer overwritten by imports.
 
+**Family name handed down**: when you add or change the family name of a **man**, it goes to his children (sons and daughters), then to the children of his sons, generation by generation, as long as a card has no family name of its own. Before saving, the form tells how many cards will receive it; the box **Also update the family name of the children who already have one** replaces the other names too. With **Add to the tree « … »**, the person and those who receive the name join the tree of that name (created if missing); they stay in their other trees. A woman's family name is not handed down. Every card changed keeps it in its **History**.
+
+**Spouses**: under the **Edit** form, the **Wife / Wives** / **Husband** section shows the spouses (with **Edit** for the marriage); **+ Wife** / **+ Husband** adds one, new or existing, without losing what is typed in the form.
+
 ## Father and mother
 On the card of any person (in the tree or not), **+ Father** / **Father…** and **+ Mother** / **Mother…** add or change the parent; **Remove the father** / **Remove the mother** unlink them.
 - **Existing person**: search in **this tree** or **all trees** and among the persons outside any tree (men only for the father). Their descendants cannot be chosen (no loop).

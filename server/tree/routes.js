@@ -421,6 +421,53 @@ function readFields(b, cur = {}) {
   return { set };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.50 — family name handed down: the family name of a man goes to his children (sons and daughters), then to the
+// children of his sons, generation by generation, as long as a card has no family name of its own (or for every card
+// with `all`). A woman hands down no family name (her children bear their father's).
+// ---------------------------------------------------------------------------------------------------------------
+const noName = x => !String(x.family_name_ar || "").trim() && !String(x.family_name_lat || "").trim();
+async function familyNameHeirs(db, id, ar, lat, all) {
+  const rows = (await db.query(`
+    WITH RECURSIVE d AS (
+      SELECT c.id, c.father_id, c.gender, c.family_name_ar, c.family_name_lat, 1 AS depth FROM tree.person c WHERE c.father_id = $1
+      UNION ALL
+      SELECT c.id, c.father_id, c.gender, c.family_name_ar, c.family_name_lat, d.depth + 1 FROM tree.person c JOIN d ON c.father_id = d.id
+       WHERE d.gender = 'M' AND d.depth < 60)
+    SELECT * FROM d ORDER BY depth, id`, [id])).rows;
+  const same = x => String(x.family_name_ar || "") === String(ar || "") && String(x.family_name_lat || "") === String(lat || "");
+  const passes = new Set([id]), heirs = [];
+  let other = 0;
+  for (const x of rows) {
+    if (!passes.has(x.father_id)) continue;          // the name stopped above (a card with its own name)
+    const empty = noName(x);
+    if (!empty && !same(x)) other++;
+    if (empty || all || same(x)) {
+      if (!same(x)) heirs.push(x);
+      if (x.gender === "M") passes.add(x.id);
+    }
+  }
+  return { heirs, other };
+}
+// how many cards would receive the name (preview of the edit form)
+treeAdmin.get("/admin/tree/persons/:id/family-name-heirs", async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const ar = cleanArabic(req.query.ar || "").slice(0, 200) || null, lat = String(req.query.lat || "").trim().slice(0, 200) || null;
+  const empty = await familyNameHeirs(pool, id, ar, lat, false), all = await familyNameHeirs(pool, id, ar, lat, true);
+  res.json({ empty: empty.heirs.length, all: all.heirs.length, other: all.other });
+});
+async function handDownFamilyName(client, id, ar, lat, all, fam, email) {
+  const { heirs } = await familyNameHeirs(client, id, ar, lat, all);
+  let joined = 0;
+  for (const x of heirs) {
+    await client.query(`UPDATE tree.person SET family_name_ar = $1, family_name_lat = $2, manual_edit = true, updated_at = now(), updated_by = $3 WHERE id = $4`, [ar, lat, email, x.id]);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'update', $2, $3)`,
+      [x.id, { family_name_ar: { from: x.family_name_ar, to: ar }, family_name_lat: { from: x.family_name_lat, to: lat }, inheritedFrom: id }, email]);
+    if (fam && (await addToFamily(client, x.id, fam, email)).added) joined++;
+  }
+  return { inherited: heirs.length, joinedDesc: joined };
+}
+
 treeAdmin.patch("/admin/tree/persons/:id", async (req, res) => {
   const id = Number(req.params.id) || 0;
   const cur = (await pool.query(`SELECT * FROM tree.person WHERE id = $1`, [id])).rows[0];
@@ -458,8 +505,21 @@ treeAdmin.patch("/admin/tree/persons/:id", async (req, res) => {
                      [id, changes, req.user.email]);
   }
   // V0.8.28: a spouse whose family name is written joins the tree of that name (checkbox of the form)
+  // V0.8.50: also a person of a tree whose family name is added or changed
   const joined = b.joinFamily ? await joinFamilyTree(pool, id, req.user.email) : null;
-  res.json({ person: personOut(await loadPerson(id), true), joined });
+  // V0.8.50: the family name of a man goes down to his children and the children of his sons (without a name, or all)
+  let heirs = { inherited: 0, joinedDesc: 0 };
+  const after = { ...cur, ...set };
+  if (("family_name_ar" in changes || "family_name_lat" in changes) && after.gender === "M" && !noName(after) && b.childrenFamily !== "none") {
+    const fam = joined ? (await pool.query(`SELECT id, slug, name_ar, name_lat FROM tree.family WHERE slug = $1`, [joined.slug])).rows[0] : null;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      heirs = await handDownFamilyName(client, id, after.family_name_ar, after.family_name_lat, b.childrenFamily === "all", fam, req.user.email);
+      await client.query("COMMIT");
+    } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+  }
+  res.json({ person: personOut(await loadPerson(id), true), joined, ...heirs });
 });
 
 // New person in a family: child of `fatherId` (or a new root when fatherId is empty)

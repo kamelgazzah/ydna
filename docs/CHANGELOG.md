@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.50] — 2026-12-15
+
+### Ajouté
+- **Nom de famille transmis** : quand l’administrateur ajoute ou change le nom de famille d’un homme (**Modifier**), il passe à ses enfants (fils et filles) puis aux enfants de ses fils, génération par génération, tant qu’une fiche n’a pas son propre nom ; le formulaire montre avant l’enregistrement le nombre de fiches concernées ; option **Mettre aussi à jour le nom de famille des enfants qui en ont déjà un** (décochée par défaut). Le nom d’une femme n’est pas transmis. Chaque fiche modifiée le garde dans son Historique (`inheritedFrom`).
+- **Arbre du nom de famille** : la case **Ajouter à l’arbre « … »** est aussi proposée pour une personne déjà dans un arbre dont le nom de famille change ; la personne et ceux qui reçoivent le nom entrent dans l’arbre de ce nom (créé s’il n’existe pas) et restent dans leurs autres arbres.
+- **Conjoints dans le formulaire Modifier** : section **Épouse(s)** / **Époux** (liste, modification du mariage) et **+ Épouse** / **+ Époux** (nouvelle personne ou existante) sans perdre la saisie en cours.
+
 ## [0.8.49] — 2026-12-15
 
 ### Modifié

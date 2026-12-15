@@ -11,6 +11,8 @@ questions: How do I find a person in the tree? | How do I see the whole tree in 
 ## What you see
 A linked member sees **the whole tree of his family**, read only. The first time, the tree starts at your great-great-grandfather and your own card is selected. The app then remembers your display (selection, zoom, open branches) in this browser.
 
+**Several trees**: the page opens again **the last tree chosen** in this browser (a link to a given tree keeps priority). The **☆ / ★** star next to the list of trees adds or removes the tree shown from your **favourites**: they are saved in your account (all your devices), placed first in the list, and the first one opens on a device where you have not chosen a tree yet.
+
 ## Search a person
 Type a first name in **Search**: results show the lineage (« ben … ») to tell namesakes apart. To go straight to the right person, go on with the father, then the grandfather, as the lineage is shown: « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », or mixing Arabic and Latin letters (« محمد ben Ali »). « بن / بنت / ben / bent » are optional, a word just begun is enough (« Moh », « محم »), a two-word name may be typed with or without the space (« عبد الواحد » / « عبدالواحد »), and a last word may be the family name. Names must come in order: first name, father, grandfather. A click selects the person, opens the branches down to them and centres the tree. The **This tree | All trees** choice next to the field extends the search to every tree you can see: each result shows its tree, and a click opens that tree on the person.
 
@@ -25,7 +27,7 @@ Type a first name in **Search**: results show the lineage (« ben … ») to tel
 - **Enlarge**: full width of the window; **Full screen**: the whole screen.
 
 ## Reset the display
-**Reset** forgets the selections, zooms, positions and open branches of all trees (your preferences, such as the language, are kept).
+**Reset** forgets the selections, zooms, positions and open branches of all trees (your preferences, such as the language, are kept), and the last tree chosen; the favourites are kept.
 
 ## On a phone
 Tapping a person opens their card in a **panel at the bottom of the screen**; the tree centres above it. The panel's handle switches between half, full screen and minimised; **✕** closes it.

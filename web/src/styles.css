@@ -1996,3 +1996,8 @@ details.card[open] > summary { margin-bottom: .8rem; }
   .kin-branches { grid-template-columns: 1fr; }
   .kin-title { font-size: 1.3rem; }
 }
+
+/* V0.8.55: favourite trees */
+.tree-pick { display: flex; align-items: center; gap: .4rem; }
+.fav-btn { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 1.2rem; line-height: 1; padding: .35rem .5rem; cursor: pointer; }
+.fav-btn.on { color: var(--gold); border-color: var(--gold); }

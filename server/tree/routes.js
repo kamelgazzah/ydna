@@ -40,8 +40,21 @@ export async function linkedPerson(user) {   // V0.8.47 also read by kinship.js
 }
 
 tree.get("/tree/families", async (req, res) => {
-  const [families, me] = await Promise.all([familiesFor(req.user), linkedPerson(req.user)]);
-  res.json({ families, admin: isAdmin(req.user), me, linked: isAdmin(req.user) || me !== null });
+  const [families, me, favs] = await Promise.all([familiesFor(req.user), linkedPerson(req.user),
+    pool.query(`SELECT f.slug FROM tree.favorite v JOIN tree.family f ON f.id = v.family_id WHERE v.user_id = $1 ORDER BY v.created_at`, [req.user.id])]);
+  // V0.8.55: favourite trees of the account, among those it may open
+  const open = new Set(families.map(f => f.slug));
+  res.json({ families, admin: isAdmin(req.user), me, linked: isAdmin(req.user) || me !== null, favorites: favs.rows.map(r => r.slug).filter(s => open.has(s)) });
+});
+
+// V0.8.55: add / remove a favourite tree (only a tree the account may open)
+tree.put("/tree/favorites/:slug", async (req, res) => {
+  const fam = (await familiesFor(req.user)).find(f => f.slug === req.params.slug);
+  if (!fam) return res.status(403).json({ error: "Accès à cet arbre non accordé" });
+  if (req.body?.on === false) await pool.query(`DELETE FROM tree.favorite WHERE user_id = $1 AND family_id = $2`, [req.user.id, fam.id]);
+  else await pool.query(`INSERT INTO tree.favorite (user_id, family_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [req.user.id, fam.id]);
+  const favs = await pool.query(`SELECT f.slug FROM tree.favorite v JOIN tree.family f ON f.id = v.family_id WHERE v.user_id = $1 ORDER BY v.created_at`, [req.user.id]);
+  res.json({ favorites: favs.rows.map(r => r.slug) });
 });
 
 // V0.8.28: search in every tree the user may see (or one of them); the persons hidden from members are left out

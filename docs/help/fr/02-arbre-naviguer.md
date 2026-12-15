@@ -11,6 +11,8 @@ questions: Comment trouver une personne dans l’arbre ? | Comment voir tout l�
 ## Ce que vous voyez
 Un membre rattaché voit **tout l’arbre de sa famille**, en lecture seule. À la première ouverture, l’arbre commence à votre arrière-arrière-grand-père et votre propre fiche est sélectionnée. L’application retient ensuite votre affichage (sélection, zoom, branches ouvertes) dans ce navigateur.
 
+**Plusieurs arbres** : la page rouvre **le dernier arbre choisi** dans ce navigateur (un lien vers un arbre précis garde la priorité). L’étoile **☆ / ★** à côté de la liste des arbres ajoute ou retire l’arbre affiché de vos **favoris** : ils sont enregistrés dans votre compte (tous vos appareils), placés en tête de la liste, et le premier s’ouvre sur un appareil où vous n’avez encore choisi aucun arbre.
+
 ## Chercher une personne
 Tapez un prénom dans le champ **Rechercher** : les résultats montrent la lignée (« ben … ») pour distinguer les homonymes. Pour aller droit à la bonne personne, continuez avec le père, puis le grand-père, comme la lignée s’affiche : « محمد بن عبد الواحد بن علي », « Mohamed ben Abdelwahed Ali », ou en mélangeant arabe et lettres latines (« محمد ben Ali »). « بن / بنت / ben / bent » sont facultatifs, un mot commencé suffit (« Moh », « محم »), un nom en deux mots s’écrit avec ou sans espace (« عبد الواحد » / « عبدالواحد »), et un dernier mot peut être le nom de famille. Les noms doivent venir dans l’ordre : prénom, père, grand-père. Un clic sélectionne la personne, ouvre les branches jusqu’à elle et centre l’arbre. Le choix **Cet arbre | Tous les arbres** à côté du champ étend la recherche à tous les arbres que vous pouvez voir : chaque résultat indique son arbre, et un clic ouvre cet arbre sur la personne.
 
@@ -25,7 +27,7 @@ Tapez un prénom dans le champ **Rechercher** : les résultats montrent la lign�
 - **Agrandir** : toute la largeur de la fenêtre ; **Plein écran** : tout l’écran.
 
 ## Réinitialiser l’affichage
-**Réinitialiser** oublie les sélections, zooms, positions et branches ouvertes de tous les arbres (vos préférences, comme la langue, sont gardées).
+**Réinitialiser** oublie les sélections, zooms, positions et branches ouvertes de tous les arbres (vos préférences, comme la langue, sont gardées), ainsi que le dernier arbre choisi ; les favoris sont gardés.
 
 ## Sur téléphone
 Toucher une personne ouvre sa fiche dans un **panneau en bas de l’écran** ; l’arbre se centre au-dessus. La poignée du panneau passe de moitié à plein écran puis à réduit ; **✕** le ferme.

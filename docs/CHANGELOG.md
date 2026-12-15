@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.55] — 2026-12-15
+
+### Ajouté
+- **Dernier arbre mémorisé** : la page Arbre généalogique ouverte sans arbre précisé rouvre le dernier arbre choisi dans ce navigateur (un lien `?f=` garde la priorité et devient le dernier choisi) ; **Réinitialiser** l’oublie.
+- **Arbres favoris** : étoile ☆ / ★ à côté de la liste des arbres ; favoris enregistrés dans le compte (table `tree.favorite`, ajout seul ; `PUT /api/tree/favorites/:slug`), placés en tête de la liste (groupe « ★ Favoris ») ; le premier s’ouvre quand aucun arbre n’est mémorisé dans le navigateur. Seuls les arbres accessibles au compte ; un arbre supprimé en sort.
+
 ## [0.8.54] — 2026-12-15
 
 ### Modifié

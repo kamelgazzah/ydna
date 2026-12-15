@@ -120,14 +120,23 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
     else if (e.key === "ArrowUp") { e.preventDefault(); setTreeH(clampH(h - step)); }
     else if (e.key === "Home" || e.key === "Escape") setTreeH(null);
   };
-  const slug = shared ? shared.target : params.get("f") || families?.[0]?.slug;
+  // V0.8.55: without ?f=, the last tree chosen in this browser, else the first favourite, else the first tree
+  const [favs, setFavs] = useState([]);
+  const lastTree = useRef(localStorage.getItem("tree.last"));
+  const has = s => s && families?.some(f => f.slug === s);
+  const slug = shared ? shared.target : params.get("f") || (has(lastTree.current) ? lastTree.current : favs.find(has)) || families?.[0]?.slug;
+  useEffect(() => { if (!shared && has(slug)) { localStorage.setItem("tree.last", slug); lastTree.current = slug; } }, [slug, families]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleFav = () => {
+    const on = !favs.includes(slug);
+    api(`/api/tree/favorites/${encodeURIComponent(slug)}`, { method: "PUT", body: { on } }).then(d => setFavs(d.favorites)).catch(e => setNotice(e.message));
+  };
   useEffect(() => { store.set("tree.view", view); }, [view]);
 
   // V0.6.14: a public link brings its own data (no account: the members' API is not called)
   const pubData = shared?.viaPublic ? shared.data : null;
   useEffect(() => {
     if (pubData) { setFamilies([pubData.family]); setLinked(true); return; }
-    api("/api/tree/families").then(d => { setFamilies(d.families); setLinked(d.linked !== false); }).catch(e => setError(e.message));
+    api("/api/tree/families").then(d => { setFavs(d.favorites || []); setFamilies(d.families); setLinked(d.linked !== false); }).catch(e => setError(e.message));
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // V0.5.5: display state of each family remembered in the browser (lib/viewstate.js); "restored" = slug whose
@@ -183,6 +192,7 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
   const resetView = () => {
     if (!confirm(tt("Réinitialiser l’affichage de tous les arbres ? Sélections, zooms, positions et branches ouvertes seront oubliés."))) return;
     clearAllTreeState();
+    localStorage.removeItem("tree.last");       // V0.8.55: the last tree chosen (the favourites stay)
     setScope(null); setSelected(null); setExpanded(defaultOpen(t));
     setResetN(n => n + 1);
   };
@@ -499,9 +509,19 @@ function TreePage({ shared = null }) {   // V0.6.14 shared: a shared link opened
           )}
         </div>
         {families.length > 1 && !shared && (
-          <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label={tt("Famille")}>
-            {families.map(f => <option key={f.slug} value={f.slug}>{famLabel(f, i18n.language === "ar")}</option>)}
-          </select>
+          <div className="tree-pick">
+            {/* V0.8.55: favourite trees first; ☆ / ★ adds or removes the tree shown */}
+            <button type="button" className={favs.includes(slug) ? "fav-btn on" : "fav-btn"} onClick={toggleFav} aria-pressed={favs.includes(slug)}
+              title={favs.includes(slug) ? tt("Retirer cet arbre des favoris") : tt("Ajouter cet arbre aux favoris")}>{favs.includes(slug) ? "★" : "☆"}</button>
+            <select className="search" value={slug} onChange={e => setParams({ f: e.target.value })} aria-label={tt("Famille")}>
+              {favs.some(has) && <optgroup label={"★ " + tt("Favoris")}>
+                {favs.filter(has).map(s => families.find(f => f.slug === s)).map(f => <option key={"fav-" + f.slug} value={f.slug}>★ {famLabel(f, i18n.language === "ar")}</option>)}
+              </optgroup>}
+              <optgroup label={tt("Tous les arbres")}>
+                {families.filter(f => !favs.includes(f.slug)).map(f => <option key={f.slug} value={f.slug}>{famLabel(f, i18n.language === "ar")}</option>)}
+              </optgroup>
+            </select>
+          </div>
         )}
       </div>
 

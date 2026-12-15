@@ -117,5 +117,13 @@ export async function migrateTree() {
       family_id  INT NOT NULL REFERENCES tree.family(id) ON DELETE CASCADE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+
+    -- V0.8.55: favourite trees of each account (shown first in the list of trees)
+    CREATE TABLE IF NOT EXISTS tree.favorite (
+      user_id    TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      family_id  INT NOT NULL REFERENCES tree.family(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, family_id)
+    );
   `);
 }

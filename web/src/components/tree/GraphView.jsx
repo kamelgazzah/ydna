@@ -25,13 +25,13 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     // V0.5.5: open branches remembered in the browser (persons deleted since then are ignored)
     const saved = stateKey && loadJson(stateKey);
     const expanded = saved?.expanded
-      ? new Set(saved.expanded.filter(id => (t.byId.has(id) || t.all.has(id))))
+      ? new Set(saved.expanded.filter(id => id === "loose" || t.byId.has(id) || t.all.has(id)))
       : new Set(openAll ? [...t.children.keys()] : t.roots.map(r => r.id));
     state.current = { saved, t, family: family?.slug, expanded, pos: new Map(), hover: null, zoomT: state.current?.zoomT || zoomIdentity, zoom: state.current?.zoom };
   } else if (state.current.t !== t) {
     const oldTop = state.current.t.roots[0];
     state.current.t = t;
-    for (const id of state.current.expanded) if (!t.byId.has(id) && !t.all.has(id)) state.current.expanded.delete(id);
+    for (const id of state.current.expanded) if (id !== "loose" && !t.byId.has(id) && !t.all.has(id)) state.current.expanded.delete(id);
     // V0.6.5: ONLY when a generation was added above ("from" a person, ↥): open the path from the new top ancestor
     // down to the previous top. Any other rebuild (edit, marriage, children attached…) keeps the display as it was.
     const top = t.roots[0];
@@ -80,7 +80,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
   const toScreen = (u, v) => (orient === "h" ? [dir * v, u] : [dir * u, v]);
 
   // "+" on a card: children in this tree (father), or children of a woman of this tree recorded elsewhere (V0.6.5)
-  const hasKids = id => t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
+  const hasKids = id => (id === "loose" && t.loose.length > 0) || t.children.has(id) || (t.byId.get(id)?.gender === "F" && t.mkids?.has(id)) || (!t.byId.has(id) && !t.all.get(id)?.families?.length && t.okids?.has(id));
 
   function layout() {
     const root = toHierarchy(t, family, { expanded: state.current.expanded, personRoot: true, maternal: true });
@@ -193,7 +193,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     const all = enter.merge(N);
     // handlers bound again at every drawing (not only when a box first appears): they must use the CURRENT
     // orientation / script / selection — a box created in vertical mode kept redrawing the tree vertically on hover
-    all.on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); })
+    all.on("click", (e, d) => { if (!d.data.virtual) onSelect(d.data); else if (d.data.id === "loose") toggle("loose"); })
       .on("mouseenter", (e, d) => { if (!d.data.virtual) { st.hover = d.data.id; draw(); } })
       .on("mouseleave", () => { st.hover = null; draw(); });
     all.classed("sel", d => d.data.id === selected).classed("hl", d => hl.has(d.data.id))
@@ -221,7 +221,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
       .call(g => { g.append("circle").attr("r", TOUCH ? 12 : 9); g.append("text").attr("text-anchor", "middle").attr("y", 4).text("↥"); g.append("title").text(tt("+1 génération au-dessus")); });
     all.select("g.tog").each(function (d) {
       const g = select(this); g.selectAll("*").remove();
-      if (d.data.virtual || (d.data.mat && !t.okids?.has(d.data.id)) || !hasKids(d.data.id)) return;
+      if ((d.data.virtual && d.data.id !== "loose") || (d.data.mat && !t.okids?.has(d.data.id)) || !hasKids(d.data.id)) return;
       const open = st.expanded.has(d.data.id);
       const R = TOUCH ? 12 : 8;
       const [x, y] = orient === "h" ? [dir * (W / 2 + R + 2), 0] : [0, H / 2 + R + 2];
@@ -354,6 +354,7 @@ export default function GraphView({ t, family, script, selected, onSelect, focus
     }
     if (!p) return;
     for (const a of ancestors(t.byId, p)) state.current.expanded.add(a.id);
+    if (t.loose.some(x => x.id === p.id)) state.current.expanded.add("loose");   // V0.8.49: a person of the folded « Non rattachés » group
     if (focus.open) state.current.expanded.add(focus.open);     // V0.6.5: a child shown under his mother
     draw(focus.id);
     setTimeout(() => center(focus.id), DUR + 20);

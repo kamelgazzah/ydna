@@ -20,7 +20,7 @@ const LOOSE = "Non rattachés"; // i18n
  * V0.8.31: the loose persons (alone in this tree: no father, no child, no spouse of the tree) are shown in every view
  * (includeLoose is true by default), so that nobody of the tree is left out; a tree with one person and nothing else
  * starts at that person.
- * expanded: Set of person ids whose children are shown (undefined = everything).
+ * expanded: Set of person ids whose children are shown (undefined = everything); "loose" opens the unattached group.
  */
 export function toHierarchy(t, family, { expanded, includeLoose = true, personRoot = false, maternal = false, maternalAll = false } = {}) {
   // V0.8.17 (fan view): maternalAll = under a woman, ALL her children and their whole line, even when the father is in
@@ -34,7 +34,8 @@ export function toHierarchy(t, family, { expanded, includeLoose = true, personRo
   const top = personRoot && !loose && t.roots.length === 1 ? t.roots[0] : root;
   return hierarchy(top, d => {
     if (d.id === "root") return loose ? [...t.roots, loose] : t.roots;
-    if (d.id === "loose") return t.loose;
+    // V0.8.49: the « Non rattachés » group folds like a person (key "loose" in `expanded`; folded by default)
+    if (d.id === "loose") return expanded && !expanded.has("loose") ? null : t.loose;
     if (expanded && !expanded.has(d.id)) return null;
     if (byPar && (d.mat || (!t.children.has(d.id) && t.byId.get(d.id)?.gender === "F"))) {
       const k = byPar.get(d.id);

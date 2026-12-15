@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.49] — 2026-12-15
+
+### Modifié
+- Vue **Arbre** : le groupe **غير مرتبطين / Non rattachés (n)** (personnes seules dans l’arbre) se replie et se déplie avec **+ / −**, comme les descendants d’une personne, ou par un clic sur sa case. **Replié par défaut** ; l’état est mémorisé avec les autres branches ouvertes ; **Replier** le referme ; il s’ouvre tout seul quand on choisit une de ces personnes (recherche, pastille « n non rattaché(s) », lien).
+
 ## [0.8.48] — 2026-12-15
 
 ### Ajouté

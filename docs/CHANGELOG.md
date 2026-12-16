@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.63] — 2026-12-16
+
+### Ajouté
+- **Population ↔ arbres, sans doublon** : bandeau pour le nom de famille filtré (personnes, **dans l’arbre** avec %, **pas dans l’arbre**, **liens à valider** ✔ / ≈ / ?) ; panneau **Liens à valider** (sûrs cochés, probables et cas à trancher laissés à l’administrateur : plusieurs candidats, même personne pour plusieurs lignes, vivant / décédé, années de décès) ; **🔗 Lier** sur une ligne et **Délier** ; confirmation, lot annulable (`pop.link_batch`, `tree_link_batch_id`), journal de l’arbre (« population-link »). Rien n’est créé ni modifié dans l’arbre ; une personne de l’arbre n’est liée qu’à une ligne (index unique).
+
+### Modifié
+- « Ces personnes descendent du même père » ne coche plus les personnes ✔ ou ≈ (peut-être déjà dans l’arbre) et invite à les lier.
+
 ## [0.8.62] — 2026-12-16
 
 ### Ajouté

@@ -163,7 +163,7 @@ async function treeIndex() {
     for (const k of new Set([f.name_lat && latinKey(f.name_lat), f.name_lat && latNoEl(latinKey(f.name_lat))])) if (k) put(`l:${k}`, f);
   }
   const persons = (await pool.query(`
-    SELECT fp.family_id, p.id, p.first_name_ar, p.first_name_lat,
+    SELECT fp.family_id, p.id, p.first_name_ar, p.first_name_lat, p.family_name_ar, p.family_name_lat, p.gender, p.living, p.birth_year, p.death_year,
            coalesce(fa.first_name_ar, split_part(p.father_name_ar, ' ', 1)) AS fa_ar, coalesce(fa.first_name_lat, split_part(p.father_name_lat, ' ', 1)) AS fa_lat,
            gf.first_name_ar AS gf_ar, gf.first_name_lat AS gf_lat
       FROM tree.family_person fp JOIN tree.person p ON p.id = fp.person_id
@@ -172,7 +172,10 @@ async function treeIndex() {
   for (const p of persons) {
     const l = byFamily.get(p.family_id) || byFamily.set(p.family_id, []).get(p.family_id);
     l.push({ id: p.id, first: [arKey(p.first_name_ar || ""), latinKey(p.first_name_lat)], father: [arKey(p.fa_ar || ""), latinKey(p.fa_lat)],
-      grand: [arKey(p.gf_ar || ""), latinKey(p.gf_lat)] });
+      grand: [arKey(p.gf_ar || ""), latinKey(p.gf_lat)],
+      // V0.8.63: what the admin compares before linking a population line to this person
+      show: { firstAr: p.first_name_ar, firstLat: p.first_name_lat, fatherAr: p.fa_ar, fatherLat: p.fa_lat, grandAr: p.gf_ar, grandLat: p.gf_lat,
+        familyAr: p.family_name_ar, familyLat: p.family_name_lat, gender: p.gender, living: p.living, birthYear: p.birth_year, deathYear: p.death_year } });
   }
   cache = { at: Date.now(), byName, byFamily };
   return cache;
@@ -198,5 +201,33 @@ export async function treeStatus(rows) {
       if (level !== "probable") { level = "probable"; personId = p.id; fam = f; }
     }
     return { level, slug: fam.slug, tree: fam.name_lat || fam.name_ar || fam.slug, personId };
+  });
+}
+
+// ---------- V0.8.63 — population lines already in a family tree: candidates to link (never a new person) ----------
+const knownBoth = (a, b) => Boolean((a[0] || a[1]) && (b[0] || b[1]));
+/** For each line: the persons of the trees of its family name with the same first name and father, the grandfather
+ *  agreeing when both sides know it; sex never contradicting; issues (death) noted, never hidden */
+export async function linkCandidates(rows) {
+  const { byName, byFamily } = await treeIndex();
+  return rows.map(r => {
+    const ka = r.family && arKey(r.family), kl = latinKey(r.familyLat || r.family_lat);
+    const fams = [...new Set([`a:${ka}`, `a:${noAl(ka || "")}`, `l:${kl}`, `l:${latNoEl(kl || "")}`]
+      .filter(k => k.length > 2).flatMap(k => byName.get(k) || []))];
+    const me = { first: [arKey(r.first || ""), latinKey(r.firstLat)], father: [arKey(r.father || ""), latinKey(r.fatherLat)],
+      grand: [arKey(r.grandfather || ""), latinKey(r.grandfatherLat)] };
+    const popDeath = r.deathDate ? Number(String(r.deathDate).slice(0, 4)) || null : null;
+    const seen = new Map();
+    for (const f of fams) for (const p of byFamily.get(f.id) || []) {
+      if (seen.has(p.id) || !same(me.first, p.first) || !same(me.father, p.father)) continue;
+      const bothGrand = knownBoth(me.grand, p.grand);
+      if (bothGrand && !same(me.grand, p.grand)) continue;   // another grandfather: another person
+      if (r.gender && p.show.gender && r.gender !== p.show.gender) continue;
+      const issues = [];
+      if (popDeath && p.show.living === "living") issues.push("living");
+      if (popDeath && p.show.deathYear && popDeath !== p.show.deathYear) issues.push("deathYear");
+      seen.set(p.id, { id: p.id, level: bothGrand ? "found" : "probable", slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues, ...p.show });
+    }
+    return [...seen.values()].sort((a, b) => (a.level === b.level ? a.id - b.id : a.level === "found" ? -1 : 1));
   });
 }

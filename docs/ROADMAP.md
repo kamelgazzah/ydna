@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.62**
+**Version actuelle : V0.8.63**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -121,12 +121,13 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.54 | Éventail centré sur la personne sélectionnée | ✅ | Fait le 2026-12-15 : la personne choisie dans une autre vue devient le centre de l’Éventail à son ouverture | V0.8.53 |
 | V0.8.55 | Dernier arbre mémorisé + arbres favoris | ✅ | Fait le 2026-12-15 : la page rouvre le dernier arbre choisi ; favoris ☆ / ★ dans le compte, en tête de la liste | V0.8.54 |
 | V0.8.56 | Administration → Population | ✅ | Fait le 2026-12-15 : import TSV dans le schéma séparé `pop`, recherche et filtres, modification, translittération et remise en arabe avec règles retenues, colonne Arbre, sexe d’après le prénom, corrections de noms de famille, grande famille (petite tribu) | V0.8.55 |
-| V0.8.57 | Statistiques des grandes familles | ✅ | Fait le 2026-12-15 : top 10/20/30/50, nombre, % ou pour 10 000, tableau, barres horizontales, export PNG/SVG ; suite prévue : droit d’accès (V0.8.63), publication et partage (V0.8.64) | V0.8.56 |
+| V0.8.57 | Statistiques des grandes familles | ✅ | Fait le 2026-12-15 : top 10/20/30/50, nombre, % ou pour 10 000, tableau, barres horizontales, export PNG/SVG ; suite prévue : droit d’accès (V0.8.64), publication et partage (V0.8.65) | V0.8.56 |
 | V0.8.58 | Remplacer un début de nom de famille | ✅ | Fait le 2026-12-15 : « ابن … » → « بن … » et autres débuts, aperçu, confirmation, règle réappliquée après import | V0.8.57 |
 | V0.8.59 | Filtre grande famille ≠ nom de famille | ✅ | Fait le 2026-12-15 : filtre « ≠ » / « = » dans la liste des personnes | V0.8.58 |
 | V0.8.60 | Population → arbre : même père | ✅ | Fait le 2026-12-15 : filtres père / grand-père, ajout confirmé à un arbre sous le même père (existant ou créé), annulation, colonne « Dans l’arbre » | V0.8.59 |
 | V0.8.61 | Même père : nom de famille obligatoire | ✅ | Fait le 2026-12-15 : bouton seulement avec un filtre nom de famille, refus de noms de famille différents | V0.8.60 |
-| V0.8.62 | Population : nom de l’arbre, filtres gardés ; père dans « Modifier » | ✅ | Fait le 2026-12-16 : vrai nom de l’arbre des personnes ajoutées, filtres et page gardés au retour, bloc Père (choisir dans cet arbre ou créer) dans le formulaire de l’arbre ; suite : droit « Voir les statistiques de population » (V0.8.63), publication et partage (V0.8.64) | V0.8.61 |
+| V0.8.62 | Population : nom de l’arbre, filtres gardés ; père dans « Modifier » | ✅ | Fait le 2026-12-16 : vrai nom de l’arbre des personnes ajoutées, filtres et page gardés au retour, bloc Père (choisir dans cet arbre ou créer) dans le formulaire de l’arbre ; suite : liens avec les arbres (V0.8.63) | V0.8.61 |
+| V0.8.63 | Population ↔ arbres : comptage et liens sans doublon | ✅ | Fait le 2026-12-16 : bandeau dans l’arbre / pas dans l’arbre / liens à valider pour le nom de famille filtré, liens validés par l’administrateur (sûrs, probables, à trancher), 🔗 Lier / Délier, lot annulable, rien d’écrit dans l’arbre ; suite : droit « Voir les statistiques de population » (V0.8.64), publication et partage (V0.8.65) | V0.8.62 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

@@ -936,7 +936,7 @@ function SameFather({ filters, onDone, onClose }) {
     setData(null); setMsg(null);
     api(`/api/admin/pop/siblings?${qs}`).then(d => {
       setData(d); setTree(d.suggested);
-      setSel(new Set(d.persons.filter(p => !p.treePersonId && p.tree?.level !== "found").slice(0, d.max).map(p => p.srcId)));
+      setSel(new Set(d.persons.filter(p => !p.treePersonId && !MAYBE_IN.has(p.tree?.level)).slice(0, d.max).map(p => p.srcId)));   // V0.8.63: ✔ / ≈ never ticked
     }).catch(e => setMsg({ type: "error", text: e.message }));
     loadBatches();
   }, [qs]);
@@ -1039,6 +1039,8 @@ function SameFather({ filters, onDone, onClose }) {
         <button className="btn btn-gold btn-sm" disabled={busy || !ready} onClick={commit}>{t("Ajouter à l’arbre")}</button>
       </div>
 
+      {data.persons.some(p => !p.treePersonId && MAYBE_IN.has(p.tree?.level)) &&
+        <p className="small muted">{t("Les personnes marquées ✔ ou ≈ sont peut-être déjà dans l’arbre : elles ne sont pas cochées. Pour elles, utilisez plutôt « 🔗 Lier » dans la liste (aucun doublon).")}</p>}
       {batches.length > 0 && (
         <details className="pop-rules">
           <summary>{t("Derniers ajouts à un arbre ({{n}})", { n: num(batches.length) })}</summary>
@@ -1052,6 +1054,167 @@ function SameFather({ filters, onDone, onClose }) {
           </table>
         </details>
       )}
+    </div>
+  );
+}
+
+// ---------- V0.8.63 — population lines already in a tree: linked (never duplicated), validated by the admin ----------
+const MAYBE_IN = new Set(["found", "probable"]);
+const LINK_GROUPS = ["sure", "probable", "decide"];
+const pct = (a, b) => (b ? (Math.round((1000 * a) / b) / 10).toLocaleString(locale()) : "0");
+
+/** In the tree / not in the tree for the filters; links to validate for a family name */
+function TreeCounts({ filters, stamp, onFilter, onLinks }) {
+  const { t } = useTranslation();
+  const [c, setC] = useState(null);
+  const qs = new URLSearchParams(Object.entries(filters).filter(([k, v]) => v && !["page", "sort", "dir", "inTree", "tree"].includes(k))).toString();
+  useEffect(() => { setC(null); api(`/api/admin/pop/tree-counts?${qs}`).then(setC).catch(() => setC(null)); }, [qs, stamp]);
+  if (!c) return null;
+  const tl = c.toLink;
+  const nLink = tl && !tl.tooMany ? tl.sure + tl.probable + tl.decide : 0;
+  return (
+    <div className="pop-tcount small" role="status">
+      <b dir="auto">{filters.family || t("Filtres actuels")}</b> : {t("{{n}} personne(s)", { n: num(c.total) })}
+      {" · "}<button type="button" className={["link-btn", filters.inTree === "yes" && "on"].filter(Boolean).join(" ")} onClick={() => onFilter(filters.inTree === "yes" ? "" : "yes")}>
+        🌳 {t("dans l’arbre")} <b>{num(c.inTree)}</b> ({pct(c.inTree, c.total)} %)</button>
+      {" · "}<button type="button" className={["link-btn", filters.inTree === "no" && "on"].filter(Boolean).join(" ")} onClick={() => onFilter(filters.inTree === "no" ? "" : "no")}>
+        {t("pas dans l’arbre")} <b>{num(c.notIn)}</b></button>
+      {tl?.tooMany && <span className="muted"> · {t("trop de personnes pour chercher les liens : ajoutez un filtre")}</span>}
+      {tl && !tl.tooMany && <>{" · "}{nLink > 0
+        ? <button type="button" className="link-btn pop-tolink" onClick={onLinks}>🔗 {t("liens à valider")} <b>{num(nLink)}</b> (✔ {num(tl.sure)} · ≈ {num(tl.probable)} · ? {num(tl.decide)})</button>
+        : <span className="muted">{t("aucun lien à valider")}</span>}</>}
+      {!tl && <span className="muted"> · {t("choisissez un nom de famille pour chercher les liens avec les arbres")}</span>}
+    </div>
+  );
+}
+
+const popChain = p => [p.first, p.father, p.grandfather].filter(Boolean).join(" ← ");
+function LinkWhy({ why }) {
+  const { t } = useTranslation();
+  const text = { taken: t("Les personnes trouvées sont déjà liées à d’autres lignes."), several: t("Plusieurs personnes possibles dans l’arbre : choisissez."),
+    living: t("Vivant dans l’arbre, décédé dans la population : vérifiez."), deathYear: t("Années de décès différentes : vérifiez."),
+    shared: t("La même personne de l’arbre est proposée pour plusieurs lignes : choisissez la bonne.") }[why];
+  return text ? <p className="pop-link-why small">⚠ {text}</p> : null;
+}
+/** One population line and the persons of the trees it may be (radio when several) */
+function LinkItem({ x, chosen, onChoose, name }) {
+  const { t } = useTranslation();
+  const p = x.pop;
+  const living = { living: t("vivant"), deceased: t("décédé"), unknown: t("vivant : inconnu") };
+  return (
+    <div className="pop-link-item">
+      <div className="pop-link-pop">
+        <div><bdi dir="auto"><b>{popChain(p)}</b></bdi> · <bdi dir="auto">{p.family}</bdi></div>
+        <div className="muted small">{[p.imada, p.gender, p.deathDate && `† ${p.deathDate}`, `id ${p.srcId}`].filter(Boolean).join(" · ")}</div>
+      </div>
+      <span className="pop-link-arrow" aria-hidden="true">⇄</span>
+      <div className="pop-link-tree">
+        {x.cands.map(c => (
+          <label key={c.id} className={c.takenBy ? "muted" : ""}>
+            <input type="radio" name={name} disabled={Boolean(c.takenBy)} checked={chosen === c.id} onChange={() => onChoose(c.id)} />
+            {" "}{c.level === "found" ? "✔" : "≈"}{" "}
+            <bdi dir="auto"><b>{[c.firstAr || c.firstLat, c.fatherAr || c.fatherLat, c.grandAr || c.grandLat].filter(Boolean).join(" ← ")}</b></bdi>
+            {" · "}<Link to={`/tree?f=${encodeURIComponent(c.slug)}&p=${c.id}`}>{c.tree}</Link>
+            <span className="muted small"> · {[c.gender, c.birthYear && `° ${c.birthYear}`, c.deathYear && `† ${c.deathYear}`, living[c.living]].filter(Boolean).join(" · ")}</span>
+            {c.takenBy && <span className="muted small"> · {t("déjà liée à la ligne {{id}}", { id: c.takenBy })}</span>}
+          </label>
+        ))}
+      </div>
+      <LinkWhy why={x.why} />
+    </div>
+  );
+}
+
+/** « 🔗 Lier » on one line of the list */
+function LinkOne({ srcId, onDone, onClose }) {
+  const { t } = useTranslation();
+  const [x, setX] = useState(null);
+  const [chosen, setChosen] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    setX(null); setMsg(null);
+    api(`/api/admin/pop/links/one?srcId=${srcId}`).then(d => { setX(d); setChosen(d.choice); setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); })
+      .catch(e => setMsg({ type: "error", text: e.message }));
+  }, [srcId]);
+  const save = async () => {
+    if (!confirm(t("Lier cette ligne de la population à la personne choisie de l’arbre ? Rien n’est créé ni changé dans l’arbre."))) return;
+    setBusy(true); setMsg(null);
+    try { await api("/api/admin/pop/links/commit", { method: "POST", body: { links: [{ srcId: x.pop.srcId, personId: chosen }], family: x.pop.family } }); onDone(); onClose(); }
+    catch (e) { setMsg({ type: "error", text: e.message }); setBusy(false); }
+  };
+  return (
+    <div className="pop-link card" ref={ref} role="region" aria-label={t("Lier à une personne de l’arbre")}>
+      <div className="pop-sib-head"><h3>🔗 {t("Lier à une personne de l’arbre")}</h3><button type="button" className="link-btn" onClick={onClose}>{t("Fermer")}</button></div>
+      {msg && <div className={msg.type === "error" ? "error" : "success"}>{msg.text}</div>}
+      {!x && !msg && <p className="muted small">{t("Chargement…")}</p>}
+      {x && !x.cands.length && <p className="muted small">{t("Aucune personne de l’arbre ne correspond (même prénom et même père).")}</p>}
+      {x && x.cands.length > 0 && <>
+        <LinkItem x={x} chosen={chosen} onChoose={setChosen} name="link-one" />
+        <div className="actions"><button className="btn btn-primary btn-sm" disabled={busy || !chosen} onClick={save}>{t("Valider le lien")}</button></div>
+      </>}
+    </div>
+  );
+}
+
+/** « Liens à valider »: sure ones ticked, probable ones and the cases to decide left to the admin */
+function LinkPanel({ filters, onDone, onClose }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [sel, setSel] = useState(new Map());   // srcId → tree person id
+  const [msg, setMsg] = useState(null);
+  const [last, setLast] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  const qs = new URLSearchParams(Object.entries(filters).filter(([k, v]) => v && !["page", "sort", "dir", "inTree", "tree"].includes(k))).toString();
+  const load = () => api(`/api/admin/pop/links?${qs}`).then(r => {
+    setD(r); setSel(new Map(r.sure.map(x => [x.pop.srcId, x.choice])));
+    setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+  }).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { setD(null); setMsg(null); setLast(null); load(); }, [qs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const choose = (srcId, id) => setSel(m => new Map(m).set(srcId, id));
+  const tick = (x, on) => setSel(m => { const n = new Map(m); if (on && (x.choice || n.get(x.pop.srcId))) n.set(x.pop.srcId, n.get(x.pop.srcId) || x.choice); else n.delete(x.pop.srcId); return n; });
+  const tickAll = (g, on) => setSel(m => { const n = new Map(m); for (const x of d[g]) { if (on && x.choice) n.set(x.pop.srcId, x.choice); else if (!on) n.delete(x.pop.srcId); } return n; });
+  const commit = async () => {
+    if (!confirm(t("Lier {{n}} ligne(s) de la population à des personnes déjà dans les arbres ? Rien n’est créé ni changé dans les arbres.", { n: num(sel.size) }))) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api("/api/admin/pop/links/commit", { method: "POST", body: { links: [...sel].map(([srcId, personId]) => ({ srcId, personId })), family: filters.family } });
+      setLast(r); setMsg({ type: "ok", text: t("{{n}} lien(s) créé(s).", { n: num(r.linked) }) + (r.skipped.length ? " " + t("{{n}} refusé(s).", { n: num(r.skipped.length) }) : "") });
+      onDone(); await load();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const undo = async () => {
+    setBusy(true);
+    try { const r = await api(`/api/admin/pop/links/${last.batch}/undo`, { method: "POST", body: {} }); setLast(null); setMsg({ type: "ok", text: t("{{n}} lien(s) retiré(s).", { n: num(r.unlinked) }) }); onDone(); await load(); }
+    catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const title = { sure: t("Sûrs (✔ prénom, père et grand-père)"), probable: t("Probables (≈ prénom et père)"), decide: t("À trancher") };
+  return (
+    <div className="pop-link card" ref={ref} role="region" aria-label={t("Liens à valider")}>
+      <div className="pop-sib-head"><h3>🔗 {t("Liens à valider")} · <bdi dir="auto">{filters.family}</bdi></h3><button type="button" className="link-btn" onClick={onClose}>{t("Fermer")}</button></div>
+      <p className="small muted">{t("Chaque ligne de la population est reliée à une personne déjà présente dans l’arbre : aucune personne n’est créée, l’arbre n’est pas modifié. Une personne de l’arbre n’est liée qu’à une seule ligne.")}</p>
+      {msg && <div className={msg.type === "error" ? "error" : "success"}>{msg.text}
+        {last && <> <button type="button" className="link-btn" disabled={busy} onClick={undo}>{t("Annuler cette série")}</button></>}</div>}
+      {!d && !msg && <p className="muted small">{t("Chargement…")}</p>}
+      {d && LINK_GROUPS.map(g => d.counts[g] > 0 && (
+        <details key={g} className="pop-link-group" open={g !== "decide" || d.counts.sure + d.counts.probable === 0}>
+          <summary><b>{title[g]}</b> ({num(d.counts[g])}{d.counts[g] > d[g].length ? ` · ${t("{{n}} affichées", { n: num(d[g].length) })}` : ""})
+            {g !== "decide" && <> · <button type="button" className="link-btn" onClick={() => tickAll(g, true)}>{t("tout cocher")}</button> · <button type="button" className="link-btn" onClick={() => tickAll(g, false)}>{t("tout décocher")}</button></>}
+          </summary>
+          {d[g].map(x => (
+            <div key={x.pop.srcId} className="pop-link-row">
+              <input type="checkbox" aria-label={t("Lier")} checked={sel.has(x.pop.srcId)} disabled={!x.choice && !sel.has(x.pop.srcId)} onChange={e => tick(x, e.target.checked)} />
+              <LinkItem x={x} chosen={sel.get(x.pop.srcId) ?? x.choice} name={`link-${x.pop.srcId}`} onChoose={id => choose(x.pop.srcId, id)} />
+            </div>
+          ))}
+        </details>
+      ))}
+      {d && LINK_GROUPS.every(g => !d.counts[g]) && <p className="muted small">{t("Aucun lien à valider pour ces filtres.")}</p>}
+      {d && <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy || !sel.size} onClick={commit}>{t("Lier les {{n}} sélectionnée(s)", { n: num(sel.size) })}</button></div>}
     </div>
   );
 }
@@ -1180,6 +1343,8 @@ export default function PopulationAdmin() {
   const [sameFam, setSameFam] = useState(null);   // proposal after a family name corrected by hand
   const [firstLabel, setFirstLabel] = useState(() => localStorage.getItem("pop.firstLabel") ?? "");   // first name shown by « voir », remembered with the filters
   const [sameCl, setSameCl] = useState(null);
+  const [linkOne, setLinkOne] = useState(null);   // V0.8.63: « 🔗 Lier » of one line (srcId)
+  const [links, setLinks] = useState(false);       // V0.8.63: panel « Liens à valider »
   const [sib, setSib] = useState(false);   // panel « these persons descend from the same father »   // proposal after a wider family set by hand
   const [showId, setShowId] = useState(() => localStorage.getItem("pop.showId") !== "0");   // remembered on this browser
   const toggleId = on => { setShowId(on); localStorage.setItem("pop.showId", on ? "1" : "0"); };
@@ -1198,6 +1363,10 @@ export default function PopulationAdmin() {
   useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);   // same q on return: page kept
   const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
 
+  const unlink = async p => {
+    if (!confirm(t("Retirer le lien entre cette ligne et l’arbre ? L’arbre n’est pas touché."))) return;
+    try { await api("/api/admin/pop/links/unlink", { method: "POST", body: { srcId: p.srcId } }); setStamp(s => s + 1); } catch (e) { setError(e.message); }
+  };
   const erase = async () => {
     if (!confirm(t("Effacer toutes les personnes de la population et le journal des imports ? Les arbres ne sont pas touchés."))) return;
     try { await api("/api/admin/pop?confirm=1", { method: "DELETE" }); setStamp(s => s + 1); } catch (e) { setError(e.message); }
@@ -1301,7 +1470,7 @@ export default function PopulationAdmin() {
             <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>
           </select>
           {f.firstKey && <button type="button" className="chip on pop-fam-chosen" onClick={() => set({ firstKey: "" })} title={t("Retirer le filtre")}><small>{t("Prénom")} : </small><span dir="auto">{firstLabel || f.firstKey}</span> ✕</button>}
-          <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) setSib(false); }} />
+          <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
           <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
           <FamilyPick of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
           <FamilyPick of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
@@ -1328,6 +1497,9 @@ export default function PopulationAdmin() {
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}
         {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
+        <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setLinks(true); }} />
+        {links && f.family && <LinkPanel filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setLinks(false)} />}
+        {linkOne && <LinkOne srcId={linkOne} onDone={() => setStamp(x => x + 1)} onClose={() => setLinkOne(null)} />}
 
         {list && (
           <>
@@ -1349,7 +1521,9 @@ export default function PopulationAdmin() {
                         <button className="link-btn" onClick={() => set({ clan: p.clan || "" })} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
                         {p.clanLat && <div className="pop-lat" dir="ltr">{p.clanLat}</div>}</td>
                       <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.treePersonId ? { level: "found", slug: p.treeSlug || "", tree: p.treeName || p.treeSlug || "", personId: p.treePersonId } : p.tree} /></td>}
-                      <td>{p.treePersonId ? <Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link> : <span className="muted">{t("non")}</span>}</td>
+                      <td>{p.treePersonId ? <><Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link>
+                        {p.linkMade && <> <button type="button" className="link-btn danger small" title={t("Retirer le lien (l’arbre n’est pas touché)")} onClick={() => unlink(p)}>{t("Délier")}</button></>}</>
+                        : <><span className="muted">{t("non")}</span>{MAYBE_IN.has(p.tree?.level) && <> <button type="button" className="link-btn pop-linkbtn" onClick={() => { setLinks(false); setLinkOne(p.srcId); }}>🔗 {t("Lier")}</button></>}</>}</td>
                       <td><button type="button" className="link-btn" onClick={() => setEditing(editing === p.srcId ? null : p.srcId)}
                                   title={p.editedAt ? t("Modifiée à la main le {{d}}", { d: fmt(p.editedAt) }) : t("Modifier")} aria-label={t("Modifier")}>{p.editedAt ? "✎•" : "✎"}</button></td>
                     </tr>

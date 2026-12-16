@@ -2102,3 +2102,19 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-sib-grand { margin: .5rem 0 0 1.4rem; }
 .pop-sib .pop-hint { color: var(--gold); }
 .pop-intree { white-space: nowrap; }
+
+/* V0.8.63 — population lines linked to the persons already in a tree */
+.pop-tcount { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .35rem; margin: .5rem 0; padding: .45rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.pop-tcount .link-btn.on { text-decoration: underline; font-weight: 600; }
+.pop-tcount .pop-tolink { color: var(--gold, #d4a72c); }
+.pop-linkbtn { font-size: .85em; white-space: nowrap; }
+.pop-link { margin: .6rem 0; }
+.pop-link-group { margin: .5rem 0; }
+.pop-link-group > summary { cursor: pointer; padding: .3rem 0; }
+.pop-link-row { display: flex; gap: .5rem; align-items: flex-start; padding: .45rem 0; border-top: 1px solid var(--border); }
+.pop-link-row > input { margin-top: .3rem; }
+.pop-link-item { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr); gap: .3rem .7rem; align-items: start; }
+.pop-link-arrow { opacity: .6; padding-top: .1rem; }
+.pop-link-tree label { display: block; padding: .1rem 0; }
+.pop-link-why { grid-column: 1 / -1; margin: 0; color: var(--warn, #e0a03a); }
+@media (max-width: 760px) { .pop-link-item { grid-template-columns: 1fr; } .pop-link-arrow { display: none; } }

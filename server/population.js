@@ -1,7 +1,7 @@
 import express from "express";
 import { pool } from "./db.js";
 import { requireAdmin } from "./roles.js";
-import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees } from "./popnames.js";
+import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees } from "./popnames.js";
 import { latinKey, transliterate } from "./tree/translit.js";
 
 // V0.8.56 — Administration → Population: persons of a population list (TSV file exported from the local population
@@ -117,6 +117,16 @@ export async function migratePopulation() {
     ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS tree_person_id INTEGER REFERENCES tree.person(id) ON DELETE SET NULL;
     ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS tree_father_id INTEGER REFERENCES tree.person(id) ON DELETE SET NULL;
     ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS tree_batch_id INTEGER;
+    -- V0.8.63: population lines linked to persons already in a tree (validated by the admin, undone by batch)
+    CREATE TABLE IF NOT EXISTS pop.link_batch (
+      id         SERIAL PRIMARY KEY,
+      family     TEXT,
+      linked     INT NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      undone_at  TIMESTAMPTZ
+    );
+    ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS tree_link_batch_id INTEGER;
     -- V0.8.58: start of family names replaced (« ابن … » → « بن … »), applied again after each import
     CREATE TABLE IF NOT EXISTS pop.family_prefix (
       id         SERIAL PRIMARY KEY,
@@ -136,6 +146,7 @@ export async function migratePopulation() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  await ensureLinkIndex();
 }
 
 // search without caring for the ways of writing a letter: hamza forms of alif, ta marbuta / ha, alif maqsura / ya,
@@ -147,6 +158,11 @@ const FOLD_SQL = x => `lower(regexp_replace(normalize(translate(regexp_replace(n
 
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
+/** V0.8.63: one tree person for one population line at most (also checked when linking) */
+async function ensureLinkIndex() {
+  try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS pop_person_tree_one ON pop.person (tree_person_id) WHERE tree_person_id IS NOT NULL`); }
+  catch (e) { console.warn("pop_person_tree_one not created:", e.message); }
+}
 
 // a new import: one batch per file
 router.post("/admin/pop/batches", async (req, res) => {
@@ -261,7 +277,7 @@ router.get("/admin/pop/summary", async (req, res) => {
 const COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "first", father, grandfather, family, wilaya,
   delegation, imada, gender, to_char(death_date, 'YYYY-MM-DD') AS "deathDate", edited_at AS "editedAt", lat_edited AS "latEdited",
   first_lat AS "firstLat", father_lat AS "fatherLat", grandfather_lat AS "grandfatherLat", family_lat AS "familyLat",
-  clan, clan_lat AS "clanLat", clan_edited AS "clanEdited", tree_person_id AS "treePersonId",
+  clan, clan_lat AS "clanLat", clan_edited AS "clanEdited", tree_person_id AS "treePersonId", tree_link_batch_id IS NOT NULL AS "linkMade",
   (SELECT f.slug FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = pop.person.tree_person_id LIMIT 1) AS "treeSlug",
   (SELECT coalesce(f.name_lat, f.name_ar, f.slug) FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id
     WHERE fp.person_id = pop.person.tree_person_id LIMIT 1) AS "treeName"`;   // V0.8.62: the tree it was really added to
@@ -888,6 +904,134 @@ router.post("/admin/pop/siblings/:batch/undo", async (req, res) => {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally { client.release(); }
+});
+
+// ---------- V0.8.63 — population lines linked to persons already in a tree: detected, validated by the admin, never duplicated ----------
+const LINK_COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "first", father, grandfather, family, imada, gender,
+  to_char(death_date, 'YYYY-MM-DD') AS "deathDate", first_lat AS "firstLat", father_lat AS "fatherLat", grandfather_lat AS "grandfatherLat", family_lat AS "familyLat"`;
+const LINK_SCAN = 5000;   // lines looked at in one go (a family name)
+const LINK_SHOW = 300;    // lines shown per group
+/** sure: one free person, same grandfather, no issue · probable: one free person, grandfather unknown on one side · decide: the rest */
+async function linkGroups(rows) {
+  const cands = await linkCandidates(rows);
+  const ids = [...new Set(cands.flat().map(c => c.id))];
+  const taken = new Map((await pool.query(`SELECT tree_person_id AS id, src_id AS "srcId" FROM pop.person WHERE tree_person_id = ANY($1::int[])`, [ids])).rows.map(r => [r.id, String(r.srcId)]));
+  const items = rows.map((r, i) => {
+    const all = cands[i].map(c => ({ ...c, takenBy: taken.get(c.id) || null }));
+    if (!all.length) return null;
+    const free = all.filter(c => !c.takenBy);
+    const best = free.some(c => c.level === "found") ? free.filter(c => c.level === "found") : free;
+    let group = "decide", choice = null, why = "";
+    if (!best.length) why = "taken";
+    else if (best.length > 1) why = "several";
+    else if (best[0].issues.length) { why = best[0].issues[0]; choice = best[0].id; }
+    else { group = best[0].level === "found" ? "sure" : "probable"; choice = best[0].id; }
+    return { pop: r, cands: all, group, choice, why };
+  }).filter(Boolean);
+  // one tree person proposed for several lines: the admin decides
+  const uses = new Map();
+  for (const x of items) if (x.group !== "decide") uses.set(x.choice, (uses.get(x.choice) || 0) + 1);
+  for (const x of items) if (x.group !== "decide" && uses.get(x.choice) > 1) { x.group = "decide"; x.why = "shared"; }
+  return items;
+}
+const unlinked = async q => {
+  const { inTree, page, sort, dir, tree, ...f } = q;   // eslint-disable-line no-unused-vars
+  const w = where(f);
+  return (await pool.query(`SELECT ${LINK_COLS} FROM pop.person ${w.sql ? `${w.sql} AND` : "WHERE"} tree_person_id IS NULL
+    ORDER BY first_key, src_id LIMIT ${LINK_SCAN + 1}`, w.args)).rows;
+};
+/** In the tree / not in the tree for the filters; links to validate when a family name is chosen */
+router.get("/admin/pop/tree-counts", async (req, res) => {
+  const { inTree, page, sort, dir, tree, ...f } = req.query;   // eslint-disable-line no-unused-vars
+  const w = where(f);
+  const n = (await pool.query(`SELECT count(*)::int AS total, count(tree_person_id)::int AS "inTree" FROM pop.person ${w.sql}`, w.args)).rows[0];
+  let toLink = null;
+  if (f.family) {
+    const rows = await unlinked(req.query);
+    if (rows.length > LINK_SCAN) toLink = { tooMany: true };
+    else {
+      const items = await linkGroups(rows);
+      toLink = { sure: 0, probable: 0, decide: 0 };
+      for (const x of items) toLink[x.group]++;
+    }
+  }
+  res.json({ ...n, notIn: n.total - n.inTree, toLink });
+});
+/** The links to validate for the filters (a family name is required) */
+router.get("/admin/pop/links", async (req, res) => {
+  if (!req.query.family) return res.status(400).json({ error: "Choisissez d’abord un nom de famille" });
+  const rows = await unlinked(req.query);
+  if (rows.length > LINK_SCAN) return res.status(400).json({ error: "Trop de personnes : ajoutez un filtre (imada, père…)" });
+  const items = (await linkGroups(rows)).map(x => ({ ...x, pop: withScripts(x.pop) }));
+  const out = { sure: [], probable: [], decide: [] };
+  for (const x of items) out[x.group].push(x);
+  res.json({ counts: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length])),
+    ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.slice(0, LINK_SHOW)])), show: LINK_SHOW });
+});
+/** The candidates of one line (« 🔗 Lier » in the list) */
+router.get("/admin/pop/links/one", async (req, res) => {
+  const r = (await pool.query(`SELECT ${LINK_COLS}, tree_person_id AS "treePersonId" FROM pop.person WHERE src_id = $1`, [Number(req.query.srcId) || 0])).rows[0];
+  if (!r) return res.status(404).json({ error: "Personne introuvable" });
+  if (r.treePersonId) return res.status(400).json({ error: "Cette personne est déjà liée à un arbre" });
+  const [x] = await linkGroups([r]);
+  res.json(x ? { ...x, pop: withScripts(x.pop) } : { pop: withScripts(r), cands: [], group: null, choice: null, why: "none" });
+});
+const LINK_MAX = 500;
+/** Link population lines to persons already in a tree: nothing is created or changed in the trees */
+router.post("/admin/pop/links/commit", async (req, res) => {
+  const email = req.user?.email || null;
+  const links = (Array.isArray(req.body?.links) ? req.body.links : [])
+    .map(l => ({ srcId: Number(l?.srcId), personId: Number(l?.personId) })).filter(l => Number.isSafeInteger(l.srcId) && Number.isSafeInteger(l.personId) && l.personId > 0);
+  if (!links.length) return res.status(400).json({ error: "Aucun lien choisi" });
+  if (links.length > LINK_MAX) return res.status(400).json({ error: "500 liens au plus à la fois" });
+  if (new Set(links.map(l => l.srcId)).size !== links.length || new Set(links.map(l => l.personId)).size !== links.length)
+    return res.status(400).json({ error: "Une même personne apparaît deux fois" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE pop.link_batch IN EXCLUSIVE MODE");   // two admins never link the same person twice
+    const batch = (await client.query(`INSERT INTO pop.link_batch (family, created_by) VALUES ($1, $2) RETURNING id`, [String(req.body?.family || "").slice(0, 200) || null, email])).rows[0].id;
+    const done = [], skipped = [];
+    for (const l of links) {
+      const pop = (await client.query(`SELECT tree_person_id FROM pop.person WHERE src_id = $1 FOR UPDATE`, [l.srcId])).rows[0];
+      if (!pop) { skipped.push({ ...l, reason: "Ligne introuvable" }); continue; }
+      if (pop.tree_person_id) { skipped.push({ ...l, reason: "Ligne déjà liée" }); continue; }
+      const tp = (await client.query(`SELECT id, father_id FROM tree.person WHERE id = $1`, [l.personId])).rows[0];
+      if (!tp) { skipped.push({ ...l, reason: "Personne de l’arbre introuvable" }); continue; }
+      if ((await client.query(`SELECT 1 FROM pop.person WHERE tree_person_id = $1`, [l.personId])).rowCount) { skipped.push({ ...l, reason: "Personne de l’arbre déjà liée à une autre ligne" }); continue; }
+      await client.query(`UPDATE pop.person SET tree_person_id = $2, tree_father_id = $3, tree_link_batch_id = $4, updated_at = now() WHERE src_id = $1`, [l.srcId, l.personId, tp.father_id, batch]);
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'population-link', $2, $3)`, [l.personId, { srcId: l.srcId, linkBatch: batch }, email]);
+      done.push(l);
+    }
+    if (!done.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Aucun lien possible : ces lignes ou ces personnes de l’arbre sont déjà liées", skipped }); }
+    await client.query(`UPDATE pop.link_batch SET linked = $2 WHERE id = $1`, [batch, done.length]);
+    await client.query("COMMIT");
+    res.status(201).json({ batch, linked: done.length, skipped });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally { client.release(); }
+});
+router.get("/admin/pop/links/batches", async (_req, res) => {
+  res.json({ batches: (await pool.query(`SELECT b.id, b.family, b.linked, b.created_by AS "createdBy", b.created_at AS "createdAt", b.undone_at AS "undoneAt",
+      (SELECT count(*) FROM pop.person p WHERE p.tree_link_batch_id = b.id)::int AS still FROM pop.link_batch b ORDER BY b.id DESC LIMIT 10`)).rows });
+});
+/** Undo a series of links (the lines only; the trees were never touched) */
+router.post("/admin/pop/links/:batch/undo", async (req, res) => {
+  const id = Number(req.params.batch) || 0;
+  const n = (await pool.query(`UPDATE pop.person SET tree_person_id = NULL, tree_father_id = NULL, tree_link_batch_id = NULL, updated_at = now() WHERE tree_link_batch_id = $1`, [id])).rowCount;
+  const b = await pool.query(`UPDATE pop.link_batch SET undone_at = now() WHERE id = $1`, [id]);
+  if (!b.rowCount) return res.status(404).json({ error: "Série introuvable" });
+  await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-unlink', $1, $2)`, [{ linkBatch: id, unlinked: n }, req.user?.email || null]);
+  res.json({ unlinked: n });
+});
+/** Remove one link made by « Lier » (a person created from the population keeps its link: undo that addition instead) */
+router.post("/admin/pop/links/unlink", async (req, res) => {
+  const r = await pool.query(`UPDATE pop.person SET tree_person_id = NULL, tree_father_id = NULL, tree_link_batch_id = NULL, updated_at = now()
+    WHERE src_id = $1 AND tree_link_batch_id IS NOT NULL RETURNING src_id`, [Number(req.body?.srcId) || 0]);
+  if (!r.rowCount) return res.status(400).json({ error: "Aucun lien à retirer pour cette personne" });
+  await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-unlink', $1, $2)`, [{ srcId: Number(req.body.srcId) }, req.user?.email || null]);
+  res.json({ ok: true });
 });
 
 async function keepFix(original, final, user) {

@@ -236,12 +236,12 @@ router.post("/admin/pop/batches/:id/finish", async (req, res) => {
 
 // filters shared by the list and the statistics
 const like = k => k.replace(/[\\%_]/g, m => "\\" + m);
-function where(q, { family = true, clan = true, father = true, grandfather = true } = {}) {
+function where(q, { family = true, clan = true, father = true, grandfather = true, first = true } = {}) {
   const conds = [], args = [];
   const add = (sql, v) => { args.push(v); conds.push(sql.replaceAll("$?", `$${args.length}`)); };
   if (q.delegation) add(`delegation = $?`, String(q.delegation));
   if (q.imada) add(`imada = $?`, String(q.imada));
-  if (q.firstKey) add(`first_key = $?`, String(q.firstKey));
+  if (first && q.firstKey) add(`first_key = $?`, String(q.firstKey));
   if (family && q.family) add(`family = $?`, String(q.family));
   if (clan && q.clan) add(`clan = $?`, String(q.clan));
   if (father && q.father) add(`father = $?`, String(q.father));
@@ -369,6 +369,7 @@ router.post("/admin/pop/to-arabic/all", async (req, res) => {
 // family names for the picker: most frequent first, narrowed letter by letter (names starting with the letters typed
 // first, then names containing them, e.g. after « ال »); the other filters (imada, sex, search) apply
 router.get("/admin/pop/families", async (req, res) => {
+  if (req.query.of === "first") return firstNames(req, res);
   const of = ["clan", "father", "grandfather"].includes(req.query.of) ? req.query.of : "family";
   const w = where(req.query, { [of]: false });
   const k = fold(String(req.query.prefix || "").trim().slice(0, 60));
@@ -384,6 +385,24 @@ router.get("/admin/pop/families", async (req, res) => {
     GROUP BY 1 ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`, args);
   res.json({ families: r.rows.map(({ family, n }) => ({ family, n })) });
 });
+
+/** V0.8.64: first names matching the typing, the ways of writing one name grouped (shown with its most frequent writing);
+ *  names starting with the typing first, then those containing it; the other filters applied */
+async function firstNames(req, res) {
+  const w = where(req.query, { first: false });
+  const k = fold(String(req.query.prefix || "").trim().slice(0, 60)).replace(/\s+/g, "");
+  const args = [...w.args];
+  let match = "", rank = "0";
+  if (k) {
+    args.push(`${like(k)}%`, `%${like(k)}%`);
+    const a = args.length - 1, b = args.length;
+    match = `${w.sql ? " AND" : " WHERE"} first_key LIKE $${b}`;
+    rank = `CASE WHEN first_key LIKE $${a} THEN 0 ELSE 1 END`;
+  }
+  const r = await pool.query(`SELECT first_key AS key, mode() WITHIN GROUP (ORDER BY first_name) AS family, count(*)::int n, min(${rank}) AS r
+    FROM pop.person ${w.sql}${match} GROUP BY 1 ORDER BY r, n DESC, 2 NULLS LAST LIMIT 30`, args);
+  res.json({ families: r.rows.map(({ key, family, n }) => ({ key, family, n })) });
+}
 
 // a person corrected by hand: kept as it is when the same file is imported again
 const EDIT = { fullName: ["full_name", 400], first: ["first_name", 200], father: ["father", 200], grandfather: ["grandfather", 200],
@@ -796,6 +815,11 @@ router.get("/admin/pop/siblings", async (req, res) => {
     suggested: [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || "", trees });
 });
 // fathers of that first name already in the tree (the ones whose own father matches the grandfather first), and grandfathers
+/** V0.8.64: the family trees, for « ➕ Ajouter à l’arbre » on one line */
+router.get("/admin/pop/trees", async (_req, res) => {
+  res.json({ trees: (await pool.query(`SELECT f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", count(fp.person_id)::int AS persons
+    FROM tree.family f LEFT JOIN tree.family_person fp ON fp.family_id = f.id GROUP BY f.id ORDER BY coalesce(f.name_lat, f.name_ar, f.slug)`)).rows });
+});
 router.get("/admin/pop/siblings/fathers", async (req, res) => {
   const fam = (await pool.query(`SELECT id FROM tree.family WHERE slug = $1`, [String(req.query.tree || "")])).rows[0];
   if (!fam) return res.status(404).json({ error: "Arbre introuvable" });
@@ -825,7 +849,7 @@ router.post("/admin/pop/siblings/commit", async (req, res) => {
         gender, death_date FROM pop.person WHERE src_id = ANY($1::bigint[]) AND tree_person_id IS NULL ORDER BY first_name FOR UPDATE`, [ids])).rows;
     if (!pops.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes sont déjà dans un arbre" }); }
     const fathers = new Set(pops.map(p => arKey(p.father || "")));
-    if (fathers.size !== 1 || !pops[0].father) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même père" }); }
+    if (fathers.size !== 1 || (!pops[0].father && b.root !== true)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même père" }); }
     if (new Set(pops.map(p => p.family || "")).size !== 1 || !pops[0].family) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même nom de famille" }); }
     const batch = (await client.query(`INSERT INTO tree.import_batch (family_id, filename, format, stats, created_by) VALUES ($1, 'population', 'population', $2, $3) RETURNING id`,
       [fam.id, { persons: pops.length }, email])).rows[0].id;
@@ -852,11 +876,12 @@ router.post("/admin/pop/siblings/commit", async (req, res) => {
         gid = await put({ first: p0.grandfather, firstLat: p0.grandfather_lat, family: p0.family, familyLat: p0.family_lat, gender: "M" });
       fatherId = await put({ first: p0.father, firstLat: p0.father_lat, family: p0.family, familyLat: p0.family_lat, gender: "M" },
         { father_id: gid, father_name_ar: gid ? null : p0.grandfather || null });
-    } else { await client.query("ROLLBACK"); return res.status(400).json({ error: "Choisissez le père" }); }
+    } else if (b.root === true) fatherId = null;   // V0.8.64: no father: a root of the tree (the father's name kept as text)
+    else { await client.query("ROLLBACK"); return res.status(400).json({ error: "Choisissez le père" }); }
     const added = [];
     for (const p of pops) {
       const id = await put({ first: p.first_name, firstLat: p.first_lat, family: p.family, familyLat: p.family_lat, gender: p.gender, deathYear: yearOf(p.death_date) },
-        { father_id: fatherId });
+        fatherId ? { father_id: fatherId } : { father_id: null, father_name_ar: [p.father, p.grandfather].filter(Boolean).join(" ") || null });
       await client.query(`UPDATE pop.person SET tree_person_id = $2, tree_father_id = $3, tree_batch_id = $4, updated_at = now() WHERE src_id = $1`,
         [p.src_id, id, fatherId, batch]);
       added.push(id);

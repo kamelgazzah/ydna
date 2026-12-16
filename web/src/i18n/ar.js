@@ -853,6 +853,13 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  // V0.8.64 first-name filter, add one line to a tree
+  "Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?": "إضافة {{name}} إلى شجرة «{{tr}}» دون أب (جذر الشجرة)؟",
+  "Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?": "إضافة {{name}} إلى شجرة «{{tr}}» ابنًا لـ {{f}}؟",
+  "{{name}} est ajouté(e) à l’arbre « {{tr}} ».": "أُضيف {{name}} إلى شجرة «{{tr}}».",
+  "Sans père (racine de l’arbre, rattachée au nom de famille)": "دون أب (جذر الشجرة، مرتبط باللقب)",
+  "Son père (grand-père de la personne) :": "أبوه (جد الشخص):",
+  "Sans date de décès, la personne est « vivant : inconnu », donc cachée des membres jusqu’à votre décision. L’ajout peut être annulé.": "دون تاريخ وفاة، يكون الشخص «الحياة: غير معروفة»، فيُخفى عن الأعضاء حتى قرارك. يمكن إلغاء الإضافة.",
   // V0.8.63 population lines linked to persons already in a tree
   "Les personnes marquées ✔ ou ≈ sont peut-être déjà dans l’arbre : elles ne sont pas cochées. Pour elles, utilisez plutôt « 🔗 Lier » dans la liste (aucun doublon).": "الأشخاص المعلَّمون بـ ✔ أو ≈ قد يكونون في الشجرة: لا يُحدَّدون. لهم، استعمل «🔗 ربط» في القائمة (بلا تكرار).",
   "Filtres actuels": "عوامل التصفية الحالية",

@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.64] — 2026-12-16
+
+### Ajouté
+- **Filtre Prénom** dans la liste de la population : propositions pendant la saisie (ceux qui commencent par la saisie, puis ceux qui la contiennent), écritures d’un même prénom regroupées (أ/ا, ة/ه, ى/ي…), autres filtres appliqués, gardé avec les filtres ; le « voir » de « Sexe d’après le prénom » utilise ce même champ.
+- **➕ Ajouter à l’arbre** sur une ligne pas encore dans un arbre (ni ✔ ni ≈) : arbre du nom de famille proposé, père de l’arbre portant le prénom du père (même grand-père en premier), nouveau père (avec grand-père existant, créé ou aucun) ou **sans père** (racine de l’arbre, nom du père gardé en texte) ; confirmation, annulation immédiate.
+
 ## [0.8.63] — 2026-12-16
 
 ### Ajouté

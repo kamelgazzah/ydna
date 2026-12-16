@@ -87,10 +87,10 @@ function Import({ onDone }) {
 }
 
 /** Family name picker: most frequent names first, narrowed at each letter typed (the server folds the ways of writing) */
-function FamilyPick({ value, filters, onPick, of = "family" }) {
+function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
   const { t } = useTranslation();
   const label = { family: [t("Nom de famille…"), t("Nom de famille")], clan: [t("Grande famille…"), t("Grande famille")],
-    father: [t("Père…"), t("Père")], grandfather: [t("Grand-père…"), t("Grand-père")] }[of];
+    father: [t("Père…"), t("Père")], grandfather: [t("Grand-père…"), t("Grand-père")], first: [t("Prénom…"), t("Prénom")] }[of];
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
@@ -103,20 +103,20 @@ function FamilyPick({ value, filters, onPick, of = "family" }) {
       api(`/api/admin/pop/families?${qs}`).then(d => { setItems(d.families); setActive(0); }).catch(() => setItems([]));
     }, 150);
     return () => clearTimeout(id);
-  }, [open, text, filters.imada, filters.gender, filters.q, filters.family, filters.clan, filters.father, filters.grandfather]);
+  }, [open, text, filters.imada, filters.gender, filters.q, filters.family, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
   useEffect(() => {
     const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", out);
     return () => document.removeEventListener("mousedown", out);
   }, []);
-  const pick = x => { onPick(x.family || ""); setText(""); setOpen(false); };
+  const pick = x => { if (of === "first") onPick(x.key || "", x.family || ""); else onPick(x.family || ""); setText(""); setOpen(false); };   // first name: its folded key
   const key = e => {
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, items.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
     else if (e.key === "Enter" && open && items[active]) { e.preventDefault(); pick(items[active]); }
     else if (e.key === "Escape") setOpen(false);
   };
-  if (value) return <button type="button" className="chip on pop-fam-chosen" onClick={() => onPick("")} title={t("Retirer le filtre")}>{of !== "family" && <small>{label[1]} : </small>}<span dir="auto">{value}</span> ✕</button>;
+  if (value) return <button type="button" className="chip on pop-fam-chosen" onClick={() => onPick("")} title={t("Retirer le filtre")}>{of !== "family" && <small>{label[1]} : </small>}<span dir="auto">{shown || value}</span> ✕</button>;
   return (
     <div className="pop-fam" ref={box}>
       <input className="search" dir="auto" value={text} placeholder={label[0]} aria-label={label[1]}
@@ -125,7 +125,7 @@ function FamilyPick({ value, filters, onPick, of = "family" }) {
       {open && (
         <ul className="pop-fam-list" role="listbox">
           {items.map((x, i) => (
-            <li key={x.family || "-"} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
+            <li key={x.key ?? (x.family || "-")} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
                 onMouseEnter={() => setActive(i)} onMouseDown={e => { e.preventDefault(); pick(x); }}>
               <span dir="auto">{x.family || t("(sans nom)")}</span><b>{num(x.n)}</b>
             </li>
@@ -1125,6 +1125,97 @@ function LinkItem({ x, chosen, onChoose, name }) {
   );
 }
 
+/** V0.8.64 — « ➕ Ajouter à l’arbre » on one line: tree (that of the family name proposed), father in that tree, new or none */
+function AddOne({ p, onDone, onClose }) {
+  const { t } = useTranslation();
+  const [trees, setTrees] = useState(null);
+  const [tree, setTree] = useState(p.tree?.slug || "");
+  const [cand, setCand] = useState(null);
+  const [father, setFather] = useState("");
+  const [grand, setGrand] = useState("none");
+  const [msg, setMsg] = useState(null);
+  const [last, setLast] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => { api("/api/admin/pop/trees").then(d => { setTrees(d.trees); setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }).catch(e => setMsg({ type: "error", text: e.message })); }, []);
+  useEffect(() => {
+    setCand(null); setFather(""); setGrand("none");
+    if (!tree) return;
+    api(`/api/admin/pop/siblings/fathers?${new URLSearchParams({ tree, father: p.father || "", grandfather: p.grandfather || "" })}`)
+      .then(d => { setCand(d); setFather(d.fathers[0]?.grandMatch ? String(d.fathers[0].id) : ""); }).catch(e => setMsg({ type: "error", text: e.message }));
+  }, [tree, p.father, p.grandfather]);
+  const treeName = x => x.nameLat || x.nameAr || x.slug;
+  const chosen = trees?.find(x => x.slug === tree);
+  const fatherLabel = father === "new" ? t("nouveau père « {{f}} »", { f: p.father }) : father === "root" ? ""
+    : (() => { const c = cand?.fathers.find(x => String(x.id) === father); return c ? `${c.first}${c.father ? ` ${t("fils de")} ${c.father}` : ""}` : ""; })();
+  const commit = async () => {
+    const q = father === "root" ? t("Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?", { name: p.fullName || p.first, tr: treeName(chosen) })
+      : t("Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?", { name: p.fullName || p.first, tr: treeName(chosen), f: fatherLabel });
+    if (!confirm(q)) return;
+    setBusy(true); setMsg(null);
+    try {
+      const body = { tree, srcIds: [p.srcId] };
+      if (father === "root") body.root = true;
+      else if (father === "new") body.newFather = grand === "new" ? { newGrandfather: true } : grand !== "none" ? { grandfatherId: Number(grand) } : {};
+      else body.fatherId = Number(father);
+      const r = await api("/api/admin/pop/siblings/commit", { method: "POST", body });
+      setLast(r); setMsg({ type: "ok", text: t("{{name}} est ajouté(e) à l’arbre « {{tr}} ».", { name: p.fullName || p.first, tr: treeName(chosen) }) });
+      onDone();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const undo = async () => {
+    setBusy(true);
+    try { const r = await api(`/api/admin/pop/siblings/${last.batch}/undo`, { method: "POST", body: {} }); setLast(null); setMsg({ type: "ok", text: t("Ajout annulé : {{n}} personne(s) retirée(s) de l’arbre.", { n: num(r.deleted) }) }); onDone(); }
+    catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  const ready = tree && father && !last;
+  return (
+    <div className="pop-sib pop-addone card" ref={ref} role="region" aria-label={t("Ajouter à l’arbre")}>
+      <div className="pop-sib-head"><h3>➕ {t("Ajouter à l’arbre")}</h3><button type="button" className="link-btn" onClick={onClose}>{t("Fermer")}</button></div>
+      <p><bdi dir="auto"><b>{popChain(p)}</b></bdi> · <bdi dir="auto">{p.family}</bdi>
+        <span className="muted small"> · {[p.imada, p.gender, p.deathDate && `† ${p.deathDate}`, `id ${p.srcId}`].filter(Boolean).join(" · ")}</span></p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}
+        {last && <> <Link to={`/tree?f=${encodeURIComponent(last.tree)}`}>{t("Ouvrir l’arbre")}</Link> · <button className="link-btn" disabled={busy} onClick={undo}>{t("Annuler cet ajout")}</button></>}</div>}
+      {!last && <>
+        <h4>1. {t("Arbre")}</h4>
+        <select value={tree} onChange={e => setTree(e.target.value)} aria-label={t("Arbre")}>
+          <option value="">{t("Choisir un arbre…")}</option>
+          {(trees || []).map(x => <option key={x.slug} value={x.slug}>{treeName(x)}{x.slug === p.tree?.slug ? ` — ${t("proposé")}` : ""} ({num(x.persons)})</option>)}
+        </select>
+        {tree && cand && <>
+          <h4>2. {t("Père")}</h4>
+          <div className="pop-sib-choices">
+            {cand.fathers.map(c => (
+              <label key={c.id}><input type="radio" name="add-father" checked={father === String(c.id)} onChange={() => setFather(String(c.id))} />
+                <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
+                <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}{c.deathYear ? ` · † ${c.deathYear}` : ""}</small>
+                {c.grandMatch && <small className="pop-hint"> · ✔ {t("même grand-père")}</small>}</label>
+            ))}
+            {p.father && <label><input type="radio" name="add-father" checked={father === "new"} onChange={() => setFather("new")} /> {t("Créer le père « {{f}} » dans cet arbre", { f: p.father })}</label>}
+            <label><input type="radio" name="add-father" checked={father === "root"} onChange={() => setFather("root")} /> {t("Sans père (racine de l’arbre, rattachée au nom de famille)")}</label>
+          </div>
+          {father === "new" && (
+            <div className="pop-sib-choices pop-sib-grand">
+              <span className="small">{t("Son père (grand-père de la personne) :")}</span>
+              {cand.grandfathers.map(c => (
+                <label key={c.id}><input type="radio" name="add-grand" checked={grand === String(c.id)} onChange={() => setGrand(String(c.id))} />
+                  <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
+                  <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}</small></label>
+              ))}
+              {p.grandfather && <label><input type="radio" name="add-grand" checked={grand === "new"} onChange={() => setGrand("new")} /> {t("Créer aussi le grand-père « {{g}} »", { g: p.grandfather })}</label>}
+              <label><input type="radio" name="add-grand" checked={grand === "none"} onChange={() => setGrand("none")} /> {t("Sans grand-père (le père devient une racine)")}</label>
+            </div>
+          )}
+        </>}
+        <p className="small muted">{t("Sans date de décès, la personne est « vivant : inconnu », donc cachée des membres jusqu’à votre décision. L’ajout peut être annulé.")}</p>
+        <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy || !ready} onClick={commit}>{t("Ajouter à l’arbre")}</button></div>
+      </>}
+    </div>
+  );
+}
+
 /** « 🔗 Lier » on one line of the list */
 function LinkOne({ srcId, onDone, onClose }) {
   const { t } = useTranslation();
@@ -1344,6 +1435,7 @@ export default function PopulationAdmin() {
   const [firstLabel, setFirstLabel] = useState(() => localStorage.getItem("pop.firstLabel") ?? "");   // first name shown by « voir », remembered with the filters
   const [sameCl, setSameCl] = useState(null);
   const [linkOne, setLinkOne] = useState(null);   // V0.8.63: « 🔗 Lier » of one line (srcId)
+  const [addOne, setAddOne] = useState(null);     // V0.8.64: « ➕ Ajouter à l’arbre » of one line (the person)
   const [links, setLinks] = useState(false);       // V0.8.63: panel « Liens à valider »
   const [sib, setSib] = useState(false);   // panel « these persons descend from the same father »   // proposal after a wider family set by hand
   const [showId, setShowId] = useState(() => localStorage.getItem("pop.showId") !== "0");   // remembered on this browser
@@ -1469,7 +1561,7 @@ export default function PopulationAdmin() {
           <select value={f.gender} onChange={e => set({ gender: e.target.value })} aria-label={t("Sexe")}>
             <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>
           </select>
-          {f.firstKey && <button type="button" className="chip on pop-fam-chosen" onClick={() => set({ firstKey: "" })} title={t("Retirer le filtre")}><small>{t("Prénom")} : </small><span dir="auto">{firstLabel || f.firstKey}</span> ✕</button>}
+          <FamilyPick of="first" value={f.firstKey} shown={firstLabel} filters={f} onPick={(firstKey, label = "") => { set({ firstKey }); setFirstLabel(label); localStorage.setItem("pop.firstLabel", label); }} />
           <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
           <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
           <FamilyPick of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
@@ -1497,9 +1589,10 @@ export default function PopulationAdmin() {
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}
         {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
-        <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setLinks(true); }} />
+        <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setAddOne(null); setLinks(true); }} />
         {links && f.family && <LinkPanel filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setLinks(false)} />}
         {linkOne && <LinkOne srcId={linkOne} onDone={() => setStamp(x => x + 1)} onClose={() => setLinkOne(null)} />}
+        {addOne && <AddOne key={addOne.srcId} p={addOne} onDone={() => setStamp(x => x + 1)} onClose={() => setAddOne(null)} />}
 
         {list && (
           <>
@@ -1523,7 +1616,9 @@ export default function PopulationAdmin() {
                       <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.treePersonId ? { level: "found", slug: p.treeSlug || "", tree: p.treeName || p.treeSlug || "", personId: p.treePersonId } : p.tree} /></td>}
                       <td>{p.treePersonId ? <><Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link>
                         {p.linkMade && <> <button type="button" className="link-btn danger small" title={t("Retirer le lien (l’arbre n’est pas touché)")} onClick={() => unlink(p)}>{t("Délier")}</button></>}</>
-                        : <><span className="muted">{t("non")}</span>{MAYBE_IN.has(p.tree?.level) && <> <button type="button" className="link-btn pop-linkbtn" onClick={() => { setLinks(false); setLinkOne(p.srcId); }}>🔗 {t("Lier")}</button></>}</>}</td>
+                        : <><span className="muted">{t("non")}</span>{MAYBE_IN.has(p.tree?.level)
+                          ? <> <button type="button" className="link-btn pop-linkbtn" onClick={() => { setLinks(false); setAddOne(null); setLinkOne(p.srcId); }}>🔗 {t("Lier")}</button></>
+                          : <> <button type="button" className="link-btn pop-linkbtn" title={t("Ajouter à l’arbre")} onClick={() => { setLinks(false); setLinkOne(null); setAddOne(p); }}>➕ {t("Ajouter")}</button></>}</>}</td>
                       <td><button type="button" className="link-btn" onClick={() => setEditing(editing === p.srcId ? null : p.srcId)}
                                   title={p.editedAt ? t("Modifiée à la main le {{d}}", { d: fmt(p.editedAt) }) : t("Modifier")} aria-label={t("Modifier")}>{p.editedAt ? "✎•" : "✎"}</button></td>
                     </tr>

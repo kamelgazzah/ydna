@@ -853,6 +853,13 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  // V0.8.64 first-name filter, add one line to a tree
+  "Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?": "Add {{name}} to the tree “{{tr}}” without a father (root of the tree)?",
+  "Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?": "Add {{name}} to the tree “{{tr}}” as a child of {{f}}?",
+  "{{name}} est ajouté(e) à l’arbre « {{tr}} ».": "{{name}} is added to the tree “{{tr}}”.",
+  "Sans père (racine de l’arbre, rattachée au nom de famille)": "No father (root of the tree, linked to the family name)",
+  "Son père (grand-père de la personne) :": "His father (grandfather of the person):",
+  "Sans date de décès, la personne est « vivant : inconnu », donc cachée des membres jusqu’à votre décision. L’ajout peut être annulé.": "Without a date of death, the person is « living: unknown », so hidden from members until you decide. The addition can be undone.",
   // V0.8.63 population lines linked to persons already in a tree
   "Les personnes marquées ✔ ou ≈ sont peut-être déjà dans l’arbre : elles ne sont pas cochées. Pour elles, utilisez plutôt « 🔗 Lier » dans la liste (aucun doublon).": "Persons marked ✔ or ≈ may already be in the tree: they are not ticked. For them, use « 🔗 Link » in the list instead (no duplicate).",
   "Filtres actuels": "Current filters",

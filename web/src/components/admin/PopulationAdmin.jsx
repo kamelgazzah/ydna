@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
@@ -131,6 +131,76 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
             </li>
           ))}
           {!items.length && <li className="muted">{t("Aucun nom.")}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** V0.8.68 — imada picker: the list narrowed at each letter (beginning first, then inside), ways of writing aside;
+ *  a name typed in full (ways of writing aside) is applied at once. One entry per imada name (the filter is by name):
+ *  its delegations and its number of persons shown. */
+const foldName = s => String(s || "").normalize("NFKC").replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه")
+  .replace(/ى/g, "ي").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+function ImadaPick({ value, places, onPick, placeholder }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const box = useRef(null);
+  const all = useMemo(() => {
+    const m = new Map();
+    for (const p of places || []) {
+      if (!p.imada) continue;
+      const x = m.get(p.imada) || { imada: p.imada, k: foldName(p.imada), n: 0, dels: new Set() };
+      x.n += p.n; if (p.delegation) x.dels.add(p.delegation);
+      m.set(p.imada, x);
+    }
+    return [...m.values()].map(x => ({ ...x, dels: [...x.dels] }));
+  }, [places]);
+  const k = foldName(text);
+  const items = useMemo(() => {
+    if (!k) return [...all].sort((a, b) => b.n - a.n).slice(0, 100);
+    const starts = all.filter(x => x.k.startsWith(k) || x.k.split(" ").some(w => w.startsWith(k)));
+    const inside = all.filter(x => !starts.includes(x) && x.k.includes(k));
+    const rank = x => (x.k === k ? 0 : x.k.startsWith(k) ? 1 : 2);   // the name itself, then the names that begin with it, then a later word
+    const byName = (a, b) => rank(a) - rank(b) || b.n - a.n;
+    return [...starts.sort(byName), ...inside.sort((a, b) => b.n - a.n)].slice(0, 100);
+  }, [all, k]);
+  useEffect(() => { setActive(0); }, [k]);
+  useEffect(() => {
+    const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, []);
+  const pick = x => { onPick(x.imada); setText(""); setOpen(false); };
+  // the full name typed: applied at once, unless a longer name begins with it (then Enter, it is first in the list)
+  useEffect(() => {
+    if (!k) return;
+    const same = all.filter(x => x.k === k);
+    if (same.length === 1 && !all.some(x => x.k !== k && x.k.startsWith(k))) pick(same[0]);
+  }, [k, all]);
+  const key = e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, items.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && items[active]) { e.preventDefault(); pick(items[active]); }
+    else if (e.key === "Escape") setOpen(false);
+  };
+  if (value) return <button type="button" className="chip on pop-fam-chosen" onClick={() => onPick("")} title={t("Retirer le filtre")}><small>{t("Imada")} : </small><span dir="auto">{value}</span> ✕</button>;
+  return (
+    <div className="pop-fam" ref={box}>
+      <input className="search" dir="auto" value={text} placeholder={placeholder || t("Imada…")} aria-label={t("Imada")}
+             role="combobox" aria-expanded={open} aria-autocomplete="list"
+             onFocus={() => setOpen(true)} onChange={e => { setText(e.target.value); setOpen(true); }} onKeyDown={key} />
+      {open && (
+        <ul className="pop-fam-list" role="listbox">
+          {items.map((x, i) => (
+            <li key={x.imada} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
+                onMouseEnter={() => setActive(i)} onMouseDown={e => { e.preventDefault(); pick(x); }}>
+              <span dir="auto">{x.imada}{x.dels.length > 0 && <small className="muted"> · {x.dels.join(", ")}</small>}</span><b>{num(x.n)}</b>
+            </li>
+          ))}
+          {!items.length && <li className="muted">{t("Aucune imada.")}</li>}
         </ul>
       )}
     </div>
@@ -875,11 +945,7 @@ function ClanStats({ stamp, places }) {
           <select value={o.where} onChange={e => set({ where: e.target.value })}>
             <option value="city">{t("Ville de Msaken")}</option><option value="all">{t("Toute la population")}</option><option value="imada">{t("Une imada")}</option>
           </select></label>
-        {o.where === "imada" && <label className="small">{t("Imada")}
-          <select value={o.imada} onChange={e => set({ imada: e.target.value })}>
-            <option value="">{t("Choisir…")}</option>
-            {[...new Set((places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
-          </select></label>}
+        {o.where === "imada" && <ImadaPick value={o.imada} places={places} onPick={imada => set({ imada })} />}
         <label className="small">{t("Noms dans le graphique")}
           <select value={o.script} onChange={e => set({ script: e.target.value })}><option value="ar">{t("Arabe")}</option><option value="lat">{t("Latin")}</option></select></label>
         {data?.items.length > 0 && <>
@@ -1728,10 +1794,7 @@ export default function PopulationAdmin() {
       <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small>{t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
         <div className="pop-filters">
           <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} />
-          <select value={f.imada} onChange={e => set({ imada: e.target.value })} aria-label={t("Imada")}>
-            <option value="">{t("Toutes les imadas")}</option>
-            {[...new Set((sum?.places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
+          <ImadaPick value={f.imada} places={sum?.places} onPick={imada => set({ imada })} />
           <select value={f.scope} onChange={e => set({ scope: e.target.value })} aria-label={t("Périmètre")}>
             <option value="">{t("Périmètre : tout")}</option><option value="city">{t("Ville de Msaken (périmètre)")}</option><option value="out">{t("Hors périmètre")}</option>
           </select>

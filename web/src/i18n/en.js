@@ -3284,4 +3284,6 @@ export default {
   "Nouvel arbre (vide)": "New tree (empty)",
   "Créer l’arbre": "Create the tree",
   "Arbre créé": "Tree created",
+  // V0.8.68 imada picker
+  "Imada…": "Imada…",
 };

@@ -3284,4 +3284,6 @@ export default {
   "Nouvel arbre (vide)": "شجرة جديدة (فارغة)",
   "Créer l’arbre": "إنشاء الشجرة",
   "Arbre créé": "تم إنشاء الشجرة",
+  // V0.8.68 imada picker
+  "Imada…": "العمادة…",
 };

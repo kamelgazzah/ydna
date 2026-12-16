@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.68] — 2026-12-16
+
+### Modifié
+- **Filtre Imada** de la population (liste des personnes et « Une imada » des statistiques) : champ dont la liste se réduit à chaque lettre (début du nom d’abord, puis contenu), sans différence d’écriture (ا / أ / إ / آ, ة / ه, ى / ي), avec délégation et nombre de personnes ; nom tapé en entier appliqué aussitôt ; ↑ ↓ Entrée ; ✕ pour retirer.
+
 ## [0.8.67] — 2026-12-16
 
 ### Ajouté

@@ -1331,7 +1331,7 @@ function SameFather({ filters, onDone, onClose }) {
 
 // ---------- V0.8.63 — population lines already in a tree: linked (never duplicated), validated by the admin ----------
 const MAYBE_IN = new Set(["found", "probable"]);
-const LEVEL_MARK = { found: "✔", probable: "≈", close: "~" };   // V0.8.65: « ~ » close name (typing error possible)
+const LEVEL_MARK = { found: "✔", probable: "≈", close: "~", far: "≈~" };   // V0.8.69 « ≈~ » two close names or more   // V0.8.65: « ~ » close name (typing error possible)
 const LINK_GROUPS = ["sure", "probable", "decide"];
 const pct = (a, b) => (b ? (Math.round((1000 * a) / b) / 10).toLocaleString(locale()) : "0");
 
@@ -1366,7 +1366,8 @@ function LinkWhy({ why }) {
   const text = { taken: t("Les personnes trouvées sont déjà liées à d’autres lignes."), several: t("Plusieurs personnes possibles dans l’arbre : choisissez."),
     living: t("Vivant dans l’arbre, décédé dans la population : vérifiez."), deathYear: t("Années de décès différentes : vérifiez."),
     shared: t("La même personne de l’arbre est proposée pour plusieurs lignes : choisissez la bonne."),
-    close: t("Nom approchant (erreur de saisie possible) : vérifiez.") }[why];
+    close: t("Nom approchant (erreur de saisie possible) : vérifiez."),
+    far: t("Plusieurs noms approchants : à vérifier avec soin.") }[why];
   return text ? <p className="pop-link-why small">⚠ {text}</p> : null;
 }
 /** One population line and the persons of the trees it may be (radio when several) */
@@ -1374,7 +1375,7 @@ function LinkItem({ x, chosen, onChoose, name }) {
   const { t } = useTranslation();
   const p = x.pop;
   const living = { living: t("vivant"), deceased: t("décédé"), unknown: t("vivant : inconnu") };
-  const closeName = { first: t("prénom approchant"), father: t("père approchant"), family: t("nom de famille approchant") };   // V0.8.65
+  const closeName = { first: t("prénom approchant"), father: t("père approchant"), grandfather: t("grand-père approchant"), family: t("nom de famille approchant") };   // V0.8.65
   return (
     <div className="pop-link-item">
       <div className="pop-link-pop">
@@ -1391,6 +1392,7 @@ function LinkItem({ x, chosen, onChoose, name }) {
             {" · "}<Link to={`/tree?f=${encodeURIComponent(c.slug)}&p=${c.id}`}>{c.tree}</Link>
             <span className="muted small"> · {[c.gender, c.birthYear && `° ${c.birthYear}`, c.deathYear && `† ${c.deathYear}`, living[c.living]].filter(Boolean).join(" · ")}</span>
             {c.close?.length > 0 && <span className="pop-close small"> · {c.close.map(k => closeName[k]).join(", ")}</span>}
+            {c.titled && <span className="muted small"> · {t("titre ignoré")}</span>}
             {c.takenBy && <span className="muted small"> · {t("déjà liée à la ligne {{id}}", { id: c.takenBy })}</span>}
           </label>
         ))}
@@ -1469,6 +1471,12 @@ function LinkOne({ srcId, onDone, onClose }) {
     api(`/api/admin/pop/links/one?srcId=${srcId}`).then(d => { setX(d); setChosen(d.choice); setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); })
       .catch(e => setMsg({ type: "error", text: e.message }));
   }, [srcId]);
+  // V0.8.69: the person of the tree looked for by the admin (names prefilled from the line, titles left out, close names accepted)
+  const [sq, setSq] = useState(null);
+  const [found, setFound] = useState(null);
+  useEffect(() => { if (x?.pop) setSq({ first: x.pop.first || "", father: x.pop.father || "", grandfather: x.pop.grandfather || "", family: x.pop.family || "" }); }, [x?.pop?.srcId]);
+  const search = () => api(`/api/admin/pop/links/search?${new URLSearchParams(sq)}`).then(setFound).catch(e => setMsg({ type: "error", text: e.message }));
+  const sqLabel = { first: t("Prénom"), father: t("Père"), grandfather: t("Grand-père"), family: t("Nom de famille") };
   const save = async () => {
     if (!confirm(t("Lier cette ligne de la population à la personne choisie de l’arbre ? Rien n’est créé ni changé dans l’arbre."))) return;
     setBusy(true); setMsg(null);
@@ -1481,10 +1489,24 @@ function LinkOne({ srcId, onDone, onClose }) {
       {msg && <div className={msg.type === "error" ? "error" : "success"}>{msg.text}</div>}
       {!x && !msg && <p className="muted small">{t("Chargement…")}</p>}
       {x && !x.cands.length && <p className="muted small">{t("Aucune personne de l’arbre ne correspond (même prénom et même père).")}</p>}
-      {x && x.cands.length > 0 && <>
-        <LinkItem x={x} chosen={chosen} onChoose={setChosen} name="link-one" />
-        <div className="actions"><button className="btn btn-primary btn-sm" disabled={busy || !chosen} onClick={save}>{t("Valider le lien")}</button></div>
-      </>}
+      {x && x.cands.length > 0 && <LinkItem x={x} chosen={chosen} onChoose={setChosen} name="link-one" />}
+      {x && sq && (
+        <details className="pop-link-search" open={!x.cands.length}>
+          <summary>🔎 {t("Chercher une personne de l’arbre")}</summary>
+          <div className="pop-plan-mq">
+            {Object.keys(sqLabel).map(k => <input key={k} dir="auto" value={sq[k]} maxLength={100} placeholder={sqLabel[k]} aria-label={sqLabel[k]}
+              onChange={e => setSq({ ...sq, [k]: e.target.value })} onKeyDown={e => { if (e.key === "Enter") search(); }} />)}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={search}>{t("Chercher")}</button>
+          </div>
+          <p className="small muted">{t("Videz un champ pour l’ignorer (au moins deux noms). Titres (الحاج, الشيخ…) ignorés, noms approchants acceptés.")}</p>
+          {found?.tooFew && <p className="small error">{t("Saisissez au moins deux noms.")}</p>}
+          {found && !found.tooFew && (found.cands.length
+            ? <><LinkItem x={{ pop: x.pop, cands: found.cands.filter(c => !x.cands.some(o => o.id === c.id)), why: "" }} chosen={chosen} onChoose={setChosen} name="link-one" />
+                {found.total > found.cands.length && <p className="small muted">{t("{{n}} résultats : précisez la recherche.", { n: num(found.total) })}</p>}</>
+            : <p className="small muted">{t("Aucune personne de l’arbre ne correspond à ces noms.")}</p>)}
+        </details>
+      )}
+      {x && <div className="actions"><button className="btn btn-primary btn-sm" disabled={busy || !chosen} onClick={save}>{t("Valider le lien")}</button></div>}
     </div>
   );
 }
@@ -1858,7 +1880,9 @@ export default function PopulationAdmin() {
                         {p.linkMade && <> <button type="button" className="link-btn danger small" title={t("Retirer le lien (l’arbre n’est pas touché)")} onClick={() => unlink(p)}>{t("Délier")}</button></>}</>
                         : <><span className="muted">{t("non")}</span>{MAYBE_IN.has(p.tree?.level)
                           ? <> <button type="button" className="link-btn pop-linkbtn" onClick={() => { setLinks(false); setAddOne(null); setLinkOne(p.srcId); }}>🔗 {t("Lier")}</button></>
-                          : <> <button type="button" className="link-btn pop-linkbtn" title={t("Ajouter à l’arbre")} onClick={() => { setLinks(false); setLinkOne(null); setAddOne(p); }}>➕ {t("Ajouter")}</button></>}</>}</td>
+                          : <> <button type="button" className="link-btn pop-linkbtn" title={t("Ajouter à l’arbre")} onClick={() => { setLinks(false); setLinkOne(null); setAddOne(p); }}>➕ {t("Ajouter")}</button>
+                              {/* V0.8.69: a link by search, even when nothing is proposed */}
+                              {" "}<button type="button" className="link-btn pop-linkbtn" title={t("Chercher une personne de l’arbre")} onClick={() => { setLinks(false); setAddOne(null); setLinkOne(p.srcId); }}>🔗 {t("Lier")}</button></>}</>}</td>
                       <td><button type="button" className="link-btn" onClick={() => setEditing(editing === p.srcId ? null : p.srcId)}
                                   title={p.editedAt ? t("Modifiée à la main le {{d}}", { d: fmt(p.editedAt) }) : t("Modifier")} aria-label={t("Modifier")}>{p.editedAt ? "✎•" : "✎"}</button></td>
                     </tr>

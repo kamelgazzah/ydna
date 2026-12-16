@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.69] — 2026-12-16
+
+### Ajouté
+- **🔗 Lier** sur toutes les lignes pas encore dans un arbre, avec **Chercher une personne de l’arbre** (prénom, père, grand-père, nom de famille pré-remplis ; au moins deux noms ; titres ignorés, noms approchants acceptés) quand rien n’est proposé.
+
+### Modifié
+- **Liens population ↔ arbres** : titres ignorés avant le prénom, le père et le grand-père (الحاج, الشيخ, السيد, سي, المرحوم, الفقيه ; El Hadj, Cheikh, Si…), mention « titre ignoré » ; père écrit en texte dans l’arbre (« … بن … ») découpé en père et grand-père ; tolérance élargie (prénom, père, grand-père et nom de famille approchants, au moins un des trois exact, grand-père jamais différent) ; nouveau niveau **≈~ à vérifier** pour deux noms approchants ou plus, jamais coché.
+
 ## [0.8.68] — 2026-12-16
 
 ### Modifié

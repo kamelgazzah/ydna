@@ -26,6 +26,35 @@ export const LATIN_SQL = c => `${c} ~ '[A-Za-z\\u00C0-\\u024F]'`;
 // Arabic key: same folding as the search (hamza forms, ta marbuta, alif maqsura, short vowels, tatweel), no spaces
 export const arKey = s => cleanArabic(s).replace(/[ً-ٰٟ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه")
   .replace(/ى/g, "ي").replace(/\s+/g, "");
+// V0.8.69: titles before a name (الحاج, الشيخ, السيد…) are not part of it when names are compared
+const AR_TITLES = new Set(["الحاج", "الحاجه", "حاج", "حاجه", "الحج", "الشيخ", "شيخ", "السيد", "سيد", "سي", "المرحوم", "المرحومه", "الفقيه", "فقيه"].map(w => arKey(w)));
+const LAT_TITLES = ["el hajja", "el haja", "el hadja", "el hajj", "el hadj", "el haj", "hajja", "hadja", "hajj", "hadj", "haj", "cheikh", "cheik", "sheikh", "si", "feu", "el fekih"];
+/** { name without its leading titles, titled: true when one was dropped } — at least one word kept */
+export function untitle(v) {
+  let w = String(v ?? "").normalize("NFKC").trim().split(/\s+/).filter(Boolean), titled = false;
+  for (;;) {
+    if (w.length < 2) break;
+    if (AR_TITLES.has(arKey(w[0]))) { w = w.slice(1); titled = true; continue; }
+    const low = w.map(x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, ""));
+    const t = LAT_TITLES.find(x => { const n = x.split(" ").length; return n < w.length && low.slice(0, n).join(" ") === x; });
+    if (!t) break;
+    w = w.slice(t.split(" ").length); titled = true;
+  }
+  return { name: w.join(" "), titled };
+}
+/** « محمد بن علي بن صالح » → [محمد, علي, صالح]; without « بن », one name per word (« عبد … » kept with the next word) */
+function names(text) {
+  const w = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (w.some(x => /^(بن|ابن|بنت|ben|bent|ibn)$/i.test(x))) return w.join(" ").split(/\s+(?:بن|ابن|بنت|ben|bent|ibn)\s+/i).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  for (let i = 0; i < w.length; i++) out.push(/^(عبد|abd|abdel|abdul)$/i.test(w[i]) && w[i + 1] ? `${w[i]} ${w[++i]}` : w[i]);
+  return out;
+}
+/** keys of a name for the comparisons: [Arabic key, Latin key], its titles left out; titles left out */
+const keysOf = (ar, lat) => {
+  const a = untitle(ar), l = untitle(lat);
+  return { k: [arKey(a.name), latinKey(l.name)], titled: a.titled || l.titled };
+};
 export const noAl = k => (k.startsWith("ال") && k.length > 3 ? k.slice(2) : k);
 export const latNoEl = k => k.replace(/^(el|al|ben|ibn)(?=[a-z]{3,})/, "");
 
@@ -164,15 +193,24 @@ async function treeIndex() {
   }
   const persons = (await pool.query(`
     SELECT fp.family_id, p.id, p.first_name_ar, p.first_name_lat, p.family_name_ar, p.family_name_lat, p.gender, p.living, p.birth_year, p.death_year,
-           coalesce(fa.first_name_ar, split_part(p.father_name_ar, ' ', 1)) AS fa_ar, coalesce(fa.first_name_lat, split_part(p.father_name_lat, ' ', 1)) AS fa_lat,
+           fa.first_name_ar AS fa_first_ar, fa.first_name_lat AS fa_first_lat, p.father_name_ar AS fa_text_ar, p.father_name_lat AS fa_text_lat,
            gf.first_name_ar AS gf_ar, gf.first_name_lat AS gf_lat
       FROM tree.family_person fp JOIN tree.person p ON p.id = fp.person_id
       LEFT JOIN tree.person fa ON fa.id = p.father_id LEFT JOIN tree.person gf ON gf.id = fa.father_id`)).rows;
   const byFamily = new Map();
   for (const p of persons) {
     const l = byFamily.get(p.family_id) || byFamily.set(p.family_id, []).get(p.family_id);
-    l.push({ id: p.id, first: [arKey(p.first_name_ar || ""), latinKey(p.first_name_lat)], father: [arKey(p.fa_ar || ""), latinKey(p.fa_lat)],
-      grand: [arKey(p.gf_ar || ""), latinKey(p.gf_lat)],
+    // V0.8.69: titles left out; a father known only as text (« الحاج محمد بن علي »): its first name, then the grandfather after it
+    const text = untitle(p.fa_text_ar || ""), textLat = untitle(p.fa_text_lat || "");
+    const strip = w => untitle(w).name;
+    const textWords = names(text.name), latWords = names(textLat.name);
+    const pick = (parts, i) => (parts[i] ? strip(parts[i]) : "");
+    p.fa_ar = p.fa_first_ar || pick(textWords, 0); p.fa_lat = p.fa_first_lat || pick(latWords, 0);
+    if (!p.gf_ar && !p.fa_first_ar) p.gf_ar = pick(textWords, 1);
+    if (!p.gf_lat && !p.fa_first_lat) p.gf_lat = pick(latWords, 1);
+    const fi = keysOf(p.first_name_ar, p.first_name_lat), fa = keysOf(p.fa_ar, p.fa_lat), gr = keysOf(p.gf_ar, p.gf_lat);
+    l.push({ id: p.id, first: fi.k, father: fa.k, grand: gr.k, titled: fi.titled || fa.titled || gr.titled || text.titled,
+      fam: [p.family_name_ar ? noAl(arKey(p.family_name_ar)) : "", p.family_name_lat ? latNoEl(latinKey(p.family_name_lat)) : ""],
       // V0.8.63: what the admin compares before linking a population line to this person
       show: { firstAr: p.first_name_ar, firstLat: p.first_name_lat, fatherAr: p.fa_ar, fatherLat: p.fa_lat, grandAr: p.gf_ar, grandLat: p.gf_lat,
         familyAr: p.family_name_ar, familyLat: p.family_name_lat, gender: p.gender, living: p.living, birthYear: p.birth_year, deathYear: p.death_year } });
@@ -194,8 +232,8 @@ export async function treeStatus(rows) {
     const fams = [...new Set([`a:${ka}`, `a:${noAl(ka || "")}`, `l:${kl}`, `l:${latNoEl(kl || "")}`]
       .filter(k => k.length > 2).flatMap(k => byName.get(k) || []))];
     if (!fams.length) return { level: "none" };
-    const me = { first: [arKey(r.first || r.first_name || ""), latinKey(r.firstLat || r.first_lat)],
-      father: [arKey(r.father || ""), latinKey(r.fatherLat || r.father_lat)], grand: [arKey(r.grandfather || ""), latinKey(r.grandfatherLat || r.grandfather_lat)] };
+    const me = { first: keysOf(r.first || r.first_name, r.firstLat || r.first_lat).k,
+      father: keysOf(r.father, r.fatherLat || r.father_lat).k, grand: keysOf(r.grandfather, r.grandfatherLat || r.grandfather_lat).k };
     let level = "tree", personId = null, fam = fams[0];
     search: for (const f of fams) for (const p of byFamily.get(f.id) || []) {
       if (!same(me.first, p.first) || !same(me.father, p.father)) continue;
@@ -243,28 +281,57 @@ export async function linkCandidates(rows) {
     const exactIds = new Set(exactFams.map(f => f.id));
     const fa = ka ? noAl(ka) : "", fl = kl ? latNoEl(kl) : "";
     const closeFams = trees.filter(f => !exactIds.has(f.id) && (nearKey(fa, f.ka, softAr) || nearKey(fl, f.kl, softLat)));
-    const me = { first: [arKey(r.first || ""), latinKey(r.firstLat)], father: [arKey(r.father || ""), latinKey(r.fatherLat)],
-      grand: [arKey(r.grandfather || ""), latinKey(r.grandfatherLat)] };
+    const k1 = keysOf(r.first, r.firstLat), k2 = keysOf(r.father, r.fatherLat), k3 = keysOf(r.grandfather, r.grandfatherLat);
+    const me = { first: k1.k, father: k2.k, grand: k3.k };
+    const meTitled = k1.titled || k2.titled || k3.titled;
     const popDeath = r.deathDate ? Number(String(r.deathDate).slice(0, 4)) || null : null;
     const seen = new Map();
     for (const [f, famLevel] of [...exactFams.map(f => [f, "exact"]), ...closeFams.map(f => [f, "close"])]) for (const p of byFamily.get(f.id) || []) {
       if (seen.has(p.id)) continue;
       const lv = { first: cmp(me.first, p.first), father: cmp(me.father, p.father), family: famLevel };
       if (!lv.first || !lv.father) continue;
-      const close = Object.keys(lv).filter(k => lv[k] === "close");
-      if (close.length > 1) continue;   // two names only close: too far
+      if (!Object.values(lv).includes("exact")) continue;   // V0.8.69: one of first name, father, family name exact at least
       const bothGrand = knownBoth(me.grand, p.grand);
-      if (bothGrand && !cmp(me.grand, p.grand)) continue;   // another grandfather: another person
+      const g = bothGrand ? cmp(me.grand, p.grand) : "";
+      if (bothGrand && !g) continue;   // another grandfather: another person
+      const close = [...Object.keys(lv).filter(k => lv[k] === "close"), ...(g === "close" ? ["grandfather"] : [])];
       if (r.gender && p.show.gender && r.gender !== p.show.gender) continue;
       const issues = [];
       if (popDeath && p.show.living === "living") issues.push("living");
       if (popDeath && p.show.deathYear && popDeath !== p.show.deathYear) issues.push("deathYear");
-      const level = close.length ? "close" : bothGrand && same(me.grand, p.grand) ? "found" : "probable";
-      seen.set(p.id, { id: p.id, level, close, slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues, ...p.show });
+      // V0.8.69: two close names or more: « to check », never ticked
+      const level = close.length > 1 ? "far" : close.length ? "close" : bothGrand ? "found" : "probable";
+      seen.set(p.id, { id: p.id, level, close, titled: meTitled || p.titled, slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues, ...p.show });
     }
-    const rank = { found: 0, probable: 1, close: 2 };
+    const rank = { found: 0, probable: 1, close: 2, far: 3 };
     return [...seen.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.id - b.id);
   });
+}
+
+/** V0.8.69 — the persons of the trees for the names typed by the admin (each one exact or close, titles left out) */
+export async function searchTreePersons(q) {
+  const { byFamily, trees } = await treeIndex();
+  const tree = new Map(trees.map(f => [f.id, f]));
+  const want = { first: keysOf(q.first, q.first).k, father: keysOf(q.father, q.father).k, grand: keysOf(q.grandfather, q.grandfather).k,
+    fam: [q.family ? noAl(arKey(q.family)) : "", q.family ? latNoEl(latinKey(q.family)) : ""] };
+  const asked = Object.keys(want).filter(k => want[k][0] || want[k][1]);
+  const seen = new Map();
+  for (const [fid, ps] of byFamily) for (const p of ps) {
+    if (seen.has(p.id)) continue;
+    const close = [];
+    let ok = true;
+    for (const k of asked) {
+      const lv = cmp(want[k], p[k]);
+      if (!lv) { ok = false; break; }
+      if (lv === "close") close.push({ first: "first", father: "father", grand: "grandfather", fam: "family" }[k]);
+    }
+    if (!ok) continue;
+    const f = tree.get(fid);
+    seen.set(p.id, { id: p.id, level: close.length > 1 ? "far" : close.length ? "close" : "probable", close, titled: p.titled,
+      slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues: [], ...p.show });
+  }
+  const all = [...seen.values()].sort((a, b) => a.close.length - b.close.length || a.id - b.id);
+  return { cands: all.slice(0, 30), total: all.length };
 }
 
 // V0.8.67 — trees of the same (or a close) name: used in Population and in Administration → Arbres

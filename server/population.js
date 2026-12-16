@@ -1,7 +1,7 @@
 import express from "express";
 import { pool } from "./db.js";
 import { requireAdmin } from "./roles.js";
-import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees, nearKey, softAr, softLat, treeKey, latKey, similarTrees } from "./popnames.js";
+import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, searchTreePersons, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees, nearKey, softAr, softLat, treeKey, latKey, similarTrees } from "./popnames.js";
 import { latinKey, transliterate, cleanArabic } from "./tree/translit.js";
 
 // V0.8.56 — Administration → Population: persons of a population list (TSV file exported from the local population
@@ -1194,13 +1194,13 @@ async function linkGroups(rows) {
     const all = cands[i].map(c => ({ ...c, takenBy: taken.get(c.id) || null }));
     if (!all.length) return null;
     const free = all.filter(c => !c.takenBy);
-    const top = ["found", "probable", "close"].find(l => free.some(c => c.level === l));   // V0.8.65: « ~ » only when nothing better
+    const top = ["found", "probable", "close", "far"].find(l => free.some(c => c.level === l));   // V0.8.65: « ~ » only when nothing better; V0.8.69 « ≈~ » last
     const best = free.filter(c => c.level === top);
     let group = "decide", choice = null, why = "";
     if (!best.length) why = "taken";
     else if (best.length > 1) why = "several";
     else if (best[0].issues.length) { why = best[0].issues[0]; choice = best[0].id; }
-    else if (best[0].level === "close") { why = "close"; choice = best[0].id; }   // typing error possible: never ticked
+    else if (best[0].level === "close" || best[0].level === "far") { why = best[0].level; choice = best[0].id; }   // typing error possible: never ticked
     else { group = best[0].level === "found" ? "sure" : "probable"; choice = best[0].id; }
     return { pop: r, cands: all, group, choice, why };
   }).filter(Boolean);
@@ -1251,6 +1251,14 @@ router.get("/admin/pop/links/one", async (req, res) => {
   if (r.treePersonId) return res.status(400).json({ error: "Cette personne est déjà liée à un arbre" });
   const [x] = await linkGroups([r]);
   res.json(x ? { ...x, pop: withScripts(x.pop) } : { pop: withScripts(r), cands: [], group: null, choice: null, why: "none" });
+});
+/** V0.8.69 — « 🔗 Lier » when nothing is proposed: the admin looks for the person of the tree by names (at least two) */
+router.get("/admin/pop/links/search", async (req, res) => {
+  const q = Object.fromEntries(["first", "father", "grandfather", "family"].map(k => [k, String(req.query[k] || "").trim().slice(0, 100)]));
+  if (Object.values(q).filter(Boolean).length < 2) return res.json({ cands: [], total: 0, tooFew: true });
+  const r = await searchTreePersons(q);
+  const taken = new Map((await pool.query(`SELECT tree_person_id AS id, src_id AS "srcId" FROM pop.person WHERE tree_person_id = ANY($1::int[])`, [r.cands.map(c => c.id)])).rows.map(x => [x.id, String(x.srcId)]));
+  res.json({ ...r, cands: r.cands.map(c => ({ ...c, takenBy: taken.get(c.id) || null })) });
 });
 const LINK_MAX = 500;
 /** Link population lines to persons already in a tree: nothing is created or changed in the trees */

@@ -3286,4 +3286,12 @@ export default {
   "Arbre créé": "Tree created",
   // V0.8.68 imada picker
   "Imada…": "Imada…",
+  // V0.8.69 links with titles and close names, search of a tree person
+  "Plusieurs noms approchants : à vérifier avec soin.": "Several close names: check carefully.",
+  "titre ignoré": "title ignored",
+  "Chercher une personne de l’arbre": "Search for a person of the tree",
+  "Chercher": "Search",
+  "Videz un champ pour l’ignorer (au moins deux noms). Titres (الحاج, الشيخ…) ignorés, noms approchants acceptés.": "Empty a field to ignore it (at least two names). Titles (الحاج, الشيخ…) ignored, close names accepted.",
+  "Saisissez au moins deux noms.": "Type at least two names.",
+  "Aucune personne de l’arbre ne correspond à ces noms.": "No person of the tree matches these names.",
 };

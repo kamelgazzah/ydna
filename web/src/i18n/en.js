@@ -853,6 +853,15 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  // V0.8.65 close names (typing errors)
+  "Nom approchant (erreur de saisie possible) : vérifiez.": "Close name (typing error possible): check.",
+  "prénom approchant": "close first name",
+  "père approchant": "close father's name",
+  "nom de famille approchant": "close family name",
+  "Une personne approchante existe déjà dans l’arbre. Ajouter quand même une nouvelle personne ?": "A close person already exists in the tree. Add a new person anyway?",
+  "Peut-être déjà dans l’arbre :": "Maybe already in the tree:",
+  "liez plutôt la ligne à cette personne pour éviter un doublon.": "link the line to this person instead, to avoid a duplicate.",
+  "Lier plutôt": "Link instead",
   // V0.8.64 first-name filter, add one line to a tree
   "Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?": "Add {{name}} to the tree “{{tr}}” without a father (root of the tree)?",
   "Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?": "Add {{name}} to the tree “{{tr}}” as a child of {{f}}?",

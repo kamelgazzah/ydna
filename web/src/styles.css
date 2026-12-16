@@ -2118,3 +2118,6 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-link-tree label { display: block; padding: .1rem 0; }
 .pop-link-why { grid-column: 1 / -1; margin: 0; color: var(--warn, #e0a03a); }
 @media (max-width: 760px) { .pop-link-item { grid-template-columns: 1fr; } .pop-link-arrow { display: none; } }
+/* V0.8.65 — close names (typing error possible) */
+.pop-close { color: var(--warn, #e0a03a); }
+.pop-maybe { margin: .4rem 0 .8rem; padding: .5rem .7rem; border: 1px solid var(--warn, #e0a03a); border-radius: 10px; }

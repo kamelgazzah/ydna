@@ -177,7 +177,9 @@ async function treeIndex() {
       show: { firstAr: p.first_name_ar, firstLat: p.first_name_lat, fatherAr: p.fa_ar, fatherLat: p.fa_lat, grandAr: p.gf_ar, grandLat: p.gf_lat,
         familyAr: p.family_name_ar, familyLat: p.family_name_lat, gender: p.gender, living: p.living, birthYear: p.birth_year, deathYear: p.death_year } });
   }
-  cache = { at: Date.now(), byName, byFamily };
+  // V0.8.65: the tree names, to find a tree whose name is close to a family name (typing error)
+  const trees = fams.map(f => ({ ...f, ka: f.name_ar ? noAl(arKey(f.name_ar)) : "", kl: f.name_lat ? latNoEl(latinKey(f.name_lat)) : "" }));
+  cache = { at: Date.now(), byName, byFamily, trees };
   return cache;
 }
 export const forgetTrees = () => { cache = null; };
@@ -205,29 +207,62 @@ export async function treeStatus(rows) {
 }
 
 // ---------- V0.8.63 — population lines already in a family tree: candidates to link (never a new person) ----------
+// V0.8.65: names compared with some tolerance for typing errors: letters often confused, spaces, a doubled letter,
+// and one letter of difference for names of 5 letters or more (short names such as محمد / محمود stay apart)
+const AR_SOFT = { "ث": "ت", "ذ": "د", "ص": "س", "ظ": "ض", "ز": "د", "ح": "ه", "ق": "ك" };
+export const softAr = k => String(k || "").replace(/[ثذصظزحق]/g, c => AR_SOFT[c]).replace(/(.)\1+/g, "$1");
+export const softLat = k => String(k || "").replace(/ou/g, "u").replace(/ch/g, "sh").replace(/y/g, "i").replace(/(.)\1+/g, "$1");
+function lev1(a, b) {   // at most one letter added, missing or changed
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+export const nearKey = (a, b, soft) => {
+  if (!a || !b) return false;
+  const x = soft(a), y = soft(b);
+  return x === y || (Math.min(x.length, y.length) >= 5 && lev1(x, y));
+};
+/** "exact" (the same name, ways of writing aside), "close" (typing error possible) or "" ; a = [arKey, latinKey] */
+const cmp = (a, b) => (same(a, b) ? "exact" : nearKey(a[0], b[0], softAr) || nearKey(a[1], b[1], softLat) ? "close" : "");
 const knownBoth = (a, b) => Boolean((a[0] || a[1]) && (b[0] || b[1]));
-/** For each line: the persons of the trees of its family name with the same first name and father, the grandfather
- *  agreeing when both sides know it; sex never contradicting; issues (death) noted, never hidden */
+/** For each line: the persons of the trees with the same (or a close) first name, father and family name; at least two of
+ *  the three exact, a close one marked « ~ »; the grandfather agreeing when both sides know it; sex never contradicting;
+ *  issues (death) noted, never hidden */
 export async function linkCandidates(rows) {
-  const { byName, byFamily } = await treeIndex();
+  const { byName, byFamily, trees } = await treeIndex();
   return rows.map(r => {
     const ka = r.family && arKey(r.family), kl = latinKey(r.familyLat || r.family_lat);
-    const fams = [...new Set([`a:${ka}`, `a:${noAl(ka || "")}`, `l:${kl}`, `l:${latNoEl(kl || "")}`]
+    const exactFams = [...new Set([`a:${ka}`, `a:${noAl(ka || "")}`, `l:${kl}`, `l:${latNoEl(kl || "")}`]
       .filter(k => k.length > 2).flatMap(k => byName.get(k) || []))];
+    const exactIds = new Set(exactFams.map(f => f.id));
+    const fa = ka ? noAl(ka) : "", fl = kl ? latNoEl(kl) : "";
+    const closeFams = trees.filter(f => !exactIds.has(f.id) && (nearKey(fa, f.ka, softAr) || nearKey(fl, f.kl, softLat)));
     const me = { first: [arKey(r.first || ""), latinKey(r.firstLat)], father: [arKey(r.father || ""), latinKey(r.fatherLat)],
       grand: [arKey(r.grandfather || ""), latinKey(r.grandfatherLat)] };
     const popDeath = r.deathDate ? Number(String(r.deathDate).slice(0, 4)) || null : null;
     const seen = new Map();
-    for (const f of fams) for (const p of byFamily.get(f.id) || []) {
-      if (seen.has(p.id) || !same(me.first, p.first) || !same(me.father, p.father)) continue;
+    for (const [f, famLevel] of [...exactFams.map(f => [f, "exact"]), ...closeFams.map(f => [f, "close"])]) for (const p of byFamily.get(f.id) || []) {
+      if (seen.has(p.id)) continue;
+      const lv = { first: cmp(me.first, p.first), father: cmp(me.father, p.father), family: famLevel };
+      if (!lv.first || !lv.father) continue;
+      const close = Object.keys(lv).filter(k => lv[k] === "close");
+      if (close.length > 1) continue;   // two names only close: too far
       const bothGrand = knownBoth(me.grand, p.grand);
-      if (bothGrand && !same(me.grand, p.grand)) continue;   // another grandfather: another person
+      if (bothGrand && !cmp(me.grand, p.grand)) continue;   // another grandfather: another person
       if (r.gender && p.show.gender && r.gender !== p.show.gender) continue;
       const issues = [];
       if (popDeath && p.show.living === "living") issues.push("living");
       if (popDeath && p.show.deathYear && popDeath !== p.show.deathYear) issues.push("deathYear");
-      seen.set(p.id, { id: p.id, level: bothGrand ? "found" : "probable", slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues, ...p.show });
+      const level = close.length ? "close" : bothGrand && same(me.grand, p.grand) ? "found" : "probable";
+      seen.set(p.id, { id: p.id, level, close, slug: f.slug, tree: f.name_lat || f.name_ar || f.slug, issues, ...p.show });
     }
-    return [...seen.values()].sort((a, b) => (a.level === b.level ? a.id - b.id : a.level === "found" ? -1 : 1));
+    const rank = { found: 0, probable: 1, close: 2 };
+    return [...seen.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.id - b.id);
   });
 }

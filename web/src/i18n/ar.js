@@ -853,6 +853,15 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  // V0.8.65 close names (typing errors)
+  "Nom approchant (erreur de saisie possible) : vérifiez.": "اسم مقارب (خطأ كتابة محتمل): تحقّق.",
+  "prénom approchant": "اسم مقارب",
+  "père approchant": "اسم أب مقارب",
+  "nom de famille approchant": "لقب مقارب",
+  "Une personne approchante existe déjà dans l’arbre. Ajouter quand même une nouvelle personne ?": "يوجد شخص مقارب في الشجرة. إضافة شخص جديد رغم ذلك؟",
+  "Peut-être déjà dans l’arbre :": "ربما موجود في الشجرة:",
+  "liez plutôt la ligne à cette personne pour éviter un doublon.": "اربط السطر بهذا الشخص بدلًا من ذلك لتجنّب التكرار.",
+  "Lier plutôt": "الربط بدلًا من ذلك",
   // V0.8.64 first-name filter, add one line to a tree
   "Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?": "إضافة {{name}} إلى شجرة «{{tr}}» دون أب (جذر الشجرة)؟",
   "Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?": "إضافة {{name}} إلى شجرة «{{tr}}» ابنًا لـ {{f}}؟",

@@ -1060,6 +1060,7 @@ function SameFather({ filters, onDone, onClose }) {
 
 // ---------- V0.8.63 — population lines already in a tree: linked (never duplicated), validated by the admin ----------
 const MAYBE_IN = new Set(["found", "probable"]);
+const LEVEL_MARK = { found: "✔", probable: "≈", close: "~" };   // V0.8.65: « ~ » close name (typing error possible)
 const LINK_GROUPS = ["sure", "probable", "decide"];
 const pct = (a, b) => (b ? (Math.round((1000 * a) / b) / 10).toLocaleString(locale()) : "0");
 
@@ -1093,7 +1094,8 @@ function LinkWhy({ why }) {
   const { t } = useTranslation();
   const text = { taken: t("Les personnes trouvées sont déjà liées à d’autres lignes."), several: t("Plusieurs personnes possibles dans l’arbre : choisissez."),
     living: t("Vivant dans l’arbre, décédé dans la population : vérifiez."), deathYear: t("Années de décès différentes : vérifiez."),
-    shared: t("La même personne de l’arbre est proposée pour plusieurs lignes : choisissez la bonne.") }[why];
+    shared: t("La même personne de l’arbre est proposée pour plusieurs lignes : choisissez la bonne."),
+    close: t("Nom approchant (erreur de saisie possible) : vérifiez.") }[why];
   return text ? <p className="pop-link-why small">⚠ {text}</p> : null;
 }
 /** One population line and the persons of the trees it may be (radio when several) */
@@ -1101,6 +1103,7 @@ function LinkItem({ x, chosen, onChoose, name }) {
   const { t } = useTranslation();
   const p = x.pop;
   const living = { living: t("vivant"), deceased: t("décédé"), unknown: t("vivant : inconnu") };
+  const closeName = { first: t("prénom approchant"), father: t("père approchant"), family: t("nom de famille approchant") };   // V0.8.65
   return (
     <div className="pop-link-item">
       <div className="pop-link-pop">
@@ -1112,10 +1115,11 @@ function LinkItem({ x, chosen, onChoose, name }) {
         {x.cands.map(c => (
           <label key={c.id} className={c.takenBy ? "muted" : ""}>
             <input type="radio" name={name} disabled={Boolean(c.takenBy)} checked={chosen === c.id} onChange={() => onChoose(c.id)} />
-            {" "}{c.level === "found" ? "✔" : "≈"}{" "}
+            {" "}{LEVEL_MARK[c.level]}{" "}
             <bdi dir="auto"><b>{[c.firstAr || c.firstLat, c.fatherAr || c.fatherLat, c.grandAr || c.grandLat].filter(Boolean).join(" ← ")}</b></bdi>
             {" · "}<Link to={`/tree?f=${encodeURIComponent(c.slug)}&p=${c.id}`}>{c.tree}</Link>
             <span className="muted small"> · {[c.gender, c.birthYear && `° ${c.birthYear}`, c.deathYear && `† ${c.deathYear}`, living[c.living]].filter(Boolean).join(" · ")}</span>
+            {c.close?.length > 0 && <span className="pop-close small"> · {c.close.map(k => closeName[k]).join(", ")}</span>}
             {c.takenBy && <span className="muted small"> · {t("déjà liée à la ligne {{id}}", { id: c.takenBy })}</span>}
           </label>
         ))}
@@ -1137,6 +1141,15 @@ function AddOne({ p, onDone, onClose }) {
   const [last, setLast] = useState(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
+  const [maybe, setMaybe] = useState(null);   // V0.8.65: persons of the trees that may be this one (« ~ » included)
+  const [pickM, setPickM] = useState(null);
+  useEffect(() => { api(`/api/admin/pop/links/one?srcId=${p.srcId}`).then(d => { const free = d.cands.filter(c => !c.takenBy); if (free.length) { setMaybe(d); setPickM(d.choice ?? free[0].id); } }).catch(() => {}); }, [p.srcId]);
+  const linkInstead = async () => {
+    if (!confirm(t("Lier cette ligne de la population à la personne choisie de l’arbre ? Rien n’est créé ni changé dans l’arbre."))) return;
+    setBusy(true); setMsg(null);
+    try { await api("/api/admin/pop/links/commit", { method: "POST", body: { links: [{ srcId: p.srcId, personId: pickM }], family: p.family } }); onDone(); onClose(); }
+    catch (e) { setMsg({ type: "error", text: e.message }); setBusy(false); }
+  };
   useEffect(() => { api("/api/admin/pop/trees").then(d => { setTrees(d.trees); setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }).catch(e => setMsg({ type: "error", text: e.message })); }, []);
   useEffect(() => {
     setCand(null); setFather(""); setGrand("none");
@@ -1149,6 +1162,7 @@ function AddOne({ p, onDone, onClose }) {
   const fatherLabel = father === "new" ? t("nouveau père « {{f}} »", { f: p.father }) : father === "root" ? ""
     : (() => { const c = cand?.fathers.find(x => String(x.id) === father); return c ? `${c.first}${c.father ? ` ${t("fils de")} ${c.father}` : ""}` : ""; })();
   const commit = async () => {
+    if (maybe && !confirm(t("Une personne approchante existe déjà dans l’arbre. Ajouter quand même une nouvelle personne ?"))) return;
     const q = father === "root" ? t("Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?", { name: p.fullName || p.first, tr: treeName(chosen) })
       : t("Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?", { name: p.fullName || p.first, tr: treeName(chosen), f: fatherLabel });
     if (!confirm(q)) return;
@@ -1178,6 +1192,13 @@ function AddOne({ p, onDone, onClose }) {
         <span className="muted small"> · {[p.imada, p.gender, p.deathDate && `† ${p.deathDate}`, `id ${p.srcId}`].filter(Boolean).join(" · ")}</span></p>
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}
         {last && <> <Link to={`/tree?f=${encodeURIComponent(last.tree)}`}>{t("Ouvrir l’arbre")}</Link> · <button className="link-btn" disabled={busy} onClick={undo}>{t("Annuler cet ajout")}</button></>}</div>}
+      {!last && maybe && (
+        <div className="pop-maybe">
+          <p className="small"><b>⚠ {t("Peut-être déjà dans l’arbre :")}</b> {t("liez plutôt la ligne à cette personne pour éviter un doublon.")}</p>
+          <LinkItem x={maybe} chosen={pickM} onChoose={setPickM} name="add-maybe" />
+          <div className="actions"><button className="btn btn-primary btn-sm" disabled={busy || !pickM} onClick={linkInstead}>🔗 {t("Lier plutôt")}</button></div>
+        </div>
+      )}
       {!last && <>
         <h4>1. {t("Arbre")}</h4>
         <select value={tree} onChange={e => setTree(e.target.value)} aria-label={t("Arbre")}>

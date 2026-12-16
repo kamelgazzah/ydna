@@ -936,7 +936,8 @@ const LINK_COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "fi
   to_char(death_date, 'YYYY-MM-DD') AS "deathDate", first_lat AS "firstLat", father_lat AS "fatherLat", grandfather_lat AS "grandfatherLat", family_lat AS "familyLat"`;
 const LINK_SCAN = 5000;   // lines looked at in one go (a family name)
 const LINK_SHOW = 300;    // lines shown per group
-/** sure: one free person, same grandfather, no issue · probable: one free person, grandfather unknown on one side · decide: the rest */
+/** sure: one free person, same grandfather, no issue · probable: one free person, grandfather unknown on one side ·
+ *  decide: the rest (several, taken, death issues, « ~ » close names) */
 async function linkGroups(rows) {
   const cands = await linkCandidates(rows);
   const ids = [...new Set(cands.flat().map(c => c.id))];
@@ -945,11 +946,13 @@ async function linkGroups(rows) {
     const all = cands[i].map(c => ({ ...c, takenBy: taken.get(c.id) || null }));
     if (!all.length) return null;
     const free = all.filter(c => !c.takenBy);
-    const best = free.some(c => c.level === "found") ? free.filter(c => c.level === "found") : free;
+    const top = ["found", "probable", "close"].find(l => free.some(c => c.level === l));   // V0.8.65: « ~ » only when nothing better
+    const best = free.filter(c => c.level === top);
     let group = "decide", choice = null, why = "";
     if (!best.length) why = "taken";
     else if (best.length > 1) why = "several";
     else if (best[0].issues.length) { why = best[0].issues[0]; choice = best[0].id; }
+    else if (best[0].level === "close") { why = "close"; choice = best[0].id; }   // typing error possible: never ticked
     else { group = best[0].level === "found" ? "sure" : "probable"; choice = best[0].id; }
     return { pop: r, cands: all, group, choice, why };
   }).filter(Boolean);

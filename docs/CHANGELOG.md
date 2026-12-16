@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.65] — 2026-12-16
+
+### Ajouté
+- **Noms approchants (erreurs de saisie)** pour lier ou ajouter une personne : lettres souvent confondues (ت/ث, د/ذ/ز, س/ص, ض/ظ, ح/ه, ق/ك ; ou/u, ch/sh, i/y), espaces, lettre doublée, et une lettre de différence pour les noms d’au moins 5 lettres (les prénoms courts comme محمد / محمود restent distincts) ; le nom de famille aussi (arbre au nom approchant). Niveau **« ~ approchant »** : deux des trois noms (prénom, père, nom de famille) exacts, le troisième approchant, montré (« prénom approchant »…) ; jamais coché, rangé dans « À trancher ».
+- **➕ Ajouter** affiche d’abord les personnes de l’arbre qui sont peut-être la même (✔, ≈ ou ~) avec **🔗 Lier plutôt** ; ajouter quand même demande une confirmation de plus.
+
 ## [0.8.64] — 2026-12-16
 
 ### Ajouté

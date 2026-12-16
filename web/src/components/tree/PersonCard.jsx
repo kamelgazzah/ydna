@@ -13,7 +13,9 @@ const LIVING = { unknown: "Inconnu (masqué)", living: "Vivant", deceased: "Déc
 export default function PersonCard({ p, t, admin, script, slug, onSelect, onSaved, onCreated, onDeleted, onReordered, onMarriage, onParents, onLineage, onJoined = () => {}, onTrees = () => {}, families = [], initialMode = null, onInitialUsed = () => {} }) {
   const { t: tt } = useTranslation();     // "t" is the tree here
   const [mode, setMode] = useState(null);   // null | edit | child | sibling | father | history
+  const [pInit, setPInit] = useState(null);   // V0.8.62: father form opened from « Modifier » (tab, search in this tree)
   useEffect(() => setMode(null), [p.id]);
+  useEffect(() => { if (mode !== "p-father") setPInit(null); }, [mode]);
   useEffect(() => { if (initialMode) { setMode(initialMode); onInitialUsed(); } }, [p.id, initialMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   // V0.6.5: a person outside this tree (spouse from elsewhere, parent of a spouse…) has her parents outside too
   const outside = !t.byId.has(p.id);
@@ -114,6 +116,8 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
           if (d.inherited || d.joinedDesc) onParents({});     // V0.8.50: descendants received the family name: reload the tree
           setMode(null);
         }} />}
+      {admin && mode === "edit" && <FatherInEdit p={p} father={father} outside={outside} script={scr}
+        onChoose={tab => { setPInit({ tab, here: tab === "existing" && !outside }); setMode("p-father"); }} />}
       {admin && mode === "edit" && <SpousesInEdit p={p} spouses={spouses} t={t} slug={slug} script={scr} onSelect={onSelect} onMarriage={onMarriage} onJoined={onJoined} />}
       {admin && mode === "child" && <PersonForm mothers={myWives} defaultFamily={famOf(p, !outside)} defaultMother={outside ? (myWives.find(w => t.byId.has(w.id)) || myWives[0]) : null} requireMother={outside}
         script={scr} title={tt("Nouvel enfant de {{name}}", { name: nameOf(p, scr) })} onCancel={() => setMode(null)}
@@ -131,6 +135,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         onDone={d => { onMarriage.added(d); onJoined(d.joined, d.spouse); setMode(null); }} />}
       {admin && (mode === "p-father" || mode === "p-mother") && <ParentForm p={p} slug={slug} role={mode === "p-father" ? "father" : "mother"} father={father} script={scr}
         inTree={!outside} current={mode === "p-father" ? father : mother} wives={fatherWives}
+        initialTab={pInit?.tab} searchHere={Boolean(pInit?.here)} exclude={mode === "p-father" && !outside ? descendantsOf(t, p.id) : null} confirmFirst={Boolean(pInit)}
         defaultFamily={mode === "p-father" ? famOf(p, !outside) : { ar: "", lat: "" }}
         onCancel={() => setMode(null)} onDone={d => { setMode(null); onParents(d); }} />}
     </div>
@@ -665,9 +670,33 @@ function SpouseForm({ p, t: tree, slug, script, onCancel, onDone }) {
 // ---------------------------------------------------------------------------------------------------------------
 const PARENT_GENDER = Object.fromEntries([["father", "M"], ["mother", "F"]]);
 
-function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = false, current = null, wives = [], defaultFamily = null }) {
+// V0.8.62 — the father in the « Modifier » form: shown, and changed for a person of this tree or a new one
+function FatherInEdit({ p, father, outside, script, onChoose }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState(inTree ? "existing" : "new");
+  return (
+    <div className="form person-edit father-in-edit">
+      <h3>{t("Père")}</h3>
+      <p className="small">{father ? <bdi dir="auto">{nameOf(father, script)}</bdi>
+        : <span className="muted">{outside ? t("Aucun") : t("Aucun : branche rattachée directement au nom de famille")}</span>}</p>
+      <div className="actions wrap">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChoose("existing")}>{outside ? t("Choisir une personne existante") : t("Choisir dans cet arbre")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChoose("new")}>{t("Créer le père")}</button>
+      </div>
+      {!outside && <p className="muted small">{t("{{name}} passe sous le père choisi avec toute sa descendance ; ses descendants ne peuvent pas être choisis.", { name: nameOf(p, script) })}</p>}
+    </div>
+  );
+}
+/** ids of the descendants of a person in this tree (by father), the person included */
+function descendantsOf(t, id) {
+  const out = new Set([id]), todo = [id];
+  while (todo.length) for (const k of t.children.get(todo.pop()) || []) if (!out.has(k.id)) { out.add(k.id); todo.push(k.id); }
+  return out;
+}
+
+function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = false, current = null, wives = [], defaultFamily = null,
+                      initialTab = null, searchHere = false, exclude = null, confirmFirst = false }) {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState(initialTab || (inTree ? "existing" : "new"));
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
   // V0.8.53: a new father bears the family name of his child (else the tree's); a new mother none (another family)
@@ -675,7 +704,10 @@ function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = 
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const gender = PARENT_GENDER[role];
-  const [scope, setScope] = useSearchScope();
+  const [savedScope, saveScope] = useSearchScope();
+  const [scopeHere, setScopeHere] = useState(searchHere);   // from « Modifier »: this tree first, without changing the remembered choice
+  const scope = scopeHere ? "here" : savedScope;
+  const setScope = v => { setScopeHere(false); saveScope(v); };
   const set = k => e => setF({ ...f, [k]: e.target.value });
   useEffect(() => {
     if (tab !== "existing" || q.trim().length < 2) { setFound([]); return; }
@@ -684,7 +716,10 @@ function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = 
       .then(d => setFound(d.persons.filter(x => x.id !== p.id))).catch(e => setMsg(e.message)), 250);
     return () => clearTimeout(id);
   }, [q, tab, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const send = async body => {
+  const send = async (body, label = "") => {
+    if (confirmFirst && role === "father" && !confirm(body.personId
+      ? t("Placer {{name}} (et sa descendance) sous le père « {{f}} » ?", { name: who, f: label })
+      : t("Créer le père « {{f}} » et placer {{name}} (et sa descendance) dessous ?", { name: who, f: label }))) return;
     setBusy(true); setMsg("");
     try { onDone(await api(`/api/admin/tree/persons/${p.id}/parents`, { method: "POST", body: { role, ...body, replace: current != null || (role === "father" ? p.fatherId : p.motherId) != null } })); }
     catch (e) { setMsg(e.message); setBusy(false); }
@@ -711,7 +746,8 @@ function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = 
                  onChange={e => { setQ(e.target.value); revealSearch(e); }} onFocus={revealSearch} />
           {found.length > 0 && (
             <ul className="tree-results">
-              {found.map(x => <li key={x.id}><button disabled={busy} onClick={() => send({ personId: x.id })}>
+              {found.map(x => <li key={x.id}><button disabled={busy || Boolean(exclude?.has(x.id))} title={exclude?.has(x.id) ? t("Descendant de cette personne") : undefined}
+                onClick={() => send({ personId: x.id }, searchLabel(x, script))}>
                 <bdi dir="auto">{searchLabel(x, script)}</bdi>
                 <span className="muted small"> · <bdi dir="auto">{treeNames(x, script) || t("hors arbre")}</bdi>{x.birthYear ? ` · ${x.birthYear}` : ""}</span>
               </button></li>)}
@@ -722,7 +758,7 @@ function ParentForm({ p, slug, role, father, script, onCancel, onDone, inTree = 
           {role === "father" && <p className="muted small">{t("Si ce père fait partie d’un arbre, {{name}} y est ajouté(e) parmi ses enfants.", { name: who })}</p>}
         </div>
       ) : (
-        <form onSubmit={e => { e.preventDefault(); send({ person: { ...f, gender } }); }} className="form">
+        <form onSubmit={e => { e.preventDefault(); send({ person: { ...f, gender } }, [f.nameAr || f.nameLat, f.familyAr || f.familyLat].filter(Boolean).join(" ")); }} className="form">
           <div className="row2">
             <label>{t("Prénom (arabe)")}<input dir="rtl" required value={f.nameAr} onChange={set("nameAr")} autoFocus /></label>
             <label>{t("Prénom (latin)")}<input dir="ltr" value={f.nameLat} placeholder={t("Auto")} onChange={set("nameLat")} /></label>

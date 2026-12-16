@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.62] — 2026-12-16
+
+### Ajouté
+- **Arbre → Modifier** : bloc **Père** dans le formulaire (père actuel, ou « aucun : branche rattachée directement au nom de famille ») avec **Choisir dans cet arbre** (recherche limitée à l’arbre, descendants non choisissables) et **Créer le père** ; confirmation avant d’enregistrer.
+- **Population** : les filtres, la recherche et la page sont gardés dans le navigateur — au retour de l’arbre, la liste est telle qu’on l’a laissée ; « Effacer les filtres » remet tout à zéro.
+
+### Corrigé
+- **Population** : pour une personne ajoutée à un arbre, « Dans l’arbre » et la colonne **Arbre** affichent le vrai nom de l’arbre (même si le nom de famille diffère).
+
 ## [0.8.61] — 2026-12-15
 
 ### Modifié

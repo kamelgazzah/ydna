@@ -1153,8 +1153,13 @@ export default function PopulationAdmin() {
     if (!sort) sort = "id";
     if (dir !== "desc") dir = "asc";
     if (sort === "death" && localStorage.getItem("pop.showDeath") !== "1") sort = "id";
-    return { ...EMPTY, sort, dir, page: 1 }; });
+    // V0.8.62: the filters and the page are remembered too (back from a family tree, the list is as it was left)
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem("pop.filters") ?? "{}") || {}; } catch { saved = {}; }
+    const kept = Object.fromEntries(Object.keys(EMPTY).filter(k => typeof saved[k] === "string").map(k => [k, saved[k]]));
+    return { ...EMPTY, ...kept, sort, dir, page: Number(saved.page) > 0 ? Number(saved.page) : 1 }; });
   useEffect(() => { localStorage.setItem("pop.sort", `${f.sort}:${f.dir}`); }, [f.sort, f.dir]);
+  useEffect(() => { const { sort, dir, ...keep } = f; localStorage.setItem("pop.filters", JSON.stringify(keep)); }, [f]);
   // 1st click A → Z, 2nd Z → A, 3rd back to the order of the source (the id column only switches its direction)
   const sortBy = k => set(f.sort !== k ? { sort: k, dir: "asc" } : f.dir === "asc" ? { dir: "desc" } : k === "id" ? { dir: "asc" } : { sort: "id", dir: "asc" });
   const Th = ({ k, children }) => {
@@ -1167,13 +1172,13 @@ export default function PopulationAdmin() {
       </th>
     );
   };
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => f.q);
   const [error, setError] = useState("");
   const [stamp, setStamp] = useState(0);
   const [editing, setEditing] = useState(null);
   const [same, setSame] = useState(null);   // proposal after a sex set by hand
   const [sameFam, setSameFam] = useState(null);   // proposal after a family name corrected by hand
-  const [firstLabel, setFirstLabel] = useState("");   // first name shown by « voir »
+  const [firstLabel, setFirstLabel] = useState(() => localStorage.getItem("pop.firstLabel") ?? "");   // first name shown by « voir », remembered with the filters
   const [sameCl, setSameCl] = useState(null);
   const [sib, setSib] = useState(false);   // panel « these persons descend from the same father »   // proposal after a wider family set by hand
   const [showId, setShowId] = useState(() => localStorage.getItem("pop.showId") !== "0");   // remembered on this browser
@@ -1190,7 +1195,7 @@ export default function PopulationAdmin() {
     api(`/api/admin/pop/summary?${query(filters)}`).then(setSum).catch(e => setError(e.message));
     api(`/api/admin/pop/persons?${query(f)}`).then(d => { setList(d); setError(""); }).catch(e => setError(e.message));
   }, [f, stamp]);
-  useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);
+  useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);   // same q on return: page kept
   const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
 
   const erase = async () => {
@@ -1281,7 +1286,7 @@ export default function PopulationAdmin() {
         <Fold className="pop-gender" title={t("Sexe d’après le prénom")}>
           <GenderRules stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
           <MissingFirst stamp={stamp} onChanged={() => setStamp(s => s + 1)}
-            onShow={(firstKey, label) => { setFirstLabel(label || firstKey); set({ firstKey, gender: "none" }); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />
+            onShow={(firstKey, label) => { setFirstLabel(label || firstKey); localStorage.setItem("pop.firstLabel", label || firstKey); set({ firstKey, gender: "none" }); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />
         </Fold>
       )}
 
@@ -1343,8 +1348,8 @@ export default function PopulationAdmin() {
                           title={p.clan && p.clan === p.family ? t("Même nom que la famille (à préciser)") : undefined}>
                         <button className="link-btn" onClick={() => set({ clan: p.clan || "" })} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
                         {p.clanLat && <div className="pop-lat" dir="ltr">{p.clanLat}</div>}</td>
-                      <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.tree} /></td>}
-                      <td>{p.treePersonId ? <Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}</Link> : <span className="muted">{t("non")}</span>}</td>
+                      <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.treePersonId ? { level: "found", slug: p.treeSlug || "", tree: p.treeName || p.treeSlug || "", personId: p.treePersonId } : p.tree} /></td>}
+                      <td>{p.treePersonId ? <Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link> : <span className="muted">{t("non")}</span>}</td>
                       <td><button type="button" className="link-btn" onClick={() => setEditing(editing === p.srcId ? null : p.srcId)}
                                   title={p.editedAt ? t("Modifiée à la main le {{d}}", { d: fmt(p.editedAt) }) : t("Modifier")} aria-label={t("Modifier")}>{p.editedAt ? "✎•" : "✎"}</button></td>
                     </tr>

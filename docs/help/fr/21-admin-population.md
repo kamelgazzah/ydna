@@ -16,7 +16,7 @@ Zone **Importer une liste de population** : choisissez un fichier **TSV en UTF-8
 
 ## Rechercher et filtrer
 
-Cliquez sur l’en-tête d’une colonne pour trier la liste : ▲ puis ▼, un troisième clic revient à l’ordre de la source ; les valeurs vides restent à la fin. La recherche porte sur le prénom, le père, le grand-père et le nom, sans tenir compte des façons d’écrire (أ/ا, ة/ه, ى/ي, voyelles brèves). Le champ **Nom de famille…** liste les noms du plus fréquent au moins fréquent et se resserre à chaque lettre tapée. Autres filtres : grande famille ≠ ou = nom de famille, imada, sexe, écriture (**à remettre en arabe**), arbre. **Afficher l’id** montre ou cache la colonne id.
+Cliquez sur l’en-tête d’une colonne pour trier la liste : ▲ puis ▼, un troisième clic revient à l’ordre de la source ; les valeurs vides restent à la fin. La recherche porte sur le prénom, le père, le grand-père et le nom, sans tenir compte des façons d’écrire (أ/ا, ة/ه, ى/ي, voyelles brèves). Le champ **Nom de famille…** liste les noms du plus fréquent au moins fréquent et se resserre à chaque lettre tapée. Autres filtres : grande famille ≠ ou = nom de famille, imada, sexe, écriture (**à remettre en arabe**), arbre. **Afficher l’id** montre ou cache la colonne id. Les filtres, la recherche et la page sont gardés sur ce navigateur : au retour de l’arbre, la liste est telle que vous l’avez laissée ; **Effacer les filtres** remet tout à zéro.
 
 ## Corriger une personne
 
@@ -50,4 +50,4 @@ La zone **Statistiques des grandes familles** classe les 10, 20, 30 ou 50 grande
 
 ## Arbre
 
-La colonne **Arbre** cherche l’arbre du nom de famille, puis la personne par la chaîne prénom → père → grand-père : **✔** trouvée, **≈** probable (prénom et père), **🌳** arbre du nom seulement, **—** sans arbre. Un clic ouvre la personne ou l’arbre. Rien n’est ajouté aux arbres.
+La colonne **Arbre** cherche l’arbre du nom de famille, puis la personne par la chaîne prénom → père → grand-père : **✔** trouvée, **≈** probable (prénom et père), **🌳** arbre du nom seulement, **—** sans arbre. Un clic ouvre la personne ou l’arbre. Rien n’est ajouté aux arbres. Pour une personne déjà ajoutée à un arbre (colonne **Dans l’arbre** : « ✔ oui · nom de l’arbre »), c’est cet arbre qui est affiché.

@@ -27,6 +27,7 @@ On the card of a husband from elsewhere, **+ Child** creates a child shared with
 
 ## Father and mother
 On the card of any person (in the tree or not), **+ Father** / **Father…** and **+ Mother** / **Mother…** add or change the parent; **Remove the father** / **Remove the mother** unlink them.
+- In **Edit**, the **Father** block shows the current father (or « none: branch linked directly to the family name », for branches of one tree with no known link): **Choose in this tree** searches the tree first (their descendants are greyed out), **Create the father** creates him with the family name prefilled; a confirmation comes before saving.
 - **Existing person**: search in **this tree** or **all trees** and among the persons outside any tree (men only for the father). Their descendants cannot be chosen (no loop).
 - **New person**: first name in Arabic (required) and in Latin letters, years; for a person of the tree, the family name is the tree's.
 - The person moves under the father **with all their descendants**. A father who was not in the tree joins it and becomes its **root**, attached directly to the family name; you can then add his own father, and go up generation by generation. If the father is also in another tree, the person is added there among his children.

@@ -27,6 +27,7 @@ Sur la fiche d’un époux venu d’ailleurs, **+ Enfant** crée un enfant commu
 
 ## Père et mère
 Sur la fiche de toute personne (dans l’arbre ou non), **+ Père** / **Père…** et **+ Mère** / **Mère…** ajoutent ou changent le parent ; **Retirer le père** / **Retirer la mère** le détachent.
+- Dans **Modifier**, le bloc **Père** montre le père actuel (ou « aucun : branche rattachée directement au nom de famille », cas de branches d’un même arbre sans lien connu) : **Choisir dans cet arbre** cherche d’abord dans l’arbre (ses descendants sont grisés), **Créer le père** le crée avec le nom de famille prérempli ; une confirmation précède l’enregistrement.
 - **Personne existante** : recherche dans **cet arbre** ou **tous les arbres** et parmi les personnes hors arbre (hommes seulement pour le père). Ses descendants ne peuvent pas être choisis (pas de boucle).
 - **Nouvelle personne** : prénom en arabe (obligatoire) et en latin, années ; pour une personne de l’arbre, le nom de famille est celui de l’arbre.
 - La personne passe sous son père **avec toute sa descendance**. Un père qui n’était pas dans l’arbre y entre et en devient la **racine**, rattachée directement au nom de famille ; on peut ensuite lui ajouter son propre père, et remonter ainsi génération par génération. Si le père est aussi dans un autre arbre, la personne y est ajoutée parmi ses enfants.

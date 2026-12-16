@@ -16,7 +16,7 @@ Zone **Import a population list**: choose a **UTF-8 TSV** file (one person per l
 
 ## Search and filter
 
-Click on a column header to sort the list: ▲ then ▼, a third click goes back to the order of the source; empty values stay at the end. The search covers the first name, father, grandfather and name, whatever the way of writing (أ/ا, ة/ه, ى/ي, short vowels). The **Family name…** field lists the names from the most to the least frequent and narrows at each letter typed. Other filters: wider family ≠ or = family name, imada, sex, script (**to write again in Arabic**), tree. **Show the id** shows or hides the id column.
+Click on a column header to sort the list: ▲ then ▼, a third click goes back to the order of the source; empty values stay at the end. The search covers the first name, father, grandfather and name, whatever the way of writing (أ/ا, ة/ه, ى/ي, short vowels). The **Family name…** field lists the names from the most to the least frequent and narrows at each letter typed. Other filters: wider family ≠ or = family name, imada, sex, script (**to write again in Arabic**), tree. **Show the id** shows or hides the id column. The filters, the search and the page are kept on this browser: back from the tree, the list is as you left it; **Clear the filters** resets everything.
 
 ## Correct a person
 
@@ -50,4 +50,4 @@ The **Statistics of the wider families** zone ranks the 10, 20, 30 or 50 largest
 
 ## Tree
 
-The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees.
+The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees. For a person already added to a tree (column **In the tree**: « ✔ yes · tree name »), that tree is shown.

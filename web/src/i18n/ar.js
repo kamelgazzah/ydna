@@ -853,6 +853,15 @@ export default {
   "Retirer la mère": "حذف الأم",
   "Parent ajouté": "أُضيف والد",
   "Parent retiré": "حُذف والد",
+  // V0.8.62 father in the edit form of the tree
+  "Aucun : branche rattachée directement au nom de famille": "لا أحد: فرع مرتبط مباشرة باللقب",
+  "Choisir une personne existante": "اختيار شخص موجود",
+  "Choisir dans cet arbre": "اختيار من هذه الشجرة",
+  "Créer le père": "إنشاء الأب",
+  "{{name}} passe sous le père choisi avec toute sa descendance ; ses descendants ne peuvent pas être choisis.": "ينتقل {{name}} تحت الأب المختار مع كل ذريته؛ لا يمكن اختيار أحد من ذريته.",
+  "Placer {{name}} (et sa descendance) sous le père « {{f}} » ?": "وضع {{name}} (وذريته) تحت الأب «{{f}}»؟",
+  "Créer le père « {{f}} » et placer {{name}} (et sa descendance) dessous ?": "إنشاء الأب «{{f}}» ووضع {{name}} (وذريته) تحته؟",
+  "Descendant de cette personne": "من ذرية هذا الشخص",
   // V0.8.61 same father: family name required
   "Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.": "اختر لقبًا أيضًا لربط هؤلاء الأشخاص بالأب نفسه.",
   "Choisissez aussi un nom de famille": "اختر لقبًا أيضًا",

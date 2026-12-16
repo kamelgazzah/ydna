@@ -853,6 +853,15 @@ export default {
   "Retirer la mère": "Remove the mother",
   "Parent ajouté": "Parent added",
   "Parent retiré": "Parent removed",
+  // V0.8.62 father in the edit form of the tree
+  "Aucun : branche rattachée directement au nom de famille": "None: branch linked directly to the family name",
+  "Choisir une personne existante": "Choose an existing person",
+  "Choisir dans cet arbre": "Choose in this tree",
+  "Créer le père": "Create the father",
+  "{{name}} passe sous le père choisi avec toute sa descendance ; ses descendants ne peuvent pas être choisis.": "{{name}} moves under the chosen father with all their descendants; their descendants cannot be chosen.",
+  "Placer {{name}} (et sa descendance) sous le père « {{f}} » ?": "Place {{name}} (and their descendants) under the father “{{f}}”?",
+  "Créer le père « {{f}} » et placer {{name}} (et sa descendance) dessous ?": "Create the father “{{f}}” and place {{name}} (and their descendants) under him?",
+  "Descendant de cette personne": "Descendant of this person",
   // V0.8.61 same father: family name required
   "Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.": "Also choose a family name to link these persons to the same father.",
   "Choisissez aussi un nom de famille": "Choose a family name too",

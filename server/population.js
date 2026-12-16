@@ -262,7 +262,9 @@ const COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "first",
   delegation, imada, gender, to_char(death_date, 'YYYY-MM-DD') AS "deathDate", edited_at AS "editedAt", lat_edited AS "latEdited",
   first_lat AS "firstLat", father_lat AS "fatherLat", grandfather_lat AS "grandfatherLat", family_lat AS "familyLat",
   clan, clan_lat AS "clanLat", clan_edited AS "clanEdited", tree_person_id AS "treePersonId",
-  (SELECT f.slug FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = pop.person.tree_person_id LIMIT 1) AS "treeSlug"`;
+  (SELECT f.slug FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = pop.person.tree_person_id LIMIT 1) AS "treeSlug",
+  (SELECT coalesce(f.name_lat, f.name_ar, f.slug) FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id
+    WHERE fp.person_id = pop.person.tree_person_id LIMIT 1) AS "treeName"`;   // V0.8.62: the tree it was really added to
 const TREE_LEVELS = ["found", "probable", "tree", "none"];
 const withScripts = p => ({ ...p, scripts: Object.fromEntries(NAME_FIELDS.map(f => [f.key, script(p[f.key])])) });
 

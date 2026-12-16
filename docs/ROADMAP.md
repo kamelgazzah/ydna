@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.65**
+**Version actuelle : V0.8.67**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -130,6 +130,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.63 | Population ↔ arbres : comptage et liens sans doublon | ✅ | Fait le 2026-12-16 : bandeau dans l’arbre / pas dans l’arbre / liens à valider pour le nom de famille filtré, liens validés par l’administrateur (sûrs, probables, à trancher), 🔗 Lier / Délier, lot annulable, rien d’écrit dans l’arbre ; suite : filtre prénom et ajout d’une personne (V0.8.64) | V0.8.62 |
 | V0.8.64 | Population : filtre prénom, ajout d’une personne à un arbre | ✅ | Fait le 2026-12-16 : champ Prénom avec propositions (écritures regroupées), ➕ Ajouter à l’arbre sur une ligne (père existant, nouveau ou aucun), annulation | V0.8.63 |
 | V0.8.65 | Population ↔ arbres : noms approchants | ✅ | Fait le 2026-12-16 : tolérance aux erreurs de saisie (lettres confondues, espaces, lettre doublée, une lettre pour les noms de 5 lettres et plus), niveau « ~ » jamais automatique, avertissement « Lier plutôt » avant d’ajouter | V0.8.64 |
+| V0.8.66 | Population : périmètre « Ville de Msaken » | ✅ | Fait le 2026-12-16 : 10 imadas de la ville (msaken_city) en table, extension / réduction par l’administrateur, statistiques des grandes familles et liste des personnes par périmètre | V0.8.65 |
+| V0.8.67 | Population : ajout à un arbre complet (arbre, nom latin, père, grand-père, mère) ; arbre vide | ✅ | Fait le 2026-12-16 : nouvel arbre créé avec l’ajout ou vide depuis Administration → Arbres (doublons de nom contrôlés), nom de famille latin modifiable, père / grand-père depuis la population, mère cherchée dans les arbres et la population (épouse du père), annulation complète | V0.8.66 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

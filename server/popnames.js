@@ -266,3 +266,13 @@ export async function linkCandidates(rows) {
     return [...seen.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.id - b.id);
   });
 }
+
+// V0.8.67 — trees of the same (or a close) name: used in Population and in Administration → Arbres
+export const treeKey = s => noAl(arKey(String(s || "")).replace(/\s+/g, ""));
+export const latKey = s => latNoEl(String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ""));
+/** trees of the same name (exact) or of a close name (typing error possible) */
+export const similarTrees = (trees, nameAr, nameLat) => trees.map(f => {
+  const a = treeKey(nameAr), fa = treeKey(f.nameAr), l = latKey(nameLat), fl = latKey(f.nameLat);
+  const level = (a && a === fa) || (l && l === fl) ? "exact" : (a && fa && nearKey(a, fa, softAr)) || (l && fl && nearKey(l, fl, softLat)) ? "close" : "";
+  return level && { slug: f.slug, nameAr: f.nameAr, nameLat: f.nameLat, persons: f.persons, level };
+}).filter(Boolean).sort((x, y) => (x.level === "exact" ? 0 : 1) - (y.level === "exact" ? 0 : 1));

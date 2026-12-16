@@ -6,6 +6,7 @@ import { parseSource, analyse, commitImport, keepRootTree } from "./importer.js"
 import { queryTokens, matchChain, searchKey } from "./namesearch.js";
 import { journal, treeSpec } from "../changelog.js";
 import { listPersonImports, undoPersonImport } from "./personsImport.js";
+import { similarTrees, latinOf, forgetTrees } from "../popnames.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Members: read the trees they were given access to (admin: every tree). V0.6.6: only a member whose request was
@@ -967,6 +968,38 @@ async function inTransaction(fn) {
 }
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 const send = (res, fn) => fn().catch(e => { if (e instanceof Refused) return res.status(e.status).json({ error: e.message }); throw e; });
+
+// V0.8.67 — an empty tree created by the admin: names checked against the other trees (same or close name)
+const slugOf = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36);
+async function newTreeCheck(client, { nameAr, nameLat, slug }) {
+  const trees = (await client.query(`SELECT f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", count(fp.person_id)::int AS persons
+    FROM tree.family f LEFT JOIN tree.family_person fp ON fp.family_id = f.id GROUP BY f.id`)).rows;
+  const lat = nameLat || (nameAr ? (await latinOf(nameAr, "M")) || "" : "");
+  let free = slugOf(lat), n = 2;
+  const taken = async x => (await famBySlug(client, x)) || (await client.query(`SELECT 1 FROM tree.family_alias WHERE slug = $1`, [x])).rowCount > 0;
+  if (free.length >= 2) { const base = free; while (await taken(free)) free = `${base}-${n++}`; } else free = "";
+  return { nameLat: lat, slug: free, similar: similarTrees(trees, nameAr, lat), slugTaken: slug ? Boolean(await taken(slug)) : false };
+}
+treeAdmin.get("/admin/tree/families/new-check", async (req, res) => {
+  const q = { nameAr: cleanArabic(String(req.query.nameAr || "")).slice(0, 100), nameLat: String(req.query.nameLat || "").trim().slice(0, 100), slug: String(req.query.slug || "").trim().toLowerCase() };
+  res.json(await newTreeCheck(pool, q));
+});
+treeAdmin.post("/admin/tree/families", (req, res) => send(res, async () => {
+  const nameAr = cleanArabic(String(req.body?.nameAr || "")).slice(0, 100) || null, nameLat = String(req.body?.nameLat || "").trim().slice(0, 100) || null;
+  const slug = String(req.body?.slug || "").trim().toLowerCase();
+  if (!nameAr && !nameLat) throw new Refused(400, "Donnez un nom à l’arbre");
+  if (!SLUG.test(slug)) throw new Refused(400, "Identifiant invalide : lettres minuscules sans accents, chiffres et tirets (2 à 41 caractères)");
+  const out = await inTransaction(async client => {
+    const c = await newTreeCheck(client, { nameAr, nameLat, slug });
+    if (c.slugTaken) throw new Refused(409, "Un autre arbre porte déjà cet identifiant");
+    if (c.similar.some(x => x.level === "exact")) throw new Refused(409, "Un arbre de ce nom existe déjà : choisissez-le");
+    const fam = (await client.query(`INSERT INTO tree.family (slug, name_ar, name_lat) VALUES ($1, $2, $3) RETURNING id, slug`, [slug, nameAr, nameLat])).rows[0];
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'family-create', $1, $2)`, [{ family: slug, from: "admin" }, req.user.email]);
+    return fam;
+  });
+  forgetTrees();
+  res.status(201).json({ slug: out.slug });
+}));
 
 // rename: the identifier changes everywhere it is written; the former one stays as an alias (old links still work)
 treeAdmin.post("/admin/tree/families/:slug/rename", (req, res) => send(res, async () => {

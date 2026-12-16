@@ -346,7 +346,7 @@ function SpousesInEdit({ p, spouses, t: tree, slug, script, onSelect, onMarriage
 export const ACTIONS = { update: "Modification", create: "Création", "deceased-up": "Décédé + ascendants", delete: "Suppression", reorder: "Ordre parmi les frères et sœurs", reimport: "Réimport",
                   "marriage-add": "Mariage ajouté", "marriage-update": "Mariage modifié", "marriage-remove": "Mariage retiré",
                   "parent-add": "Parent ajouté", "parent-change": "Parent changé", "parent-remove": "Parent retiré",
-                  "family-join": "Ajout à un arbre", "family-leave": "Retrait d’un arbre", "family-rename": "Arbre renommé", "family-delete": "Arbre supprimé" };
+                  "family-join": "Ajout à un arbre", "family-leave": "Retrait d’un arbre", "family-rename": "Arbre renommé", "family-delete": "Arbre supprimé", "family-create": "Arbre créé" };
 
 function History({ p, onClose }) {
   const { t } = useTranslation();

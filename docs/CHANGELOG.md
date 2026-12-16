@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.67] — 2026-12-16
+
+### Ajouté
+- **Ajout à un arbre depuis Population** (➕ Ajouter et « même père ») : **➕ Nouvel arbre…** créé avec l’ajout (même nom refusé, nom approchant signalé) ; **nom de famille latin** proposé et modifiable, donné à toutes les personnes créées de la famille ; **père et grand-père** proposés aussi depuis la population (même prénom, même père, même nom de famille : la ligne est ajoutée et liée, pas de doublon), prénom approchant (~) accepté dans l’arbre ; **mère** facultative : épouses du père proposées, recherche par prénom, nom de famille, père, grand-père (écritures et petites erreurs tolérées) dans les arbres et la population, ou création ; inscrite comme mère et comme épouse du père (mariage créé s’il n’existe pas) ; récapitulatif avant confirmation ; l’annulation retire aussi le mariage, la mère créée et l’arbre créé resté vide.
+- **➕ Nouvel arbre** vide dans Administration → Arbres : nom arabe, nom latin et identifiant proposés et modifiables, même nom refusé, nom approchant signalé, création notée au journal (« Arbre créé »).
+
+## [0.8.66] — 2026-12-16
+
+### Ajouté
+- **Périmètre « Ville de Msaken »** (`pop.scope_imada`) : les 10 imadas de la ville (table `msaken_city` de la source, et non toute la délégation), remplies une fois à partir des lignes du fichier `population_msaken.tsv` (seulement s’il y a exactement 10 imadas de la délégation de Msaken). Statistiques des grandes familles par périmètre (ville de Msaken par défaut, toute la population, une imada) ; **+ Ajouter une imada** (délégation de Msaken hors ville en premier), ✕ pour retirer, **Revenir à la ville de Msaken** ; périmètre indiqué dans le titre et les exports ; filtre **Périmètre** dans la liste des personnes ; changements dans le journal.
+
+### Modifié
+- **Filtres Père et Grand-père** : sans différence entre ا / أ / إ / آ (ni ة / ه, ى / ي, voyelles brèves) ; les écritures d’un même nom sont regroupées dans les propositions (affichées avec la plus fréquente).
+
 ## [0.8.65] — 2026-12-16
 
 ### Ajouté

@@ -1,8 +1,8 @@
 import express from "express";
 import { pool } from "./db.js";
 import { requireAdmin } from "./roles.js";
-import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees } from "./popnames.js";
-import { latinKey, transliterate } from "./tree/translit.js";
+import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees, nearKey, softAr, softLat, treeKey, latKey, similarTrees } from "./popnames.js";
+import { latinKey, transliterate, cleanArabic } from "./tree/translit.js";
 
 // V0.8.56 — Administration → Population: persons of a population list (TSV file exported from the local population
 // base, read in the browser and sent in packets). They live in their own schema « pop », apart from the trees: nothing
@@ -127,6 +127,16 @@ export async function migratePopulation() {
       undone_at  TIMESTAMPTZ
     );
     ALTER TABLE pop.person ADD COLUMN IF NOT EXISTS tree_link_batch_id INTEGER;
+    -- V0.8.66: perimeter « Ville de Msaken »: the imadas of the city (table msaken_city of the source), extended by the admin
+    CREATE TABLE IF NOT EXISTS pop.scope_imada (
+      delegation TEXT NOT NULL DEFAULT '',
+      imada      TEXT NOT NULL,
+      base       BOOLEAN NOT NULL DEFAULT false,
+      active     BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (delegation, imada)
+    );
     -- V0.8.58: start of family names replaced (« ابن … » → « بن … »), applied again after each import
     CREATE TABLE IF NOT EXISTS pop.family_prefix (
       id         SERIAL PRIMARY KEY,
@@ -147,6 +157,20 @@ export async function migratePopulation() {
     );
   `);
   await ensureLinkIndex();
+  await seedCityScope();
+}
+/** V0.8.66: the 10 imadas of the city of Msaken, taken once from the lines of the file population_msaken.tsv (exported with
+ *  imada IN msaken_city); kept only if they are exactly 10 imadas of the delegation of Msaken */
+const CITY_FILE = "population_msaken.tsv", CITY_IMADAS = 10;
+async function seedCityScope() {
+  if ((await pool.query(`SELECT 1 FROM pop.scope_imada WHERE base LIMIT 1`)).rowCount) return;
+  const r = (await pool.query(`SELECT DISTINCT coalesce(p.delegation, '') AS delegation, p.imada FROM pop.person p JOIN pop.import_batch b ON b.id = p.batch_id
+    WHERE b.file_name = $1 AND coalesce(p.imada, '') <> ''`, [CITY_FILE])).rows;
+  if (r.length !== CITY_IMADAS || r.some(x => x.delegation.toLowerCase() !== "msaken")) {
+    if (r.length) console.warn(`city of Msaken perimeter not filled: ${r.length} imada(s) found in ${CITY_FILE}`);
+    return;
+  }
+  for (const x of r) await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, base, created_by) VALUES ($1, $2, true, 'import') ON CONFLICT DO NOTHING`, [x.delegation, x.imada]);
 }
 
 // search without caring for the ways of writing a letter: hamza forms of alif, ta marbuta / ha, alif maqsura / ya,
@@ -244,8 +268,12 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   if (first && q.firstKey) add(`first_key = $?`, String(q.firstKey));
   if (family && q.family) add(`family = $?`, String(q.family));
   if (clan && q.clan) add(`clan = $?`, String(q.clan));
-  if (father && q.father) add(`father = $?`, String(q.father));
-  if (grandfather && q.grandfather) add(`grandfather = $?`, String(q.grandfather));
+  // V0.8.66: father and grandfather without caring for the ways of writing a letter (ا / أ / إ / آ, ة / ه, ى / ي…)
+  if (father && q.father) add(`father_key = $?`, fold(String(q.father)));
+  if (grandfather && q.grandfather) add(`grandfather_key = $?`, fold(String(q.grandfather)));
+  // V0.8.66: perimeter « Ville de Msaken » (with the imadas added by the admin) or outside it
+  if (q.scope === "city") conds.push(`(coalesce(delegation, ''), imada) IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
+  if (q.scope === "out") conds.push(`(coalesce(delegation, ''), coalesce(imada, '')) NOT IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
   if (q.inTree === "yes") conds.push(`tree_person_id IS NOT NULL`);
   if (q.inTree === "no") conds.push(`tree_person_id IS NULL`);
   if (q.clanVs === "diff") conds.push(`coalesce(clan, '') <> coalesce(family, '')`);   // wider family other than the family name
@@ -381,8 +409,13 @@ router.get("/admin/pop/families", async (req, res) => {
     match = `${w.sql ? " AND" : " WHERE"} ${of}_key LIKE $${b}`;
     rank = `CASE WHEN ${of}_key LIKE $${a} THEN 0 ELSE 1 END`;
   }
-  const r = await pool.query(`SELECT ${of} AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
-    GROUP BY 1 ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`, args);
+  // V0.8.66: the writings of one father / grandfather grouped (shown with the most frequent one)
+  const grouped = of === "father" || of === "grandfather";
+  const r = await pool.query(grouped
+    ? `SELECT mode() WITHIN GROUP (ORDER BY ${of}) AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
+      GROUP BY ${of}_key ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`
+    : `SELECT ${of} AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
+      GROUP BY 1 ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`, args);
   res.json({ families: r.rows.map(({ family, n }) => ({ family, n })) });
 });
 
@@ -692,6 +725,7 @@ router.get("/admin/pop/clans/stats", async (req, res) => {
   const top = [10, 20, 30, 50].includes(Number(req.query.top)) ? Number(req.query.top) : 20;
   const args = [], conds = [];
   if (req.query.imada) { args.push(String(req.query.imada)); conds.push(`imada = $${args.length}`); }
+  else if (req.query.scope === "city") conds.push(`(coalesce(delegation, ''), imada) IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
   const w = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
   const [tot, items] = await Promise.all([
     pool.query(`SELECT count(*)::int AS total, count(DISTINCT clan)::int AS clans, count(*) FILTER (WHERE coalesce(clan, '') = '')::int AS "noClan"
@@ -701,7 +735,7 @@ router.get("/admin/pop/clans/stats", async (req, res) => {
   ]);
   const t = tot.rows[0];
   const shown = items.rows.reduce((s, x) => s + x.n, 0);
-  res.json({ ...t, top, imada: req.query.imada || "", items: items.rows, rest: t.total - shown, at: new Date().toISOString() });
+  res.json({ ...t, top, imada: req.query.imada || "", scope: req.query.imada ? "imada" : req.query.scope === "city" ? "city" : "all", items: items.rows, rest: t.total - shown, at: new Date().toISOString() });
 });
 router.get("/admin/pop/clans", async (_req, res) => {
   const [top, n, rules] = await Promise.all([
@@ -815,6 +849,56 @@ router.get("/admin/pop/siblings", async (req, res) => {
     suggested: [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || "", trees });
 });
 // fathers of that first name already in the tree (the ones whose own father matches the grandfather first), and grandfathers
+// ---------- V0.8.66 — perimeter « Ville de Msaken » (the 10 imadas of msaken_city), extended or narrowed by the admin ----------
+const scopeOf = async () => {
+  const rows = (await pool.query(`SELECT s.delegation, s.imada, s.base, s.active, s.created_by AS "createdBy", s.created_at AS "createdAt",
+      (SELECT count(*) FROM pop.person p WHERE coalesce(p.delegation, '') = s.delegation AND p.imada = s.imada)::int AS n
+    FROM pop.scope_imada s ORDER BY s.base DESC, s.imada`)).rows;
+  const active = rows.filter(r => r.active);
+  return { imadas: active, removed: rows.filter(r => r.base && !r.active), base: rows.filter(r => r.base).length,
+    added: active.filter(r => !r.base).length, total: active.reduce((t, r) => t + r.n, 0) };
+};
+router.get("/admin/pop/scope", async (_req, res) => res.json(await scopeOf()));
+/** imadas to add: those of the same delegation first, then the most populated */
+router.get("/admin/pop/scope/candidates", async (req, res) => {
+  const k = fold(String(req.query.prefix || "").trim().slice(0, 60));
+  const args = [];
+  let match = "";
+  if (k) { args.push(`%${like(k)}%`); match = `AND (${FOLD_SQL("coalesce(p.imada, '')")} LIKE $1 OR ${FOLD_SQL("coalesce(p.delegation, '')")} LIKE $1)`; }
+  const r = await pool.query(`SELECT coalesce(p.delegation, '') AS delegation, p.imada, max(p.wilaya) AS wilaya, count(*)::int AS n,
+      bool_or(lower(coalesce(p.delegation, '')) IN (SELECT lower(delegation) FROM pop.scope_imada WHERE base)) AS near
+    FROM pop.person p WHERE coalesce(p.imada, '') <> '' ${match}
+      AND (coalesce(p.delegation, ''), p.imada) NOT IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)
+    GROUP BY 1, 2 ORDER BY near DESC, n DESC LIMIT 30`, args);
+  res.json({ imadas: r.rows });
+});
+const scopeLog = (action, x, email) => pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, $1, $2, $3)`, [action, x, email]);
+router.post("/admin/pop/scope/imadas", async (req, res) => {
+  const delegation = String(req.body?.delegation ?? "").slice(0, 100), imada = String(req.body?.imada ?? "").slice(0, 100);
+  if (!imada) return res.status(400).json({ error: "Imada manquante" });
+  if (!(await pool.query(`SELECT 1 FROM pop.person WHERE coalesce(delegation, '') = $1 AND imada = $2 LIMIT 1`, [delegation, imada])).rowCount)
+    return res.status(404).json({ error: "Imada introuvable dans la population" });
+  await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, created_by) VALUES ($1, $2, $3) ON CONFLICT (delegation, imada) DO UPDATE SET active = true`,
+    [delegation, imada, req.user?.email || null]);
+  await scopeLog("population-scope-add", { delegation, imada }, req.user?.email || null);
+  res.status(201).json(await scopeOf());
+});
+router.post("/admin/pop/scope/imadas/remove", async (req, res) => {
+  const delegation = String(req.body?.delegation ?? ""), imada = String(req.body?.imada ?? "");
+  const r = await pool.query(`UPDATE pop.scope_imada SET active = false WHERE delegation = $1 AND imada = $2 AND base RETURNING 1`, [delegation, imada]);
+  if (!r.rowCount) await pool.query(`DELETE FROM pop.scope_imada WHERE delegation = $1 AND imada = $2 AND NOT base`, [delegation, imada]);
+  await scopeLog("population-scope-remove", { delegation, imada }, req.user?.email || null);
+  res.json(await scopeOf());
+});
+/** back to the 10 imadas of the city */
+router.post("/admin/pop/scope/reset", async (req, res) => {
+  await pool.query(`DELETE FROM pop.scope_imada WHERE NOT base`);
+  await pool.query(`UPDATE pop.scope_imada SET active = true WHERE base`);
+  await seedCityScope();
+  await scopeLog("population-scope-reset", {}, req.user?.email || null);
+  res.json(await scopeOf());
+});
+
 /** V0.8.64: the family trees, for « ➕ Ajouter à l’arbre » on one line */
 router.get("/admin/pop/trees", async (_req, res) => {
   res.json({ trees: (await pool.query(`SELECT f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", count(fp.person_id)::int AS persons
@@ -829,67 +913,223 @@ router.get("/admin/pop/siblings/fathers", async (req, res) => {
       (SELECT count(*) FROM tree.person c WHERE c.father_id = p.id)::int AS children
     FROM tree.family_person fp JOIN tree.person p ON p.id = fp.person_id LEFT JOIN tree.person fa ON fa.id = p.father_id
     WHERE fp.family_id = $1 AND coalesce(p.gender, 'M') = 'M'`, [fam.id])).rows;
-  const fathers = kf ? ps.filter(p => arKey(p.first || "") === kf)
-    .map(p => ({ ...p, grandMatch: !!kg && arKey(p.father || "") === kg })).sort((a, b) => b.grandMatch - a.grandMatch || b.children - a.children) : [];
-  const grandfathers = kg ? ps.filter(p => arKey(p.first || "") === kg).sort((a, b) => b.children - a.children) : [];
+  // V0.8.67: a close first name too (typing error possible), marked « close », after the same ones
+  const lvl = (k, v) => { const x = arKey(v || ""); return !k || !x ? "" : x === k ? "exact" : nearKey(k, x, softAr) ? "close" : ""; };
+  const fathers = kf ? ps.map(p => ({ ...p, lv: lvl(kf, p.first) })).filter(p => p.lv)
+    .map(p => ({ ...p, close: p.lv === "close", grandMatch: !!kg && lvl(kg, p.father) !== "" }))
+    .sort((a, b) => a.close - b.close || b.grandMatch - a.grandMatch || b.children - a.children) : [];
+  const grandfathers = kg ? ps.map(p => ({ ...p, lv: lvl(kg, p.first) })).filter(p => p.lv).map(p => ({ ...p, close: p.lv === "close" }))
+    .sort((a, b) => a.close - b.close || b.children - a.children) : [];
   res.json({ fathers: fathers.slice(0, 30), grandfathers: grandfathers.slice(0, 30) });
 });
-/** Commit: { tree, srcIds, fatherId } or { tree, srcIds, newFather: { grandfatherId | newGrandfather } } */
+// ---------- V0.8.67 — adding to a tree: new tree, Latin family name, father / grandfather from the population, the mother ----------
+const nameKey = s => fold(String(s || "")).replace(/\s+/g, "");
+const softOf = k => (/[a-z]/.test(k) ? softLat : softAr);
+/** "exact", "close" (typing error possible) or "" — one asked name against the known writings of a person */
+function nameLevel(want, ...got) {
+  const a = nameKey(want);
+  let best = "";
+  for (const g of got) {
+    const b = nameKey(g);
+    if (!a || !b) continue;
+    if (a === b || noAl(a) === noAl(b)) return "exact";
+    if (nearKey(noAl(a), noAl(b), softOf(a))) best = "close";
+  }
+  return best;
+}
+async function allTrees(db = pool) {
+  return (await db.query(`SELECT f.id, f.slug, f.name_ar AS "nameAr", f.name_lat AS "nameLat", count(fp.person_id)::int AS persons
+    FROM tree.family f LEFT JOIN tree.family_person fp ON fp.family_id = f.id GROUP BY f.id ORDER BY coalesce(f.name_lat, f.name_ar, f.slug)`)).rows;
+}
+const POP_PICK = `src_id AS "srcId", first_name AS "first", father, grandfather, family, imada, gender, to_char(death_date, 'YYYY-MM-DD') AS "deathDate",
+  tree_person_id AS "treePersonId"`;
+/** What to propose before adding: the Latin family name, the trees of that name, the father and grandfather found in the population */
+router.get("/admin/pop/add/suggest", async (req, res) => {
+  const family = String(req.query.family || "").slice(0, 100), father = String(req.query.father || "").slice(0, 100), grandfather = String(req.query.grandfather || "").slice(0, 100);
+  const skip = String(req.query.srcIds || "").split(",").map(Number).filter(Number.isSafeInteger);
+  const trees = await allTrees();
+  const fromTree = family ? trees.find(f => treeKey(f.nameAr) && treeKey(f.nameAr) === treeKey(family) && f.nameLat) : null;
+  const fromPop = family ? (await pool.query(`SELECT mode() WITHIN GROUP (ORDER BY family_lat) AS l FROM pop.person WHERE family_key = $1 AND coalesce(family_lat, '') <> ''`, [fold(family)])).rows[0]?.l : null;
+  const familyLat = fromTree?.nameLat || fromPop || (family ? await latinOf(family, "M") : null) || "";
+  let popFathers = [], popGrandfathers = [];
+  if (family && father) popFathers = (await pool.query(`SELECT ${POP_PICK} FROM pop.person WHERE first_key = $1 AND family_key = $2 AND coalesce(gender, 'M') <> 'F'
+      AND ($3 = '' OR father_key = $3) AND src_id <> ALL($4::bigint[]) ORDER BY tree_person_id NULLS FIRST, src_id LIMIT 10`,
+    [nameKey(father), fold(family), grandfather ? fold(grandfather) : "", skip])).rows;
+  if (family && grandfather) {
+    const greats = new Set(popFathers.map(p => fold(p.grandfather || "")).filter(Boolean));
+    popGrandfathers = (await pool.query(`SELECT ${POP_PICK} FROM pop.person WHERE first_key = $1 AND family_key = $2 AND coalesce(gender, 'M') <> 'F'
+        AND src_id <> ALL($3::bigint[]) ORDER BY src_id LIMIT 40`, [nameKey(grandfather), fold(family), skip])).rows
+      .map(p => ({ ...p, match: greats.has(fold(p.father || "")) })).sort((a, b) => b.match - a.match).slice(0, 10);
+  }
+  res.json({ familyLat, trees, similar: family ? similarTrees(trees, family, familyLat) : [], popFathers, popGrandfathers });
+});
+/** The mother: wives of the father first, then women of the trees and lines of the population matching the names asked
+ *  (ways of writing aside, one close name at most) */
+router.get("/admin/pop/mothers", async (req, res) => {
+  const q = Object.fromEntries(["first", "family", "father", "grandfather"].map(k => [k, String(req.query[k] || "").trim().slice(0, 100)]));
+  const asked = Object.keys(q).filter(k => q[k]);
+  const fatherId = Number(req.query.fatherId) || null;
+  const TREE_COLS = `p.id, p.first_name_ar AS first, p.first_name_lat AS "firstLat", p.family_name_ar AS family, p.family_name_lat AS "familyLat",
+      coalesce(fa.first_name_ar, split_part(p.father_name_ar, ' ', 1)) AS father, coalesce(gf.first_name_ar, nullif(split_part(p.father_name_ar, ' ', 2), '')) AS grandfather,
+      p.birth_year AS "birthYear", p.death_year AS "deathYear",
+      (SELECT f.slug FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = p.id LIMIT 1) AS slug,
+      (SELECT coalesce(f.name_lat, f.name_ar, f.slug) FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = p.id LIMIT 1) AS tree`;
+  const FROM = `FROM tree.person p LEFT JOIN tree.person fa ON fa.id = p.father_id LEFT JOIN tree.person gf ON gf.id = fa.father_id`;
+  const wives = fatherId ? (await pool.query(`SELECT ${TREE_COLS} ${FROM} JOIN tree.marriage m ON m.wife_id = p.id WHERE m.husband_id = $1 ORDER BY m.sort_order NULLS LAST, m.id`, [fatherId])).rows
+    .map(p => ({ ...p, wife: true, close: [] })) : [];
+  if (asked.length < 2) return res.json({ wives, tree: [], pop: [], total: 0, tooFew: true });
+  const score = (p, alt = {}) => {
+    const close = [];
+    for (const k of asked) {
+      const lv = nameLevel(q[k], p[k], alt[k]);
+      if (!lv) return null;
+      if (lv === "close") close.push(k);
+    }
+    return close.length > 1 ? null : close;
+  };
+  const wifeIds = new Set(wives.map(w => w.id));
+  const tree = (await pool.query(`SELECT ${TREE_COLS} ${FROM} WHERE coalesce(p.gender, 'F') = 'F' AND coalesce(p.first_name_ar, p.first_name_lat) IS NOT NULL`)).rows
+    .filter(p => !wifeIds.has(p.id)).map(p => ({ ...p, close: score(p, { first: p.firstLat, family: p.familyLat }) })).filter(p => p.close)
+    .sort((a, b) => a.close.length - b.close.length || a.id - b.id);
+  const keys = { first: "first_key", family: "family_key", father: "father_key", grandfather: "grandfather_key" };
+  const args = asked.map(k => (k === "first" ? nameKey(q[k]) : fold(q[k])));
+  const pop = (await pool.query(`SELECT ${POP_PICK} FROM pop.person WHERE coalesce(gender, 'F') <> 'M'
+      AND (${asked.map((k, i) => `${keys[k]} = $${i + 1}`).join(" OR ")}) LIMIT 20000`, args)).rows
+    .filter(p => !p.treePersonId).map(p => ({ ...p, close: score(p) })).filter(p => p.close)
+    .sort((a, b) => a.close.length - b.close.length || a.srcId - b.srcId);
+  res.json({ wives, tree: tree.slice(0, 20), pop: pop.slice(0, 20), total: tree.length + pop.length });
+});
+
+/** Commit: { tree | newTree: { nameAr, nameLat }, srcIds, familyLat?,
+ *    fatherId | newFather: { srcId?, grandfatherId | grandfatherSrcId | newGrandfather } | root,
+ *    mother?: { id } | { srcId } | { new: { first, family, father, grandfather } } } */
 router.post("/admin/pop/siblings/commit", async (req, res) => {
   const b = req.body || {}, email = req.user?.email || null;
   const ids = (Array.isArray(b.srcIds) ? b.srcIds : []).map(Number).filter(Number.isSafeInteger);
   if (!ids.length) return res.status(400).json({ error: "Aucune personne choisie" });
   if (ids.length > SIB_MAX) return res.status(400).json({ error: `${SIB_MAX} personnes au plus à la fois` });
   const client = await pool.connect();
+  const fail = async (code, body) => { await client.query("ROLLBACK"); res.status(code).json(body); };
   try {
     await client.query("BEGIN");
-    const fam = (await client.query(`SELECT id, slug FROM tree.family WHERE slug = $1`, [String(b.tree || "")])).rows[0];
-    if (!fam) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Arbre introuvable" }); }
     const pops = (await client.query(`SELECT src_id, first_name, first_lat, father, father_lat, grandfather, grandfather_lat, family, family_lat,
         gender, death_date FROM pop.person WHERE src_id = ANY($1::bigint[]) AND tree_person_id IS NULL ORDER BY first_name FOR UPDATE`, [ids])).rows;
-    if (!pops.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes sont déjà dans un arbre" }); }
+    if (!pops.length) return fail(400, { error: "Ces personnes sont déjà dans un arbre" });
     const fathers = new Set(pops.map(p => arKey(p.father || "")));
-    if (fathers.size !== 1 || (!pops[0].father && b.root !== true)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même père" }); }
-    if (new Set(pops.map(p => p.family || "")).size !== 1 || !pops[0].family) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ces personnes n’ont pas le même nom de famille" }); }
+    if (fathers.size !== 1 || (!pops[0].father && b.root !== true)) return fail(400, { error: "Ces personnes n’ont pas le même père" });
+    if (new Set(pops.map(p => p.family || "")).size !== 1 || !pops[0].family) return fail(400, { error: "Ces personnes n’ont pas le même nom de famille" });
+    const p0 = pops[0];
+    // the tree: chosen, or created now (V0.8.67)
+    let fam, createdTree = null;
+    if (b.newTree) {
+      const nameAr = cleanArabic(String(b.newTree.nameAr || "")).slice(0, 100) || null, nameLat = String(b.newTree.nameLat || "").trim().slice(0, 100) || null;
+      if (!nameAr && !nameLat) return fail(400, { error: "Donnez un nom à l’arbre" });
+      const trees = await allTrees(client);
+      if (similarTrees(trees, nameAr, nameLat).some(x => x.level === "exact")) return fail(409, { error: "Un arbre de ce nom existe déjà : choisissez-le" });
+      const base = (latKey(nameLat).length >= 2 ? String(nameLat).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : "famille").slice(0, 36) || "famille";
+      let slug = base.length >= 2 ? base : "famille", n = 2;
+      while (trees.some(f => f.slug === slug)) slug = `${base}-${n++}`;
+      fam = (await client.query(`INSERT INTO tree.family (slug, name_ar, name_lat) VALUES ($1, $2, $3) RETURNING id, slug, name_ar, name_lat`, [slug, nameAr, nameLat])).rows[0];
+      createdTree = fam.id;
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'family-create', $1, $2)`, [{ family: slug, from: "population" }, email]);
+    } else {
+      fam = (await client.query(`SELECT id, slug, name_ar, name_lat FROM tree.family WHERE slug = $1`, [String(b.tree || "")])).rows[0];
+      if (!fam) return fail(404, { error: "Arbre introuvable" });
+    }
+    const famLat = typeof b.familyLat === "string" && b.familyLat.trim() ? b.familyLat.trim().slice(0, 100) : null;   // V0.8.67: written by the admin
+    const latOfFamily = p => (famLat && arKey(p.family || "") === arKey(p0.family) ? famLat : p.family_lat || p.familyLat || null);
     const batch = (await client.query(`INSERT INTO tree.import_batch (family_id, filename, format, stats, created_by) VALUES ($1, 'population', 'population', $2, $3) RETURNING id`,
-      [fam.id, { persons: pops.length }, email])).rows[0].id;
-    const put = async (p, extra = {}) => {
+      [fam.id, { persons: pops.length, createdTree }, email])).rows[0].id;
+    const put = async (p, extra = {}, famId = fam.id) => {
       const set = { first_name_ar: p.first, first_name_lat: p.firstLat || transliterate(p.first, p.gender || "M"), name_lat_auto: !p.firstLat,
         family_name_ar: p.family || null, family_name_lat: p.familyLat || null, gender: p.gender || null, death_year: p.deathYear || null,
         living: p.deathYear ? "deceased" : "unknown", living_source: "import", import_batch_id: batch, ...extra };
       const cols = Object.keys(set);
       const id = (await client.query(`INSERT INTO tree.person (${cols.join(", ")}, updated_by) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}, $${cols.length + 1}) RETURNING id`,
         [...cols.map(c => set[c]), email])).rows[0].id;
-      await client.query(`INSERT INTO tree.family_person (family_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [fam.id, id]);
+      if (famId) await client.query(`INSERT INTO tree.family_person (family_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [famId, id]);
       await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'create', $2, $3)`,
-        [id, { family: fam.slug, populationBatch: batch }, email]);
+        [id, { family: famId === fam.id ? fam.slug : famId, populationBatch: batch }, email]);
       return id;
     };
-    const p0 = pops[0];
+    // a population line taken as the father, grandfather or mother: never already in a tree, linked to the person created
+    const popLine = async (srcId, check) => {
+      const l = (await client.query(`SELECT src_id, first_name, first_lat, father, grandfather, family, family_lat, gender, death_date, tree_person_id
+        FROM pop.person WHERE src_id = $1 FOR UPDATE`, [Number(srcId) || 0])).rows[0];
+      return l && !l.tree_person_id && !ids.includes(Number(l.src_id)) && check(l) ? l : null;
+    };
+    const linkLine = (l, personId) => client.query(`UPDATE pop.person SET tree_person_id = $2, tree_batch_id = $3, updated_at = now() WHERE src_id = $1`, [l.src_id, personId, batch]);
+    const fromLine = l => ({ first: l.first_name, firstLat: l.first_lat, family: l.family, familyLat: latOfFamily(l), gender: l.gender || "M", deathYear: yearOf(l.death_date) });
+    const exists = async (id, sex) => (await client.query(`SELECT 1 FROM tree.person WHERE id = $1 AND coalesce(gender, $2) = $2`, [id, sex])).rowCount > 0;
+    const sameKey = (a, c) => nameKey(a) === nameKey(c);
     let fatherId = Number(b.fatherId) || null;
     if (fatherId) {
-      if (!(await client.query(`SELECT 1 FROM tree.person WHERE id = $1`, [fatherId])).rowCount) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Père introuvable" }); }
+      if (!(await exists(fatherId, "M"))) return fail(400, { error: "Père introuvable" });
     } else if (b.newFather) {
-      let gid = Number(b.newFather.grandfatherId) || null;
-      if (gid && !(await client.query(`SELECT 1 FROM tree.person WHERE id = $1`, [gid])).rowCount) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Grand-père introuvable" }); }
-      if (!gid && b.newFather.newGrandfather && p0.grandfather)
-        gid = await put({ first: p0.grandfather, firstLat: p0.grandfather_lat, family: p0.family, familyLat: p0.family_lat, gender: "M" });
-      fatherId = await put({ first: p0.father, firstLat: p0.father_lat, family: p0.family, familyLat: p0.family_lat, gender: "M" },
+      const nf = b.newFather;
+      let gid = Number(nf.grandfatherId) || null;
+      if (gid && !(await exists(gid, "M"))) return fail(400, { error: "Grand-père introuvable" });
+      if (!gid && nf.grandfatherSrcId) {
+        const l = await popLine(nf.grandfatherSrcId, l => sameKey(l.first_name, p0.grandfather) && arKey(l.family || "") === arKey(p0.family));
+        if (!l) return fail(400, { error: "Ligne du grand-père introuvable ou déjà dans un arbre" });
+        gid = await put({ ...fromLine(l), gender: "M" }, { father_name_ar: [l.father, l.grandfather].filter(Boolean).join(" ") || null });
+        await linkLine(l, gid);
+      } else if (!gid && nf.newGrandfather && p0.grandfather)
+        gid = await put({ first: p0.grandfather, firstLat: p0.grandfather_lat, family: p0.family, familyLat: latOfFamily(p0), gender: "M" });
+      if (nf.srcId) {
+        const l = await popLine(nf.srcId, l => sameKey(l.first_name, p0.father) && arKey(l.family || "") === arKey(p0.family));
+        if (!l) return fail(400, { error: "Ligne du père introuvable ou déjà dans un arbre" });
+        fatherId = await put({ ...fromLine(l), gender: "M" }, { father_id: gid, father_name_ar: gid ? null : [l.father, l.grandfather].filter(Boolean).join(" ") || null });
+        await linkLine(l, fatherId);
+      } else fatherId = await put({ first: p0.father, firstLat: p0.father_lat, family: p0.family, familyLat: latOfFamily(p0), gender: "M" },
         { father_id: gid, father_name_ar: gid ? null : p0.grandfather || null });
     } else if (b.root === true) fatherId = null;   // V0.8.64: no father: a root of the tree (the father's name kept as text)
-    else { await client.query("ROLLBACK"); return res.status(400).json({ error: "Choisissez le père" }); }
+    else return fail(400, { error: "Choisissez le père" });
+    // V0.8.67: the mother (existing person, population line or new), in the tree of her family name when there is one
+    let motherId = null, motherCreated = false;
+    const m = b.mother || null;
+    if (m) {
+      const motherTree = async family => {
+        if (!family || treeKey(family) === treeKey(p0.family)) return fam.id;
+        const f = similarTrees(await allTrees(client), family, null).find(x => x.level === "exact");
+        return f ? (await client.query(`SELECT id FROM tree.family WHERE slug = $1`, [f.slug])).rows[0].id : null;
+      };
+      if (m.id) {
+        motherId = Number(m.id) || null;
+        if (!motherId || !(await exists(motherId, "F"))) return fail(400, { error: "Mère introuvable" });
+        if (motherId === fatherId) return fail(400, { error: "Mère introuvable" });
+      } else if (m.srcId) {
+        const l = await popLine(m.srcId, l => (l.gender || "F") !== "M");
+        if (!l) return fail(400, { error: "Ligne de la mère introuvable ou déjà dans un arbre" });
+        motherId = await put({ ...fromLine(l), familyLat: latOfFamily(l) || (await latinOf(l.family, "M")), gender: "F" },
+          { father_name_ar: [l.father, l.grandfather].filter(Boolean).join(" ") || null }, await motherTree(l.family));
+        await linkLine(l, motherId);
+        motherCreated = true;
+      } else if (m.new && String(m.new.first || "").trim()) {
+        const n = Object.fromEntries(["first", "family", "father", "grandfather"].map(k => [k, cleanArabic(String(m.new[k] || "")).slice(0, 100)]));
+        motherId = await put({ first: n.first, family: n.family || null, familyLat: n.family ? latOfFamily({ family: n.family }) || (await latinOf(n.family, "M")) : null, gender: "F" },
+          { father_name_ar: [n.father, n.grandfather].filter(Boolean).join(" ") || null }, await motherTree(n.family));
+        motherCreated = true;
+      } else return fail(400, { error: "Choisissez la mère" });
+    }
+    const marriages = [];
+    if (fatherId && motherId) {
+      const r = await client.query(`INSERT INTO tree.marriage (husband_id, wife_id, created_by) VALUES ($1, $2, $3) ON CONFLICT (husband_id, wife_id) DO NOTHING RETURNING id`, [fatherId, motherId, email]);
+      if (r.rowCount) marriages.push(r.rows[0].id);
+    }
     const added = [];
     for (const p of pops) {
-      const id = await put({ first: p.first_name, firstLat: p.first_lat, family: p.family, familyLat: p.family_lat, gender: p.gender, deathYear: yearOf(p.death_date) },
-        fatherId ? { father_id: fatherId } : { father_id: null, father_name_ar: [p.father, p.grandfather].filter(Boolean).join(" ") || null });
+      const id = await put({ first: p.first_name, firstLat: p.first_lat, family: p.family, familyLat: latOfFamily(p), gender: p.gender, deathYear: yearOf(p.death_date) },
+        { ...(fatherId ? { father_id: fatherId } : { father_id: null, father_name_ar: [p.father, p.grandfather].filter(Boolean).join(" ") || null }), ...(motherId ? { mother_id: motherId } : {}) });
       await client.query(`UPDATE pop.person SET tree_person_id = $2, tree_father_id = $3, tree_batch_id = $4, updated_at = now() WHERE src_id = $1`,
         [p.src_id, id, fatherId, batch]);
       added.push(id);
     }
-    await client.query(`UPDATE tree.import_batch SET stats = stats || $2 WHERE id = $1`, [batch, { added: added.length, fatherId }]);
+    await client.query(`UPDATE tree.import_batch SET stats = stats || $2 WHERE id = $1`, [batch, { added: added.length, fatherId, motherId, motherCreated, marriages }]);
     await client.query("COMMIT");
     forgetTrees();
-    res.status(201).json({ batch, added: added.length, skipped: ids.length - pops.length, fatherId, tree: fam.slug });
+    res.status(201).json({ batch, added: added.length, skipped: ids.length - pops.length, fatherId, motherId, marriage: marriages.length > 0,
+      tree: fam.slug, treeCreated: Boolean(createdTree) });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
@@ -907,10 +1147,13 @@ router.post("/admin/pop/siblings/:batch/undo", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const b = (await client.query(`SELECT id FROM tree.import_batch WHERE id = $1 AND format = 'population' FOR UPDATE`, [id])).rows[0];
+    const b = (await client.query(`SELECT id, stats FROM tree.import_batch WHERE id = $1 AND format = 'population' FOR UPDATE`, [id])).rows[0];
     if (!b) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Ajout introuvable" }); }
+    // V0.8.67: the marriages father ↔ mother made by this addition go first
+    const mids = (b.stats?.marriages || []).map(Number).filter(Number.isSafeInteger);
+    if (mids.length) await client.query(`DELETE FROM tree.marriage WHERE id = ANY($1::int[])`, [mids]);
     let deleted = 0;
-    for (let round = 0; round < 3; round++) {   // children first, then the father and grandfather created for them
+    for (let round = 0; round < 4; round++) {   // children first, then the father and mother, then the grandfather created for them
       const del = (await client.query(`DELETE FROM tree.person p WHERE p.import_batch_id = $1 AND NOT p.manual_edit
           AND NOT EXISTS (SELECT 1 FROM tree.marriage m WHERE m.husband_id = p.id OR m.wife_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM tree.person c WHERE c.father_id = p.id OR c.mother_id = p.id)
@@ -920,11 +1163,16 @@ router.post("/admin/pop/siblings/:batch/undo", async (req, res) => {
     }
     const kept = (await client.query(`SELECT count(*)::int AS n FROM tree.person WHERE import_batch_id = $1`, [id])).rows[0].n;
     await client.query(`UPDATE pop.person SET tree_father_id = NULL WHERE tree_batch_id = $1 AND tree_person_id IS NULL`, [id]);
-    await client.query(`UPDATE tree.import_batch SET stats = stats || $2 WHERE id = $1`, [id, { undone: deleted, undoneBy: req.user?.email || null, undoneAt: new Date().toISOString() }]);
-    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-undo', $1, $2)`, [{ batch: id, deleted, kept }, req.user?.email || null]);
+    // V0.8.67: the tree created by this addition, when nobody is left in it
+    let treeRemoved = false;
+    if (b.stats?.createdTree) treeRemoved = (await client.query(`DELETE FROM tree.family f WHERE f.id = $1
+        AND NOT EXISTS (SELECT 1 FROM tree.family_person fp WHERE fp.family_id = f.id)
+        AND NOT EXISTS (SELECT 1 FROM tree.import_batch x WHERE x.family_id = f.id AND x.id <> $2 AND x.format <> 'population')`, [b.stats.createdTree, id])).rowCount > 0;
+    await client.query(`UPDATE tree.import_batch SET stats = stats || $2 WHERE id = $1`, [id, { treeRemoved, undone: deleted, undoneBy: req.user?.email || null, undoneAt: new Date().toISOString() }]);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-undo', $1, $2)`, [{ batch: id, deleted, kept, treeRemoved }, req.user?.email || null]);
     await client.query("COMMIT");
     forgetTrees();
-    res.json({ deleted, kept });
+    res.json({ deleted, kept, treeRemoved });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;

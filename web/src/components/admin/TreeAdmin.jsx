@@ -22,7 +22,7 @@ export default function TreeAdmin() {
 
   return (
     <div className="stack">
-      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}{msg.slug && <> <Link to={`/tree?f=${msg.slug}`}>{t("Ouvrir l’arbre")}</Link></>}</div>}
       <Families ov={ov} onChange={reload} setMsg={setMsg} onDeleted={() => { reload(); setOutsideN(n => n + 1); }} />
       <OutsidePersons key={outsideN} onChanged={reload} />
       <p className="muted small">{t("Pour ajouter, modifier, déplacer ou supprimer une personne : ouvrez l’arbre, sélectionnez la personne et utilisez les boutons de sa fiche.")}</p>
@@ -48,6 +48,7 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
   // without its persons.
   const [edit, setEdit] = useState(null);         // { from, slug, nameAr, nameLat, place: {id,label}|null, tribe: {id,label}|null }
   const [del, setDel] = useState(null);           // { slug, name, impact, typed, busy }
+  const [mk, setMk] = useState(null);             // V0.8.67 new empty tree: { nameAr, nameLat, slug, check, latTouched, slugTouched }
   const save = async e => {
     e.preventDefault();
     try {
@@ -83,9 +84,45 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
     } catch (err) { setMsg({ type: "error", text: err.message }); setDel({ ...del, busy: false }); }
   };
   const im = del?.impact;
+  // V0.8.67: the Latin name and the identifier proposed from the names typed (until written by hand); same / close names shown
+  useEffect(() => {
+    if (!mk) return;
+    const h = setTimeout(() => {
+      api(`/api/admin/tree/families/new-check?${new URLSearchParams({ nameAr: mk.nameAr, nameLat: mk.latTouched ? mk.nameLat : "", slug: mk.slugTouched ? mk.slug : "" })}`)
+        .then(c => setMk(o => o && ({ ...o, check: c, nameLat: o.latTouched ? o.nameLat : c.nameLat, slug: o.slugTouched ? o.slug : c.slug }))).catch(() => {});
+    }, 350);
+    return () => clearTimeout(h);
+  }, [mk?.nameAr, mk?.latTouched && mk?.nameLat, mk?.slugTouched && mk?.slug]);
+  const create = async e => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/admin/tree/families", { method: "POST", body: { nameAr: mk.nameAr, nameLat: mk.nameLat, slug: mk.slug.trim().toLowerCase() } });
+      setMk(null); setMsg({ type: "ok", text: t("Arbre « {{name}} » créé, vide : ajoutez-y des personnes depuis l’arbre ou depuis Population.", { name: mk.nameLat || mk.nameAr }), slug: r.slug }); onChange();
+    } catch (err) { setMsg({ type: "error", text: err.message }); }
+  };
+  const twin = mk?.check?.similar.find(x => x.level === "exact");
   return (
     <div className="card">
-      <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}</h2>
+      <h2>{t("Arbres")} {ov && <small>{ov.families.length}</small>}
+        {!mk && <button type="button" className="btn btn-ghost btn-sm fam-new-btn" onClick={() => { setEdit(null); setDel(null); setMk({ nameAr: "", nameLat: "", slug: "" }); }}>➕ {t("Nouvel arbre")}</button>}</h2>
+      {mk && (
+        <form className="fam-new" onSubmit={create} aria-label={t("Nouvel arbre")}>
+          <h3>➕ {t("Nouvel arbre (vide)")}</h3>
+          <input className="search" dir="rtl" value={mk.nameAr} onChange={e => setMk({ ...mk, nameAr: e.target.value })} placeholder={t("Nom (arabe)")} aria-label={t("Nom (arabe)")} maxLength={100} autoFocus />
+          <input className="search" dir="ltr" value={mk.nameLat} onChange={e => setMk({ ...mk, nameLat: e.target.value, latTouched: true })} placeholder={t("Nom (latin)")} aria-label={t("Nom (latin)")} maxLength={100} />
+          <label className="fam-slug small muted">{t("Identifiant (adresse)")} <span dir="ltr">?f=</span>
+            <input className="search" dir="ltr" value={mk.slug} maxLength={41} onChange={e => setMk({ ...mk, slug: e.target.value, slugTouched: true })} aria-label={t("Identifiant (adresse)")} pattern="[a-z0-9][a-z0-9-]{1,40}" title={t("Lettres minuscules sans accents, chiffres et tirets")} required /></label>
+          {mk.check?.slugTaken && <p className="small error">{t("Un autre arbre porte déjà cet identifiant")}</p>}
+          {mk.check?.similar.length > 0 && (
+            <p className={twin ? "small error" : "small pop-maybe"}>⚠ {twin ? t("Un arbre de ce nom existe déjà : choisissez-le.") : t("Un arbre au nom approchant existe déjà :")}{" "}
+              {mk.check.similar.map(x => <Link key={x.slug} to={`/tree?f=${x.slug}`} className="link-btn">{x.nameLat || x.nameAr || x.slug} ({x.persons})</Link>)}</p>
+          )}
+          <div className="actions">
+            <button className="btn btn-primary btn-sm" disabled={!(mk.nameAr.trim() || mk.nameLat.trim()) || !mk.slug || twin || mk.check?.slugTaken}>{t("Créer l’arbre")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMk(null)}>{t("Annuler")}</button>
+          </div>
+        </form>
+      )}
       {!ov ? <p className="muted">{t("Chargement…")}</p> : ov.families.length === 0 ? <p className="muted">{t("Aucun arbre : importez le premier ci-dessous.")}</p> : (
         <div className="table-scroll"><table className="table">
           <thead><tr><th>{t("Famille")}</th><th>{t("Ville / village")}</th><th>{t("Tribu")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Masquées aux membres")}</th><th className="num">{t("Noms latins auto")}</th><th className="num" title={t("Personnes seules dans cet arbre : sans père, sans enfant ni conjoint dans cet arbre")}>{t("Non rattachées")}</th><th></th></tr></thead>

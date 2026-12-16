@@ -46,6 +46,7 @@ function treeSummary(r, t) {
     case "family-join": return c.moved ? t("{{from}} → {{to}}", { from: c.moved, to: c.family }) : `+ ${c.family}${c.created ? ` · ${t("arbre créé")}` : ""}`;
     case "family-leave": return c.moved ? t("{{from}} → {{to}}", { from: c.family, to: c.moved }) : `− ${c.family}`;
     case "family-rename": return t("{{from}} → {{to}}", { from: c.from, to: c.family });
+    case "family-create": return c.family;   // V0.8.67
     case "family-delete": return [c.nameLat || c.nameAr || c.family, t("{{n}} personne(s) gardée(s)", { n: c.persons || 0 })].join(" · ");
     default: return "";
   }

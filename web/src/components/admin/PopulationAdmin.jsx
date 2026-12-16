@@ -103,7 +103,7 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
       api(`/api/admin/pop/families?${qs}`).then(d => { setItems(d.families); setActive(0); }).catch(() => setItems([]));
     }, 150);
     return () => clearTimeout(id);
-  }, [open, text, filters.imada, filters.gender, filters.q, filters.family, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
+  }, [open, text, filters.imada, filters.scope, filters.gender, filters.q, filters.family, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
   useEffect(() => {
     const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", out);
@@ -780,21 +780,90 @@ function ClanChart({ data, measure, script, svgRef, label }) {
   );
 }
 
+/** V0.8.66 — « Ville de Msaken » (Msaken), or with the imadas added / removed */
+function scopeLabel(t, sc) {
+  if (!sc) return t("Ville de Msaken");
+  const removed = sc.removed.length;
+  return [t("Ville de Msaken"), sc.added && t("+ {{n}} imada(s)", { n: sc.added }), removed && t("− {{n}} imada(s)", { n: removed })].filter(Boolean).join(" ");
+}
+function ScopeBox({ onChange = () => {} }) {
+  const { t } = useTranslation();
+  const [sc, setSc] = useState(null);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const [msg, setMsg] = useState("");
+  const box = useRef(null);
+  const got = d => { setSc(d); onChange(d); };
+  useEffect(() => { api("/api/admin/pop/scope").then(got).catch(e => setMsg(e.message)); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => api(`/api/admin/pop/scope/candidates?${new URLSearchParams({ prefix: text })}`).then(d => setItems(d.imadas)).catch(() => setItems([])), 150);
+    return () => clearTimeout(id);
+  }, [open, text, sc]);
+  useEffect(() => {
+    const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, []);
+  const act = async (url, body) => { setMsg(""); try { got(await api(url, { method: "POST", body })); } catch (e) { setMsg(e.message); } };
+  const add = x => { setOpen(false); setText(""); act("/api/admin/pop/scope/imadas", { delegation: x.delegation, imada: x.imada }); };
+  const remove = x => act("/api/admin/pop/scope/imadas/remove", { delegation: x.delegation, imada: x.imada });
+  const reset = () => { if (confirm(t("Revenir aux 10 imadas de la ville de Msaken ? Les imadas ajoutées sont retirées du périmètre."))) act("/api/admin/pop/scope/reset", {}); };
+  if (!sc) return msg ? <div className="error">{msg}</div> : null;
+  return (
+    <div className="pop-scope small" role="group" aria-label={t("Périmètre")}>
+      <div className="pop-scope-head"><b>{scopeLabel(t, sc)}</b> · {t("{{n}} personne(s)", { n: num(sc.total) })}
+        {(sc.added > 0 || sc.removed.length > 0) && <> · <button type="button" className="link-btn" onClick={reset}>{t("Revenir à la ville de Msaken")}</button></>}</div>
+      {!sc.base && <p className="error">{t("Les imadas de la ville de Msaken n’ont pas été trouvées (fichier population_msaken.tsv) : ajoutez-les ci-dessous.")}</p>}
+      <div className="pop-scope-chips">
+        {sc.imadas.map(x => (
+          <span key={x.delegation + "|" + x.imada} className={["chip", "on", !x.base && "pop-scope-added"].filter(Boolean).join(" ")} title={x.delegation}>
+            <bdi dir="auto">{x.imada}</bdi> <small>{num(x.n)}</small>
+            <button type="button" className="link-btn" aria-label={t("Retirer {{x}}", { x: x.imada })} onClick={() => remove(x)}>✕</button></span>
+        ))}
+        {sc.removed.map(x => (
+          <button key={"r" + x.imada} type="button" className="chip pop-scope-removed" title={t("Remettre dans le périmètre")} onClick={() => add(x)}><s dir="auto">{x.imada}</s> +</button>
+        ))}
+        <span className="pop-fam" ref={box}>
+          <input className="search" dir="auto" value={text} placeholder={t("+ Ajouter une imada…")} aria-label={t("Ajouter une imada")}
+                 onFocus={() => setOpen(true)} onChange={e => { setText(e.target.value); setOpen(true); }} />
+          {open && (
+            <ul className="pop-fam-list" role="listbox">
+              {items.map(x => (
+                <li key={x.delegation + "|" + x.imada} role="option" aria-selected="false" onMouseDown={e => { e.preventDefault(); add(x); }}>
+                  <span dir="auto">{x.imada} <small className="muted">· {x.delegation}{x.wilaya ? ` · ${x.wilaya}` : ""}{x.near ? ` · ${t("délégation de Msaken, hors ville")}` : ""}</small></span><b>{num(x.n)}</b>
+                </li>
+              ))}
+              {!items.length && <li className="muted">{t("Aucune imada.")}</li>}
+            </ul>
+          )}
+        </span>
+      </div>
+      {msg && <div className="error">{msg}</div>}
+    </div>
+  );
+}
+
+const FILE_PART = { city: "-msaken" };   // name of the exported chart
 function ClanStats({ stamp, places }) {
   const { t } = useTranslation();
-  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", script: "ar", ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
+  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
+  const [scope, setScope] = useState(null);   // V0.8.66: perimeter « Ville de Msaken »
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const svgRef = useRef(null);
   useEffect(() => { localStorage.setItem("pop.stats", JSON.stringify(o)); }, [o]);
   useEffect(() => {
-    api(`/api/admin/pop/clans/stats?${new URLSearchParams({ top: o.top, imada: o.imada })}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
-  }, [o.top, o.imada, stamp]);
+    const q = { top: o.top, ...(o.where === "imada" ? { imada: o.imada } : o.where === "city" ? { scope: "city" } : {}) };
+    api(`/api/admin/pop/clans/stats?${new URLSearchParams(q)}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
+  }, [o.top, o.imada, o.where, stamp, scope]);
   const set = x => setO(p => ({ ...p, ...x }));
   const mLabel = t(MEASURES.find(([k]) => k === o.measure)[1]);
-  const title = data && [t("Grandes familles"), o.imada || t("toute la liste"), t("Top {{n}}", { n: o.top }), mLabel,
+  const where = o.where === "imada" ? o.imada || t("toute la liste") : o.where === "city" ? scopeLabel(t, scope) : t("toute la liste");
+  const title = data && [t("Grandes familles"), where, t("Top {{n}}", { n: o.top }), mLabel,
     t("{{n}} personne(s)", { n: num(data.total) })].join(" · ");
-  const exp = format => exportView(svgRef.current, `grandes-familles-top${o.top}${o.imada ? "-" + o.imada : ""}.${format}`, format, SURFACE, null, title);
+  const exp = format => exportView(svgRef.current, `grandes-familles-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
   return (
     <>
       <div className="pop-filters">
@@ -802,11 +871,15 @@ function ClanStats({ stamp, places }) {
           <select value={o.measure} onChange={e => set({ measure: e.target.value })}>{MEASURES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
         <label className="small">{t("Nombre")}
           <select value={o.top} onChange={e => set({ top: Number(e.target.value) })}>{[10, 20, 30, 50].map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>
-        <label className="small">{t("Imada")}
-          <select value={o.imada} onChange={e => set({ imada: e.target.value })}>
-            <option value="">{t("Toutes les imadas")}</option>
-            {[...new Set((places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
+        <label className="small">{t("Périmètre")}
+          <select value={o.where} onChange={e => set({ where: e.target.value })}>
+            <option value="city">{t("Ville de Msaken")}</option><option value="all">{t("Toute la population")}</option><option value="imada">{t("Une imada")}</option>
           </select></label>
+        {o.where === "imada" && <label className="small">{t("Imada")}
+          <select value={o.imada} onChange={e => set({ imada: e.target.value })}>
+            <option value="">{t("Choisir…")}</option>
+            {[...new Set((places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
+          </select></label>}
         <label className="small">{t("Noms dans le graphique")}
           <select value={o.script} onChange={e => set({ script: e.target.value })}><option value="ar">{t("Arabe")}</option><option value="lat">{t("Latin")}</option></select></label>
         {data?.items.length > 0 && <>
@@ -814,12 +887,13 @@ function ClanStats({ stamp, places }) {
           <button className="btn btn-ghost btn-sm" onClick={() => exp("svg")}>{t("Exporter SVG")}</button>
         </>}
       </div>
+      {o.where === "city" && <ScopeBox onChange={setScope} />}
       {error && <div className="error" role="alert">{error}</div>}
       {data && (data.items.length ? (
         <>
           <h3 className="pop-chart-title">{title}</h3>
           <ClanChart data={data} measure={o.measure} script={o.script} svgRef={svgRef} label={title} />
-          <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: o.imada || t("toute la liste") })}</p>
+          <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: where })}</p>
           <div className="pop-table-wrap">
             <table className="table small pop-stats-table">
               <thead><tr><th className="num">#</th><th>{t("Grande famille")}</th><th className="num">{t("Noms de famille")}</th><th className="num">{t("Personnes")}</th>
@@ -918,51 +992,219 @@ function PrefixFix({ stamp, onChanged }) {
 }
 
 /** V0.8.60 — the persons of the filters descend from the same father: added under him in a family tree, after confirmation */
+/** V0.8.67 — where and how to add: tree (or a new one), Latin family name, father, grandfather, mother; one recap, one button */
+const NEW_TREE = "__new";
+function AddPlan({ p0, srcIds, suggested, withRoot, busy, count, onCommit }) {
+  const { t } = useTranslation();
+  const [sug, setSug] = useState(null);
+  const [tree, setTree] = useState(suggested || "");
+  const [nt, setNt] = useState({ nameAr: p0.family || "", nameLat: "" });
+  const [famLat, setFamLat] = useState("");
+  const [cand, setCand] = useState(null);
+  const [father, setFather] = useState("");     // "<id>", "pop:<srcId>", "new" or "root"
+  const [grand, setGrand] = useState("none");   // "<id>", "pop:<srcId>", "new" or "none"
+  const [mother, setMother] = useState("none"); // "none", "id:<id>", "pop:<srcId>" or "new"
+  const [mq, setMq] = useState({ first: "", family: "", father: "", grandfather: "" });
+  const [mres, setMres] = useState(null);
+  const [err, setErr] = useState(null);
+  const ids = srcIds.join(",");
+  const closeName = { first: t("prénom approchant"), father: t("père approchant"), grandfather: t("grand-père approchant"), family: t("nom de famille approchant") };
+  const mqLabel = { first: t("Prénom"), family: t("Nom de famille"), father: t("Père"), grandfather: t("Grand-père") };
+  useEffect(() => {
+    api(`/api/admin/pop/add/suggest?${new URLSearchParams({ family: p0.family || "", father: p0.father || "", grandfather: p0.grandfather || "", srcIds: ids })}`)
+      .then(d => { setSug(d); setFamLat(d.familyLat || ""); setNt(x => ({ ...x, nameLat: d.familyLat || "" })); }).catch(e => setErr(e.message));
+  }, [p0.family, p0.father, p0.grandfather, ids]);
+  useEffect(() => {
+    setCand(null); setGrand("none");
+    if (!tree) { setFather(""); return; }
+    if (tree === NEW_TREE) { setCand({ fathers: [], grandfathers: [] }); setFather(p0.father ? "new" : "root"); setGrand(p0.grandfather ? "new" : "none"); return; }
+    setFather("");
+    api(`/api/admin/pop/siblings/fathers?${new URLSearchParams({ tree, father: p0.father || "", grandfather: p0.grandfather || "" })}`)
+      .then(d => { setCand(d); setFather(d.fathers[0]?.grandMatch && !d.fathers[0].close ? String(d.fathers[0].id) : ""); }).catch(e => setErr(e.message));
+  }, [tree, p0.father, p0.grandfather]);
+  const fatherId = /^\d+$/.test(father) ? Number(father) : null;
+  // the wives of an existing father are proposed at once
+  useEffect(() => {
+    setMres(null); setMother("none");
+    if (fatherId) api(`/api/admin/pop/mothers?fatherId=${fatherId}`).then(setMres).catch(() => {});
+  }, [fatherId]);
+  const searchMother = () => {
+    setErr(null);
+    api(`/api/admin/pop/mothers?${new URLSearchParams({ ...mq, fatherId: fatherId || "" })}`).then(d => { setMres(d); if (d.tooFew) setErr(t("Saisissez au moins deux noms pour chercher la mère.")); })
+      .catch(e => setErr(e.message));
+  };
+  if (!sug) return err ? <div className="error">{err}</div> : <p className="muted small">{t("Chargement…")}</p>;
+  const treeName = x => x.nameLat || x.nameAr || x.slug;
+  const chosen = tree === NEW_TREE ? { nameAr: nt.nameAr, nameLat: nt.nameLat } : sug.trees.find(x => x.slug === tree);
+  const exactTwin = tree === NEW_TREE && sug.similar.find(x => x.level === "exact");
+  const nm = (c, she) => <><span dir="auto">{c.first}</span>{c.father && <span className="muted"> {she ? t("fille de") : t("fils de")} <span dir="auto">{c.father}</span></span>}</>;
+  const popOf = (list, v) => list.find(x => `pop:${x.srcId}` === v);
+  const freePopFathers = sug.popFathers.filter(x => !x.treePersonId), linkedPopFathers = sug.popFathers.filter(x => x.treePersonId);
+  const fatherNew = father === "new" || father.startsWith("pop:");
+  const pf = popOf(sug.popFathers, father), pg = popOf(sug.popGrandfathers, grand);
+  const motherName = (() => {
+    if (mother === "new") return mq.first;
+    const all = [...(mres?.wives || []), ...(mres?.tree || [])];
+    if (mother.startsWith("id:")) return all.find(x => `id:${x.id}` === mother)?.first;
+    if (mother.startsWith("pop:")) return mres?.pop.find(x => `pop:${x.srcId}` === mother)?.first;
+    return "";
+  })();
+  const fatherName = father === "root" ? "" : pf ? pf.first : father === "new" ? p0.father
+    : [...(cand?.fathers || []), ...linkedPopFathers.map(x => ({ id: x.treePersonId, first: x.first }))].find(x => String(x.id) === father)?.first;
+  const grandName = !fatherNew ? "" : pg ? pg.first : grand === "new" ? p0.grandfather : grand === "none" ? "" : cand?.grandfathers.find(x => String(x.id) === grand)?.first;
+  const ready = tree && father && (tree !== NEW_TREE || ((nt.nameAr || nt.nameLat) && !exactTwin)) && (mother !== "new" || mq.first.trim());
+  const recap = [
+    `${t("arbre")} « ${treeName(chosen || {}) || ""} »${tree === NEW_TREE ? ` (${t("nouveau")})` : ""}`,
+    grandName && `${t("grand-père")} ${grandName}${grand === "new" || pg ? ` (${t("créé")})` : ""}`,
+    fatherName ? `${t("père")} ${fatherName}${fatherNew ? ` (${t("créé")})` : ""}` : t("sans père (racine)"),
+    motherName && `${t("mère")} ${motherName}${mother === "new" || mother.startsWith("pop:") ? ` (${t("créée")})` : ""}${fatherName ? ` — ${t("épouse du père")}` : ""}`,
+    t("{{n}} personne(s)", { n: num(count) }),
+    famLat && `${t("nom latin")} « ${famLat} »`,
+  ].filter(Boolean).join(" · ");
+  const commit = () => {
+    const body = { srcIds, familyLat: famLat };
+    if (tree === NEW_TREE) body.newTree = nt; else body.tree = tree;
+    if (father === "root") body.root = true;
+    else if (fatherNew) {
+      body.newFather = pf ? { srcId: pf.srcId } : {};
+      if (pg) body.newFather.grandfatherSrcId = pg.srcId;
+      else if (grand === "new") body.newFather.newGrandfather = true;
+      else if (/^\d+$/.test(grand)) body.newFather.grandfatherId = Number(grand);
+    } else body.fatherId = Number(father);
+    if (mother.startsWith("id:")) body.mother = { id: Number(mother.slice(3)) };
+    else if (mother.startsWith("pop:")) body.mother = { srcId: Number(mother.slice(4)) };
+    else if (mother === "new") body.mother = { new: mq };
+    onCommit(body, recap, chosen && treeName(chosen));
+  };
+  const closeNote = c => c.close?.length > 0 && <span className="pop-close small"> · ~ {c.close.map(k => closeName[k]).join(", ")}</span>;
+  return (
+    <div className="pop-plan">
+      {err && <div className="error small">{err}</div>}
+      <h4>{t("Arbre")}</h4>
+      <select value={tree} onChange={e => setTree(e.target.value)} aria-label={t("Arbre")}>
+        <option value="">{t("Choisir un arbre…")}</option>
+        <option value={NEW_TREE}>➕ {t("Nouvel arbre…")}</option>
+        {sug.trees.map(x => <option key={x.slug} value={x.slug}>{treeName(x)}{x.slug === suggested ? ` — ${t("proposé")}` : ""} ({num(x.persons)})</option>)}
+      </select>
+      {tree !== NEW_TREE && sug.similar.length > 0 && !sug.similar.some(x => x.slug === tree) &&
+        <p className="small muted">{t("Arbres de ce nom :")} {sug.similar.map(x => <button key={x.slug} type="button" className="link-btn" onClick={() => setTree(x.slug)}>{treeName(x)}{x.level === "close" ? " ~" : ""}</button>)}</p>}
+      {tree === NEW_TREE && (
+        <div className="pop-plan-new">
+          <label>{t("Nom arabe de l’arbre")} <input dir="auto" value={nt.nameAr} onChange={e => setNt({ ...nt, nameAr: e.target.value })} maxLength={100} /></label>
+          <label>{t("Nom latin de l’arbre")} <input value={nt.nameLat} onChange={e => setNt({ ...nt, nameLat: e.target.value })} maxLength={100} /></label>
+          {sug.similar.length > 0 && <div className="pop-maybe small">⚠ {exactTwin ? t("Un arbre de ce nom existe déjà : choisissez-le.") : t("Un arbre au nom approchant existe déjà :")}{" "}
+            {sug.similar.map(x => <button key={x.slug} type="button" className="link-btn" onClick={() => setTree(x.slug)}>{treeName(x)} ({num(x.persons)})</button>)}</div>}
+        </div>
+      )}
+      <label className="pop-plan-lat">{t("Nom de famille (latin)")} <input value={famLat} onChange={e => setFamLat(e.target.value)} maxLength={100} />
+        <small className="muted"> {t("pour toutes les personnes créées de la famille « {{f}} » (modifiable)", { f: p0.family })}</small></label>
+
+      {tree && cand && <>
+        <h4>{t("Père")}</h4>
+        <div className="pop-sib-choices">
+          {cand.fathers.map(c => (
+            <label key={c.id}><input type="radio" name="plan-father" checked={father === String(c.id)} onChange={() => setFather(String(c.id))} /> 🌳 {nm(c)}
+              <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}{c.deathYear ? ` · † ${c.deathYear}` : ""}</small>
+              {c.grandMatch && <small className="pop-hint"> · ✔ {t("même grand-père")}</small>}{c.close && <span className="pop-close small"> · ~ {t("prénom approchant")}</span>}</label>
+          ))}
+          {linkedPopFathers.filter(x => !cand.fathers.some(c => c.id === x.treePersonId)).map(x => (
+            <label key={x.srcId}><input type="radio" name="plan-father" checked={father === String(x.treePersonId)} onChange={() => setFather(String(x.treePersonId))} /> 🌳 {nm(x)}
+              <small className="muted"> · {t("déjà dans un arbre (ligne de la population liée)")}</small></label>
+          ))}
+          {freePopFathers.map(x => (
+            <label key={x.srcId}><input type="radio" name="plan-father" checked={father === `pop:${x.srcId}`} onChange={() => setFather(`pop:${x.srcId}`)} /> 👥 {nm(x)}
+              <small className="muted"> · {t("dans la population, l’ajouter aussi")} · {[x.imada, x.deathDate && `† ${x.deathDate}`].filter(Boolean).join(" · ")}</small></label>
+          ))}
+          {p0.father && <label><input type="radio" name="plan-father" checked={father === "new"} onChange={() => setFather("new")} /> {t("Créer le père « {{f}} »", { f: p0.father })}</label>}
+          {withRoot && <label><input type="radio" name="plan-father" checked={father === "root"} onChange={() => setFather("root")} /> {t("Sans père (racine de l’arbre, rattachée au nom de famille)")}</label>}
+        </div>
+        {fatherNew && (
+          <div className="pop-sib-choices pop-sib-grand">
+            <span className="small">{t("Son père (grand-père des personnes) :")}</span>
+            {cand.grandfathers.map(c => (
+              <label key={c.id}><input type="radio" name="plan-grand" checked={grand === String(c.id)} onChange={() => setGrand(String(c.id))} /> 🌳 {nm(c)}
+                <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}</small>{c.close && <span className="pop-close small"> · ~ {t("prénom approchant")}</span>}</label>
+            ))}
+            {sug.popGrandfathers.filter(x => !x.treePersonId).map(x => (
+              <label key={x.srcId}><input type="radio" name="plan-grand" checked={grand === `pop:${x.srcId}`} onChange={() => setGrand(`pop:${x.srcId}`)} /> 👥 {nm(x)}
+                <small className="muted"> · {t("dans la population, l’ajouter aussi")}{x.imada ? ` · ${x.imada}` : ""}</small>
+                {x.match && <small className="pop-hint"> · ✔ {t("même arrière-grand-père")}</small>}</label>
+            ))}
+            {p0.grandfather && <label><input type="radio" name="plan-grand" checked={grand === "new"} onChange={() => setGrand("new")} /> {t("Créer aussi le grand-père « {{g}} »", { g: p0.grandfather })}</label>}
+            <label><input type="radio" name="plan-grand" checked={grand === "none"} onChange={() => setGrand("none")} /> {t("Sans grand-père (le père devient une racine)")}</label>
+          </div>
+        )}
+
+        <h4>{t("Mère")} <small className="muted">({t("facultatif")})</small></h4>
+        <div className="pop-sib-choices">
+          <label><input type="radio" name="plan-mother" checked={mother === "none"} onChange={() => setMother("none")} /> {t("Aucune")}</label>
+          {(mres?.wives || []).map(c => (
+            <label key={c.id}><input type="radio" name="plan-mother" checked={mother === `id:${c.id}`} onChange={() => setMother(`id:${c.id}`)} /> 💍 {nm(c, true)}
+              {c.family && <> · <span dir="auto">{c.family}</span></>}<small className="pop-hint"> · {t("épouse du père")}</small></label>
+          ))}
+        </div>
+        <div className="pop-plan-mq">
+          {["first", "family", "father", "grandfather"].map(k => (
+            <input key={k} dir="auto" value={mq[k]} maxLength={100} placeholder={mqLabel[k]}
+              aria-label={mqLabel[k]}
+              onChange={e => setMq({ ...mq, [k]: e.target.value })} onKeyDown={e => { if (e.key === "Enter") searchMother(); }} />
+          ))}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={searchMother}>🔎 {t("Chercher la mère")}</button>
+        </div>
+        {mres && !mres.tooFew && (mres.tree.length > 0 || mres.pop.length > 0 || mq.first) && (
+          <div className="pop-sib-choices">
+            {mres.tree.map(c => (
+              <label key={c.id}><input type="radio" name="plan-mother" checked={mother === `id:${c.id}`} onChange={() => setMother(`id:${c.id}`)} /> 🌳 {nm(c, true)}
+                {c.grandfather && <span className="muted"> ← <span dir="auto">{c.grandfather}</span></span>}{c.family && <> · <span dir="auto">{c.family}</span></>}
+                <small className="muted"> · {c.tree || t("hors arbre")}</small>{closeNote(c)}</label>
+            ))}
+            {mres.pop.map(c => (
+              <label key={c.srcId}><input type="radio" name="plan-mother" checked={mother === `pop:${c.srcId}`} onChange={() => setMother(`pop:${c.srcId}`)} /> 👥 {nm(c, true)}
+                {c.grandfather && <span className="muted"> ← <span dir="auto">{c.grandfather}</span></span>}{c.family && <> · <span dir="auto">{c.family}</span></>}
+                <small className="muted"> · {t("dans la population, l’ajouter aussi")}{c.imada ? ` · ${c.imada}` : ""}{c.deathDate ? ` · † ${c.deathDate}` : ""}</small>{closeNote(c)}</label>
+            ))}
+            {mres.total > 40 && <p className="small muted">{t("{{n}} résultats : précisez la recherche.", { n: num(mres.total) })}</p>}
+            {!mres.tree.length && !mres.pop.length && <p className="small muted">{t("Aucune femme trouvée pour ces noms.")}</p>}
+            {mq.first.trim() && <label><input type="radio" name="plan-mother" checked={mother === "new"} onChange={() => setMother("new")} /> {t("Créer la mère « {{m}} »", { m: [mq.first, mq.father, mq.grandfather].filter(Boolean).join(" ") })}</label>}
+          </div>
+        )}
+      </>}
+
+      {ready && <p className="small pop-plan-recap">{recap}</p>}
+      <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy || !ready} onClick={commit}>{t("Ajouter à l’arbre")}</button></div>
+    </div>
+  );
+}
+
 function SameFather({ filters, onDone, onClose }) {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [sel, setSel] = useState(new Set());
-  const [tree, setTree] = useState("");
-  const [cand, setCand] = useState(null);
-  const [father, setFather] = useState("");        // "<id>" or "new"
-  const [grand, setGrand] = useState("none");      // "<id>", "new" or "none" (for a new father)
   const [msg, setMsg] = useState(null);
   const [last, setLast] = useState(null);
   const [batches, setBatches] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0);
   const qs = new URLSearchParams(Object.entries(filters).filter(([k, v]) => v && !["page", "sort", "dir"].includes(k))).toString();
   const loadBatches = () => api("/api/admin/pop/siblings/batches").then(d => setBatches(d.batches)).catch(() => {});
   useEffect(() => {
     setData(null); setMsg(null);
     api(`/api/admin/pop/siblings?${qs}`).then(d => {
-      setData(d); setTree(d.suggested);
+      setData(d);
       setSel(new Set(d.persons.filter(p => !p.treePersonId && !MAYBE_IN.has(p.tree?.level)).slice(0, d.max).map(p => p.srcId)));   // V0.8.63: ✔ / ≈ never ticked
     }).catch(e => setMsg({ type: "error", text: e.message }));
     loadBatches();
   }, [qs]);
-  useEffect(() => {
-    setCand(null); setFather(""); setGrand("none");
-    if (!tree) return;
-    api(`/api/admin/pop/siblings/fathers?${new URLSearchParams({ tree, father: filters.father || "", grandfather: filters.grandfather || data?.persons?.[0]?.grandfather || "" })}`)
-      .then(d => { setCand(d); setFather(d.fathers[0]?.grandMatch ? String(d.fathers[0].id) : ""); }).catch(e => setMsg({ type: "error", text: e.message }));
-  }, [tree, data]);
   if (!data) return <div className="pop-sib card">{msg ? <div className="error">{msg.text}</div> : <p className="muted small">{t("Chargement…")}</p>}</div>;
-  const p0 = data.persons[0] || {};
-  const treeName = x => x.nameLat || x.nameAr || x.slug;
-  const chosenTree = data.trees.find(x => x.slug === tree);
+  const p0 = data.persons.find(p => sel.has(p.srcId)) || data.persons[0] || {};
   const toggle = (id, on) => setSel(s => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n; });
-  const fatherLabel = father === "new" ? t("nouveau père « {{f}} »", { f: p0.father }) : (() => { const c = cand?.fathers.find(x => String(x.id) === father); return c ? `${c.first}${c.father ? ` ${t("fils de")} ${c.father}` : ""}` : ""; })();
-  const ready = sel.size > 0 && sel.size <= data.max && tree && father;
-  const commit = async () => {
-    if (!confirm(t("Ajouter {{n}} personne(s) à l’arbre « {{tr}} » comme enfants de {{f}} ?", { n: num(sel.size), tr: treeName(chosenTree), f: fatherLabel }))) return;
+  const commit = async (body, recap) => {
+    if (!confirm(`${t("Ajouter à l’arbre ?")}\n${recap}`)) return;
     setBusy(true); setMsg(null);
     try {
-      const body = { tree, srcIds: [...sel] };
-      if (father === "new") body.newFather = grand === "new" ? { newGrandfather: true } : grand !== "none" ? { grandfatherId: Number(grand) } : {};
-      else body.fatherId = Number(father);
       const r = await api("/api/admin/pop/siblings/commit", { method: "POST", body });
       setLast(r); setMsg({ type: "ok", text: t("{{n}} personne(s) ajoutée(s) à l’arbre.", { n: num(r.added) }) });
-      onDone(); loadBatches();
+      onDone(); loadBatches(); setRound(x => x + 1);
       setData(d => ({ ...d, persons: d.persons.map(p => (sel.has(p.srcId) ? { ...p, treePersonId: -1 } : p)) })); setSel(new Set());
     } catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
@@ -984,7 +1226,7 @@ function SameFather({ filters, onDone, onClose }) {
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}
         {last && <> <Link to={`/tree?f=${encodeURIComponent(last.tree)}`}>{t("Ouvrir l’arbre")}</Link> · <button className="link-btn" disabled={busy} onClick={() => undo(last.batch)}>{t("Annuler cet ajout")}</button></>}</div>}
 
-      <h4>1. {t("Personnes ({{n}} cochée(s))", { n: num(sel.size) })}</h4>
+      <h4>{t("Personnes ({{n}} cochée(s))", { n: num(sel.size) })}</h4>
       {data.more && <p className="small error">{t("Plus de 200 personnes : précisez les filtres (nom de famille, grand-père).")}</p>}
       <div className="pop-table-wrap">
         <table className="table small">
@@ -999,45 +1241,8 @@ function SameFather({ filters, onDone, onClose }) {
         </table>
       </div>
       {sel.size > data.max && <p className="small error">{t("{{n}} personnes au plus à la fois.", { n: data.max })}</p>}
-
-      <h4>2. {t("Arbre")}</h4>
-      <select value={tree} onChange={e => setTree(e.target.value)} aria-label={t("Arbre")}>
-        <option value="">{t("Choisir un arbre…")}</option>
-        {data.trees.map(x => <option key={x.slug} value={x.slug}>{treeName(x)}{x.slug === data.suggested ? ` — ${t("proposé")}` : ""} ({num(x.persons)})</option>)}
-      </select>
-
-      {tree && cand && (
-        <>
-          <h4>3. {t("Père dans cet arbre")}</h4>
-          <div className="pop-sib-choices">
-            {cand.fathers.map(c => (
-              <label key={c.id}><input type="radio" name="sib-father" checked={father === String(c.id)} onChange={() => setFather(String(c.id))} />
-                <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
-                <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}{c.deathYear ? ` · † ${c.deathYear}` : ""}</small>
-                {c.grandMatch && <small className="pop-hint"> · {t("même grand-père")}</small>}</label>
-            ))}
-            {!cand.fathers.length && <p className="small muted">{t("Aucun « {{f}} » dans cet arbre.", { f: filters.father })}</p>}
-            <label><input type="radio" name="sib-father" checked={father === "new"} onChange={() => setFather("new")} /> {t("Créer le père « {{f}} » dans cet arbre", { f: p0.father })}</label>
-          </div>
-          {father === "new" && (
-            <div className="pop-sib-choices pop-sib-grand">
-              <span className="small">{t("Son père (grand-père des personnes) :")}</span>
-              {cand.grandfathers.map(c => (
-                <label key={c.id}><input type="radio" name="sib-grand" checked={grand === String(c.id)} onChange={() => setGrand(String(c.id))} />
-                  <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
-                  <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}</small></label>
-              ))}
-              {p0.grandfather && <label><input type="radio" name="sib-grand" checked={grand === "new"} onChange={() => setGrand("new")} /> {t("Créer aussi le grand-père « {{g}} »", { g: p0.grandfather })}</label>}
-              <label><input type="radio" name="sib-grand" checked={grand === "none"} onChange={() => setGrand("none")} /> {t("Sans grand-père (le père devient une racine)")}</label>
-            </div>
-          )}
-        </>
-      )}
-
-      {ready && <p className="small">{t("{{n}} personne(s) seront ajoutées à l’arbre « {{tr}} » comme enfants de {{f}}.", { n: num(sel.size), tr: treeName(chosenTree), f: fatherLabel })}</p>}
-      <div className="actions">
-        <button className="btn btn-gold btn-sm" disabled={busy || !ready} onClick={commit}>{t("Ajouter à l’arbre")}</button>
-      </div>
+      {sel.size > 0 && sel.size <= data.max &&
+        <AddPlan key={round} p0={p0} srcIds={[...sel]} suggested={data.suggested} withRoot={false} busy={busy} count={sel.size} onCommit={commit} />}
 
       {data.persons.some(p => !p.treePersonId && MAYBE_IN.has(p.tree?.level)) &&
         <p className="small muted">{t("Les personnes marquées ✔ ou ≈ sont peut-être déjà dans l’arbre : elles ne sont pas cochées. Pour elles, utilisez plutôt « 🔗 Lier » dans la liste (aucun doublon).")}</p>}
@@ -1132,11 +1337,6 @@ function LinkItem({ x, chosen, onChoose, name }) {
 /** V0.8.64 — « ➕ Ajouter à l’arbre » on one line: tree (that of the family name proposed), father in that tree, new or none */
 function AddOne({ p, onDone, onClose }) {
   const { t } = useTranslation();
-  const [trees, setTrees] = useState(null);
-  const [tree, setTree] = useState(p.tree?.slug || "");
-  const [cand, setCand] = useState(null);
-  const [father, setFather] = useState("");
-  const [grand, setGrand] = useState("none");
   const [msg, setMsg] = useState(null);
   const [last, setLast] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -1144,36 +1344,20 @@ function AddOne({ p, onDone, onClose }) {
   const [maybe, setMaybe] = useState(null);   // V0.8.65: persons of the trees that may be this one (« ~ » included)
   const [pickM, setPickM] = useState(null);
   useEffect(() => { api(`/api/admin/pop/links/one?srcId=${p.srcId}`).then(d => { const free = d.cands.filter(c => !c.takenBy); if (free.length) { setMaybe(d); setPickM(d.choice ?? free[0].id); } }).catch(() => {}); }, [p.srcId]);
+  useEffect(() => { setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }, []);
   const linkInstead = async () => {
     if (!confirm(t("Lier cette ligne de la population à la personne choisie de l’arbre ? Rien n’est créé ni changé dans l’arbre."))) return;
     setBusy(true); setMsg(null);
     try { await api("/api/admin/pop/links/commit", { method: "POST", body: { links: [{ srcId: p.srcId, personId: pickM }], family: p.family } }); onDone(); onClose(); }
     catch (e) { setMsg({ type: "error", text: e.message }); setBusy(false); }
   };
-  useEffect(() => { api("/api/admin/pop/trees").then(d => { setTrees(d.trees); setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }).catch(e => setMsg({ type: "error", text: e.message })); }, []);
-  useEffect(() => {
-    setCand(null); setFather(""); setGrand("none");
-    if (!tree) return;
-    api(`/api/admin/pop/siblings/fathers?${new URLSearchParams({ tree, father: p.father || "", grandfather: p.grandfather || "" })}`)
-      .then(d => { setCand(d); setFather(d.fathers[0]?.grandMatch ? String(d.fathers[0].id) : ""); }).catch(e => setMsg({ type: "error", text: e.message }));
-  }, [tree, p.father, p.grandfather]);
-  const treeName = x => x.nameLat || x.nameAr || x.slug;
-  const chosen = trees?.find(x => x.slug === tree);
-  const fatherLabel = father === "new" ? t("nouveau père « {{f}} »", { f: p.father }) : father === "root" ? ""
-    : (() => { const c = cand?.fathers.find(x => String(x.id) === father); return c ? `${c.first}${c.father ? ` ${t("fils de")} ${c.father}` : ""}` : ""; })();
-  const commit = async () => {
+  const commit = async (body, recap, treeLabel) => {
     if (maybe && !confirm(t("Une personne approchante existe déjà dans l’arbre. Ajouter quand même une nouvelle personne ?"))) return;
-    const q = father === "root" ? t("Ajouter {{name}} à l’arbre « {{tr}} » sans père (racine de l’arbre) ?", { name: p.fullName || p.first, tr: treeName(chosen) })
-      : t("Ajouter {{name}} à l’arbre « {{tr}} » comme enfant de {{f}} ?", { name: p.fullName || p.first, tr: treeName(chosen), f: fatherLabel });
-    if (!confirm(q)) return;
+    if (!confirm(`${t("Ajouter {{name}} à l’arbre ?", { name: p.fullName || p.first })}\n${recap}`)) return;
     setBusy(true); setMsg(null);
     try {
-      const body = { tree, srcIds: [p.srcId] };
-      if (father === "root") body.root = true;
-      else if (father === "new") body.newFather = grand === "new" ? { newGrandfather: true } : grand !== "none" ? { grandfatherId: Number(grand) } : {};
-      else body.fatherId = Number(father);
       const r = await api("/api/admin/pop/siblings/commit", { method: "POST", body });
-      setLast(r); setMsg({ type: "ok", text: t("{{name}} est ajouté(e) à l’arbre « {{tr}} ».", { name: p.fullName || p.first, tr: treeName(chosen) }) });
+      setLast(r); setMsg({ type: "ok", text: t("{{name}} est ajouté(e) à l’arbre « {{tr}} ».", { name: p.fullName || p.first, tr: treeLabel }) });
       onDone();
     } catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
@@ -1184,7 +1368,6 @@ function AddOne({ p, onDone, onClose }) {
     catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
   };
-  const ready = tree && father && !last;
   return (
     <div className="pop-sib pop-addone card" ref={ref} role="region" aria-label={t("Ajouter à l’arbre")}>
       <div className="pop-sib-head"><h3>➕ {t("Ajouter à l’arbre")}</h3><button type="button" className="link-btn" onClick={onClose}>{t("Fermer")}</button></div>
@@ -1200,38 +1383,8 @@ function AddOne({ p, onDone, onClose }) {
         </div>
       )}
       {!last && <>
-        <h4>1. {t("Arbre")}</h4>
-        <select value={tree} onChange={e => setTree(e.target.value)} aria-label={t("Arbre")}>
-          <option value="">{t("Choisir un arbre…")}</option>
-          {(trees || []).map(x => <option key={x.slug} value={x.slug}>{treeName(x)}{x.slug === p.tree?.slug ? ` — ${t("proposé")}` : ""} ({num(x.persons)})</option>)}
-        </select>
-        {tree && cand && <>
-          <h4>2. {t("Père")}</h4>
-          <div className="pop-sib-choices">
-            {cand.fathers.map(c => (
-              <label key={c.id}><input type="radio" name="add-father" checked={father === String(c.id)} onChange={() => setFather(String(c.id))} />
-                <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
-                <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}{c.deathYear ? ` · † ${c.deathYear}` : ""}</small>
-                {c.grandMatch && <small className="pop-hint"> · ✔ {t("même grand-père")}</small>}</label>
-            ))}
-            {p.father && <label><input type="radio" name="add-father" checked={father === "new"} onChange={() => setFather("new")} /> {t("Créer le père « {{f}} » dans cet arbre", { f: p.father })}</label>}
-            <label><input type="radio" name="add-father" checked={father === "root"} onChange={() => setFather("root")} /> {t("Sans père (racine de l’arbre, rattachée au nom de famille)")}</label>
-          </div>
-          {father === "new" && (
-            <div className="pop-sib-choices pop-sib-grand">
-              <span className="small">{t("Son père (grand-père de la personne) :")}</span>
-              {cand.grandfathers.map(c => (
-                <label key={c.id}><input type="radio" name="add-grand" checked={grand === String(c.id)} onChange={() => setGrand(String(c.id))} />
-                  <span dir="auto">{c.first}</span>{c.father && <span className="muted"> {t("fils de")} <span dir="auto">{c.father}</span></span>}
-                  <small className="muted"> · {t("{{n}} enfant(s)", { n: num(c.children) })}</small></label>
-              ))}
-              {p.grandfather && <label><input type="radio" name="add-grand" checked={grand === "new"} onChange={() => setGrand("new")} /> {t("Créer aussi le grand-père « {{g}} »", { g: p.grandfather })}</label>}
-              <label><input type="radio" name="add-grand" checked={grand === "none"} onChange={() => setGrand("none")} /> {t("Sans grand-père (le père devient une racine)")}</label>
-            </div>
-          )}
-        </>}
         <p className="small muted">{t("Sans date de décès, la personne est « vivant : inconnu », donc cachée des membres jusqu’à votre décision. L’ajout peut être annulé.")}</p>
-        <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy || !ready} onClick={commit}>{t("Ajouter à l’arbre")}</button></div>
+        <AddPlan p0={p} srcIds={[p.srcId]} suggested={p.tree?.slug || ""} withRoot busy={busy} count={1} onCommit={commit} />
       </>}
     </div>
   );
@@ -1422,7 +1575,7 @@ export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
-  const EMPTY = { q: "", imada: "", family: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
+  const EMPTY = { q: "", imada: "", scope: "", family: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
   // sort by the column clicked, remembered on this browser
   const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
     if (!sort) sort = "id";
@@ -1486,7 +1639,7 @@ export default function PopulationAdmin() {
   };
 
   const pages = list ? Math.max(1, Math.ceil(list.total / list.size)) : 1;
-  const filtered = f.q || f.imada || f.firstKey || f.family || f.clan || f.clanVs || f.father || f.grandfather || f.inTree || f.gender || f.script || f.tree;
+  const filtered = f.q || f.imada || f.scope || f.firstKey || f.family || f.clan || f.clanVs || f.father || f.grandfather || f.inTree || f.gender || f.script || f.tree;
   const journal = sum?.batches?.length > 0 && (
     <details className="pop-batches">
       <summary>{t("Journal des imports")}</summary>
@@ -1578,6 +1731,9 @@ export default function PopulationAdmin() {
           <select value={f.imada} onChange={e => set({ imada: e.target.value })} aria-label={t("Imada")}>
             <option value="">{t("Toutes les imadas")}</option>
             {[...new Set((sum?.places || []).map(p => p.imada).filter(Boolean))].map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+          <select value={f.scope} onChange={e => set({ scope: e.target.value })} aria-label={t("Périmètre")}>
+            <option value="">{t("Périmètre : tout")}</option><option value="city">{t("Ville de Msaken (périmètre)")}</option><option value="out">{t("Hors périmètre")}</option>
           </select>
           <select value={f.gender} onChange={e => set({ gender: e.target.value })} aria-label={t("Sexe")}>
             <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>

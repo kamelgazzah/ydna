@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.81] — 2026-12-17
+
+### Corrigé
+- **Population, nettoyage des noms** : erreur 500 quand deux règles gardées (grande famille ou correction de nom de famille) devenaient le même nom après le nettoyage (« ـ » enlevé ou « عبد » collé) ; une seule est gardée (celle déjà bien écrite, sinon la plus ancienne). Rien n’était écrit avant : l’opération était annulée en entier.
+
 ## [0.8.80] — 2026-12-17
 
 ### Ajouté

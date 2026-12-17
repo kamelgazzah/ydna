@@ -924,12 +924,14 @@ router.post(["/admin/pop/tatweel/apply", "/admin/pop/clean/:op/apply"], async (r
     await client.query("BEGIN");
     const r = await client.query(`UPDATE pop.person SET ${Object.values(TAT_COLS).map(c => `${c} = nullif(btrim(regexp_replace(${op.fix(c)}, '\\s+', ' ', 'g')), '')`).join(", ")},
       updated_at = now() WHERE ${Object.values(TAT_COLS).map(op.has).join(" OR ")}`);
-    // kept rules follow; one already written the new way wins (unique names)
+    // kept rules follow. V0.8.81: two rules may become the same name (« زقـتست » and « زقتـست » → « زقتست »): names are
+    // unique, so only one stays — the one already written the new way, else the oldest — before the others are rewritten
     let rules = 0;
+    const norm = c => `nullif(btrim(regexp_replace(${op.fix(c)}, '\\s+', ' ', 'g')), '')`;
     for (const [table, cols, key] of [["pop.clan_rule", ["family", "clan"], "family"], ["pop.family_fix", ["original", "final"], "original"]]) {
-      rules += (await client.query(`DELETE FROM ${table} a WHERE ${op.has(`a.${key}`)}
-        AND EXISTS (SELECT 1 FROM ${table} b WHERE b.${key} = ${op.fix(`a.${key}`)} AND b.id <> a.id)`)).rowCount;
-      rules += (await client.query(`UPDATE ${table} SET ${cols.map(c => `${c} = ${op.fix(c)}`).join(", ")}
+      rules += (await client.query(`DELETE FROM ${table} a USING ${table} b WHERE a.id <> b.id AND ${op.has(`a.${key}`)}
+        AND ${norm(`a.${key}`)} = ${norm(`b.${key}`)} AND (NOT ${op.has(`b.${key}`)} OR b.id < a.id)`)).rowCount;
+      rules += (await client.query(`UPDATE ${table} SET ${cols.map(c => `${c} = coalesce(${norm(c)}, ${c})`).join(", ")}
         WHERE ${cols.map(op.has).join(" OR ")}`)).rowCount;
     }
     await client.query(`DELETE FROM pop.family_fix WHERE original = final`);

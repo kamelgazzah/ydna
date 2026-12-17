@@ -143,6 +143,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   const second = r => (!details ? "" : measure === "pct" ? ` · ${num(r.n)}` : ` · ${one(measureOf(r.n, data.total, "pct"))} %`);
   const sub = s => s && <tspan fill={MUTED} fontSize="0.88em">{s}</tspan>;
   const shares = type === "donut" || type === "pie";
+  const dense = rows.length > 50;   // V0.8.82: top 100 — tighter rows, smaller writing (the top 10 to 50 unchanged)
   // a chart of shares: the first SLICES, then « Autres » (the rest of the reference total)
   const parts = shares ? (() => {
     const first = rows.slice(0, SLICES), other = data.total - first.reduce((s, r) => s + r.n, 0);
@@ -160,9 +161,10 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   if (type === "bars") {
     // V0.8.77: the number of family names in a narrow grey column of its own, next to the axis (aligned, headed « noms »)
     const famW = showNames ? Math.max(width(t("noms"), 10.5), ...rows.map(r => width(num(r.families), 11))) + 14 : 0;
-    const labelW = Math.min(340, Math.max(90, ...rows.map(r => width(r.label, 12.5))) + 16) + famW;
+    const lpx = dense ? 11.5 : 12.5, vpx = dense ? 10.5 : 11.5;
+    const labelW = Math.min(340, Math.max(90, ...rows.map(r => width(r.label, lpx))) + 16) + famW;
     const max = Math.max(...rows.map(r => r.v), 0), tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
-    const valueW = Math.max(...rows.map(r => width(showMeasure(r.v, measure) + second(r), 11.5))) + 14, top = introH + 26, rowH = 24, barH = 14;
+    const valueW = Math.max(...rows.map(r => width(showMeasure(r.v, measure) + second(r), vpx))) + 14, top = introH + 26, rowH = dense ? 18 : 24, barH = dense ? 11 : 14;
     const plotW = W - labelW - valueW - 8;
     H = top + rows.length * rowH + 6;
     const x = v => labelW + (v / scaleMax) * plotW;
@@ -177,11 +179,11 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
         return (
           <g key={r.clan} onMouseEnter={() => setHover(i)}>
             <rect x="0" y={y} width={W} height={rowH} fill={[TRANSPARENT, HOVER][+(hover === i)]} />
-            {txt({ x: labelW - 10 - famW, y: y + rowH / 2 + 4, fill: INK, fontSize: 12.5, textAnchor: "end" }, r.label)}
+            {txt({ x: labelW - 10 - famW, y: y + rowH / 2 + 4, fill: INK, fontSize: lpx, textAnchor: "end" }, r.label)}
             {famW > 0 && txt({ x: labelW - 8, y: y + rowH / 2 + 4, fill: MUTED, fontSize: 11, textAnchor: "end" }, num(r.families))}
             {relief && <path d={d} transform="translate(2,2.5)" fill="#000" opacity=".35" />}
             <path d={d} fill={fillOf(color, "c")} />
-            {txt({ x: labelW + w + 6, y: y + rowH / 2 + 4, fill: INK, fontSize: 11.5 }, <>{showMeasure(r.v, measure)}{sub(second(r))}</>)}
+            {txt({ x: labelW + w + 6, y: y + rowH / 2 + 4, fill: INK, fontSize: vpx }, <>{showMeasure(r.v, measure)}{sub(second(r))}</>)}
           </g>
         );
       })}
@@ -191,7 +193,8 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   } else if (type === "columns") {
     const max = Math.max(...rows.map(r => r.v), 0), tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
     const axisW = Math.max(...tk.map(v => width(showMeasure(v, measure), 10.5))) + 12;
-    const labelH = Math.min(190, Math.max(40, ...rows.map(r => width(r.label + names(r), 12) * 0.72)) + 16);
+    const cpx = dense ? 9 : 12;   // V0.8.82: 100 columns, smaller names; none under 8 px of column (shown on hover)
+    const labelH = Math.min(190, Math.max(40, ...rows.map(r => width(r.label + names(r), cpx) * (dense ? 1 : 0.72))) + 16);
     const top = introH + 24, plotH = 300, plotW = W - axisW - 16, step = plotW / Math.max(1, rows.length), bw = Math.min(46, step * 0.66);
     H = top + plotH + labelH;
     const y = v => top + plotH - (v / scaleMax) * plotH;
@@ -209,7 +212,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
             {relief && <path d={d} transform="translate(2.5,0)" fill="#000" opacity=".35" />}
             <path d={d} fill={fillOf(color, "c")} />
             {showValues && txt({ x: cx, y: by - 5, fill: INK, fontSize: 10.5, textAnchor: "middle" }, showMeasure(r.v, measure))}
-            {txt({ x: cx, y: top + plotH + 14, fill: INK, fontSize: 12, textAnchor: "end", transform: `rotate(-40 ${cx} ${top + plotH + 14})` }, <>{r.label}{sub(names(r))}</>)}
+            {step >= 8 && txt({ x: cx, y: top + plotH + 14, fill: INK, fontSize: cpx, textAnchor: "end", transform: `rotate(${dense ? -90 : -40} ${cx + (dense ? 3 : 0)} ${top + plotH + 14})`, ...(dense ? { x: cx + 3 } : {}) }, <>{r.label}{sub(names(r))}</>)}
           </g>
         );
       })}
@@ -269,7 +272,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   } else {   // treemap
     // V0.8.78: colours by value (one hue, darker = larger share) or one per family (the first 8, the others grey);
     // smaller names (9–13 px, cut with « … »), the writing in white or dark ink after the colour of each rectangle
-    const top = introH + 10, h = 460;
+    const top = introH + 10, h = dense ? 640 : 460;
     H = top + h + 8;
     const kept = rows.filter(r => r.v > 0);
     const cells = tileLayout === "rows" || tileLayout === "cols" ? strips(kept, 8, top, W - 16, h, tileLayout === "rows", Number(tileStrips) || 0, rtl) : squarify(kept, 8, top, W - 16, h);
@@ -280,8 +283,9 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
       {relief && <defs>{cells.map(c => <Fragment key={c.i}>{grad(`pop-g-t${c.i}`, fillAt(c), true)}</Fragment>)}</defs>}
       {cells.map(c => {
         const i = c.i, bg = fillAt(c), fg = textOn(bg), inner = c.w - 14;
-        const px = Math.max(9, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22)), vpx = Math.max(9, px - 2.5);
-        const name = c.w >= 40 && c.h >= px + 10 ? fit(c.label, px, inner, 500) : "";
+        // V0.8.82: top 100 — the writing down to 7 px in the small rectangles, nothing under about 22 × 12 px (the colour, the bubble on hover)
+        const minPx = dense ? 7 : 9, px = Math.max(minPx, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22)), vpx = Math.max(minPx, px - 2.5);
+        const name = c.w >= (dense ? 22 : 40) && c.h >= px + (dense ? 5 : 10) ? fit(c.label, px, inner, 500) : "";
         // numbers only on the value line (kept left to right, also in Arabic); the family names on a line of their own, when 2 or more
         // one figure: « 3,6 % », « 36,2 par mille » (في الألف), « 362,0 pour 10 000 »; the words read in the language of the page
         const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct", fig = showMeasure(measureOf(c.n, data.total, tv), tv);

@@ -28,7 +28,7 @@ const log = (email, action, changes) => pool.query(`INSERT INTO site.change_log 
 export function cleanSpec(s = {}) {
   const where = ["city", "all", "imada"].includes(s.where) ? s.where : "city";
   return {
-    top: [10, 20, 30, 50].includes(Number(s.top)) ? Number(s.top) : 20,
+    top: [10, 20, 30, 50, 100].includes(Number(s.top)) ? Number(s.top) : 20,
     group: s.group === "family" ? "family" : "clan",
     where, imada: where === "imada" ? clip(s.imada, 100) : "",
     measure: MEASURES.includes(s.measure) ? s.measure : "n",

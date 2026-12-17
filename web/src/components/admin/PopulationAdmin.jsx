@@ -914,7 +914,7 @@ function ClanStats({ stamp, places, onPublished }) {
         <label className="small">{t("Valeur")}
           <select value={o.measure} onChange={e => set({ measure: e.target.value })}>{MEASURES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
         <label className="small">{t("Nombre")}
-          <select value={o.top} onChange={e => set({ top: Number(e.target.value) })}>{[10, 20, 30, 50].map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>
+          <select value={o.top} onChange={e => set({ top: Number(e.target.value) })}>{[10, 20, 30, 50, 100].map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>
         <label className="small">{t("Périmètre")}
           <select value={o.where} onChange={e => set({ where: e.target.value })}>
             <option value="city">{t("Ville de Msaken")}</option><option value="all">{t("Toute la population")}</option><option value="imada">{t("Une imada")}</option>

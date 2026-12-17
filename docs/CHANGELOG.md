@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.82] — 2026-12-17
+
+### Ajouté
+- **Statistiques des grandes familles : Top 100** (aussi pour les graphiques publiés). Rectangles : écritures jusqu’à 7 px dans les petits rectangles, rien d’écrit sous environ 22 × 12 px (la bulle au survol donne le nom et les chiffres), graphique plus haut ; barres : lignes plus serrées ; colonnes : noms plus petits, écrits à la verticale. Le Top 10 à 50 ne change pas.
+
 ## [0.8.81] — 2026-12-17
 
 ### Corrigé

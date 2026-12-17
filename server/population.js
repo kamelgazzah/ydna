@@ -765,11 +765,11 @@ router.get("/admin/pop/clans/proposals", async (_req, res) => {
 });
 
 // the wider families made of several family names, and the rules kept
-// V0.8.57 — statistics of the wider families: the largest ones (top 10 to 50), counts only (no person), over the whole
+// V0.8.57 — statistics of the wider families: the largest ones (top 10 to 50; 100 since V0.8.82), counts only (no person), over the whole
 // list or one imada; the rest of the persons are counted together
 /** V0.8.57 / V0.8.72 — totals of the wider families (or of the family names), for the statistics and the published charts (V0.8.74) */
 export async function clanStats(q) {
-  const top = [10, 20, 30, 50].includes(Number(q.top)) ? Number(q.top) : 20;
+  const top = [10, 20, 30, 50, 100].includes(Number(q.top)) ? Number(q.top) : 20;
   // V0.8.72: grouped by wider family (default) or by family name; with the family names of the wider families shown (totals only)
   const byFamily = q.group === "family";
   const key = byFamily ? "family" : "clan", keyLat = byFamily ? "family_lat" : "clan_lat";

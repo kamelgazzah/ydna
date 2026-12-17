@@ -688,7 +688,8 @@ function SameClan({ s, onDone, onClose }) {
     setBusy(true);
     try {
       const r = await api("/api/admin/pop/clans/apply", { method: "POST", body: { family: s.family, clan: s.clan, keep } });
-      setMsg([r.done ? t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) }) : "", keep ? t("Règle retenue.") : ""].filter(Boolean).join(" ")); onDone();
+      setMsg([r.done ? t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) }) : "", r.variants?.length ? t("Autres écritures comprises : {{v}}.", { v: r.variants.join(" ، ") }) : "",
+        keep ? t("Règle retenue.") : ""].filter(Boolean).join(" ")); onDone();
     }
     catch (e) { setMsg(e.message); }
     setBusy(false);
@@ -696,7 +697,8 @@ function SameClan({ s, onDone, onClose }) {
   return (
     <div className="pop-same" role="status" ref={ref}>
       {msg ? <span>{msg}</span> : s.count > 0
-        ? <span>{t("{{n}} autre(s) personne(s) portent le nom « {{family}} » : les mettre aussi dans la grande famille « {{clan}} » ?", { n: num(s.count), family: s.family, clan: s.clan })}</span>
+        ? <span>{t("{{n}} autre(s) personne(s) portent le nom « {{family}} » : les mettre aussi dans la grande famille « {{clan}} » ?", { n: num(s.count), family: s.family, clan: s.clan })}
+            {s.variants?.length > 1 && <> {t("Autres écritures comprises : {{v}}.", { v: s.variants.slice(1).join(" ، ") })}</>}</span>
         : <span>{t("Retenir « {{family}} » dans la grande famille « {{clan}} » pour un prochain import ?", { family: s.family, clan: s.clan })}</span>}
       {!msg && s.count > 0 && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go(false)}>{t("Oui")}</button>}
       {!msg && !s.kept && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => go(true)}>{s.count > 0 ? t("Oui, et retenir la règle") : t("Retenir la règle")}</button>}
@@ -723,7 +725,7 @@ function Clans({ stamp, onChanged, onFilter }) {
   };
   if (!data || !props) return msg ? <div className="error">{msg.text}</div> : <p className="muted small">{t("Chargement…")}</p>;
   const clanOf = x => (choice[x.family] ?? x.clan).trim();
-  const done = r => t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) });
+  const done = r => [t("Grande famille réglée pour {{n}} personne(s).", { n: num(r.done) }), r.variants?.length ? t("Autres écritures comprises : {{v}}.", { v: r.variants.join(" ، ") }) : ""].filter(Boolean).join(" ");
   return (
     <>
       <p className="small muted">{t("La grande famille (une petite tribu) regroupe plusieurs noms de famille : par exemple « باية الشطي » est une branche de la grande famille « الشطي ». Au départ elle reprend le nom de famille, y compris après chaque import ; une règle retenue la règle aussi pour les imports suivants. Une grande famille réglée à la main sur une personne n’est jamais remplacée.")}</p>
@@ -744,8 +746,9 @@ function Clans({ stamp, onChanged, onFilter }) {
               <thead><tr><th>{t("Nom de famille")}</th><th className="num">{t("Personnes")}</th><th>{t("Grande famille proposée")}</th><th className="num">{t("Personnes de la grande famille")}</th><th></th></tr></thead>
               <tbody>{props.items.map(x => (
                 <tr key={x.family}>
-                  <td dir="auto">{x.family}{x.familyLat && <div className="pop-lat" dir="ltr">{x.familyLat}</div>}</td>
-                  <td className="num">{num(x.free)}</td>
+                  <td dir="auto">{x.family}{x.familyLat && <div className="pop-lat" dir="ltr">{x.familyLat}</div>}
+                    {x.variants?.length > 0 && <div className="small muted">{t("+ autres écritures :")} {x.variants.map(v => `${v.family} (${num(v.n)})`).join(" ، ")}</div>}</td>
+                  <td className="num">{num(x.free + (x.variants || []).reduce((a, v) => a + v.n, 0))}</td>
                   <td><input className="pop-ar-input" dir="auto" value={choice[x.family] ?? x.clan} aria-label={t("Grande famille")}
                              onChange={e => setChoice(o => ({ ...o, [x.family]: e.target.value }))} />
                     {x.clanLat && (choice[x.family] ?? x.clan) === x.clan && <div className="pop-lat" dir="ltr">{x.clanLat}</div>}</td>
@@ -1135,27 +1138,51 @@ const TAT_FIELDS = [["first", "Prénom"], ["father", "Père"], ["grandfather", "
 const showTatweel = w => String(w).split("\u0640").flatMap((part, i) => i ? [<span key={i} className="pop-tat">{"\u0640\u0640"}</span>, part] : [part]);
 function CleanNames({ stamp, onChanged }) {
   const { t } = useTranslation();
+  const [counts, setCounts] = useState({});   // persons concerned by each cleanup
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  return (
+    <details className="pop-rules pop-clean">
+      <summary>{t("Nettoyage des noms")}{total > 0 && ` (${num(total)})`}</summary>
+      <CleanOp op="tatweel" stamp={stamp} onChanged={onChanged} onCount={n => setCounts(c => ({ ...c, tatweel: n }))} show={showTatweel}
+        title={t("Trait d’allongement « ـ »")}
+        intro={t("Le trait d’allongement arabe « ـ » à l’intérieur des mots est supprimé : « كمـال » devient « كمال ». Prénom, père, grand-père, nom de famille, grande famille et nom complet ; les personnes corrigées à la main aussi (seul ce trait est retiré). Les imports le retirent déjà. Rien n’est écrit sans votre confirmation.")}
+        none={t("Aucun nom ne contient « ـ ».")}
+        ask={n => t("Supprimer le « ـ » des noms de {{n}} personne(s) ? Seul ce trait est retiré, les lettres ne changent pas.", { n: num(n) })} />
+      <CleanOp op="abd" stamp={stamp} onChanged={onChanged} onCount={n => setCounts(c => ({ ...c, abd: n }))} show={showAbd}
+        title={t("« عبد » collé au mot suivant")}
+        intro={t("« عبد الرحمان » devient « عبدالرحمان », l’écriture la plus fréquente : une seule écriture pour les recherches, les statistiques et les grandes familles. Mêmes champs ; seule l’espace après « عبد » est retirée. Les imports la retirent déjà. Rien n’est écrit sans votre confirmation.")}
+        none={t("Aucun nom n’a d’espace après « عبد ».")}
+        ask={n => t("Coller « عبد » au mot suivant dans les noms de {{n}} personne(s) ? Seule l’espace est retirée.", { n: num(n) })} />
+    </details>
+  );
+}
+// V0.8.80: the space after « عبد » shown (a small dot) so « before » differs visibly from « after »
+const showAbd = w => String(w).split(/(عبد\s+)/).map((part, i) => i % 2 ? <Fragment key={i}>عبد<span className="pop-tat">{"·"}</span></Fragment> : part);
+function CleanOp({ op, stamp, onChanged, onCount, show, title, intro, none, ask }) {
+  const { t, i18n } = useTranslation();
+  const dir = i18n.language === "ar" ? "rtl" : "ltr";   // the Arabic samples inside a French title keep their place
   const [prev, setPrev] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => api("/api/admin/pop/tatweel/preview").then(setPrev).catch(e => setMsg({ type: "error", text: e.message }));
-  useEffect(() => { load(); }, [stamp]);
+  useEffect(() => {
+    api(`/api/admin/pop/clean/${op}/preview`).then(d => { setPrev(d); onCount(d.persons); }).catch(e => setMsg({ type: "error", text: e.message }));
+  }, [stamp]);   // eslint-disable-line react-hooks/exhaustive-deps
   const apply = async () => {
-    if (!confirm(t("Supprimer le « ـ » des noms de {{n}} personne(s) ? Seul ce trait est retiré, les lettres ne changent pas.", { n: num(prev.persons) }))) return;
+    if (!confirm(ask(prev.persons))) return;
     setBusy(true); setMsg(null);
     try {
-      const r = await api("/api/admin/pop/tatweel/apply", { method: "POST", body: {} });
+      const r = await api(`/api/admin/pop/clean/${op}/apply`, { method: "POST", body: {} });
       setMsg({ type: "ok", text: t("Noms nettoyés pour {{n}} personne(s).", { n: num(r.done) }) + (r.rules ? " " + t("{{n}} règle(s) mise(s) à jour.", { n: num(r.rules) }) : "") });
       onChanged();
     } catch (e) { setMsg({ type: "error", text: e.message }); }
     setBusy(false);
   };
   return (
-    <details className="pop-rules pop-clean">
-      <summary>{t("Nettoyage des noms")}{prev?.persons > 0 && ` (${num(prev.persons)})`}</summary>
-      <p className="small muted">{t("Le trait d’allongement arabe « ـ » à l’intérieur des mots est supprimé : « كمـال » devient « كمال ». Prénom, père, grand-père, nom de famille, grande famille et nom complet ; les personnes corrigées à la main aussi (seul ce trait est retiré). Les imports le retirent déjà. Rien n’est écrit sans votre confirmation.")}</p>
+    <section className={`pop-clean-op pop-clean-${op}`}>
+      <h4 dir={dir}>{title}{prev?.persons > 0 && <bdi> ({num(prev.persons)})</bdi>}</h4>
+      <p className="small muted" dir={dir}>{intro}</p>
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
-      {prev && (prev.persons === 0 ? <p className="small">{t("Aucun nom ne contient « ـ ».")}</p> : (
+      {prev && (prev.persons === 0 ? <p className="small">{none}</p> : (
         <div className="pop-prefix-prev">
           <p className="small">{t("{{n}} personne(s) concernée(s) :", { n: num(prev.persons) })}{" "}
             {TAT_FIELDS.filter(([k]) => prev[k] > 0).map(([k, l]) => `${t(l)} ${num(prev[k])}`).join(" · ")}
@@ -1163,13 +1190,13 @@ function CleanNames({ stamp, onChanged }) {
           {prev.examples.length > 0 && (
             <table className="table small">
               <thead><tr><th>{t("Avant")}</th><th>{t("Après")}</th><th className="num">{t("Personnes")}</th></tr></thead>
-              <tbody>{prev.examples.map(x => <tr key={x.from}><td dir="auto">{showTatweel(x.from)}</td><td dir="auto">{x.to}</td><td className="num">{num(x.n)}</td></tr>)}</tbody>
+              <tbody>{prev.examples.map(x => <tr key={x.from}><td dir="auto">{show(x.from)}</td><td dir="auto">{x.to}</td><td className="num">{num(x.n)}</td></tr>)}</tbody>
             </table>
           )}
           <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy} onClick={apply}>{t("Nettoyer {{n}} personne(s)", { n: num(prev.persons) })}</button></div>
         </div>
       ))}
-    </details>
+    </section>
   );
 }
 

@@ -299,7 +299,8 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
             {value && txt({ x: tx, y: c.y + 10 + px + vpx, fill: fg, fontSize: vpx, opacity: 0.8,
               ...(value !== full || tv === "pct" || !rtl ? { textAnchor: anchor, style: { direction: "ltr", unicodeBidi: value !== full || tv === "pct" ? "bidi-override" : "normal" } }
                 : { textAnchor: nameRtl ? "start" : "end", style: { direction: "rtl" } }) }, value)}   {/* in SVG « start » of a right-to-left text is its right end */}   {/* digits and signs alone: left to right; with words: the language's way */}
-            {fam && txt({ x: tx, y: c.y + 14 + px + 2 * vpx, fill: fg, fontSize: vpx, textAnchor: anchor, opacity: 0.7 }, fam)}
+            {fam && txt({ x: tx, y: c.y + 14 + px + 2 * vpx, fill: fg, fontSize: vpx, opacity: 0.7,   /* Arabic: « 13 لقبًا », the number on the right */
+              ...(rtl ? { textAnchor: nameRtl ? "start" : "end", style: { direction: "rtl" } } : { textAnchor: anchor }) }, fam)}
           </g>
         );
       })}
@@ -316,14 +317,14 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
       </svg>
       {shares && (
         <ul className="viz-legend pop-chart-legend">
-          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %{showNames && !p.other && p.families != null && <span className="muted"> · {namesLabel(p.families, t, i18n.language)}</span>}</li>)}
+          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %{showNames && !p.other && p.families != null && <span className="muted"> · <bdi dir={rtl ? "rtl" : "ltr"}>{namesLabel(p.families, t, i18n.language)}</bdi></span>}</li>)}
         </ul>
       )}
       {tip && (
         <div className="pop-chart-tip" style={{ top: `${tip.top}%` }}>
           <b dir="auto">{tip.r.other ? t("Autres") : tip.r.clan}</b>{tip.r.clanLat && <span className="muted"> · {tip.r.clanLat}</span>}
           <div>{num(tip.r.n)} · {one(measureOf(tip.r.n, data.total, "pct"))} % · {one(measureOf(tip.r.n, data.total, "p10k"))} / {rtl ? 10000 : "10 000"}</div>
-          {tip.r.families != null && <div className="muted small">{i18n.language === "ar" ? namesLabel(tip.r.families, t, "ar") : t("{{n}} nom(s) de famille", { n: num(tip.r.families) })}</div>}
+          {tip.r.families != null && <div className="muted small">{i18n.language === "ar" ? <bdi dir="rtl">{namesLabel(tip.r.families, t, "ar")}</bdi> : t("{{n}} nom(s) de famille", { n: num(tip.r.families) })}</div>}
         </div>
       )}
     </div>

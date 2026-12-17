@@ -180,6 +180,13 @@ export const fold = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u06
   .replace(/[أإآٱىة]/g, c => FOLD_TO[FOLD_FROM.indexOf(c)]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const FOLD_SQL = x => `lower(regexp_replace(normalize(translate(regexp_replace(normalize(${x}, NFKC), '[\\u064B-\\u065F\\u0670\\u0640]', '', 'g'), '${FOLD_FROM}', '${FOLD_TO}'), NFD), '[\\u0300-\\u036f]', '', 'g'))`;
 
+// V0.8.80 — « عبد » glued to the next word (« عبد الرحمان » = « عبدالرحمان », the most frequent writing); variant key of a
+// family name: folded, « عبد » glued, « ابن » at the start read « بن » (the writings of one name, for the wider families)
+export const glueAbd = s => String(s ?? "").replace(/(^|\s)عبد\s+(?=\S)/g, "$1عبد");
+const GLUE_SQL = x => `regexp_replace(${x}, '(^|\\s)عبد\\s+(\\S)', '\\1عبد\\2', 'g')`;
+export const variantKey = s => glueAbd(fold(s).replace(/\s+/g, " ").trim()).replace(/^ابن /, "بن ");
+const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_replace(${folded}, '\\s+', ' ', 'g'))`)}, '^ابن ', 'بن ')`;
+
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
 /** V0.8.63: one tree person for one population line at most (also checked when linking) */
@@ -208,7 +215,8 @@ router.post("/admin/pop/batches/:id/rows", async (req, res) => {
     const src = Number(String(r?.id ?? "").replace(/\u0000/g, "").trim());
     if (!Number.isSafeInteger(src) || src <= 0 || seen.has(src)) { rejected++; continue; }
     seen.add(src);
-    ok.push([src, clip(r.name, 400), clip(r.prenom), clip(r.prenom_pere), clip(r.prenom_grandpere), clip(r.fam_name),
+    const g = v => v && glueAbd(v);   // V0.8.80
+    ok.push([src, g(clip(r.name, 400)), g(clip(r.prenom)), g(clip(r.prenom_pere)), g(clip(r.prenom_grandpere)), g(clip(r.fam_name)),
       clip(r.wilaya, 100), clip(r.delegation, 100), clip(r.imada, 100), sex(r.sexe), day(r.death_date)]);
   }
   const client = await pool.connect();
@@ -238,7 +246,8 @@ router.post("/admin/pop/batches/:id/rows", async (req, res) => {
         await client.query(`UPDATE pop.person SET family = ${PREFIX_NEW("$1", "$2")} WHERE src_id = ANY($4::bigint[]) AND edited_at IS NULL
           AND ${PREFIX_MATCH("$1", "$3")} AND ${PREFIX_NEW("$1", "$2")} <> ''`, [p.prefix, p.repl, p.word, col(0)]);
       // the file has no wider family: the family name, or the one of a rule kept by the admin (not the persons corrected by hand)
-      await client.query(`UPDATE pop.person p SET clan = coalesce((SELECT r.clan FROM pop.clan_rule r WHERE r.family = p.family), p.family),
+      await client.query(`UPDATE pop.person p SET clan = coalesce((SELECT r.clan FROM pop.clan_rule r WHERE r.family = p.family),
+        (SELECT r.clan FROM pop.clan_rule r WHERE ${VKEY_SQL(FOLD_SQL("r.family"))} = ${VKEY_SQL("p.family_key")} LIMIT 1), p.family),
         clan_lat = NULL WHERE p.src_id = ANY($1::bigint[]) AND p.edited_at IS NULL AND NOT p.clan_edited`, [col(0)]);
     }
     await client.query(`UPDATE pop.import_batch SET rows_read = rows_read + $2, added = added + $3, updated = updated + $4,
@@ -270,15 +279,16 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   if (clan && q.clan) add(`clan = $?`, String(q.clan));
   // V0.8.73: family name containing a word, in Arabic or in Latin, the ways of writing a letter, case and accents ignored;
   // « whole word »: the word between spaces, hyphens or apostrophes (« علي » finds « بن علي », not « العليمي »)
-  const has = fold(String(q.familyHas || "").trim()).replace(/\s+/g, " ").slice(0, 60);
+  // V0.8.80: « عبد » glued to the next word on both sides (« عبد الرحمان » finds « عبدالرحمان » and the reverse)
+  const has = glueAbd(fold(String(q.familyHas || "").trim()).replace(/\s+/g, " ")).slice(0, 60);
   if (has) {
-    const lat = FOLD_SQL("coalesce(family_lat, '')");
-    if (q.familyWord === "1") add(`(family_key ~ $? OR ${lat} ~ $?)`, `(^|[[:space:]'-])${has.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[[:space:]'-])`);
-    else add(`(family_key LIKE $? OR ${lat} LIKE $?)`, `%${like(has)}%`);
+    const lat = FOLD_SQL("coalesce(family_lat, '')"), fk = GLUE_SQL("family_key");
+    if (q.familyWord === "1") add(`(${fk} ~ $? OR ${lat} ~ $?)`, `(^|[[:space:]'-])${has.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[[:space:]'-])`);
+    else add(`(${fk} LIKE $? OR ${lat} LIKE $?)`, `%${like(has)}%`);
   }
   // V0.8.66: father and grandfather without caring for the ways of writing a letter (ا / أ / إ / آ, ة / ه, ى / ي…)
-  if (father && q.father) add(`father_key = $?`, fold(String(q.father)));
-  if (grandfather && q.grandfather) add(`grandfather_key = $?`, fold(String(q.grandfather)));
+  if (father && q.father) add(`${GLUE_SQL("father_key")} = $?`, glueAbd(fold(String(q.father))));
+  if (grandfather && q.grandfather) add(`${GLUE_SQL("grandfather_key")} = $?`, glueAbd(fold(String(q.grandfather))));
   // V0.8.66: perimeter « Ville de Msaken » (with the imadas added by the admin) or outside it
   if (q.scope === "city") conds.push(`(coalesce(delegation, ''), imada) IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
   if (q.scope === "out") conds.push(`(coalesce(delegation, ''), coalesce(imada, '')) NOT IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
@@ -291,7 +301,7 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   if (q.script === "toar") conds.push(`(${NAME_FIELDS.map(f => LATIN_SQL(f.col)).join(" OR ")})`);   // cells to write again in Arabic
   for (const w of String(q.q || "").trim().split(/\s+/).filter(Boolean).slice(0, 6)) {
     const k = fold(w);
-    if (k) add(`search_key LIKE $?`, `%${like(k)}%`);
+    if (k) add(`${GLUE_SQL("search_key")} LIKE $?`, `%${like(k)}%`);
   }
   return { sql: conds.length ? `WHERE ${conds.join(" AND ")}` : "", args };
 }
@@ -485,7 +495,7 @@ router.patch("/admin/pop/persons/:srcId", async (req, res) => {
   // the wider family still equal to the family name follows it (not when set by hand)
   if (familyChanged && !("clan" in b) && !before.clan_edited && (before.clan || null) === (before.family || null)) {
     const fam = clip(b.family);
-    const ruled = fam && (await pool.query(`SELECT clan FROM pop.clan_rule WHERE family = $1`, [fam])).rows[0]?.clan;
+    const ruled = fam && await ruleOf(fam);
     put("clan", ruled || fam);
     args.push("familyLat" in b && !ruled ? clip(b.familyLat) : await latinOf(ruled || fam, "M"));
     sets.push(`clan_lat = CASE WHEN lat_edited AND NOT $${args.length + 1} THEN clan_lat ELSE $${args.length} END`);
@@ -654,10 +664,24 @@ router.post("/admin/pop/gender/same", async (req, res) => {
 
 // ---------- wider family (« grande famille »): a branch of a larger family, e.g. « باية الشطي » of « الشطي » ----------
 /** The others of the same family name whose wider family is not yet this one (not those set by hand) */
+// V0.8.80: the same for the other writings of that family name (variantKey); the persons counted, the writings named
 async function sameClan(family, clan) {
-  return (await pool.query(`SELECT $1::text AS family, $2::text AS clan,
-      (SELECT count(*) FROM pop.person WHERE family = $1 AND NOT clan_edited AND clan IS DISTINCT FROM $2)::int AS count,
-      EXISTS (SELECT 1 FROM pop.clan_rule WHERE family = $1 AND clan = $2) AS kept`, [family, clan])).rows[0];
+  const fams = await variantsOf(family);
+  return (await pool.query(`SELECT $1::text AS family, $2::text AS clan, $3::text[] AS variants,
+      (SELECT count(*) FROM pop.person WHERE family = ANY($3) AND NOT clan_edited AND clan IS DISTINCT FROM $2)::int AS count,
+      (SELECT count(*) FROM pop.clan_rule WHERE family = ANY($3) AND clan = $2) = cardinality($3) AS kept`, [family, clan, fams])).rows[0];
+}
+/** the family names written in another way than « family » (itself first) */
+// (the distinct family names read once, compared in JavaScript: a few thousand names, no scan of every person per name)
+const familyNames = async () => (await pool.query(`SELECT DISTINCT family FROM pop.person WHERE coalesce(family, '') <> ''`)).rows.map(x => x.family);
+async function variantsOf(family, names) {
+  const k = variantKey(family);
+  return [family, ...(names || await familyNames()).filter(f => f !== family && variantKey(f) === k).sort()];
+}
+/** the wider family kept for a family name, or for another writing of it */
+async function ruleOf(family) {
+  return (await pool.query(`SELECT clan FROM pop.clan_rule r WHERE r.family = $1 OR ${VKEY_SQL(FOLD_SQL("r.family"))} = $2
+    ORDER BY (r.family = $1) DESC LIMIT 1`, [family, variantKey(family)])).rows[0]?.clan;
 }
 /** « family » belongs to the wider family « clan »: every person of that family name (not those set by hand) */
 async function setClan(family, clan) {
@@ -677,16 +701,25 @@ const clanPair = b => {
 router.post("/admin/pop/clans/apply", async (req, res) => {
   const p = clanPair(req.body);
   if (!p) return res.status(400).json({ error: "Données invalides" });
-  const done = await setClan(p.family, p.clan);
-  if (req.body.keep !== false) await keepClan(p.family, p.clan, req.user?.id || null);
-  res.json({ done, kept: req.body.keep !== false });
+  const fams = await variantsOf(p.family);   // V0.8.80: every writing of the name
+  let done = 0;
+  for (const f of fams) {
+    done += await setClan(f, p.clan);
+    if (req.body.keep !== false) await keepClan(f, p.clan, req.user?.id || null);
+  }
+  res.json({ done, kept: req.body.keep !== false, variants: fams.slice(1) });
 });
 // several proposals accepted at once (each one kept as a rule, for the next imports)
 router.post("/admin/pop/clans/apply-all", async (req, res) => {
   const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 2000).map(clanPair).filter(Boolean);
   let done = 0;
-  for (const p of items) { done += await setClan(p.family, p.clan); await keepClan(p.family, p.clan, req.user?.id || null); }
-  res.json({ done, families: items.length });
+  const seen = new Set(), names = await familyNames();
+  for (const p of items) for (const f of await variantsOf(p.family, names)) {
+    if (seen.has(f)) continue;
+    seen.add(f);
+    done += await setClan(f, p.clan); await keepClan(f, p.clan, req.user?.id || null);
+  }
+  res.json({ done, families: seen.size });
 });
 
 // proposals: a family name made of several words, one part of which is itself a family name of the list
@@ -722,7 +755,12 @@ router.get("/admin/pop/clans/proposals", async (_req, res) => {
     if (best) items.push({ family: f.family, familyLat: f.lat, n: f.n, free: f.free, clan: best.family, clanN: best.n });
   }
   items.sort((a, b) => b.clanN - a.clanN || b.n - a.n);
-  for (const it of items.slice(0, 300)) it.clanLat = await latinOf(it.clan, "M");
+  const byKey = new Map();   // V0.8.80: the other writings of each name, applied with it
+  for (const f of fams) { const k = variantKey(f.family); byKey.set(k, [...(byKey.get(k) || []), f]); }
+  for (const it of items.slice(0, 300)) {
+    it.clanLat = await latinOf(it.clan, "M");
+    it.variants = (byKey.get(variantKey(it.family)) || []).filter(f => f.family !== it.family).map(f => ({ family: f.family, n: f.free }));
+  }
   res.json({ total: items.length, persons: items.reduce((s, x) => s + x.free, 0), items: items.slice(0, 300) });
 });
 
@@ -790,7 +828,7 @@ router.delete("/admin/pop/clans/rules/:id", async (req, res) => {
 /** « original » → « final » for every person carrying exactly the original (not those corrected by hand) */
 async function fixFamily(original, final) {
   const lat = await latinOf(final, "M");
-  const ruled = (await pool.query(`SELECT clan FROM pop.clan_rule WHERE family = $1`, [final])).rows[0]?.clan;
+  const ruled = await ruleOf(final);
   const clanLat = ruled ? await latinOf(ruled, "M") : lat;
   const r = await pool.query(`UPDATE pop.person SET family = $2, family_lat = CASE WHEN lat_edited THEN family_lat ELSE $3 END,
       clan = CASE WHEN clan_edited OR clan IS DISTINCT FROM family THEN clan ELSE $4 END,
@@ -857,36 +895,46 @@ router.delete("/admin/pop/family-prefix/:id", async (req, res) => {
 // and the kept rules written with it. Search keys are generated columns (they ignored « ـ » already): unchanged.
 const TATWEEL = "\u0640";
 const TAT_COLS = { first: "first_name", father: "father", grandfather: "grandfather", family: "family", clan: "clan", fullName: "full_name" };
-const TAT_ANY = Object.values(TAT_COLS).map(c => `strpos(coalesce(${c}, ''), '${TATWEEL}') > 0`).join(" OR ");
-router.get("/admin/pop/tatweel/preview", async (_req, res) => {
-  const counts = (await pool.query(`SELECT count(*) FILTER (WHERE ${TAT_ANY})::int AS persons,
-      ${Object.entries(TAT_COLS).map(([k, c]) => `count(*) FILTER (WHERE strpos(coalesce(${c}, ''), '${TATWEEL}') > 0)::int AS "${k}"`).join(", ")}
+// V0.8.80: two cleanups — « ـ » removed (V0.8.75), « عبد » glued to the next word
+const CLEAN = {
+  tatweel: { has: c => `strpos(coalesce(${c}, ''), '${TATWEEL}') > 0`, fix: c => `replace(${c}, '${TATWEEL}', '')`, log: "tatweel" },
+  abd: { has: c => `coalesce(${c}, '') ~ '(^|\\s)عبد\\s+\\S'`, fix: c => GLUE_SQL(c), log: "abd" },
+};
+const cleanOf = req => CLEAN[req.params.op || "tatweel"];
+router.get(["/admin/pop/tatweel/preview", "/admin/pop/clean/:op/preview"], async (req, res) => {
+  const op = cleanOf(req);
+  if (!op) return res.status(404).json({ error: "Introuvable" });
+  const any = Object.values(TAT_COLS).map(op.has).join(" OR ");
+  const counts = (await pool.query(`SELECT count(*) FILTER (WHERE ${any})::int AS persons,
+      ${Object.entries(TAT_COLS).map(([k, c]) => `count(*) FILTER (WHERE ${op.has(c)})::int AS "${k}"`).join(", ")}
     FROM pop.person`)).rows[0];
   // the distinct writings (names, never persons) with the number of persons, most frequent first
-  const examples = counts.persons ? (await pool.query(`SELECT w AS "from", replace(w, '${TATWEEL}', '') AS "to", count(*)::int AS n FROM (
-      ${["first_name", "father", "grandfather", "family"].map(c => `SELECT ${c} AS w FROM pop.person WHERE strpos(coalesce(${c}, ''), '${TATWEEL}') > 0`).join(" UNION ALL ")}
+  const examples = counts.persons ? (await pool.query(`SELECT w AS "from", ${op.fix("w")} AS "to", count(*)::int AS n FROM (
+      ${["first_name", "father", "grandfather", "family"].map(c => `SELECT ${c} AS w FROM pop.person WHERE ${op.has(c)}`).join(" UNION ALL ")}
     ) x GROUP BY w ORDER BY n DESC, w LIMIT 30`)).rows : [];
-  const rules = (await pool.query(`SELECT (SELECT count(*) FROM pop.clan_rule WHERE strpos(family || clan, '${TATWEEL}') > 0)
-    + (SELECT count(*) FROM pop.family_fix WHERE strpos(original || final, '${TATWEEL}') > 0) AS n`)).rows[0].n;
+  const rules = (await pool.query(`SELECT (SELECT count(*) FROM pop.clan_rule WHERE ${op.has("family")} OR ${op.has("clan")})
+    + (SELECT count(*) FROM pop.family_fix WHERE ${op.has("original")} OR ${op.has("final")}) AS n`)).rows[0].n;
   res.json({ ...counts, rules: Number(rules), examples });
 });
-router.post("/admin/pop/tatweel/apply", async (req, res) => {
+router.post(["/admin/pop/tatweel/apply", "/admin/pop/clean/:op/apply"], async (req, res) => {
+  const op = cleanOf(req);
+  if (!op) return res.status(404).json({ error: "Introuvable" });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const r = await client.query(`UPDATE pop.person SET ${Object.values(TAT_COLS).map(c => `${c} = nullif(btrim(regexp_replace(replace(${c}, '${TATWEEL}', ''), '\\s+', ' ', 'g')), '')`).join(", ")},
-      updated_at = now() WHERE ${TAT_ANY}`);
-    // kept rules follow; one already written without « ـ » wins (unique names)
+    const r = await client.query(`UPDATE pop.person SET ${Object.values(TAT_COLS).map(c => `${c} = nullif(btrim(regexp_replace(${op.fix(c)}, '\\s+', ' ', 'g')), '')`).join(", ")},
+      updated_at = now() WHERE ${Object.values(TAT_COLS).map(op.has).join(" OR ")}`);
+    // kept rules follow; one already written the new way wins (unique names)
     let rules = 0;
     for (const [table, cols, key] of [["pop.clan_rule", ["family", "clan"], "family"], ["pop.family_fix", ["original", "final"], "original"]]) {
-      rules += (await client.query(`DELETE FROM ${table} a WHERE strpos(a.${key}, '${TATWEEL}') > 0
-        AND EXISTS (SELECT 1 FROM ${table} b WHERE b.${key} = replace(a.${key}, '${TATWEEL}', '') AND b.id <> a.id)`)).rowCount;
-      rules += (await client.query(`UPDATE ${table} SET ${cols.map(c => `${c} = replace(${c}, '${TATWEEL}', '')`).join(", ")}
-        WHERE ${cols.map(c => `strpos(${c}, '${TATWEEL}') > 0`).join(" OR ")}`)).rowCount;
+      rules += (await client.query(`DELETE FROM ${table} a WHERE ${op.has(`a.${key}`)}
+        AND EXISTS (SELECT 1 FROM ${table} b WHERE b.${key} = ${op.fix(`a.${key}`)} AND b.id <> a.id)`)).rowCount;
+      rules += (await client.query(`UPDATE ${table} SET ${cols.map(c => `${c} = ${op.fix(c)}`).join(", ")}
+        WHERE ${cols.map(op.has).join(" OR ")}`)).rowCount;
     }
     await client.query(`DELETE FROM pop.family_fix WHERE original = final`);
     await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-clean-names', $1, $2)`,
-      [{ tatweel: true, persons: r.rowCount, rules }, req.user?.email || null]);
+      [{ [op.log]: true, persons: r.rowCount, rules }, req.user?.email || null]);
     await client.query("COMMIT");
     res.json({ done: r.rowCount, rules });
   } catch (e) {

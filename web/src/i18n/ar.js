@@ -3435,4 +3435,12 @@ export default {
   "Nombre de colonnes": "عدد الأعمدة",
   "{{v}} par mille": "{{v}} في الألف",
   "{{v}} pour 10 000": "{{v}} لكل 10000",
+  // V0.8.80 — « عبد » glued, writings of a family name
+  "+ autres écritures :": "+ كتابات أخرى:",
+  "Aucun nom n’a d’espace après « عبد ».": "لا يوجد اسم فيه مسافة بعد « عبد ».",
+  "Autres écritures comprises : {{v}}.": "تشمل الكتابات الأخرى: {{v}}.",
+  "Coller « عبد » au mot suivant dans les noms de {{n}} personne(s) ? Seule l’espace est retirée.": "وصل « عبد » بالكلمة التالية في أسماء {{n}} شخص؟ تُحذف المسافة فقط.",
+  "Trait d’allongement « ـ »": "خط التطويل « ـ »",
+  "« عبد » collé au mot suivant": "وصل « عبد » بالكلمة التالية",
+  "« عبد الرحمان » devient « عبدالرحمان », l’écriture la plus fréquente : une seule écriture pour les recherches, les statistiques et les grandes familles. Mêmes champs ; seule l’espace après « عبد » est retirée. Les imports la retirent déjà. Rien n’est écrit sans votre confirmation.": "تصبح « عبد الرحمان » « عبدالرحمان »، وهي الكتابة الأكثر شيوعًا: كتابة واحدة للبحث والإحصاءات والعائلات الكبرى. الحقول نفسها؛ تُحذف المسافة بعد « عبد » فقط. عمليات الاستيراد تحذفها مسبقًا. لا يُكتب شيء دون تأكيدك.",
 };

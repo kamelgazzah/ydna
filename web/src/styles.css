@@ -2215,3 +2215,6 @@ details.card[open] > summary { margin-bottom: .8rem; }
 
 /* V0.8.75 — name cleanup: the « ـ » to remove, shown in colour */
 .pop-tat { color: var(--gold, #e0b450); font-weight: 700; }
+/* V0.8.80 — the two name cleanups */
+.pop-clean-op + .pop-clean-op { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .6rem; }
+.pop-clean-op h4 { margin: .4rem 0 .2rem; font-size: .95rem; }

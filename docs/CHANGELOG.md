@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.80] — 2026-12-17
+
+### Ajouté
+- **Population, nettoyage des noms** : **« عبد » collé au mot suivant** (« عبد الرحمان » → « عبدالرحمان », l’écriture la plus fréquente) dans le prénom, le père, le grand-père, le nom de famille, la grande famille et le nom complet ; aperçu, confirmation, règles gardées mises à jour, journal ; appliqué aussi à chaque import.
+- **Grande famille étendue aux autres écritures d’un nom** (espace après « عبد », « ابن » / « بن », formes des lettres, voyelles, « ـ ») : proposition appliquée, correction à la main et import ; écritures nommées avant d’appliquer, une règle gardée pour chacune.
+
+### Modifié
+- **Recherche dans la population** : « عبد الرحمان » et « عبدالرحمان » donnent les mêmes résultats (nom de famille contenant, mot entier, père, grand-père, recherche libre).
+
+### Corrigé
+- **Arabe** : le nombre de noms de famille s’écrit de droite à gauche dans les rectangles, la légende et l’infobulle (« 13 لقبًا » : le nombre à droite du mot).
+
 ## [0.8.79] — 2026-12-17
 
 ### Modifié

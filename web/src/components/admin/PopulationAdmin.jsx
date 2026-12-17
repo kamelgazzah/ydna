@@ -868,7 +868,7 @@ const FILE_PART = { city: "-msaken" };   // name of the exported chart
 function ClanStats({ stamp, places, onPublished }) {
   const { t, i18n } = useTranslation();
   // V0.8.71: type of chart, flat or relief, colour, introduction (one per language, empty = automatic text)
-  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {},
+  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {}, details: true,
     ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
   const [scope, setScope] = useState(null);   // V0.8.66: perimeter « Ville de Msaken »
   const [data, setData] = useState(null);
@@ -903,7 +903,7 @@ function ClanStats({ stamp, places, onPublished }) {
       : T("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.", args);
     return { title: head, intro: o.intro?.[l] ?? auto };
   };
-  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script };
+  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details };
   const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
   return (
     <>
@@ -934,6 +934,8 @@ function ClanStats({ stamp, places, onPublished }) {
         <label className="small">{t("Style")}
           <select value={o.relief ? "relief" : "flat"} onChange={e => set({ relief: e.target.value === "relief" })}>
             <option value="flat">{t("Plat")}</option><option value="relief">{t("Relief")}</option></select></label>
+        <label className="small pop-check" title={t("Nombre de noms de famille de chaque grande famille et part du total, en petit à côté des valeurs")}>
+          <input type="checkbox" checked={!!o.details} onChange={e => set({ details: e.target.checked })} /> {byFamily ? t("Afficher le %") : t("Noms de famille et %")}</label>
         {shares
           ? <span className="small muted">{t("Couleurs : une par famille (les 8 premières), « Autres » en gris.")}</span>
           : <span className="pop-swatches small" role="group" aria-label={t("Couleur")}>{t("Couleur")}
@@ -954,7 +956,7 @@ function ClanStats({ stamp, places, onPublished }) {
       {data && (data.items.length ? (
         <>
           <h3 className="pop-chart-title">{title}</h3>
-          <ClanChart data={data} measure={o.measure} script={o.script} type={o.type} color={o.color} relief={o.relief} intro={intro} svgRef={svgRef} label={title} />
+          <ClanChart data={data} measure={o.measure} script={o.script} type={o.type} color={o.color} relief={o.relief} intro={intro} svgRef={svgRef} label={title} details={!!o.details} />
           <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: where })}</p>
           <div className="pop-table-wrap">
             <table className="table small pop-stats-table">

@@ -82,14 +82,21 @@ function squarify(items, x, y, w, h) {
   return out;
 }
 
-export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label }) {
+/** V0.8.77 — details: the number of family names of each wider family and the share of the total (or the persons when the
+ * value is already a %), small and grey, so the chart stays readable; optional (option of the chart, kept when published) */
+export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label, details = false }) {
   const { t, i18n } = useTranslation();
   const [hover, setHover] = useState(null);
   const rtl = i18n.language === "ar", nameRtl = script !== "lat";   // the text in the UI language, the names in their script
   const rows = data.items.map((x, i) => ({ ...x, i, v: measureOf(x.n, data.total, measure), label: (script === "lat" && x.clanLat) || x.clan }));
   const W = 1000, introPx = 14;
   const introLines = wrap(intro, introPx, W - 40);
-  const introH = introLines.length ? introLines.length * 20 + 14 : 0;
+  const showNames = details && rows.some(r => r.families > 1);   // grouped by wider family only
+  const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés") : "";   // bars: a headed column; the others say « n nom(s) »
+  const introH = (introLines.length ? introLines.length * 20 + 14 : 0) + (hint ? 18 : 0);
+  const names = r => (showNames && r.families != null ? `‎ · ${num(r.families)}` : "");   // U+200E: after an Arabic name
+  const second = r => (!details ? "" : measure === "pct" ? ` · ${num(r.n)}` : ` · ${one(measureOf(r.n, data.total, "pct"))} %`);
+  const sub = s => s && <tspan fill={MUTED} fontSize="0.88em">{s}</tspan>;
   const shares = type === "donut" || type === "pie";
   // a chart of shares: the first SLICES, then « Autres » (the rest of the reference total)
   const parts = shares ? (() => {
@@ -106,9 +113,11 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   let body = null, H = 0, tip = null;
 
   if (type === "bars") {
-    const labelW = Math.min(320, Math.max(90, ...rows.map(r => width(r.label, 12.5))) + 16);
+    // V0.8.77: the number of family names in a narrow grey column of its own, next to the axis (aligned, headed « noms »)
+    const famW = showNames ? Math.max(width(t("noms"), 10.5), ...rows.map(r => width(num(r.families), 11))) + 14 : 0;
+    const labelW = Math.min(340, Math.max(90, ...rows.map(r => width(r.label, 12.5))) + 16) + famW;
     const max = Math.max(...rows.map(r => r.v), 0), tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
-    const valueW = width(showMeasure(max, measure), 11.5) + 14, top = introH + 26, rowH = 24, barH = 14;
+    const valueW = Math.max(...rows.map(r => width(showMeasure(r.v, measure) + second(r), 11.5))) + 14, top = introH + 26, rowH = 24, barH = 14;
     const plotW = W - labelW - valueW - 8;
     H = top + rows.length * rowH + 6;
     const x = v => labelW + (v / scaleMax) * plotW;
@@ -116,16 +125,18 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
       {relief && <defs>{grad("pop-g-c", color, true)}</defs>}
       {tk.map(v => <g key={v}><line x1={x(v)} x2={x(v)} y1={top - 6} y2={H - 4} stroke={GRID} strokeWidth="1" />
         {txt({ x: x(v), y: top - 11, fill: MUTED, fontSize: 10.5, textAnchor: "middle" }, showMeasure(v, measure))}</g>)}
+      {famW > 0 && txt({ x: labelW - 8, y: top - 11, fill: MUTED, fontSize: 10.5, textAnchor: "end" }, t("noms"))}
       {rows.map((r, i) => {
         const y = top + i * rowH, w = Math.max(1, x(r.v) - labelW), by = y + (rowH - barH) / 2;
         const d = `M${labelW},${by} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h${-Math.max(0, w - 4)} z`;
         return (
           <g key={r.clan} onMouseEnter={() => setHover(i)}>
             <rect x="0" y={y} width={W} height={rowH} fill={[TRANSPARENT, HOVER][+(hover === i)]} />
-            {txt({ x: labelW - 10, y: y + rowH / 2 + 4, fill: INK, fontSize: 12.5, textAnchor: "end" }, r.label)}
+            {txt({ x: labelW - 10 - famW, y: y + rowH / 2 + 4, fill: INK, fontSize: 12.5, textAnchor: "end" }, r.label)}
+            {famW > 0 && txt({ x: labelW - 8, y: y + rowH / 2 + 4, fill: MUTED, fontSize: 11, textAnchor: "end" }, num(r.families))}
             {relief && <path d={d} transform="translate(2,2.5)" fill="#000" opacity=".35" />}
             <path d={d} fill={fillOf(color, "c")} />
-            {txt({ x: labelW + w + 6, y: y + rowH / 2 + 4, fill: INK, fontSize: 11.5 }, showMeasure(r.v, measure))}
+            {txt({ x: labelW + w + 6, y: y + rowH / 2 + 4, fill: INK, fontSize: 11.5 }, <>{showMeasure(r.v, measure)}{sub(second(r))}</>)}
           </g>
         );
       })}
@@ -135,7 +146,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   } else if (type === "columns") {
     const max = Math.max(...rows.map(r => r.v), 0), tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
     const axisW = Math.max(...tk.map(v => width(showMeasure(v, measure), 10.5))) + 12;
-    const labelH = Math.min(180, Math.max(40, ...rows.map(r => width(r.label, 12) * 0.72)) + 16);
+    const labelH = Math.min(190, Math.max(40, ...rows.map(r => width(r.label + names(r), 12) * 0.72)) + 16);
     const top = introH + 24, plotH = 300, plotW = W - axisW - 16, step = plotW / Math.max(1, rows.length), bw = Math.min(46, step * 0.66);
     H = top + plotH + labelH;
     const y = v => top + plotH - (v / scaleMax) * plotH;
@@ -153,7 +164,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
             {relief && <path d={d} transform="translate(2.5,0)" fill="#000" opacity=".35" />}
             <path d={d} fill={fillOf(color, "c")} />
             {showValues && txt({ x: cx, y: by - 5, fill: INK, fontSize: 10.5, textAnchor: "middle" }, showMeasure(r.v, measure))}
-            {txt({ x: cx, y: top + plotH + 14, fill: INK, fontSize: 12, textAnchor: "end", transform: `rotate(-40 ${cx} ${top + plotH + 14})` }, r.label)}
+            {txt({ x: cx, y: top + plotH + 14, fill: INK, fontSize: 12, textAnchor: "end", transform: `rotate(-40 ${cx} ${top + plotH + 14})` }, <>{r.label}{sub(names(r))}</>)}
           </g>
         );
       })}
@@ -223,7 +234,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
             <rect x={c.x + 1} y={c.y + 1} width={Math.max(0, c.w - 2)} height={Math.max(0, c.h - 2)} rx="4"
                   fill={fillOf(color, "c")} opacity={hover === i ? 1 : 0.78 + 0.22 * (1 - i / Math.max(1, rows.length))} />
             {big && txt({ x: nameRtl ? c.x + c.w - 8 : c.x + 8, y: c.y + 20, fill: fg, fontSize: Math.min(15, 10 + c.w / 40), fontWeight: 600, textAnchor: nameRtl ? "end" : "start" }, c.label)}
-            {big && c.h > 50 && txt({ x: nameRtl ? c.x + c.w - 8 : c.x + 8, y: c.y + 38, fill: fg, fontSize: 11.5, textAnchor: nameRtl ? "end" : "start", opacity: 0.85 }, showMeasure(c.v, measure))}
+            {big && c.h > 50 && txt({ x: nameRtl ? c.x + c.w - 8 : c.x + 8, y: c.y + 38, fill: fg, fontSize: 11.5, textAnchor: nameRtl ? "end" : "start", opacity: 0.85 }, showMeasure(c.v, measure) + second(c) + (showNames && c.families != null ? ` · ${t("{{n}} nom(s)", { n: num(c.families) })}` : ""))}
           </g>
         );
       })}
@@ -235,11 +246,12 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
     <div className="pop-chart-wrap">
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" className="pop-chart" direction="ltr" style={{ direction: "ltr" }} aria-label={label} onMouseLeave={() => setHover(null)}>
         {introLines.map((l, i) => <Fragment key={i}>{txt({ x: rtl ? W - 20 : 20, y: 22 + i * 20, fill: MUTED, fontSize: introPx, textAnchor: "start", direction: rtl ? "rtl" : "ltr" }, l)}</Fragment>)}
+        {hint && txt({ x: rtl ? W - 20 : 20, y: 22 + introLines.length * 20 + (introLines.length ? 4 : 0), fill: MUTED, fontSize: 11.5, textAnchor: "start", direction: rtl ? "rtl" : "ltr" }, hint)}
         {body}
       </svg>
       {shares && (
         <ul className="viz-legend pop-chart-legend">
-          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %</li>)}
+          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %{showNames && !p.other && p.families != null && <span className="muted"> · {t("{{n}} nom(s)", { n: num(p.families) })}</span>}</li>)}
         </ul>
       )}
       {tip && (

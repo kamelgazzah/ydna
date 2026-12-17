@@ -58,6 +58,8 @@ function LangSwitch() {
 }
 
 const SHARE_PATH = /^\/(tree|ysnp)\/s\//;
+// V0.8.77: pages opened from a shared link (trees, Y-SNP, published charts): bare header, no footer
+const BARE_PATH = /^\/((tree|ysnp)\/s|g)\//;
 
 function Header() {
   const { t } = useTranslation();
@@ -68,7 +70,7 @@ function Header() {
   const inYsnp = loc.pathname.startsWith("/ysnp");
   const phylo = mods?.phylo || [];
   // V0.6.14: a shared link (public or private, signed in or not) — no menu, only the brand and the languages
-  const bare = SHARE_PATH.test(loc.pathname);
+  const bare = BARE_PATH.test(loc.pathname);
   return (
     <header className="topbar">
       <div className="container topbar-inner">
@@ -174,7 +176,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {!SHARE_PATH.test(loc.pathname) && <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>}
+      {!BARE_PATH.test(loc.pathname) && <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>}
     </HelpProvider>
   );
 }

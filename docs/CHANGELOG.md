@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.77] — 2026-12-17
+
+### Ajouté
+- **Graphiques des grandes familles** : option **Noms de famille et %** : nombre de noms de famille de chaque grande famille (colonne « noms » alignée pour les barres, après le nom pour les colonnes, légende pour l’anneau et les secteurs) et part du total après chaque valeur (nombre de personnes si la valeur est déjà un %), en petit et en gris ; exports PNG / SVG compris.
+- **Graphique publié** : choix des détails enregistré à la publication ; bouton **Afficher / Masquer les détails** pour le visiteur sur la page publique.
+
+### Modifié
+- **Page publique d’un graphique** (`/g/…`) : en-tête réduit (logo et langues), sans les menus de l’application ni le pied de page, comme les liens de partage d’arbre.
+
 ## [0.8.76] — 2026-12-17
 
 ### Corrigé

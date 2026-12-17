@@ -19,6 +19,7 @@ export default function ChartPage() {
   const { t, i18n } = useTranslation();
   const [c, setC] = useState(null);
   const [gone, setGone] = useState(false);
+  const [shown, setShown] = useState(null);   // V0.8.77: details shown or hidden by the visitor (null = as published)
   const svgRef = useRef(null);
   useEffect(() => {
     const l = params.get("lang");
@@ -34,6 +35,7 @@ export default function ChartPage() {
   );
   if (!c) return <p className="muted">{t("Chargement…")}</p>;
   const { data, spec } = c, title = pick(c.title), intro = pick(c.intro);
+  const details = shown ?? !!spec.details;
   const byFamily = data.group === "family";
   const mLabel = t(MEASURES.find(([k]) => k === spec.measure)?.[1] || "Nombre de personnes");
   const url = `${location.origin}/g/${c.id}${lang !== "fr" ? `?lang=${lang}` : ""}`;
@@ -48,8 +50,10 @@ export default function ChartPage() {
           {{ fr: "Français", en: "English", ar: "العربية" }[l]}</button>)}
       </div>
       <h1 dir="auto">{title}</h1>
-      <ClanChart data={data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief} intro={intro} svgRef={svgRef} label={title} />
+      <ClanChart data={data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief} intro={intro} svgRef={svgRef} label={title} details={details} />
       <div className="actions">
+        <button type="button" className="btn btn-ghost btn-sm" aria-pressed={details} onClick={() => setShown(!details)}>
+          {details ? t("Masquer les détails") : t("Afficher les détails")}{data.group !== "family" && <span className="muted"> ({t("noms de famille et %")})</span>}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => exportView(svgRef.current, `smartdna-graphique-${c.id}.png`, "png", SURFACE, null, title)}>{t("Télécharger l’image")}</button>
       </div>
       <details className="chart-values">

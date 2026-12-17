@@ -3410,4 +3410,14 @@ export default {
   "{{n}} personne(s) concernée(s) :": "الأشخاص المعنيون: {{n}}",
   "{{n}} règle(s) gardée(s)": "{{n}} قاعدة محفوظة",
   "Nettoyer {{n}} personne(s)": "تنظيف {{n}} شخص",
+  // V0.8.77 — details in the wider-family charts
+  "Afficher les détails (noms de famille et %) ; le visiteur peut les masquer ou les afficher": "عرض التفاصيل (الألقاب والنسبة المئوية)؛ يمكن للزائر إخفاؤها أو عرضها",
+  "· n = noms de famille regroupés": "· الرقم = عدد الألقاب المجمّعة",
+  "Nombre de noms de famille de chaque grande famille et part du total, en petit à côté des valeurs": "عدد ألقاب كل عائلة كبرى ونصيبها من المجموع، بخط صغير بجانب القيم",
+  "Afficher le %": "عرض النسبة المئوية",
+  "Noms de famille et %": "الألقاب والنسبة المئوية",
+  "Masquer les détails": "إخفاء التفاصيل",
+  "Afficher les détails": "عرض التفاصيل",
+  "noms de famille et %": "الألقاب والنسبة المئوية",
+  "noms": "الألقاب",
 };

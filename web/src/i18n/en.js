@@ -3410,4 +3410,14 @@ export default {
   "{{n}} personne(s) concernée(s) :": "{{n}} person(s) concerned:",
   "{{n}} règle(s) gardée(s)": "{{n}} kept rule(s)",
   "Nettoyer {{n}} personne(s)": "Clean {{n}} person(s)",
+  // V0.8.77 — details in the wider-family charts
+  "Afficher les détails (noms de famille et %) ; le visiteur peut les masquer ou les afficher": "Show the details (family names and %); visitors can hide or show them",
+  "· n = noms de famille regroupés": "· n = family names grouped",
+  "Nombre de noms de famille de chaque grande famille et part du total, en petit à côté des valeurs": "Number of family names of each wider family and share of the total, small next to the values",
+  "Afficher le %": "Show the %",
+  "Noms de famille et %": "Family names and %",
+  "Masquer les détails": "Hide the details",
+  "Afficher les détails": "Show the details",
+  "noms de famille et %": "family names and %",
+  "noms": "names",
 };

@@ -37,6 +37,7 @@ export function cleanSpec(s = {}) {
     color: /^#[0-9a-f]{6}$/i.test(String(s.color || "")) ? String(s.color).toLowerCase() : "#3fd1bd",
     script: s.script === "lat" ? "lat" : "ar",
     parts: s.group !== "family" && !!s.parts,
+    details: !!s.details,   // V0.8.77: number of family names and % shown in the chart (the visitor can hide or show them)
   };
 }
 

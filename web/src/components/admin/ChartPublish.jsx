@@ -23,6 +23,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
   const { t, i18n } = useTranslation();
   const lang = uiLang(i18n.language);
   const [parts, setParts] = useState(spec.group !== "family");
+  const [details, setDetails] = useState(!!spec.details);   // V0.8.77
   const [pre, setPre] = useState(null);
   const [title, setTitle] = useState(() => Object.fromEntries(PUB_LANGS.map(([l]) => [l, texts(l).title])));
   const [intro, setIntro] = useState(() => Object.fromEntries(PUB_LANGS.map(([l]) => [l, texts(l).intro])));
@@ -41,7 +42,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
     setBusy(true); setError("");
     try {
       const image = await previewImage(svgRef.current, title[lang] || title.fr);
-      const r = await api("/api/admin/pop/charts", { method: "POST", body: { spec: pre.spec, title, intro, image } });
+      const r = await api("/api/admin/pop/charts", { method: "POST", body: { spec: { ...pre.spec, details }, title, intro, image } });
       setDone(r.id); onPublished?.();
     } catch (e) { setError(e.message); }
     setBusy(false);
@@ -62,6 +63,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
         {spec.group !== "family" && (
           <label className="small pop-check"><input type="checkbox" checked={parts} onChange={e => setParts(e.target.checked)} /> {t("Inclure la composition des grandes familles")}</label>
         )}
+        <label className="small pop-check"><input type="checkbox" checked={details} onChange={e => setDetails(e.target.checked)} /> {t("Afficher les détails (noms de famille et %) ; le visiteur peut les masquer ou les afficher")}</label>
         <div className="pop-pub-tabs" role="tablist">
           {PUB_LANGS.map(([l, label]) => (
             <button key={l} type="button" role="tab" aria-selected={tab === l} className={tab === l ? "chip on" : "chip"} onClick={() => setTab(l)}>
@@ -79,7 +81,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
             {hidden > 0 && <> {t("{{n}} de moins de 5 personnes comptée(s) dans « Autres ».", { n: num(hidden) })}</>}</p>
           <h4 className="pop-chart-title" dir="auto">{title[lang] || title.fr}</h4>
           <ClanChart data={pre.data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief}
-            intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} />
+            intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} details={details} />
           <div className="actions">
             <button type="button" className="btn btn-gold" disabled={busy || !pre.data.items.length || !PUB_LANGS.some(([l]) => title[l]?.trim())} onClick={publish}>
               {busy ? t("Publication…") : t("Publier")}</button>
@@ -101,7 +103,7 @@ function HiddenChart({ c, data, onImage }) {
   return (
     <div className="pop-offscreen" aria-hidden="true">
       <ClanChart data={data} measure={c.spec.measure} script={c.spec.script} type={c.spec.type} color={c.spec.color} relief={c.spec.relief}
-        intro={c.intro?.[lang] || ""} svgRef={ref} label="" />
+        intro={c.intro?.[lang] || ""} svgRef={ref} label="" details={!!c.spec.details} />
     </div>
   );
 }

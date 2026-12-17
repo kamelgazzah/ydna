@@ -64,6 +64,12 @@ The chart takes the whole width, with room above the largest value. **Chart**: h
 
 **Group by** chooses what is counted: the **wider family** (several family names together) or the **family name** (each name on its own); the chart, the table, the title, the automatic introduction and the exports follow this choice. By wider family, the card **Family names in the top wider families** lists the family names of each wider family of the ranking, with the number of persons and the share in the wider family (« one name only » when it has a single one); **Expand all** opens every list and **Export CSV** gives these totals. Only totals are shown, never persons.
 
+## Publish a chart
+
+**📤 Publish this chart** (wider-family statistics) opens the publishing panel: title and introduction proposed in French, English and Arabic, editable language by language, **Include the composition** box (grouping by wider family), preview of the published chart. The totals are **frozen** at publication; a wider family or family name with **fewer than 5 persons** is counted in “Others” and is not named. **Publish** creates a public page `/g/…`, without sign-in, in three languages (`?lang=fr|en|ar`): chart, values, composition, source, image download, share buttons (Facebook, Facebook group, WhatsApp, X, LinkedIn, Telegram, copy link, phone share), reactions, comments and **suggestions**. The link preview on social networks shows the chart image (1200 × 630).
+
+The **Published charts** area lists the pages with their views, reactions, comments and suggestions (a click on the title opens the page): **Copy link**, **Update** (recomputes the totals and the image with current data), **Unpublish** (the page shows “no longer published”) / **Republish**, **Delete** (the page, its comments and reactions). Each action is written to the log. Comments and suggestions are managed in Administration → Public site → Comments and reactions (**Suggestions** filter, official answer).
+
 ## Tree
 
 The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees. For a person already added to a tree (column **In the tree**: « ✔ yes · tree name »), that tree is shown.

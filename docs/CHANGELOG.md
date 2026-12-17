@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.74] — 2026-12-17
+
+### Ajouté
+- **Publier un graphique des grandes familles** : bouton **📤 Publier ce graphique** ; titre et introduction en fr / en / ar, composition en option, aperçu ; totaux figés, familles et noms de moins de 5 personnes regroupés dans « Autres ».
+- **Page publique `/g/…`** sans connexion, en trois langues : graphique, valeurs, composition, source, téléchargement de l’image ; partage Facebook, groupe Facebook, WhatsApp, X, LinkedIn, Telegram, copier le lien, partage du téléphone ; aperçu du lien avec l’image du graphique (1200 × 630).
+- **Réactions, commentaires et suggestions** sur la page du graphique (même service que le site public) ; réponse officielle et modération dans Administration → Site public → Commentaires et réactions (filtre **Suggestions**).
+- Zone **Graphiques publiés** : vues, réactions, commentaires, suggestions ; ouvrir, copier le lien, mettre à jour, dépublier / republier, supprimer ; actions notées dans le journal.
+
+### Corrigé
+- Champ piège des formulaires : plus de décalage hors écran (la page arabe ne s’élargit plus).
+
 ## [0.8.73] — 2026-12-17
 
 ### Ajouté

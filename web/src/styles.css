@@ -591,7 +591,7 @@ body.no-scroll { overflow: hidden; }
 .signup-form fieldset > .btn-sm { justify-self: start; }
 .lineage-preview { border-inline-start: 3px solid var(--gold); padding: .3rem .8rem; color: var(--gold); line-height: 1.7; }
 .lineage-preview .n-ar { font-size: 1.15em; }
-.hp { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.hp { position: absolute !important; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }   /* V0.8.74: no far offset (it widened the pages in Arabic) */
 .check { display: flex !important; grid-template-columns: none; align-items: flex-start; gap: .6rem; color: var(--text) !important; font-size: .88rem !important; line-height: 1.5; }
 .check input { margin-top: .25rem; width: 1.05rem; height: 1.05rem; accent-color: var(--teal); flex: none; }
 .error ul { margin: 0; padding-inline-start: 1.1rem; }
@@ -2175,3 +2175,40 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-has input.search { min-width: 12rem; }
 .pop-has label { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .pop-rules-fold { display: inline-flex; align-items: center; gap: .4rem; margin: .4rem 0; font-size: .9rem; }
+/* V0.8.74 — publication of a chart of the wider families */
+.pop-publish { margin: .8rem 0; border: 1px solid rgba(243,208,138,.35); }
+.pop-pub-tabs { display: flex; gap: .4rem; margin: .6rem 0 .3rem; flex-wrap: wrap; }
+.pop-pub-texts { display: grid; gap: .4rem; }
+.pop-pub-texts label { display: grid; gap: .2rem; }
+.pop-pub-texts input, .pop-pub-texts textarea { width: 100%; }
+.pop-check { display: inline-flex; gap: .35rem; align-items: center; }
+.pop-offscreen { position: fixed; inset-inline-start: 0; top: 0; width: 1000px; opacity: 0; pointer-events: none; z-index: -1; }
+.pop-pub-actions { white-space: nowrap; }
+.pop-pub-actions .link-btn + .link-btn { margin-inline-start: .6rem; }
+/* V0.8.74 — public page of a published chart, sharing, reactions, comments and suggestions */
+.chart-page { max-width: 1100px; margin: 1rem auto; }
+.chart-page h1 { font-size: 1.35rem; margin: .4rem 0 .6rem; }
+.chart-langs { display: flex; gap: .35rem; justify-content: flex-end; }
+.chart-values { margin: .6rem 0; }
+.chart-values summary { cursor: pointer; }
+.share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .8rem 0; }
+.success-text { color: #3fd1bd; }
+.social-box { border-top: 1px solid rgba(255,255,255,.08); margin-top: 1rem; padding-top: .4rem; }
+.social-box h2 { font-size: 1.1rem; }
+.social-page-reacts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.social-reacts { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.social-reacts .react { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: .1rem .5rem; cursor: pointer; color: inherit; }
+.social-reacts .react.on { border-color: #f3d08a; background: rgba(243,208,138,.15); }
+.social-reacts .react b { margin-inline-start: .25rem; font-size: .8rem; }
+.social-form { display: grid; gap: .4rem; max-width: 720px; margin-bottom: 1rem; }
+.social-form .hp { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.social-name { max-width: 20rem; }
+.social-thread { border-top: 1px solid rgba(255,255,255,.07); padding: .5rem 0; }
+.social-reply { margin-inline-start: 1.5rem; border-inline-start: 2px solid rgba(255,255,255,.08); padding-inline-start: .7rem; }
+.social-msg p { margin: .25rem 0; white-space: pre-wrap; }
+.social-msg.suggestion { border-inline-start: 3px solid #f3d08a; padding-inline-start: .6rem; }
+.social-answer { background: rgba(63,209,189,.08); border-radius: 6px; padding: .4rem .6rem; }
+.social-msg-foot { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.social-form input:not(.hp), .social-form textarea, .pop-pub-texts input, .pop-pub-texts textarea { box-sizing: border-box; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(0, 0, 0, .25); color: var(--text); font: .95rem var(--font); }
+.social-form textarea, .pop-pub-texts textarea { resize: vertical; }

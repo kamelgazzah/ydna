@@ -160,5 +160,33 @@ export async function migrateSite() {
       last_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (query, lang)
     );
+
+    -- V0.8.74: charts of the wider families published by an admin (Administration → Population): a frozen snapshot of
+    -- totals only (families or names of fewer than 5 persons put in « Autres »), title and introduction per language,
+    -- preview image for social networks; public page /g/<id> while published. Its comments and reactions are those of
+    -- the public site, page "g-<id>". A visitor may also send a « suggestion » (answered like a question).
+    CREATE TABLE IF NOT EXISTS site.chart (
+      id              TEXT PRIMARY KEY,
+      title           JSONB NOT NULL DEFAULT '{}',
+      intro           JSONB NOT NULL DEFAULT '{}',
+      spec            JSONB NOT NULL DEFAULT '{}',
+      data            JSONB NOT NULL DEFAULT '{}',
+      image           BYTEA,
+      image_type      TEXT,
+      status          TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'unpublished')),
+      views           INT NOT NULL DEFAULT 0,
+      created_by      TEXT,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_by      TEXT,
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+      unpublished_at  TIMESTAMPTZ
+    );
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'comment_kind_check' AND conrelid = 'site.comment'::regclass
+                     AND pg_get_constraintdef(oid) LIKE '%suggestion%') THEN
+        ALTER TABLE site.comment DROP CONSTRAINT IF EXISTS comment_kind_check;
+        ALTER TABLE site.comment ADD CONSTRAINT comment_kind_check CHECK (kind IN ('comment', 'question', 'suggestion'));
+      END IF;
+    END $$;
   `);
 }

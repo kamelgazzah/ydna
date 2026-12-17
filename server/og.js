@@ -47,6 +47,15 @@ async function shareInfo(kind, id, L, lang) {
            desc: clip(`${what}. ${fill(L.by, { by: s.by_name || "SmartDNA", date })} ${L.desc}`, 290) };
 }
 
+/** V0.8.74 — a published chart of the wider families: its title and introduction in the language asked, its image */
+async function chartInfo(id, lang) {
+  if (!/^[\w-]{6,24}$/.test(id)) return null;
+  const c = (await pool.query(`SELECT title, intro, image IS NOT NULL AS img, image_type FROM site.chart WHERE id = $1 AND status = 'published'`, [id])).rows[0];
+  if (!c) return null;
+  const pick = o => o?.[lang] || o?.fr || o?.en || o?.ar || "";
+  return { title: clip(pick(c.title), 110) + " · SmartDNA", desc: clip(pick(c.intro) || TXT[lang].desc, 290), img: c.img ? `/api/charts/${id}/image` : null, type: c.image_type || "image/png" };
+}
+
 let page = null, pageAt = 0;
 function indexHtml(file) {
   const m = fs.statSync(file).mtimeMs;
@@ -58,15 +67,16 @@ function indexHtml(file) {
 export async function servePage(req, res, file) {
   const lang = langOf(req), L = TXT[lang];
   let info = null;
-  const m = /^\/(tree|ysnp)\/s\/([^/?#]+)/.exec(req.path);
-  if (m) info = await shareInfo(m[1] === "tree" ? "tree" : "phylo", decodeURIComponent(m[2]), L, lang).catch(() => null);
+  const m = /^\/(tree|ysnp)\/s\/([^/?#]+)/.exec(req.path) || /^\/(g)\/([^/?#]+)/.exec(req.path);
+  if (m?.[1] === "g") info = await chartInfo(decodeURIComponent(m[2]), lang).catch(() => null);
+  else if (m) info = await shareInfo(m[1] === "tree" ? "tree" : "phylo", decodeURIComponent(m[2]), L, lang).catch(() => null);
   const base = (config.baseUrl || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
   const url = base + (m ? req.path : "/") + (m && lang !== "fr" ? `?lang=${lang}` : "");
-  const title = info?.title || L.site, desc = info?.desc || L.desc, img = `${base}/og/smartdna.jpg`;
+  const title = info?.title || L.site, desc = info?.desc || L.desc, img = info?.img ? base + info.img : `${base}/og/smartdna.jpg`;
   const tags = [
     ["property", "og:type", "website"], ["property", "og:site_name", "SmartDNA"], ["property", "og:locale", L.locale],
     ["property", "og:title", title], ["property", "og:description", desc], ["property", "og:url", url],
-    ["property", "og:image", img], ["property", "og:image:type", "image/jpeg"], ["property", "og:image:width", "1200"],
+    ["property", "og:image", img], ["property", "og:image:type", info?.img ? info.type : "image/jpeg"], ["property", "og:image:width", "1200"],
     ["property", "og:image:height", "630"], ["property", "og:image:alt", L.alt],
     ["name", "twitter:card", "summary_large_image"], ["name", "twitter:title", title], ["name", "twitter:description", desc],
     ["name", "twitter:image", img], ["name", "description", desc],

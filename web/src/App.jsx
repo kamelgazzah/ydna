@@ -23,6 +23,7 @@ import MapPage from "./pages/MapPage.jsx";
 import Library from "./pages/Library.jsx";
 import StoryPage from "./components/library/Stories.jsx";
 import SharedView from "./pages/SharedView.jsx";
+import ChartPage from "./pages/ChartPage.jsx";
 import { useModules, phyloHome } from "./lib/modules.js";
 import { HelpProvider } from "./components/help/Help.jsx";
 import { isSharedView, setOverlay } from "./lib/viewstate.js";
@@ -158,6 +159,7 @@ export default function App() {
           {/* V0.6.14: not wrapped in Protected — a public link opens without an account; a private one sends to sign-in */}
           <Route path="/tree/s/:shareId" element={<SharedView kind="tree" />} />
           <Route path="/ysnp/s/:shareId" element={<SharedView kind="phylo" />} />
+          <Route path="/g/:id" element={<ChartPage />} />{/* V0.8.74 published chart (public, no account) */}
           <Route path="/start" element={<Protected><Start /></Protected>} />
           <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
           <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />

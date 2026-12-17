@@ -55,7 +55,7 @@ export default function SiteComments() {
   return (
     <details className="site-connect site-comments">
       <summary><strong>{t("Commentaires et réactions")}</strong> {tot && <span className="muted small">{t("{{n}} commentaire(s) · {{h}} masqué(s) · {{r}} signalé(s) · {{x}} réaction(s)", { n: tot.all, h: tot.hidden, r: tot.reported, x: tot.reactions })}</span>}
-        {tot?.unanswered > 0 && <span className="badge-pending">❓ {t("{{n}} question(s) sans réponse", { n: tot.unanswered })}</span>}</summary>
+        {tot?.unanswered > 0 && <span className="badge-pending">❓ {t("{{n}} question(s) ou suggestion(s) sans réponse", { n: tot.unanswered })}</span>}</summary>
       <p className="muted small">{t("Les commentaires du site public s’affichent tout de suite, sans modération préalable : masquez, supprimez ou bloquez ici après coup. Un fil commun par page pour les 5 langues.")}</p>
       <div className="sc-settings">
         <label className="check"><input type="checkbox" checked={form.comments} onChange={e => setForm({ ...form, comments: e.target.checked })} /> {t("Commentaires")}</label>
@@ -77,7 +77,8 @@ export default function SiteComments() {
           <option value="hidden">{t("Masqués")}</option>
           <option value="reported">{t("Signalés")}</option>
           <option value="questions">{t("Questions")}</option>
-          <option value="unanswered">{t("Questions sans réponse")}{tot?.unanswered ? ` (${tot.unanswered})` : ""}</option>
+          <option value="suggestions">{t("Suggestions (graphiques publiés)")}{tot?.suggestions ? ` (${tot.suggestions})` : ""}</option>
+          <option value="unanswered">{t("Questions et suggestions sans réponse")}{tot?.unanswered ? ` (${tot.unanswered})` : ""}</option>
         </select>
       </div>
       {list && list.comments.length === 0 && <p className="muted small">{t("Aucun commentaire.")}</p>}
@@ -87,8 +88,11 @@ export default function SiteComments() {
             <div className="sc-head small">
               <strong dir="auto">{c.author}</strong>
               <span className="muted">{new Date(c.created_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</span>
-              <a className="link" href={SITE + fileOf(c.page, c.lang) + "#comments"} target="_blank" rel="noreferrer">{c.page}{c.lang ? ` · ${c.lang}` : ""}</a>
+              {c.page.startsWith("g-")   /* V0.8.74: a published chart of the wider families, page /g/<id> of the app */
+                ? <a className="link" href={`/g/${c.page.slice(2)}${c.lang && c.lang !== "fr" ? `?lang=${c.lang}` : ""}#comments`} target="_blank" rel="noreferrer">📊 {c.chart_title || c.page}{c.lang ? ` · ${c.lang}` : ""}</a>
+                : <a className="link" href={SITE + fileOf(c.page, c.lang) + "#comments"} target="_blank" rel="noreferrer">{c.page}{c.lang ? ` · ${c.lang}` : ""}</a>}
               {c.parent_id && <span className="muted">↳ {t("réponse")}</span>}
+              {c.kind === "suggestion" && <span className={c.answer ? "badge-ok" : "badge-pending"}>{c.answer ? `✓ ${t("Répondu")}` : `💡 ${t("Suggestion sans réponse")}`}</span>}
               {c.kind === "question" && <span className={c.answer ? "badge-ok" : "badge-pending"}>{c.answer ? `✓ ${t("Répondu")}` : `❓ ${t("Question sans réponse")}`}</span>}
               {c.reports > 0 && <span className="badge-pending">⚑ {c.reports}</span>}
               {c.status === "hidden" && <span className="muted">{t("masqué")}{c.changed_by ? ` · ${c.changed_by}` : ""}</span>}

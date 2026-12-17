@@ -199,6 +199,8 @@ export function downloadPng(svg, filename, scale = 2) {
 const STYLE_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity",
   "font-family", "font-size", "font-weight", "font-style", "direction", "display", "visibility"];
 export async function exportView(svg, filename, format = "png", background = SURFACE, area = null, title = "") {
+  // V0.8.74: filename may be a function, which then receives the image (Blob) instead of a download
+  const give = b => (typeof filename === "function" ? filename(b) : deliver(b, filename));
   const g = svg.querySelector("g[data-zoom]") || svg;
   const box = area || g.getBBox();          // area: a fixed part of the drawing (the full circle of the fan view)
   const pad = 24, dw = Math.ceil(box.width + 2 * pad), dh = Math.ceil(box.height + 2 * pad);
@@ -225,7 +227,7 @@ export async function exportView(svg, filename, format = "png", background = SUR
   clone.appendChild(deco);
   await inlineImages(clone);
   const text = new XMLSerializer().serializeToString(clone);
-  if (format === "svg") return deliver((new Blob([text], { type: "image/svg+xml;charset=utf-8" })), filename);
+  if (format === "svg") return give(new Blob([text], { type: "image/svg+xml;charset=utf-8" }));
   // browsers cap canvas size (~16k px a side, ~250 M pixels): scale down very large trees
   const scale = Math.min(2, 16000 / Math.max(w, h), Math.sqrt(2.4e8 / (w * h)));
   const img = new Image();
@@ -233,7 +235,7 @@ export async function exportView(svg, filename, format = "png", background = SUR
     const c = document.createElement("canvas");
     c.width = Math.round(w * scale); c.height = Math.round(h * scale);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => deliver((b), filename), "image/png");
+    c.toBlob(b => give(b), "image/png");
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
 }
@@ -395,4 +397,17 @@ function trigger(url, filename) {
   const a = document.createElement("a");
   a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** V0.8.74 — preview image for social networks: the exported chart (Blob) centred on a 1200 × 630 card → data URL */
+export async function cardImage(blob, background = SURFACE, w = 1200, h = 630) {
+  const img = await createImageBitmap(blob);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = background; ctx.fillRect(0, 0, w, h);
+  const k = Math.min(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const png = c.toDataURL("image/png");
+  return png.length < 1_900_000 ? png : c.toDataURL("image/jpeg", 0.9);
 }

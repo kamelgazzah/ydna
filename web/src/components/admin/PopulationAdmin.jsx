@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { locale } from "../../i18n/index.js";
 import { exportView, SURFACE } from "../../lib/treeviz.js";
 import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, measureOf, showMeasure, one } from "./ClanCharts.jsx";
+import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
 // by a tab, first line = column names) into the separate schema « pop », sent in packets of 2000 lines; then the
@@ -861,9 +862,10 @@ function ScopeBox({ onChange = () => {} }) {
   );
 }
 
+const NUM_LOCALE = { fr: "fr-FR", en: "en-GB", ar: "ar-TN" };   // V0.8.74: numbers of the texts published in each language
 /** V0.8.57 — statistics of the wider families: table and chart (V0.8.71 in ClanCharts.jsx), exported as PNG / SVG */
 const FILE_PART = { city: "-msaken" };   // name of the exported chart
-function ClanStats({ stamp, places }) {
+function ClanStats({ stamp, places, onPublished }) {
   const { t, i18n } = useTranslation();
   // V0.8.71: type of chart, flat or relief, colour, introduction (one per language, empty = automatic text)
   const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {},
@@ -890,6 +892,18 @@ function ClanStats({ stamp, places }) {
   const intro = o.intro?.[lang] ?? autoIntro;
   const setIntro = v => set({ intro: { ...(o.intro || {}), [lang]: v } });
   const shares = o.type === "donut" || o.type === "pie";
+  // V0.8.74: the automatic title and introduction in a given language (publication in fr / en / ar)
+  const [pub, setPub] = useState(false);
+  const textsFor = l => {
+    const T = i18n.getFixedT(l);
+    const w = o.where === "imada" ? o.imada || T("toute la liste") : o.where === "city" ? scopeLabel(T, scope) : T("toute la liste");
+    const head = [byFamily ? T("Noms de famille") : T("Grandes familles"), w, T("Top {{n}}", { n: o.top }), T(MEASURES.find(([k]) => k === o.measure)[1])].join(" · ");
+    const args = { n: Math.min(o.top, data?.items.length || 0), where: w, total: Number(data?.total || 0).toLocaleString(NUM_LOCALE[l]) };
+    const auto = byFamily ? T("Les {{n}} noms de famille les plus nombreux ({{where}}), sur {{total}} personne(s), chaque nom compté seul. Source : liste de population, totaux seulement.", args)
+      : T("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.", args);
+    return { title: head, intro: o.intro?.[l] ?? auto };
+  };
+  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script };
   const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
   return (
     <>
@@ -911,6 +925,7 @@ function ClanStats({ stamp, places }) {
         {data?.items.length > 0 && <>
           <button className="btn btn-ghost btn-sm" onClick={() => exp("png")}>{t("Exporter PNG")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => exp("svg")}>{t("Exporter SVG")}</button>
+          <button className="btn btn-gold btn-sm" onClick={() => setPub(true)} disabled={o.where === "imada" && !o.imada}>📤 {t("Publier ce graphique")}</button>
         </>}
       </div>
       <div className="pop-filters pop-chart-opts">
@@ -933,6 +948,7 @@ function ClanStats({ stamp, places }) {
           {o.intro?.[lang] != null && <button type="button" className="link-btn small" onClick={() => setIntro(undefined)}>{t("Revenir au texte automatique")}</button>}
         </div>
       )}
+      {pub && data?.items.length > 0 && <PublishPanel key={JSON.stringify(spec)} spec={spec} texts={textsFor} onClose={() => setPub(false)} onPublished={onPublished} />}
       {o.where === "city" && <ScopeBox onChange={setScope} />}
       {error && <div className="error" role="alert">{error}</div>}
       {data && (data.items.length ? (
@@ -1708,6 +1724,7 @@ export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
+  const [pubStamp, setPubStamp] = useState(0);   // V0.8.74: list of the published charts reloaded after a publication
   const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
   // sort by the column clicked, remembered on this browser
   const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
@@ -1843,7 +1860,13 @@ export default function PopulationAdmin() {
 
       {sum?.all > 0 && (
         <Fold className="pop-clan-stats" title={t("Statistiques des grandes familles")}>
-          <ClanStats stamp={stamp} places={sum?.places} />
+          <ClanStats stamp={stamp} places={sum?.places} onPublished={() => setPubStamp(x => x + 1)} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-pub-charts" title={t("Graphiques publiés")}>
+          <PublishedCharts stamp={pubStamp} />
         </Fold>
       )}
 

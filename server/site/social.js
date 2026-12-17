@@ -12,6 +12,7 @@ import { clientIp } from "../client-ip.js";
 import { requireAdmin } from "../roles.js";
 import { publicCors } from "./connect.js";
 import { sendMail, describeMailError } from "../mailer.js";
+import { chartPublished } from "./charts.js";
 
 export const social = Router();
 export const socialAdmin = Router();
@@ -37,6 +38,8 @@ export const ipHash = req => crypto.createHmac("sha256", String(config.authSecre
 export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 /** page family: salar_fr.html → salar */
 export const pageKey = p => { const s = String(p || "").replace(/\.html$/, "").replace(/_(en|fr|ar|cn|tur)$/, ""); return /^[\w-]{1,60}$/.test(s) ? s : null; };
+// V0.8.74: the page of a published chart is "g-<id>": comments and reactions only while it is published
+const pageOpen = async page => !page.startsWith("g-") || chartPublished(page.slice(2));
 export const visitorOk = v => /^[\w-]{8,64}$/.test(String(v || ""));
 export const LANGS = ["en", "fr", "ar", "zh", "tr"];
 let blocked = null, blockedAt = 0;
@@ -54,13 +57,14 @@ const fail = (res, status, error) => res.status(status).json({ error });
 const pub = c => ({ id: c.id, parent: c.parent_id, kind: c.kind || "comment", author: c.author, body: c.body, lang: c.lang, at: c.created_at,
   answer: c.answer || null, answeredAt: c.answered_at || null });
 
-/** V0.8.20: e-mail to the administrators for each new question (only when sending is configured; never blocks). */
+/** V0.8.20: e-mail to the administrators for each new question (V0.8.74: or suggestion) (only when sending is configured; never blocks). */
 async function mailQuestion(c, page) {
+  const sugg = c.kind === "suggestion";
   try {
     const to = (await pool.query(`SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(disabled, false)`)).rows.map(r => r.email);
     if (!to.length) return;
-    await sendMail({ to, subject: `Nouvelle question sur le site public (${page})`,
-      text: `${c.author} a posé une question sur la page « ${page} » :\n\n${c.body}\n\nRépondre : Administration → Site public → Commentaires et réactions → Questions sans réponse\n${config.baseUrl.replace(/\/+$/, "")}/admin#site` });
+    await sendMail({ to, subject: sugg ? `Nouvelle suggestion sur un graphique publié (${page})` : `Nouvelle question sur le site public (${page})`,
+      text: `${c.author} a ${sugg ? "envoyé une suggestion" : "posé une question"} sur la page « ${page} » :\n\n${c.body}\n\nRépondre : Administration → Site public → Commentaires et réactions → Questions sans réponse\n${config.baseUrl.replace(/\/+$/, "")}/admin#site` });
   } catch (e) { console.error(`[social] question e-mail not sent: ${describeMailError(e).code}`); }
 }
 
@@ -80,6 +84,7 @@ social.options("/social", cors); social.options("/social/:action", cors);
 social.get("/social", cors, readLimit, async (req, res) => {
   const page = pageKey(req.query.page);
   if (!page) return fail(res, 400, "invalid page");
+  if (!(await pageOpen(page))) return fail(res, 404, "page");
   const visitor = visitorOk(req.query.visitor) ? String(req.query.visitor) : "";
   const s = await socialSettings();
   const comments = s.comments ? (await pool.query(
@@ -102,6 +107,7 @@ social.post("/social/comment", cors, commentLimit, commentDayLimit, body, async 
   const page = pageKey(d.page);
   const author = clip(d.author, 60), text = clip(d.body, 2000);
   if (!page) return fail(res, 400, "invalid page");
+  if (!(await pageOpen(page))) return fail(res, 404, "page");
   if (author.length < 2) return fail(res, 400, "name");
   if (text.length < 2) return fail(res, 400, "message");
   if ((text.match(/https?:\/\/|www\./gi) || []).length > 2) return fail(res, 400, "links");
@@ -114,11 +120,12 @@ social.post("/social/comment", cors, commentLimit, commentDayLimit, body, async 
     parent = p.parent_id || p.id;                                                   // one level of replies
   }
   const lang = LANGS.includes(d.lang) ? d.lang : null;
-  const kind = d.kind === "question" && !parent ? "question" : "comment";          // a reply is always a comment
+  // a reply is always a comment; V0.8.74: a suggestion only on the page of a published chart
+  const kind = parent ? "comment" : d.kind === "question" ? "question" : d.kind === "suggestion" && page.startsWith("g-") ? "suggestion" : "comment";
   if (kind === "question" && s.questions === false) return fail(res, 403, "questions closed");
   const c = (await pool.query(`INSERT INTO site.comment (page, lang, parent_id, kind, author, body, ip_hash, visitor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     RETURNING id, parent_id, kind, author, body, lang, created_at, answer, answered_at`, [page, lang, parent, kind, author, text, h, visitorOk(d.visitor) ? d.visitor : null])).rows[0];
-  if (kind === "question") mailQuestion(c, page);
+  if (kind === "question" || kind === "suggestion") mailQuestion(c, page);
   res.status(201).json({ ok: true, comment: { ...pub(c), reactions: { counts: {}, mine: null } } });
 });
 
@@ -131,7 +138,7 @@ social.post("/social/react", cors, reactLimit, body, async (req, res) => {
   const m = /^(p|c):([\w-]{1,60})$/.exec(String(d.target || ""));
   if (!m) return fail(res, 400, "target");
   let target = d.target;
-  if (m[1] === "p") { const k = pageKey(m[2]); if (!k) return fail(res, 400, "target"); target = `p:${k}`; }
+  if (m[1] === "p") { const k = pageKey(m[2]); if (!k) return fail(res, 400, "target"); if (!(await pageOpen(k))) return fail(res, 404, "page"); target = `p:${k}`; }
   else if (!(await pool.query(`SELECT 1 FROM site.comment WHERE id = $1 AND status = 'visible'`, [Number(m[2]) || 0])).rowCount) return fail(res, 404, "comment");
   if (d.emoji == null || d.emoji === "") await pool.query(`DELETE FROM site.reaction WHERE target = $1 AND visitor = $2`, [target, d.visitor]);
   else {
@@ -184,13 +191,16 @@ socialAdmin.get("/admin/site/comments", async (req, res) => {
   if (st === "visible" || st === "hidden") { args.push(st); where.push(`c.status = $${args.length}`); }
   if (st === "reported") where.push(`c.reports > 0`);
   if (st === "questions") where.push(`c.kind = 'question'`);
-  if (st === "unanswered") where.push(`c.kind = 'question' AND c.answer IS NULL AND c.status = 'visible'`);
+  if (st === "suggestions") where.push(`c.kind = 'suggestion'`);                  // V0.8.74
+  if (st === "unanswered") where.push(`c.kind IN ('question', 'suggestion') AND c.answer IS NULL AND c.status = 'visible'`);
   if (q) { args.push(`%${q}%`); where.push(`(c.author ILIKE $${args.length} OR c.body ILIKE $${args.length} OR c.page ILIKE $${args.length})`); }
   const rows = (await pool.query(`SELECT c.id, c.page, c.lang, c.parent_id, c.kind, c.answer, c.answered_by, c.answered_at, c.author, c.body, c.status, c.reports, c.created_at, c.changed_by, c.changed_at,
-      left(c.ip_hash, 8) AS who, EXISTS (SELECT 1 FROM site.comment_block b WHERE b.ip_hash = c.ip_hash) AS blocked
+      left(c.ip_hash, 8) AS who, EXISTS (SELECT 1 FROM site.comment_block b WHERE b.ip_hash = c.ip_hash) AS blocked,
+      (SELECT coalesce(nullif(ch.title->>'fr', ''), nullif(ch.title->>'en', ''), ch.title->>'ar') FROM site.chart ch WHERE 'g-' || ch.id = c.page) AS chart_title
     FROM site.comment c ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.created_at DESC LIMIT 300`, args)).rows;
   const totals = (await pool.query(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status = 'hidden')::int AS hidden, count(*) FILTER (WHERE reports > 0)::int AS reported,
-    count(*) FILTER (WHERE kind = 'question')::int AS questions, count(*) FILTER (WHERE kind = 'question' AND answer IS NULL AND status = 'visible')::int AS unanswered,
+    count(*) FILTER (WHERE kind = 'question')::int AS questions, count(*) FILTER (WHERE kind = 'suggestion')::int AS suggestions,
+    count(*) FILTER (WHERE kind IN ('question', 'suggestion') AND answer IS NULL AND status = 'visible')::int AS unanswered,
     (SELECT count(*)::int FROM site.reaction) AS reactions, (SELECT count(*)::int FROM site.comment_block) AS blocked FROM site.comment`)).rows[0];
   res.json({ comments: rows, totals });
 });
@@ -211,7 +221,7 @@ socialAdmin.post("/admin/site/comments/:id", async (req, res) => {
     blocked = null;
   } else if (action === "answer") {
     const text = clip(req.body?.answer, 4000);
-    await pool.query(`UPDATE site.comment SET kind = 'question', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1`,
+    await pool.query(`UPDATE site.comment SET kind = CASE WHEN kind = 'suggestion' THEN kind ELSE 'question' END, answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1`,
       [id, text || null, text ? who : null, text ? new Date() : null]);
   } else if (action === "unblock") { await pool.query(`DELETE FROM site.comment_block WHERE ip_hash = $1`, [c.ip_hash]); blocked = null; }
   else return fail(res, 400, "Action inconnue");

@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.75] — 2026-12-17
+
+### Ajouté
+- **Population, nettoyage des noms** : le trait d’allongement arabe « ـ » est retiré à l’intérieur des mots (« كمـال » → « كمال ») dans le prénom, le père, le grand-père, le nom de famille, la grande famille et le nom complet ; aperçu (nombre par champ, écritures avant / après), application confirmée, personnes corrigées à la main comprises, règles gardées mises à jour, journal.
+
+### Modifié
+- **Import de population** : le « ـ » est retiré automatiquement des noms importés.
+
 ## [0.8.74] — 2026-12-17
 
 ### Ajouté

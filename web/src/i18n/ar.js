@@ -3400,4 +3400,14 @@ export default {
   "Donnez un titre au graphique": "أعطِ الرسم البياني عنوانًا",
   "Rien à publier : aucune grande famille d’au moins 5 personnes": "لا شيء للنشر: لا توجد عائلة كبرى من 5 أشخاص على الأقل",
   "Graphique introuvable": "الرسم البياني غير موجود",
+  // V0.8.75 — name cleanup
+  "Supprimer le « ـ » des noms de {{n}} personne(s) ? Seul ce trait est retiré, les lettres ne changent pas.": "حذف « ـ » من أسماء {{n}} شخص؟ يُحذف هذا الخط فقط، ولا تتغير الحروف.",
+  "Noms nettoyés pour {{n}} personne(s).": "نُظّفت الأسماء لـ {{n}} شخص.",
+  "{{n}} règle(s) mise(s) à jour.": "حُدّثت {{n}} قاعدة.",
+  "Nettoyage des noms": "تنظيف الأسماء",
+  "Le trait d’allongement arabe « ـ » à l’intérieur des mots est supprimé : « كمـال » devient « كمال ». Prénom, père, grand-père, nom de famille, grande famille et nom complet ; les personnes corrigées à la main aussi (seul ce trait est retiré). Les imports le retirent déjà. Rien n’est écrit sans votre confirmation.": "يُحذف خط التطويل العربي « ـ » داخل الكلمات: « كمـال » تصبح « كمال ». الاسم، والأب، والجد، واللقب، والعائلة الكبرى، والاسم الكامل؛ والأشخاص المصحَّحون يدويًا أيضًا (يُحذف هذا الخط فقط). عمليات الاستيراد تحذفه مسبقًا. لا يُكتب شيء دون تأكيدك.",
+  "Aucun nom ne contient « ـ ».": "لا يحتوي أي اسم على « ـ ».",
+  "{{n}} personne(s) concernée(s) :": "الأشخاص المعنيون: {{n}}",
+  "{{n}} règle(s) gardée(s)": "{{n}} قاعدة محفوظة",
+  "Nettoyer {{n}} personne(s)": "تنظيف {{n}} شخص",
 };

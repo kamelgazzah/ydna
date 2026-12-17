@@ -1118,6 +1118,50 @@ function PrefixFix({ stamp, onChanged }) {
   );
 }
 
+/** V0.8.75 — names cleaned: the Arabic tatweel « ـ » removed (كمـال → كمال), after a preview and the admin's confirmation */
+const TAT_FIELDS = [["first", "Prénom"], ["father", "Père"], ["grandfather", "Grand-père"], ["family", "Nom de famille"], ["clan", "Grande famille"], ["fullName", "Nom complet"]];
+// « ـ » coloured (and a bit longer) so « before » differs visibly from « after »
+const showTatweel = w => String(w).split("\u0640").flatMap((part, i) => i ? [<span key={i} className="pop-tat">{"\u0640\u0640"}</span>, part] : [part]);
+function CleanNames({ stamp, onChanged }) {
+  const { t } = useTranslation();
+  const [prev, setPrev] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api("/api/admin/pop/tatweel/preview").then(setPrev).catch(e => setMsg({ type: "error", text: e.message }));
+  useEffect(() => { load(); }, [stamp]);
+  const apply = async () => {
+    if (!confirm(t("Supprimer le « ـ » des noms de {{n}} personne(s) ? Seul ce trait est retiré, les lettres ne changent pas.", { n: num(prev.persons) }))) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api("/api/admin/pop/tatweel/apply", { method: "POST", body: {} });
+      setMsg({ type: "ok", text: t("Noms nettoyés pour {{n}} personne(s).", { n: num(r.done) }) + (r.rules ? " " + t("{{n}} règle(s) mise(s) à jour.", { n: num(r.rules) }) : "") });
+      onChanged();
+    } catch (e) { setMsg({ type: "error", text: e.message }); }
+    setBusy(false);
+  };
+  return (
+    <details className="pop-rules pop-clean">
+      <summary>{t("Nettoyage des noms")}{prev?.persons > 0 && ` (${num(prev.persons)})`}</summary>
+      <p className="small muted">{t("Le trait d’allongement arabe « ـ » à l’intérieur des mots est supprimé : « كمـال » devient « كمال ». Prénom, père, grand-père, nom de famille, grande famille et nom complet ; les personnes corrigées à la main aussi (seul ce trait est retiré). Les imports le retirent déjà. Rien n’est écrit sans votre confirmation.")}</p>
+      {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {prev && (prev.persons === 0 ? <p className="small">{t("Aucun nom ne contient « ـ ».")}</p> : (
+        <div className="pop-prefix-prev">
+          <p className="small">{t("{{n}} personne(s) concernée(s) :", { n: num(prev.persons) })}{" "}
+            {TAT_FIELDS.filter(([k]) => prev[k] > 0).map(([k, l]) => `${t(l)} ${num(prev[k])}`).join(" · ")}
+            {prev.rules > 0 && <> · {t("{{n}} règle(s) gardée(s)", { n: num(prev.rules) })}</>}</p>
+          {prev.examples.length > 0 && (
+            <table className="table small">
+              <thead><tr><th>{t("Avant")}</th><th>{t("Après")}</th><th className="num">{t("Personnes")}</th></tr></thead>
+              <tbody>{prev.examples.map(x => <tr key={x.from}><td dir="auto">{showTatweel(x.from)}</td><td dir="auto">{x.to}</td><td className="num">{num(x.n)}</td></tr>)}</tbody>
+            </table>
+          )}
+          <div className="actions"><button className="btn btn-gold btn-sm" disabled={busy} onClick={apply}>{t("Nettoyer {{n}} personne(s)", { n: num(prev.persons) })}</button></div>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 /** V0.8.60 — the persons of the filters descend from the same father: added under him in a family tree, after confirmation */
 /** V0.8.67 — where and how to add: tree (or a new one), Latin family name, father, grandfather, mother; one recap, one button */
 const NEW_TREE = "__new";
@@ -1850,6 +1894,7 @@ export default function PopulationAdmin() {
         {sum?.all > 0 && <Scripts stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
         {sum?.all > 0 && <FamilyFixes stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
         {sum?.all > 0 && <PrefixFix stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
+        {sum?.all > 0 && <CleanNames stamp={stamp} onChanged={() => setStamp(s => s + 1)} />}
       </Fold>
 
       {sum?.all > 0 && (

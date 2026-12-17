@@ -13,7 +13,7 @@ export const PACKET = 2000;
 // Names extracted from PDF files are written with Arabic « presentation forms » (one glyph per letter position):
 // NFKC turns them back into ordinary letters, as typed on a keyboard.
 const clip = (v, n = 200) => {
-  const s = String(v ?? "").replace(/\u0000/g, "").normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, n);
+  const s = String(v ?? "").replace(/\u0000/g, "").normalize("NFKC").replace(/\u0640/g, "").replace(/\s+/g, " ").trim().slice(0, n);   // V0.8.75: Arabic tatweel « ـ » removed
   return s || null;
 };
 const day = v => { const s = String(v ?? "").replace(/\u0000/g, "").trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
@@ -850,6 +850,49 @@ router.delete("/admin/pop/family-prefix/:id", async (req, res) => {
   const r = await pool.query(`DELETE FROM pop.family_prefix WHERE id = $1`, [Number(req.params.id) || 0]);
   if (!r.rowCount) return res.status(404).json({ error: "Règle introuvable" });
   res.json({ ok: true });
+});
+
+// ---------- V0.8.75 — names cleaned: the Arabic tatweel « ـ » (كمـال → كمال) removed from the names of the persons ----------
+// Imports already drop it (clip); this cleans the rows already there, the persons corrected by hand included (only « ـ » goes),
+// and the kept rules written with it. Search keys are generated columns (they ignored « ـ » already): unchanged.
+const TATWEEL = "\u0640";
+const TAT_COLS = { first: "first_name", father: "father", grandfather: "grandfather", family: "family", clan: "clan", fullName: "full_name" };
+const TAT_ANY = Object.values(TAT_COLS).map(c => `strpos(coalesce(${c}, ''), '${TATWEEL}') > 0`).join(" OR ");
+router.get("/admin/pop/tatweel/preview", async (_req, res) => {
+  const counts = (await pool.query(`SELECT count(*) FILTER (WHERE ${TAT_ANY})::int AS persons,
+      ${Object.entries(TAT_COLS).map(([k, c]) => `count(*) FILTER (WHERE strpos(coalesce(${c}, ''), '${TATWEEL}') > 0)::int AS "${k}"`).join(", ")}
+    FROM pop.person`)).rows[0];
+  // the distinct writings (names, never persons) with the number of persons, most frequent first
+  const examples = counts.persons ? (await pool.query(`SELECT w AS "from", replace(w, '${TATWEEL}', '') AS "to", count(*)::int AS n FROM (
+      ${["first_name", "father", "grandfather", "family"].map(c => `SELECT ${c} AS w FROM pop.person WHERE strpos(coalesce(${c}, ''), '${TATWEEL}') > 0`).join(" UNION ALL ")}
+    ) x GROUP BY w ORDER BY n DESC, w LIMIT 30`)).rows : [];
+  const rules = (await pool.query(`SELECT (SELECT count(*) FROM pop.clan_rule WHERE strpos(family || clan, '${TATWEEL}') > 0)
+    + (SELECT count(*) FROM pop.family_fix WHERE strpos(original || final, '${TATWEEL}') > 0) AS n`)).rows[0].n;
+  res.json({ ...counts, rules: Number(rules), examples });
+});
+router.post("/admin/pop/tatweel/apply", async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const r = await client.query(`UPDATE pop.person SET ${Object.values(TAT_COLS).map(c => `${c} = nullif(btrim(regexp_replace(replace(${c}, '${TATWEEL}', ''), '\\s+', ' ', 'g')), '')`).join(", ")},
+      updated_at = now() WHERE ${TAT_ANY}`);
+    // kept rules follow; one already written without « ـ » wins (unique names)
+    let rules = 0;
+    for (const [table, cols, key] of [["pop.clan_rule", ["family", "clan"], "family"], ["pop.family_fix", ["original", "final"], "original"]]) {
+      rules += (await client.query(`DELETE FROM ${table} a WHERE strpos(a.${key}, '${TATWEEL}') > 0
+        AND EXISTS (SELECT 1 FROM ${table} b WHERE b.${key} = replace(a.${key}, '${TATWEEL}', '') AND b.id <> a.id)`)).rowCount;
+      rules += (await client.query(`UPDATE ${table} SET ${cols.map(c => `${c} = replace(${c}, '${TATWEEL}', '')`).join(", ")}
+        WHERE ${cols.map(c => `strpos(${c}, '${TATWEEL}') > 0`).join(" OR ")}`)).rowCount;
+    }
+    await client.query(`DELETE FROM pop.family_fix WHERE original = final`);
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-clean-names', $1, $2)`,
+      [{ tatweel: true, persons: r.rowCount, rules }, req.user?.email || null]);
+    await client.query("COMMIT");
+    res.json({ done: r.rowCount, rules });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally { client.release(); }
 });
 
 // ---------- V0.8.60 — persons of the same father added to a family tree (confirmed by the admin, undone as a batch) ----------

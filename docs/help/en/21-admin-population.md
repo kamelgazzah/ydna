@@ -40,6 +40,10 @@ The **First names without sex** table groups the ways of writing a first name an
 
 **Replace the start of family names** changes the start of every name beginning with a text, for instance « ابن » → « بن » (« ابن علي » becomes « بن علي »). By default only as a whole word (followed by a space). **Preview** shows the persons and names concerned, and those joining an existing name; nothing is written before your confirmation. The Latin and the wider family follow; names corrected by hand are not touched. A kept rule is applied again after each import.
 
+## Name cleanup
+
+The **Name cleanup** area removes the Arabic elongation stroke « ـ » (tatweel) inside words: « كمـال » becomes « كمال ». It counts the persons concerned per field (first name, father, grandfather, family name, wider family, full name) and lists the writings before / after with their number of persons, without showing any person. **Clean** applies after confirmation, to persons corrected by hand too (only this stroke is removed); kept rules (wider family, family name corrections) follow, and the action is written to the log. Searches already ignored this stroke; imports now remove it by themselves.
+
 ## Same father: added to a tree
 
 Filter a **family name** and a **Father** (preferably with the **Grandfather**): the button **These persons descend from the same father…** opens a panel. Tick the persons (50 at most), choose the tree (the one of the family name is proposed), then the father: a person already in the tree (those with the same grandfather are marked) or a new father, with his own father existing, created or none. Nothing is written before your confirmation. Persons without a date of death are « living: unknown », so hidden from members until you decide. Each addition can be undone. The **In the tree** column (yes / no) leads to the person's page.

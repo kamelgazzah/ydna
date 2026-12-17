@@ -40,6 +40,10 @@ Le tableau **Prénoms sans sexe** regroupe les écritures d’un même prénom e
 
 **Remplacer un début de nom de famille** change le début de tous les noms qui commencent par un texte, par exemple « ابن » → « بن » (« ابن علي » devient « بن علي »). Par défaut seulement en mot entier (suivi d’un espace). **Aperçu** montre les personnes et les noms concernés, et ceux qui rejoignent un nom existant ; rien n’est écrit avant votre confirmation. Le latin et la grande famille suivent ; les noms corrigés à la main ne sont pas touchés. Une règle retenue est réappliquée après chaque import.
 
+## Nettoyage des noms
+
+La zone **Nettoyage des noms** retire le trait d’allongement arabe « ـ » (tatweel) à l’intérieur des mots : « كمـال » devient « كمال ». Elle compte les personnes concernées par champ (prénom, père, grand-père, nom de famille, grande famille, nom complet) et liste les écritures avant / après avec leur nombre de personnes, sans afficher de personne. **Nettoyer** applique après confirmation, aux personnes corrigées à la main aussi (seul ce trait est retiré) ; les règles gardées (grande famille, corrections de nom de famille) suivent, et l’action est notée dans le journal. Les recherches ignoraient déjà ce trait ; les imports le retirent désormais d’eux-mêmes.
+
 ## Même père : ajout à un arbre
 
 Filtrez un **nom de famille** et un **Père** (et de préférence le **Grand-père**) : le bouton **Ces personnes descendent du même père…** ouvre un panneau. Cochez les personnes (50 au plus), choisissez l’arbre (celui du nom de famille est proposé) puis le père : une personne déjà dans l’arbre (celles qui ont le même grand-père sont signalées) ou un nouveau père, avec son propre père existant, créé ou aucun. Rien n’est écrit avant votre confirmation. Les personnes sans date de décès sont « vivant : inconnu », donc cachées des membres jusqu’à votre décision. Chaque ajout peut être annulé. La colonne **Dans l’arbre** (oui / non) mène à la fiche de la personne.

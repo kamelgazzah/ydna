@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.74**
+**Version actuelle : V0.8.75**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -139,6 +139,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.72 | Statistiques par grande famille ou par nom de famille, composition des grandes familles | ✅ | Fait le 2026-12-17 : « Regrouper par », carte de composition du top (personnes, part, CSV), totaux seulement | V0.8.71 |
 | V0.8.73 | Population : filtre « Nom de famille contenant… » | ✅ | Fait le 2026-12-17 : mot contenu dans le nom arabe ou latin, écritures ignorées, option mot entier ; règles prénom → sexe repliées par défaut | V0.8.72 |
 | V0.8.74 | Publier un graphique des grandes familles, partage, commentaires et suggestions | ✅ | Fait le 2026-12-17 : page publique /g/… en 3 langues, totaux figés (< 5 personnes → Autres), image d’aperçu, partage (dont groupe Facebook), réactions, commentaires, suggestions avec réponse officielle, liste des graphiques publiés | V0.8.73 |
+| V0.8.75 | Population : nettoyage des noms (« ـ » arabe supprimé) | ✅ | Fait le 2026-12-17 : prénom, père, grand-père, nom de famille, grande famille, nom complet ; aperçu, confirmation, journal ; retiré aussi à l’import | V0.8.74 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

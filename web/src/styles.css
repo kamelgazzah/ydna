@@ -2212,3 +2212,6 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .social-form input:not(.hp), .social-form textarea, .pop-pub-texts input, .pop-pub-texts textarea { box-sizing: border-box; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px;
   background: rgba(0, 0, 0, .25); color: var(--text); font: .95rem var(--font); }
 .social-form textarea, .pop-pub-texts textarea { resize: vertical; }
+
+/* V0.8.75 — name cleanup: the « ـ » to remove, shown in colour */
+.pop-tat { color: var(--gold, #e0b450); font-weight: 700; }

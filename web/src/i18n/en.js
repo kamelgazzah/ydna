@@ -3400,4 +3400,14 @@ export default {
   "Donnez un titre au graphique": "Give the chart a title",
   "Rien à publier : aucune grande famille d’au moins 5 personnes": "Nothing to publish: no wider family of at least 5 persons",
   "Graphique introuvable": "Chart not found",
+  // V0.8.75 — name cleanup
+  "Supprimer le « ـ » des noms de {{n}} personne(s) ? Seul ce trait est retiré, les lettres ne changent pas.": "Remove « ـ » from the names of {{n}} person(s)? Only this stroke is removed, the letters do not change.",
+  "Noms nettoyés pour {{n}} personne(s).": "Names cleaned for {{n}} person(s).",
+  "{{n}} règle(s) mise(s) à jour.": "{{n}} rule(s) updated.",
+  "Nettoyage des noms": "Name cleanup",
+  "Le trait d’allongement arabe « ـ » à l’intérieur des mots est supprimé : « كمـال » devient « كمال ». Prénom, père, grand-père, nom de famille, grande famille et nom complet ; les personnes corrigées à la main aussi (seul ce trait est retiré). Les imports le retirent déjà. Rien n’est écrit sans votre confirmation.": "The Arabic elongation stroke « ـ » inside words is removed: « كمـال » becomes « كمال ». First name, father, grandfather, family name, wider family and full name; persons corrected by hand too (only this stroke is removed). Imports already remove it. Nothing is written without your confirmation.",
+  "Aucun nom ne contient « ـ ».": "No name contains « ـ ».",
+  "{{n}} personne(s) concernée(s) :": "{{n}} person(s) concerned:",
+  "{{n}} règle(s) gardée(s)": "{{n}} kept rule(s)",
+  "Nettoyer {{n}} personne(s)": "Clean {{n}} person(s)",
 };

@@ -3458,4 +3458,5 @@ export default {
   "Statistiques des grandes familles ({{where}}), sur {{total}} personne(s). Une grande famille est un ensemble de noms de famille regroupés sous un même nom. Ce regroupement a été fait sur la base de l’héritage connu de chaque famille ; certains regroupements peuvent néanmoins manquer : si vous avez des suggestions, n’hésitez pas à les envoyer depuis cette page. Source : liste de population, totaux seulement.": "إحصاءات العائلات الكبرى ({{where}})، من أصل {{total}} شخص/أشخاص. العائلة الكبرى مجموعة من الألقاب مجمّعة تحت اسم واحد. تمّ هذا التجميع على أساس الإرث المعروف لكل عائلة، وقد تنقص مع ذلك بعض التجميعات: إن كانت لديكم اقتراحات فلا تتردّدوا في إرسالها من هذه الصفحة. المصدر: قائمة السكان، مجاميع فقط.",
   "La grande famille {{clan}} comprend les noms de famille suivants : ({{names}}).": "تضمّ العائلة الكبرى {{clan}} الألقاب التالية: ({{names}}).",
   "et {{n}} autre(s)": "وألقاب أخرى ({{n}})",
+  "Top": "الأوائل",
 };

@@ -893,15 +893,16 @@ function ClanStats({ stamp, places, onPublished }) {
   // ranking, in the script of the chart); published (minN 5): a name of fewer than 5 persons is not named, « and n other(s) »
   const composition = (T, l, minN = 0) => {
     if (!data || byFamily) return "";
-    const sep = l === "ar" ? "، " : ", ", by = new Map();
+    // outside Arabic, each name between two left-to-right marks (U+200E; SVG text ignores isolates): the list keeps its order
+    const sep = l === "ar" ? "، " : ", ", by = new Map(), iso = v => (l === "ar" ? v : `\u200E${v}\u200E`);
     for (const p of data.parts || []) { if (!by.has(p.clan)) by.set(p.clan, []); by.get(p.clan).push(p); }
     return data.items.map(x => {
       const ps = (by.get(x.clan) || []).filter(p => p.family);
       if (ps.length < 2) return "";
       const named = ps.filter(p => p.n >= minN), rest = ps.length - named.length;
-      const names = named.map(p => (o.script === "lat" && p.familyLat) || p.family);
+      const names = named.map(p => iso((o.script === "lat" && p.familyLat) || p.family));
       if (rest) names.push(T("et {{n}} autre(s)", { n: rest }));
-      return T("La grande famille {{clan}} comprend les noms de famille suivants : ({{names}}).", { clan: (o.script === "lat" && x.clanLat) || x.clan, names: names.join(sep), interpolation: { escapeValue: false } });
+      return T("La grande famille {{clan}} comprend les noms de famille suivants : ({{names}}).", { clan: iso((o.script === "lat" && x.clanLat) || x.clan), names: names.join(sep), interpolation: { escapeValue: false } });
     }).filter(Boolean).join(" ");
   };
   const autoText = (T, l, w, total, minN) => byFamily

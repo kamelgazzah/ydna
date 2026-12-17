@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { exportView, SURFACE } from "../lib/treeviz.js";
-import { ClanChart, MEASURES, measureOf, showMeasure } from "../components/admin/ClanCharts.jsx";
+import { ClanChart, MEASURES, CHART_TYPES, measureOf, showMeasure, topView, topsOf } from "../components/admin/ClanCharts.jsx";
 import SocialBox from "../components/SocialBox.jsx";
 
 // V0.8.74 — public page of a published chart of the wider families (/g/<id>, no account): title, introduction,
@@ -15,7 +15,7 @@ const num = n => Number(n || 0).toLocaleString(locale());
 
 export default function ChartPage() {
   const { id } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { t, i18n } = useTranslation();
   const [c, setC] = useState(null);
   const [gone, setGone] = useState(false);
@@ -34,11 +34,17 @@ export default function ChartPage() {
       <p>{t("Ce graphique n’est plus publié, ou le lien est incorrect.")}</p><p><Link className="link" to="/">SmartDNA</Link></p></div>
   );
   if (!c) return <p className="muted">{t("Chargement…")}</p>;
-  const { data, spec } = c, title = pick(c.title), intro = pick(c.intro);
+  // V0.8.87: the visitor chooses the top and the type of chart (?top=…&type=…, so a copied link shows the same view)
+  const tops = topsOf(c.data, c.spec), typeKeys = CHART_TYPES.map(([k]) => k);
+  const top = tops.includes(Number(params.get("top"))) ? Number(params.get("top")) : (tops.includes(c.spec.top) ? c.spec.top : tops[tops.length - 1]);
+  const type = typeKeys.includes(params.get("type")) ? params.get("type") : c.spec.type;
+  const choose = (k, v) => { const p = new URLSearchParams(params); p.set(k, String(v)); setParams(p, { replace: true }); };
+  const spec = { ...c.spec, type }, data = topView(c.data, top), title = pick(c.title), intro = pick(c.intro);
   const details = shown ?? !!spec.details;
   const byFamily = data.group === "family";
   const mLabel = t(MEASURES.find(([k]) => k === spec.measure)?.[1] || "Nombre de personnes");
-  const url = `${location.origin}/g/${c.id}${lang !== "fr" ? `?lang=${lang}` : ""}`;
+  const q = new URLSearchParams([...(lang !== "fr" ? [["lang", lang]] : []), ...(top !== c.spec.top ? [["top", top]] : []), ...(type !== c.spec.type ? [["type", type]] : [])]).toString();
+  const url = `${location.origin}/g/${c.id}${q ? `?${q}` : ""}`;
   const fmt = d => new Date(d).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
   const name = (ar, lat) => (spec.script === "lat" && lat) || ar;
   const byClan = new Map();
@@ -50,6 +56,12 @@ export default function ChartPage() {
           {{ fr: "Français", en: "English", ar: "العربية" }[l]}</button>)}
       </div>
       <h1 dir="auto">{title}</h1>
+      <div className="chart-view-opts">
+        {tops.length > 1 && <label className="small">{t("Top")}
+          <select value={top} onChange={e => choose("top", e.target.value)}>{tops.map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>}
+        <label className="small">{t("Graphique")}
+          <select value={type} onChange={e => choose("type", e.target.value)}>{CHART_TYPES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+      </div>
       <ClanChart data={data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief} intro={intro} svgRef={svgRef} label={title} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} tileFit={!!spec.tileFit} tileList={spec.tileList} />
       <div className="actions">
         <button type="button" className="btn btn-ghost btn-sm" aria-pressed={details} onClick={() => setShown(!details)}>

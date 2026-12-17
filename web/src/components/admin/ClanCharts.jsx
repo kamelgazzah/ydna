@@ -7,6 +7,16 @@ import { locale } from "../../i18n/index.js";
 // or the categorical palette for the charts of shares. Everything drawn in one SVG (intro text included), so the
 // PNG / SVG export shows what the screen shows.
 
+/** V0.8.87 — published data (top 100 since V0.8.87) seen as its first n: the rest and the composition follow */
+export const TOPS = [10, 20, 30, 50, 100];
+export function topView(data, n) {
+  if (!data || !(n > 0) || data.items.length <= n) return data;
+  const items = data.items.slice(0, n), keep = new Set(items.map(x => x.clan));
+  return { ...data, items, parts: (data.parts || []).filter(p => keep.has(p.clan)), rest: data.total - items.reduce((s, x) => s + x.n, 0) };
+}
+/** the tops a published chart offers: up to the top it was published with (100 since V0.8.87) */
+export const topsOf = (data, spec) => TOPS.filter(n => n <= Math.max(Number(data?.topMax) || 0, Number(spec?.top) || 20));
+
 export const MEASURES = [["n", "Nombre de personnes"], ["pct", "% du total"], ["p10k", "Pour 10 000"]];
 export const CHART_TYPES = [["bars", "Barres horizontales"], ["columns", "Colonnes"], ["donut", "Anneau"], ["pie", "Secteurs"], ["treemap", "Rectangles proportionnels"]];
 // the categorical palette (8 hues stepped for a dark surface, checked against #0b1a2a: colour-blind separation and contrast)
@@ -136,7 +146,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   const rtl = i18n.language === "ar", nameRtl = script !== "lat";   // the text in the UI language, the names in their script
   const rows = data.items.map((x, i) => ({ ...x, i, v: measureOf(x.n, data.total, measure), label: (script === "lat" && x.clanLat) || x.clan }));
   const W = 1000, introPx = 14;
-  const introLines = wrap(intro, introPx, W - 40);
+  const introLines = wrap(intro, introPx, W - 64);   // V0.8.87: room for the measuring gap of mixed scripts
   const showNames = details && rows.some(r => r.families > 1);   // grouped by wider family only
   const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés") : "";   // bars: a headed column; the others say « n nom(s) »
   const introH = (introLines.length ? introLines.length * 20 + 14 : 0) + (hint ? 18 : 0);

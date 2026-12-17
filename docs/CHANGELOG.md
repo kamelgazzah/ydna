@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.87] — 2026-12-17
+
+### Ajouté
+- **Page publique d’un graphique (/g/…)** : menus **Top** (10 à 100) et **Graphique** (barres, colonnes, anneau, secteurs, rectangles) pour le visiteur ; la publication garde les totaux du Top 100, la page s’ouvre sur le top et le type choisis à la publication ; le choix est ajouté à l’adresse (?top=…&type=…).
+
+### Corrigé
+- **Introduction des grandes familles** : la liste des noms arabes garde son ordre dans un texte français ou anglais ; l’introduction ne déborde plus à droite du graphique.
+
 ## [0.8.86] — 2026-12-17
 
 ### Ajouté

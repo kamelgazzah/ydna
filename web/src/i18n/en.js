@@ -3458,4 +3458,5 @@ export default {
   "Statistiques des grandes familles ({{where}}), sur {{total}} personne(s). Une grande famille est un ensemble de noms de famille regroupés sous un même nom. Ce regroupement a été fait sur la base de l’héritage connu de chaque famille ; certains regroupements peuvent néanmoins manquer : si vous avez des suggestions, n’hésitez pas à les envoyer depuis cette page. Source : liste de population, totaux seulement.": "Statistics of the wider families ({{where}}), over {{total}} person(s). A wider family is a set of family names grouped under one name. This grouping was made on the basis of the known heritage of each family; some groupings may nevertheless be missing: if you have suggestions, feel free to send them from this page. Source: population list, totals only.",
   "La grande famille {{clan}} comprend les noms de famille suivants : ({{names}}).": "The wider family {{clan}} includes the following family names: ({{names}}).",
   "et {{n}} autre(s)": "and {{n}} other(s)",
+  "Top": "Top",
 };

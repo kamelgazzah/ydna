@@ -60,8 +60,10 @@ export function publicData(raw, spec) {
     const small = own.filter(p => p.n < MIN).reduce((s, p) => s + p.n, 0);
     if (small) parts.push({ clan: x.clan, family: null, familyLat: null, n: small, others: true });
   }
-  return { total: raw.total, top: raw.top, group: raw.group, scope: raw.scope, imada: raw.imada, items, parts, rest: raw.total - shown, at: raw.at };
+  return { total: raw.total, top: raw.top, topMax: raw.top, group: raw.group, scope: raw.scope, imada: raw.imada, items, parts, rest: raw.total - shown, at: raw.at };
 }
+// V0.8.87: a publication keeps the top 100 (the visitor chooses Top 10…100); the top of the admin is the first view
+const pubStats = spec => statsOf({ ...spec, top: 100 });
 const statsOf = spec => clanStats({ top: spec.top, group: spec.group, ...(spec.where === "imada" ? { imada: spec.imada } : spec.where === "city" ? { scope: "city" } : {}) });
 
 const texts = (o, n) => Object.fromEntries(LANGS.map(l => [l, clip(o?.[l], n)]).filter(([, v]) => v));
@@ -85,7 +87,7 @@ async function saveCards(db, id, spec, cards) {
 chartsAdmin.post("/admin/pop/charts/preview", async (req, res) => {
   const spec = cleanSpec(req.body?.spec);
   if (spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
-  const raw = await statsOf(spec), data = publicData(raw, spec);
+  const raw = await pubStats(spec), data = publicData(raw, spec);
   res.json({ spec, data, min: MIN, hidden: raw.items.length - data.items.length });
 });
 
@@ -95,7 +97,7 @@ chartsAdmin.post("/admin/pop/charts", async (req, res) => {
   const spec = cleanSpec(d.spec), title = texts(d.title, 160), intro = texts(d.intro, 6000), img = image(d.image);
   if (spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
   if (!title.fr && !title.en && !title.ar) return fail(res, 400, "Donnez un titre au graphique");
-  const data = publicData(await statsOf(spec), spec);
+  const data = publicData(await pubStats(spec), spec);
   if (!data.items.length) return fail(res, 400, "Rien à publier : aucune grande famille d’au moins 5 personnes");
   const id = crypto.randomBytes(6).toString("hex");   // letters and digits only (no « _fr » that a page name would lose)
   await pool.query(`INSERT INTO site.chart (id, title, intro, spec, data, image, image_type, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
@@ -125,7 +127,7 @@ chartsAdmin.post("/admin/pop/charts/:id", async (req, res) => {
   if (d.action === "unpublish") await pool.query(`UPDATE site.chart SET status = 'unpublished', unpublished_at = now(), updated_by = $2, updated_at = now() WHERE id = $1`, [id, who]);
   else if (d.action === "publish") await pool.query(`UPDATE site.chart SET status = 'published', unpublished_at = NULL, updated_by = $2, updated_at = now() WHERE id = $1`, [id, who]);
   else if (d.action === "refresh") {
-    const spec = cleanSpec(c.spec), data = publicData(await statsOf(spec), spec), img = image(d.image);
+    const spec = cleanSpec(c.spec), data = publicData(await pubStats(spec), spec), img = image(d.image);
     if (!data.items.length) return fail(res, 400, "Rien à publier : aucune grande famille d’au moins 5 personnes");
     const title = d.title ? texts(d.title, 160) : null, intro = d.intro ? texts(d.intro, 6000) : null;
     await pool.query(`UPDATE site.chart SET data = $2, image = coalesce($3, image), image_type = coalesce($4, image_type),

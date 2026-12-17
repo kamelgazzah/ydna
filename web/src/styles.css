@@ -2222,3 +2222,6 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-share-card { margin: .6rem 0; max-width: 600px; }
 .pop-share-card img { width: 100%; height: auto; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); display: block; }
 .pop-share-card figcaption { margin-top: .3rem; }
+/* V0.8.87 — the visitor's top and chart type on a published chart */
+.chart-view-opts { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: .2rem 0 .6rem; }
+.chart-view-opts label { display: inline-flex; align-items: center; gap: .4rem; }

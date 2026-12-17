@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { exportView, cardImage, SURFACE } from "../../lib/treeviz.js";
 import { locale } from "../../i18n/index.js";
-import { ClanChart } from "./ClanCharts.jsx";
+import { ClanChart, topView } from "./ClanCharts.jsx";
 import { shareCard, shareCards } from "../../lib/shareCard.js";
 
 // V0.8.74 — publication of a chart of the wider families: the panel (totals as published, title and introduction in
@@ -40,10 +40,11 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
     api("/api/admin/pop/charts/preview", { method: "POST", body: { spec: { ...spec, parts } } }).then(setPre).catch(e => setError(e.message));
   }, [parts]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = pre?.hidden || 0;
+  const view = pre ? topView(pre.data, spec.top) : null;   // V0.8.87: published top 100, first view = the top chosen
   useEffect(() => {   // V0.8.86: preview of the illustrated card, in the language of the tab
     if (!pre || shareImage !== "card") { setCard(""); return; }
     let on = true;
-    shareCard({ data: pre.data, spec: pre.spec, lang: tab }).then(u => on && setCard(u), () => on && setCard(""));
+    shareCard({ data: view, spec: pre.spec, lang: tab }).then(u => on && setCard(u), () => on && setCard(""));
     return () => { on = false; };
   }, [pre, tab, shareImage]);
   const publish = async () => {
@@ -51,7 +52,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
     setBusy(true); setError("");
     try {
       const image = await previewImage(svgRef.current, title[lang] || title.fr);
-      const cards = shareImage === "card" ? await shareCards(pre.data, pre.spec) : undefined;
+      const cards = shareImage === "card" ? await shareCards(view, pre.spec) : undefined;
       const r = await api("/api/admin/pop/charts", { method: "POST", body: { spec: { ...pre.spec, details, shareImage }, title, intro, image, cards } });
       setDone(r.id); onPublished?.();
     } catch (e) { setError(e.message); }
@@ -90,10 +91,10 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
         </div>
         {error && <div className="error" role="alert">{error}</div>}
         {!pre ? <p className="muted small">{t("Calcul…")}</p> : <>
-          <p className="small muted">{t("Aperçu de ce qui sera public : {{n}} grande(s) famille(s), {{total}} personne(s) au total.", { n: num(pre.data.items.length), total: num(pre.data.total) })}
+          <p className="small muted">{t("Aperçu de ce qui sera public : {{n}} grande(s) famille(s), {{total}} personne(s) au total.", { n: num(view.items.length), total: num(view.total) })}
             {hidden > 0 && <> {t("{{n}} de moins de 5 personnes comptée(s) dans « Autres ».", { n: num(hidden) })}</>}</p>
           <h4 className="pop-chart-title" dir="auto">{title[lang] || title.fr}</h4>
-          <ClanChart data={pre.data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief}
+          <ClanChart data={view} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief}
             intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} tileFit={!!spec.tileFit} tileList={spec.tileList} />
           {shareImage === "card" && card && (
             <figure className="pop-share-card">
@@ -117,12 +118,12 @@ function HiddenChart({ c, data, onImage }) {
   const lang = uiLang(i18n.language), ref = useRef(null);
   useEffect(() => {
     const id = setTimeout(() => Promise.all([previewImage(ref.current, c.title?.[lang] || c.title?.fr || "").catch(() => null),
-      c.spec.shareImage === "chart" ? null : shareCards(data, c.spec).catch(() => null)]).then(([image, cards]) => onImage(image, cards)), 50);   // V0.8.86: new cards too
+      c.spec.shareImage === "chart" ? null : shareCards(topView(data, c.spec.top), c.spec).catch(() => null)]).then(([image, cards]) => onImage(image, cards)), 50);   // V0.8.86: new cards too
     return () => clearTimeout(id);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pop-offscreen" aria-hidden="true">
-      <ClanChart data={data} measure={c.spec.measure} script={c.spec.script} type={c.spec.type} color={c.spec.color} relief={c.spec.relief}
+      <ClanChart data={topView(data, c.spec.top)} measure={c.spec.measure} script={c.spec.script} type={c.spec.type} color={c.spec.color} relief={c.spec.relief}
         intro={c.intro?.[lang] || ""} svgRef={ref} label="" details={!!c.spec.details} tile={c.spec.tile} tileValue={c.spec.tileValue} tileLayout={c.spec.tileLayout} tileStrips={c.spec.tileStrips} tileFit={!!c.spec.tileFit} tileList={c.spec.tileList} />
     </div>
   );

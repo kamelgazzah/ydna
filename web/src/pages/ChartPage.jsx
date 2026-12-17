@@ -50,7 +50,7 @@ export default function ChartPage() {
           {{ fr: "Français", en: "English", ar: "العربية" }[l]}</button>)}
       </div>
       <h1 dir="auto">{title}</h1>
-      <ClanChart data={data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief} intro={intro} svgRef={svgRef} label={title} details={details} />
+      <ClanChart data={data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief} intro={intro} svgRef={svgRef} label={title} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} />
       <div className="actions">
         <button type="button" className="btn btn-ghost btn-sm" aria-pressed={details} onClick={() => setShown(!details)}>
           {details ? t("Masquer les détails") : t("Afficher les détails")}{data.group !== "family" && <span className="muted"> ({t("noms de famille et %")})</span>}</button>

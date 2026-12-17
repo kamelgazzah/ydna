@@ -3420,4 +3420,17 @@ export default {
   "Afficher les détails": "Show the details",
   "noms de famille et %": "family names and %",
   "noms": "names",
+  // V0.8.78 — colours of the proportional rectangles (TILE_COLORS)
+  "Couleurs": "Colours",
+  "Nuances (plus foncé = plus grand)": "Shades (darker = larger)",
+  "Une couleur par famille (8 premières)": "One colour per family (first 8)",
+  "Dans les rectangles": "In the rectangles",
+  "Pour 1 000": "Per 1,000",
+  "Chiffres : pour {{n}} personnes": "Figures: per {{n}} persons",
+  // V0.8.78 — layout of the rectangles (TILE_LAYOUTS)
+  "Automatique": "Automatic",
+  "En largeur (par lignes)": "Along the width (rows)",
+  "En longueur (par colonnes)": "Along the length (columns)",
+  "Nombre de lignes": "Number of rows",
+  "Nombre de colonnes": "Number of columns",
 };

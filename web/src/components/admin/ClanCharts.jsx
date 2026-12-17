@@ -21,9 +21,10 @@ const num = n => Number(n || 0).toLocaleString(locale());
 export function measureOf(n, total, m) {
   if (m === "pct") return total ? (n * 100) / total : 0;
   if (m === "p10k") return total ? (n * 10000) / total : 0;
+  if (m === "p1k") return total ? (n * 1000) / total : 0;   // V0.8.78: rectangles only
   return n;
 }
-export const showMeasure = (v, m) => (m === "pct" ? `${one(v)} %` : m === "p10k" ? one(v) : num(v));
+export const showMeasure = (v, m) => (m === "pct" ? `${one(v)} %` : m === "p10k" || m === "p1k" ? one(v) : num(v));
 /** round axis steps: 1, 2, 2.5, 5 × 10^k, about 4 ticks, and always some room above the largest value */
 export function ticks(max) {
   if (!(max > 0)) return [0];
@@ -56,8 +57,44 @@ const shade = (hex, k) => {   // k > 0 lighter, k < 0 darker
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
   return `#${c.map(v => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, "0")).join("")}`;
 };
+const mix = (a, b, k) => {   // a → b, k in [0, 1]
+  const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16);
+  return `#${[16, 8, 0].map(sh => Math.round(((A >> sh) & 255) + ((((B >> sh) & 255) - ((A >> sh) & 255)) * k)).toString(16).padStart(2, "0")).join("")}`;
+};
+export const TILE_VALUES = [["pct", "% du total"], ["p1k", "Pour 1 000"], ["p10k", "Pour 10 000"]];   // V0.8.78: the one figure written in the rectangles
+export const TILE_COLORS = [["shade", "Nuances (plus foncé = plus grand)"], ["cat", "Une couleur par famille (8 premières)"]];
+/** the longest start of text that fits in maxW pixels, with « … » */
+function fit(text, px, maxW, weight) {
+  const s = String(text);
+  if (width(s, px, weight) <= maxW) return s;
+  for (let n = s.length - 1; n > 0; n--) { const c = s.slice(0, n).trimEnd() + "…"; if (width(c, px, weight) <= maxW) return c; }
+  return "";
+}
 const textOn = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? "#0b0b0b" : "#ffffff"; };
 
+/** V0.8.78 — rectangles in rows (largest first, along the width) or in columns (along the length): the same number of
+ * rectangles in each strip, in the order of the ranking; strip size after its total, so every area stays proportional.
+ * rtl: the rows and the columns start on the right. k = 0: a number of strips that keeps the rectangles not too far from squares. */
+export const TILE_LAYOUTS = [["auto", "Automatique"], ["rows", "En largeur (par lignes)"], ["cols", "En longueur (par colonnes)"]];
+function strips(items, x, y, w, h, byRows, k, rtl) {
+  const n = items.length, total = items.reduce((s, it) => s + it.v, 0);
+  if (!n || !total) return [];
+  const auto = Math.round(Math.sqrt(n * (byRows ? h / w : w / h))) || 1;
+  const count = Math.max(1, Math.min(n, k || auto)), per = Math.ceil(n / count), out = [];
+  let off = 0;
+  for (let g = 0; g * per < n; g++) {
+    const group = items.slice(g * per, (g + 1) * per), sum = group.reduce((s, it) => s + it.v, 0);
+    const thick = (byRows ? h : w) * (sum / total);
+    let pos = 0;
+    for (const it of group) {
+      const len = (byRows ? w : h) * (it.v / sum);
+      out.push(byRows ? { ...it, x: rtl ? x + w - pos - len : x + pos, y: y + off, w: len, h: thick } : { ...it, x: rtl ? x + w - off - thick : x + off, y: y + pos, w: thick, h: len });
+      pos += len;
+    }
+    off += thick;
+  }
+  return out;
+}
 /** squarified treemap: items { v } laid out in the rectangle (x, y, w, h) */
 function squarify(items, x, y, w, h) {
   const total = items.reduce((s, it) => s + it.v, 0);
@@ -84,7 +121,7 @@ function squarify(items, x, y, w, h) {
 
 /** V0.8.77 — details: the number of family names of each wider family and the share of the total (or the persons when the
  * value is already a %), small and grey, so the chart stays readable; optional (option of the chart, kept when published) */
-export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label, details = false }) {
+export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label, details = false, tile = "shade", tileValue = "pct", tileLayout = "auto", tileStrips = 0 }) {
   const { t, i18n } = useTranslation();
   const [hover, setHover] = useState(null);
   const rtl = i18n.language === "ar", nameRtl = script !== "lat";   // the text in the UI language, the names in their script
@@ -92,7 +129,9 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   const W = 1000, introPx = 14;
   const introLines = wrap(intro, introPx, W - 40);
   const showNames = details && rows.some(r => r.families > 1);   // grouped by wider family only
-  const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés") : "";   // bars: a headed column; the others say « n nom(s) »
+  const per = type === "treemap" && ["p1k", "p10k"].includes(tileValue) ? (tileValue === "p1k" ? 1000 : 10000) : 0;   // V0.8.78: unit of the figures in the rectangles
+  const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés")
+    : per ? t("Chiffres : pour {{n}} personnes", { n: rtl ? String(per) : per.toLocaleString(locale()) }) : "";   // bars: a headed column; the others say « n nom(s) »
   const introH = (introLines.length ? introLines.length * 20 + 14 : 0) + (hint ? 18 : 0);
   const names = r => (showNames && r.families != null ? `‎ · ${num(r.families)}` : "");   // U+200E: after an Arabic name
   const second = r => (!details ? "" : measure === "pct" ? ` · ${num(r.n)}` : ` · ${one(measureOf(r.n, data.total, "pct"))} %`);
@@ -222,19 +261,34 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
     </>;
     if (hover != null && parts[hover]) tip = { r: parts[hover], top: 20 };
   } else {   // treemap
+    // V0.8.78: colours by value (one hue, darker = larger share) or one per family (the first 8, the others grey);
+    // smaller names (9–13 px, cut with « … »), the writing in white or dark ink after the colour of each rectangle
     const top = introH + 10, h = 460;
     H = top + h + 8;
-    const cells = squarify(rows.filter(r => r.v > 0), 8, top, W - 16, h);
+    const kept = rows.filter(r => r.v > 0);
+    const cells = tileLayout === "rows" || tileLayout === "cols" ? strips(kept, 8, top, W - 16, h, tileLayout === "rows", Number(tileStrips) || 0, rtl) : squarify(kept, 8, top, W - 16, h);
+    const vs = cells.map(c => c.v), vmax = Math.max(...vs, 0), vmin = Math.min(...vs, vmax);
+    const light = shade(color, 0.55), dark = shade(color, -0.45);
+    const fillAt = c => (tile === "cat" ? (c.i < SLICES ? PALETTE[c.i] : OTHERS) : mix(light, dark, vmax > vmin ? (c.v - vmin) / (vmax - vmin) : 1));
     body = <>
-      {relief && <defs>{grad("pop-g-c", color, true)}</defs>}
+      {relief && <defs>{cells.map(c => <Fragment key={c.i}>{grad(`pop-g-t${c.i}`, fillAt(c), true)}</Fragment>)}</defs>}
       {cells.map(c => {
-        const i = c.i, big = c.w > 70 && c.h > 34, fg = textOn(color);
+        const i = c.i, bg = fillAt(c), fg = textOn(bg), inner = c.w - 14;
+        const px = Math.max(9, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22)), vpx = Math.max(9, px - 2.5);
+        const name = c.w >= 40 && c.h >= px + 10 ? fit(c.label, px, inner, 500) : "";
+        // numbers only on the value line (kept left to right, also in Arabic); the family names on a line of their own, when 2 or more
+        const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct", full = showMeasure(measureOf(c.n, data.total, tv), tv);   // one figure: % or for 10 000
+        const value = name && c.h >= px + vpx + 18 && width(full, vpx) <= inner ? full : "";
+        const famTxt = value && showNames && c.families > 1 ? t("{{n}} nom(s)", { n: num(c.families) }) : "";
+        const fam = famTxt && c.h >= px + 2 * vpx + 24 && width(famTxt, vpx) <= inner ? famTxt : "";
+        const tx = nameRtl ? c.x + c.w - 7 : c.x + 7, anchor = nameRtl ? "end" : "start";
         return (
           <g key={c.clan} onMouseEnter={() => setHover(i)}>
             <rect x={c.x + 1} y={c.y + 1} width={Math.max(0, c.w - 2)} height={Math.max(0, c.h - 2)} rx="4"
-                  fill={fillOf(color, "c")} opacity={hover === i ? 1 : 0.78 + 0.22 * (1 - i / Math.max(1, rows.length))} />
-            {big && txt({ x: nameRtl ? c.x + c.w - 8 : c.x + 8, y: c.y + 20, fill: fg, fontSize: Math.min(15, 10 + c.w / 40), fontWeight: 600, textAnchor: nameRtl ? "end" : "start" }, c.label)}
-            {big && c.h > 50 && txt({ x: nameRtl ? c.x + c.w - 8 : c.x + 8, y: c.y + 38, fill: fg, fontSize: 11.5, textAnchor: nameRtl ? "end" : "start", opacity: 0.85 }, showMeasure(c.v, measure) + second(c) + (showNames && c.families != null ? ` · ${t("{{n}} nom(s)", { n: num(c.families) })}` : ""))}
+                  fill={relief ? `url(#pop-g-t${i})` : bg} stroke={hover === i ? INK : "none"} strokeWidth="1.5" />
+            {name && txt({ x: tx, y: c.y + 6 + px, fill: fg, fontSize: px, fontWeight: 500, textAnchor: anchor }, name)}
+            {value && txt({ x: tx, y: c.y + 10 + px + vpx, fill: fg, fontSize: vpx, textAnchor: anchor, opacity: 0.8, style: { direction: "ltr", unicodeBidi: "bidi-override" } }, value)}   {/* digits and signs only: always left to right */}
+            {fam && txt({ x: tx, y: c.y + 14 + px + 2 * vpx, fill: fg, fontSize: vpx, textAnchor: anchor, opacity: 0.7 }, fam)}
           </g>
         );
       })}

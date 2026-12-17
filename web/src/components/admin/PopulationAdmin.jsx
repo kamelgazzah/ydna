@@ -4,7 +4,7 @@ import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
 import { locale } from "../../i18n/index.js";
 import { exportView, SURFACE } from "../../lib/treeviz.js";
-import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, measureOf, showMeasure, one } from "./ClanCharts.jsx";
+import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, TILE_LAYOUTS, measureOf, showMeasure, one } from "./ClanCharts.jsx";
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
@@ -868,7 +868,7 @@ const FILE_PART = { city: "-msaken" };   // name of the exported chart
 function ClanStats({ stamp, places, onPublished }) {
   const { t, i18n } = useTranslation();
   // V0.8.71: type of chart, flat or relief, colour, introduction (one per language, empty = automatic text)
-  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {}, details: true,
+  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {}, details: true, tile: "shade", tileValue: "pct", tileLayout: "auto", tileStrips: 0,
     ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
   const [scope, setScope] = useState(null);   // V0.8.66: perimeter « Ville de Msaken »
   const [data, setData] = useState(null);
@@ -903,7 +903,7 @@ function ClanStats({ stamp, places, onPublished }) {
       : T("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.", args);
     return { title: head, intro: o.intro?.[l] ?? auto };
   };
-  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details };
+  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details, tile: o.tile || "shade", tileValue: o.tileValue || "pct", tileLayout: o.tileLayout || "auto", tileStrips: Number(o.tileStrips) || 0 };
   const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
   return (
     <>
@@ -936,7 +936,16 @@ function ClanStats({ stamp, places, onPublished }) {
             <option value="flat">{t("Plat")}</option><option value="relief">{t("Relief")}</option></select></label>
         <label className="small pop-check" title={t("Nombre de noms de famille de chaque grande famille et part du total, en petit à côté des valeurs")}>
           <input type="checkbox" checked={!!o.details} onChange={e => set({ details: e.target.checked })} /> {byFamily ? t("Afficher le %") : t("Noms de famille et %")}</label>
-        {shares
+        {o.type === "treemap" && <label className="small">{t("Couleurs")}
+          <select value={o.tile || "shade"} onChange={e => set({ tile: e.target.value })}>{TILE_COLORS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>}
+        {o.type === "treemap" && <label className="small">{t("Dans les rectangles")}
+          <select value={o.tileValue || "pct"} onChange={e => set({ tileValue: e.target.value })}>{TILE_VALUES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>}
+        {o.type === "treemap" && <label className="small">{t("Disposition")}
+          <select value={o.tileLayout || "auto"} onChange={e => set({ tileLayout: e.target.value })}>{TILE_LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>}
+        {o.type === "treemap" && (o.tileLayout === "rows" || o.tileLayout === "cols") && <label className="small">{o.tileLayout === "rows" ? t("Nombre de lignes") : t("Nombre de colonnes")}
+          <select value={Number(o.tileStrips) || 0} onChange={e => set({ tileStrips: Number(e.target.value) })}>
+            <option value={0}>{t("Automatique")}</option>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}</option>)}</select></label>}
+        {shares || (o.type === "treemap" && o.tile === "cat")
           ? <span className="small muted">{t("Couleurs : une par famille (les 8 premières), « Autres » en gris.")}</span>
           : <span className="pop-swatches small" role="group" aria-label={t("Couleur")}>{t("Couleur")}
               {SWATCHES.map(c => <button key={c} type="button" className={["pop-swatch", o.color === c && "on"].filter(Boolean).join(" ")} style={{ background: c }}
@@ -956,7 +965,7 @@ function ClanStats({ stamp, places, onPublished }) {
       {data && (data.items.length ? (
         <>
           <h3 className="pop-chart-title">{title}</h3>
-          <ClanChart data={data} measure={o.measure} script={o.script} type={o.type} color={o.color} relief={o.relief} intro={intro} svgRef={svgRef} label={title} details={!!o.details} />
+          <ClanChart data={data} measure={o.measure} script={o.script} type={o.type} color={o.color} relief={o.relief} intro={intro} svgRef={svgRef} label={title} details={!!o.details} tile={o.tile || "shade"} tileValue={o.tileValue || "pct"} tileLayout={o.tileLayout || "auto"} tileStrips={Number(o.tileStrips) || 0} />
           <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: where })}</p>
           <div className="pop-table-wrap">
             <table className="table small pop-stats-table">

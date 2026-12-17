@@ -37,7 +37,11 @@ export function cleanSpec(s = {}) {
     color: /^#[0-9a-f]{6}$/i.test(String(s.color || "")) ? String(s.color).toLowerCase() : "#3fd1bd",
     script: s.script === "lat" ? "lat" : "ar",
     parts: s.group !== "family" && !!s.parts,
-    details: !!s.details,   // V0.8.77: number of family names and % shown in the chart (the visitor can hide or show them)
+    details: !!s.details,
+    tile: s.tile === "cat" ? "cat" : "shade",
+    tileValue: ["p1k", "p10k"].includes(s.tileValue) ? s.tileValue : "pct",
+    tileLayout: ["rows", "cols"].includes(s.tileLayout) ? s.tileLayout : "auto",   // V0.8.78: rectangles in rows or columns
+    tileStrips: Number.isInteger(Number(s.tileStrips)) && Number(s.tileStrips) >= 1 && Number(s.tileStrips) <= 8 ? Number(s.tileStrips) : 0,   // V0.8.78: % or for 10 000 written in the rectangles   // V0.8.78: colours of the proportional rectangles   // V0.8.77: number of family names and % shown in the chart (the visitor can hide or show them)
   };
 }
 

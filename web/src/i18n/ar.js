@@ -3420,4 +3420,17 @@ export default {
   "Afficher les détails": "عرض التفاصيل",
   "noms de famille et %": "الألقاب والنسبة المئوية",
   "noms": "الألقاب",
+  // V0.8.78 — colours of the proportional rectangles (TILE_COLORS)
+  "Couleurs": "الألوان",
+  "Nuances (plus foncé = plus grand)": "تدرّجات (الأغمق = الأكبر)",
+  "Une couleur par famille (8 premières)": "لون لكل عائلة (الثماني الأولى)",
+  "Dans les rectangles": "داخل المستطيلات",
+  "Pour 1 000": "لكل 1000",
+  "Chiffres : pour {{n}} personnes": "الأرقام: لكل {{n}} شخص",
+  // V0.8.78 — layout of the rectangles (TILE_LAYOUTS)
+  "Automatique": "تلقائي",
+  "En largeur (par lignes)": "بالعرض (صفوف)",
+  "En longueur (par colonnes)": "بالطول (أعمدة)",
+  "Nombre de lignes": "عدد الصفوف",
+  "Nombre de colonnes": "عدد الأعمدة",
 };

@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.78] — 2026-12-17
+
+### Ajouté
+- **Rectangles proportionnels** : menu **Couleurs** : **Nuances** (par défaut, une teinte plus foncée pour une plus grande part, en proportion du pourcentage) ou **Une couleur par famille** (8 premières, les autres en gris) ; gardé à la publication.
+- **Rectangles proportionnels** : menu **Disposition** : automatique, **en largeur (par lignes)** ou **en longueur (par colonnes)**, du plus grand au plus petit, avec le **nombre de lignes ou de colonnes** (1 à 8 ou automatique) ; même nombre de rectangles par ligne ou colonne, surfaces proportionnelles ; départ à droite en arabe.
+
+### Modifié
+- **Rectangles proportionnels** : noms plus petits (9 à 13 px selon la surface, poids moyen), coupés par « … » si besoin, écriture blanche ou bleu nuit selon le fond ; un seul chiffre sur la ligne suivante, au choix du menu **Dans les rectangles** : % du total, pour 1 000 ou pour 10 000 (unité rappelée au-dessus), nombre de noms de famille seulement à partir de 2, sur une ligne à part ; rien dans les rectangles trop petits (infobulle).
+
 ## [0.8.77] — 2026-12-17
 
 ### Ajouté

@@ -3433,4 +3433,6 @@ export default {
   "En longueur (par colonnes)": "Along the length (columns)",
   "Nombre de lignes": "Number of rows",
   "Nombre de colonnes": "Number of columns",
+  "{{v}} par mille": "{{v}} per thousand",
+  "{{v}} pour 10 000": "{{v}} per 10,000",
 };

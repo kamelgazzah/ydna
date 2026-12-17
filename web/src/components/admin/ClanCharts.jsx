@@ -63,6 +63,14 @@ const mix = (a, b, k) => {   // a → b, k in [0, 1]
 };
 export const TILE_VALUES = [["pct", "% du total"], ["p1k", "Pour 1 000"], ["p10k", "Pour 10 000"]];   // V0.8.78: the one figure written in the rectangles
 export const TILE_COLORS = [["shade", "Nuances (plus foncé = plus grand)"], ["cat", "Une couleur par famille (8 premières)"]];
+/** V0.8.78 — the number of family names, worded in Arabic as the grammar wants: 1 « لقب واحد », 2 « لقبان اثنان »,
+ * 3–10 « 3 ألقاب », 11–99 « 11 لقبًا », 100… « 100 لقب » (the last two digits decide); other languages: « n nom(s) » */
+const AR_NAMES = { one: "لقب واحد", two: "لقبان اثنان", few: "ألقاب", many: "لقبًا", hundred: "لقب" };
+export function namesLabel(n, t, lang) {
+  if (lang !== "ar") return t("{{n}} nom(s)", { n: num(n) });
+  const m = n % 100;
+  return n === 1 ? AR_NAMES.one : n === 2 ? AR_NAMES.two : `${n} ${m >= 3 && m <= 10 ? AR_NAMES.few : m >= 11 ? AR_NAMES.many : AR_NAMES.hundred}`;
+}
 /** the longest start of text that fits in maxW pixels, with « … » */
 function fit(text, px, maxW, weight) {
   const s = String(text);
@@ -129,9 +137,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
   const W = 1000, introPx = 14;
   const introLines = wrap(intro, introPx, W - 40);
   const showNames = details && rows.some(r => r.families > 1);   // grouped by wider family only
-  const per = type === "treemap" && ["p1k", "p10k"].includes(tileValue) ? (tileValue === "p1k" ? 1000 : 10000) : 0;   // V0.8.78: unit of the figures in the rectangles
-  const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés")
-    : per ? t("Chiffres : pour {{n}} personnes", { n: rtl ? String(per) : per.toLocaleString(locale()) }) : "";   // bars: a headed column; the others say « n nom(s) »
+  const hint = showNames && type === "columns" ? t("· n = noms de famille regroupés") : "";   // bars: a headed column; the others say « n nom(s) »
   const introH = (introLines.length ? introLines.length * 20 + 14 : 0) + (hint ? 18 : 0);
   const names = r => (showNames && r.families != null ? `‎ · ${num(r.families)}` : "");   // U+200E: after an Arabic name
   const second = r => (!details ? "" : measure === "pct" ? ` · ${num(r.n)}` : ` · ${one(measureOf(r.n, data.total, "pct"))} %`);
@@ -277,9 +283,12 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
         const px = Math.max(9, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22)), vpx = Math.max(9, px - 2.5);
         const name = c.w >= 40 && c.h >= px + 10 ? fit(c.label, px, inner, 500) : "";
         // numbers only on the value line (kept left to right, also in Arabic); the family names on a line of their own, when 2 or more
-        const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct", full = showMeasure(measureOf(c.n, data.total, tv), tv);   // one figure: % or for 10 000
-        const value = name && c.h >= px + vpx + 18 && width(full, vpx) <= inner ? full : "";
-        const famTxt = value && showNames && c.families > 1 ? t("{{n}} nom(s)", { n: num(c.families) }) : "";
+        // one figure: « 3,6 % », « 36,2 par mille » (في الألف), « 362,0 pour 10 000 »; the words read in the language of the page
+        const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct", fig = showMeasure(measureOf(c.n, data.total, tv), tv);
+        const full = tv === "p1k" ? t("{{v}} par mille", { v: fig }) : tv === "p10k" ? t("{{v}} pour 10 000", { v: fig }) : fig;
+        const short = tv === "p1k" ? `${fig} ‰` : tv === "p10k" ? `${fig} ‱` : fig;   // no room for the words: the sign
+        const value = name && c.h >= px + vpx + 18 ? [full, short].find(v => width(v, vpx) <= inner) || "" : "";
+        const famTxt = value && showNames && c.families > 1 ? namesLabel(c.families, t, i18n.language) : "";
         const fam = famTxt && c.h >= px + 2 * vpx + 24 && width(famTxt, vpx) <= inner ? famTxt : "";
         const tx = nameRtl ? c.x + c.w - 7 : c.x + 7, anchor = nameRtl ? "end" : "start";
         return (
@@ -287,7 +296,9 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
             <rect x={c.x + 1} y={c.y + 1} width={Math.max(0, c.w - 2)} height={Math.max(0, c.h - 2)} rx="4"
                   fill={relief ? `url(#pop-g-t${i})` : bg} stroke={hover === i ? INK : "none"} strokeWidth="1.5" />
             {name && txt({ x: tx, y: c.y + 6 + px, fill: fg, fontSize: px, fontWeight: 500, textAnchor: anchor }, name)}
-            {value && txt({ x: tx, y: c.y + 10 + px + vpx, fill: fg, fontSize: vpx, textAnchor: anchor, opacity: 0.8, style: { direction: "ltr", unicodeBidi: "bidi-override" } }, value)}   {/* digits and signs only: always left to right */}
+            {value && txt({ x: tx, y: c.y + 10 + px + vpx, fill: fg, fontSize: vpx, opacity: 0.8,
+              ...(value !== full || tv === "pct" || !rtl ? { textAnchor: anchor, style: { direction: "ltr", unicodeBidi: value !== full || tv === "pct" ? "bidi-override" : "normal" } }
+                : { textAnchor: nameRtl ? "start" : "end", style: { direction: "rtl" } }) }, value)}   {/* in SVG « start » of a right-to-left text is its right end */}   {/* digits and signs alone: left to right; with words: the language's way */}
             {fam && txt({ x: tx, y: c.y + 14 + px + 2 * vpx, fill: fg, fontSize: vpx, textAnchor: anchor, opacity: 0.7 }, fam)}
           </g>
         );
@@ -305,14 +316,14 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
       </svg>
       {shares && (
         <ul className="viz-legend pop-chart-legend">
-          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %{showNames && !p.other && p.families != null && <span className="muted"> · {t("{{n}} nom(s)", { n: num(p.families) })}</span>}</li>)}
+          {parts.map((p, i) => <li key={i} className={p.other ? "muted" : ""}><span className="sw" style={{ background: p.color }} /><bdi>{p.label}</bdi> {one((p.n * 100) / data.total)} %{showNames && !p.other && p.families != null && <span className="muted"> · {namesLabel(p.families, t, i18n.language)}</span>}</li>)}
         </ul>
       )}
       {tip && (
         <div className="pop-chart-tip" style={{ top: `${tip.top}%` }}>
           <b dir="auto">{tip.r.other ? t("Autres") : tip.r.clan}</b>{tip.r.clanLat && <span className="muted"> · {tip.r.clanLat}</span>}
           <div>{num(tip.r.n)} · {one(measureOf(tip.r.n, data.total, "pct"))} % · {one(measureOf(tip.r.n, data.total, "p10k"))} / {rtl ? 10000 : "10 000"}</div>
-          {tip.r.families != null && <div className="muted small">{t("{{n}} nom(s) de famille", { n: num(tip.r.families) })}</div>}
+          {tip.r.families != null && <div className="muted small">{i18n.language === "ar" ? namesLabel(tip.r.families, t, "ar") : t("{{n}} nom(s) de famille", { n: num(tip.r.families) })}</div>}
         </div>
       )}
     </div>

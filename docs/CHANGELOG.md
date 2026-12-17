@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.79] — 2026-12-17
+
+### Modifié
+- **Rectangles proportionnels** : l’unité est écrite après le chiffre (« 36,2 par mille », en arabe « 36,2 في الألف », en anglais « per thousand » ; « pour 10 000 ») ; ‰ ou ‱ si la place manque ; la ligne d’unité au-dessus des rectangles est retirée.
+- **Arabe** : nombre de noms de famille accordé (« لقب واحد », « لقبان اثنان », « 3 ألقاب », « 11 لقبًا ») dans les rectangles, la légende et l’infobulle.
+
 ## [0.8.78] — 2026-12-17
 
 ### Ajouté

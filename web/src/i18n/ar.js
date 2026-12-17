@@ -3433,4 +3433,6 @@ export default {
   "En longueur (par colonnes)": "بالطول (أعمدة)",
   "Nombre de lignes": "عدد الصفوف",
   "Nombre de colonnes": "عدد الأعمدة",
+  "{{v}} par mille": "{{v}} في الألف",
+  "{{v}} pour 10 000": "{{v}} لكل 10000",
 };

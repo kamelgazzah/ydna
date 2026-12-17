@@ -889,21 +889,36 @@ function ClanStats({ stamp, places, onPublished }) {
   const title = data && [byFamily ? t("Noms de famille") : t("Grandes familles"), where, t("Top {{n}}", { n: o.top }), mLabel,
     t("{{n}} personne(s)", { n: num(data.total) })].join(" · ");
   const lang = i18n.language;
-  const autoIntro = data && byFamily ? t("Les {{n}} noms de famille les plus nombreux ({{where}}), sur {{total}} personne(s), chaque nom compté seul. Source : liste de population, totaux seulement.",
-    { n: Math.min(o.top, data.items.length), where, total: num(data.total) }) : data ? t("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.",
-    { n: Math.min(o.top, data.items.length), where, total: num(data.total) }) : "";
+  // V0.8.86: the wider families explained, then the family names of each one that groups 2 or more (in the order of the
+  // ranking, in the script of the chart); published (minN 5): a name of fewer than 5 persons is not named, « and n other(s) »
+  const composition = (T, l, minN = 0) => {
+    if (!data || byFamily) return "";
+    const sep = l === "ar" ? "، " : ", ", by = new Map();
+    for (const p of data.parts || []) { if (!by.has(p.clan)) by.set(p.clan, []); by.get(p.clan).push(p); }
+    return data.items.map(x => {
+      const ps = (by.get(x.clan) || []).filter(p => p.family);
+      if (ps.length < 2) return "";
+      const named = ps.filter(p => p.n >= minN), rest = ps.length - named.length;
+      const names = named.map(p => (o.script === "lat" && p.familyLat) || p.family);
+      if (rest) names.push(T("et {{n}} autre(s)", { n: rest }));
+      return T("La grande famille {{clan}} comprend les noms de famille suivants : ({{names}}).", { clan: (o.script === "lat" && x.clanLat) || x.clan, names: names.join(sep), interpolation: { escapeValue: false } });
+    }).filter(Boolean).join(" ");
+  };
+  const autoText = (T, l, w, total, minN) => byFamily
+    ? T("Les {{n}} noms de famille les plus nombreux ({{where}}), sur {{total}} personne(s), chaque nom compté seul. Source : liste de population, totaux seulement.", { n: Math.min(o.top, data.items.length), where: w, total })
+    : [T("Statistiques des grandes familles ({{where}}), sur {{total}} personne(s). Une grande famille est un ensemble de noms de famille regroupés sous un même nom. Ce regroupement a été fait sur la base de l’héritage connu de chaque famille ; certains regroupements peuvent néanmoins manquer : si vous avez des suggestions, n’hésitez pas à les envoyer depuis cette page. Source : liste de population, totaux seulement.", { where: w, total, interpolation: { escapeValue: false } }),
+       composition(T, l, minN)].filter(Boolean).join(" ");
+  const autoIntro = data ? autoText(t, lang, where, num(data.total), 0) : "";
   const intro = o.intro?.[lang] ?? autoIntro;
   const setIntro = v => set({ intro: { ...(o.intro || {}), [lang]: v } });
   const shares = o.type === "donut" || o.type === "pie";
   // V0.8.74: the automatic title and introduction in a given language (publication in fr / en / ar)
   const [pub, setPub] = useState(false);
-  const textsFor = l => {
+  const textsFor = (l, publish = false) => {   // V0.8.86: published, the names of fewer than 5 persons are not named
     const T = i18n.getFixedT(l);
     const w = o.where === "imada" ? o.imada || T("toute la liste") : o.where === "city" ? scopeLabel(T, scope) : T("toute la liste");
     const head = [byFamily ? T("Noms de famille") : T("Grandes familles"), w, T("Top {{n}}", { n: o.top }), T(MEASURES.find(([k]) => k === o.measure)[1])].join(" · ");
-    const args = { n: Math.min(o.top, data?.items.length || 0), where: w, total: Number(data?.total || 0).toLocaleString(NUM_LOCALE[l]) };
-    const auto = byFamily ? T("Les {{n}} noms de famille les plus nombreux ({{where}}), sur {{total}} personne(s), chaque nom compté seul. Source : liste de population, totaux seulement.", args)
-      : T("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.", args);
+    const auto = data ? autoText(T, l, w, Number(data.total || 0).toLocaleString(NUM_LOCALE[l]), publish ? 5 : 0) : "";
     return { title: head, intro: o.intro?.[l] ?? auto };
   };
   const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details, tile: o.tile || "shade", tileValue: o.tileValue || "pct", tileLayout: o.tileLayout || "auto", tileStrips: Number(o.tileStrips) || 0, tileFit: !!o.tileFit, tileList: Number(o.tileList) || 0 };
@@ -962,11 +977,11 @@ function ClanStats({ stamp, places, onPublished }) {
       {data?.items.length > 0 && (
         <div className="pop-intro">
           <label className="small" htmlFor="pop-intro">{t("Texte d’introduction ({{lang}})", { lang: lang.toUpperCase() })}</label>
-          <textarea id="pop-intro" dir="auto" rows={2} value={intro} maxLength={600} onChange={e => setIntro(e.target.value)} />
+          <textarea id="pop-intro" dir="auto" rows={4} value={intro} maxLength={6000} onChange={e => setIntro(e.target.value)} />
           {o.intro?.[lang] != null && <button type="button" className="link-btn small" onClick={() => setIntro(undefined)}>{t("Revenir au texte automatique")}</button>}
         </div>
       )}
-      {pub && data?.items.length > 0 && <PublishPanel key={JSON.stringify(spec)} spec={spec} texts={textsFor} onClose={() => setPub(false)} onPublished={onPublished} />}
+      {pub && data?.items.length > 0 && <PublishPanel key={JSON.stringify(spec)} spec={spec} texts={l => textsFor(l, true)} onClose={() => setPub(false)} onPublished={onPublished} />}
       {o.where === "city" && <ScopeBox onChange={setScope} />}
       {error && <div className="error" role="alert">{error}</div>}
       {data && (data.items.length ? (

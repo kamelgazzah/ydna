@@ -19,7 +19,7 @@ chartsAdmin.use("/admin/pop/charts", requireAdmin);
 export const MIN = 5;                                       // fewer persons: never shown alone
 const LANGS = ["fr", "en", "ar"];
 const TYPES = ["bars", "columns", "donut", "pie", "treemap"], MEASURES = ["n", "pct", "p10k"];
-const MAX_IMAGE = 1_500_000;
+const MAX_IMAGE = 1_500_000;   // each image
 const fail = (res, status, error) => res.status(status).json({ error });
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 const log = (email, action, changes) => pool.query(`INSERT INTO site.change_log (item_id, block_id, action, changes, user_email) VALUES (NULL, NULL, $1, $2, $3)`, [action, changes, email]);
@@ -41,6 +41,7 @@ export function cleanSpec(s = {}) {
     tile: s.tile === "cat" ? "cat" : "shade",
     tileValue: ["p1k", "p10k"].includes(s.tileValue) ? s.tileValue : "pct",
     tileLayout: ["rows", "cols"].includes(s.tileLayout) ? s.tileLayout : "auto",   // V0.8.78: rectangles in rows or columns
+    shareImage: s.shareImage === "chart" ? "chart" : "card",   // V0.8.86: image of the shared link: illustrated card (default) or the chart
     tileFit: s.tileFit === true,   // V0.8.84: names in full (smaller writing in the small rectangles)
     tileList: [-1, 10, 20, 30, 50].includes(Number(s.tileList)) ? Number(s.tileList) : 0,   // V0.8.84: list below the chart
     tileStrips: Number.isInteger(Number(s.tileStrips)) && Number(s.tileStrips) >= 1 && Number(s.tileStrips) <= 8 ? Number(s.tileStrips) : 0,   // V0.8.78: % or for 10 000 written in the rectangles   // V0.8.78: colours of the proportional rectangles   // V0.8.77: number of family names and % shown in the chart (the visitor can hide or show them)
@@ -70,6 +71,14 @@ function image(dataUrl) {
   const buf = Buffer.from(m[2], "base64");
   return buf.length && buf.length <= MAX_IMAGE ? { buf, type: m[1] } : null;
 }
+/** V0.8.86 — the illustrated cards { fr, en, ar } (data URLs) of a chart: replaced; none when the chart itself is shared */
+async function saveCards(db, id, spec, cards) {
+  if (spec.shareImage === "chart") return db.query(`DELETE FROM site.chart_image WHERE chart_id = $1`, [id]);
+  const imgs = LANGS.map(l => [l, image(cards?.[l])]).filter(([, x]) => x);
+  if (!imgs.length) return;
+  await db.query(`DELETE FROM site.chart_image WHERE chart_id = $1`, [id]);
+  for (const [l, x] of imgs) await db.query(`INSERT INTO site.chart_image (chart_id, lang, image, image_type) VALUES ($1, $2, $3, $4)`, [id, l, x.buf, x.type]);
+}
 
 // ---- Administration ----
 /** POST /admin/pop/charts/preview { spec } → the totals exactly as they would be published */
@@ -83,7 +92,7 @@ chartsAdmin.post("/admin/pop/charts/preview", async (req, res) => {
 /** POST /admin/pop/charts { spec, title {fr,en,ar}, intro {fr,en,ar}, image (data URL) } → { id } */
 chartsAdmin.post("/admin/pop/charts", async (req, res) => {
   const d = req.body || {};
-  const spec = cleanSpec(d.spec), title = texts(d.title, 160), intro = texts(d.intro, 800), img = image(d.image);
+  const spec = cleanSpec(d.spec), title = texts(d.title, 160), intro = texts(d.intro, 6000), img = image(d.image);
   if (spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
   if (!title.fr && !title.en && !title.ar) return fail(res, 400, "Donnez un titre au graphique");
   const data = publicData(await statsOf(spec), spec);
@@ -91,6 +100,7 @@ chartsAdmin.post("/admin/pop/charts", async (req, res) => {
   const id = crypto.randomBytes(6).toString("hex");   // letters and digits only (no « _fr » that a page name would lose)
   await pool.query(`INSERT INTO site.chart (id, title, intro, spec, data, image, image_type, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
     [id, title, intro, spec, data, img?.buf || null, img?.type || null, req.user.email]);
+  await saveCards(pool, id, spec, d.cards);
   await log(req.user.email, "chart-publish", { id, title: title.fr || title.en || title.ar });
   res.status(201).json({ id });
 });
@@ -117,10 +127,11 @@ chartsAdmin.post("/admin/pop/charts/:id", async (req, res) => {
   else if (d.action === "refresh") {
     const spec = cleanSpec(c.spec), data = publicData(await statsOf(spec), spec), img = image(d.image);
     if (!data.items.length) return fail(res, 400, "Rien à publier : aucune grande famille d’au moins 5 personnes");
-    const title = d.title ? texts(d.title, 160) : null, intro = d.intro ? texts(d.intro, 800) : null;
+    const title = d.title ? texts(d.title, 160) : null, intro = d.intro ? texts(d.intro, 6000) : null;
     await pool.query(`UPDATE site.chart SET data = $2, image = coalesce($3, image), image_type = coalesce($4, image_type),
       title = coalesce($5, title), intro = coalesce($6, intro), updated_by = $7, updated_at = now() WHERE id = $1`,
       [id, data, img?.buf || null, img?.type || null, title, intro, who]);
+    await saveCards(pool, id, spec, d.cards);
   } else return fail(res, 400, "Action inconnue");
   forgetChart(id);
   await log(who, `chart-${d.action}`, { id, title: c.title?.fr || c.title?.en || c.title?.ar });
@@ -167,9 +178,14 @@ charts.get("/charts/:id", readLimit, async (req, res) => {
 /** GET /api/charts/:id/image → preview image for social networks (published charts only) */
 charts.get("/charts/:id/image", readLimit, async (req, res) => {
   if (!idOk(req.params.id)) return res.status(404).end();
-  const c = (await pool.query(`SELECT image, image_type FROM site.chart WHERE id = $1 AND status = 'published' AND image IS NOT NULL`, [req.params.id])).rows[0];
+  // V0.8.86: the illustrated card of the language asked (else French), unless the chart itself is shared; else the chart
+  const lang = LANGS.includes(String(req.query.lang)) ? String(req.query.lang) : "fr";
+  const c = (await pool.query(`SELECT coalesce(k.image, c.image) AS image, coalesce(k.image_type, c.image_type) AS image_type FROM site.chart c
+      LEFT JOIN LATERAL (SELECT i.image, i.image_type FROM site.chart_image i WHERE i.chart_id = c.id AND coalesce(c.spec->>'shareImage', 'card') <> 'chart'
+        ORDER BY (i.lang = $2) DESC, (i.lang = 'fr') DESC LIMIT 1) k ON true
+      WHERE c.id = $1 AND c.status = 'published' AND (c.image IS NOT NULL OR k.image IS NOT NULL)`, [req.params.id, lang])).rows[0];
   if (!c) return res.status(404).end();
   res.set("Cache-Control", "public, max-age=600").type(c.image_type).send(c.image);
 });
 
-export const chartBody = express.json({ limit: "3mb" });
+export const chartBody = express.json({ limit: "8mb" });   // V0.8.86: the chart image and three cards

@@ -50,10 +50,15 @@ async function shareInfo(kind, id, L, lang) {
 /** V0.8.74 — a published chart of the wider families: its title and introduction in the language asked, its image */
 async function chartInfo(id, lang) {
   if (!/^[\w-]{6,24}$/.test(id)) return null;
-  const c = (await pool.query(`SELECT title, intro, image IS NOT NULL AS img, image_type FROM site.chart WHERE id = $1 AND status = 'published'`, [id])).rows[0];
+  // V0.8.86: the illustrated card of the language of the link when there is one; ?v= changes with each update (caches)
+  const c = (await pool.query(`SELECT c.title, c.intro, c.image IS NOT NULL AS img, c.image_type, extract(epoch FROM c.updated_at)::bigint AS v, k.image_type AS card_type
+      FROM site.chart c LEFT JOIN LATERAL (SELECT i.image_type FROM site.chart_image i WHERE i.chart_id = c.id AND coalesce(c.spec->>'shareImage', 'card') <> 'chart'
+        ORDER BY (i.lang = $2) DESC, (i.lang = 'fr') DESC LIMIT 1) k ON true
+      WHERE c.id = $1 AND c.status = 'published'`, [id, lang])).rows[0];
   if (!c) return null;
   const pick = o => o?.[lang] || o?.fr || o?.en || o?.ar || "";
-  return { title: clip(pick(c.title), 110) + " · SmartDNA", desc: clip(pick(c.intro) || TXT[lang].desc, 290), img: c.img ? `/api/charts/${id}/image` : null, type: c.image_type || "image/png" };
+  const img = c.card_type || c.img ? `/api/charts/${id}/image?lang=${lang}&v=${c.v}` : null;
+  return { title: clip(pick(c.title), 110) + " · SmartDNA", desc: clip(pick(c.intro) || TXT[lang].desc, 290), img, type: c.card_type || c.image_type || "image/png" };
 }
 
 let page = null, pageAt = 0;

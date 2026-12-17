@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { exportView, cardImage, SURFACE } from "../../lib/treeviz.js";
 import { locale } from "../../i18n/index.js";
 import { ClanChart } from "./ClanCharts.jsx";
+import { shareCard, shareCards } from "../../lib/shareCard.js";
 
 // V0.8.74 — publication of a chart of the wider families: the panel (totals as published, title and introduction in
 // fr / en / ar, composition or not, preview image for social networks) and the list of the published charts.
@@ -24,6 +25,8 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
   const lang = uiLang(i18n.language);
   const [parts, setParts] = useState(spec.group !== "family");
   const [details, setDetails] = useState(!!spec.details);   // V0.8.77
+  const [shareImage, setShareImage] = useState(spec.shareImage === "chart" ? "chart" : "card");   // V0.8.86
+  const [card, setCard] = useState("");
   const [pre, setPre] = useState(null);
   const [title, setTitle] = useState(() => Object.fromEntries(PUB_LANGS.map(([l]) => [l, texts(l).title])));
   const [intro, setIntro] = useState(() => Object.fromEntries(PUB_LANGS.map(([l]) => [l, texts(l).intro])));
@@ -37,12 +40,19 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
     api("/api/admin/pop/charts/preview", { method: "POST", body: { spec: { ...spec, parts } } }).then(setPre).catch(e => setError(e.message));
   }, [parts]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = pre?.hidden || 0;
+  useEffect(() => {   // V0.8.86: preview of the illustrated card, in the language of the tab
+    if (!pre || shareImage !== "card") { setCard(""); return; }
+    let on = true;
+    shareCard({ data: pre.data, spec: pre.spec, lang: tab }).then(u => on && setCard(u), () => on && setCard(""));
+    return () => { on = false; };
+  }, [pre, tab, shareImage]);
   const publish = async () => {
     if (!confirm(t("Publier ce graphique ? Il sera visible sans connexion par toute personne qui a le lien (totaux seulement)."))) return;
     setBusy(true); setError("");
     try {
       const image = await previewImage(svgRef.current, title[lang] || title.fr);
-      const r = await api("/api/admin/pop/charts", { method: "POST", body: { spec: { ...pre.spec, details }, title, intro, image } });
+      const cards = shareImage === "card" ? await shareCards(pre.data, pre.spec) : undefined;
+      const r = await api("/api/admin/pop/charts", { method: "POST", body: { spec: { ...pre.spec, details, shareImage }, title, intro, image, cards } });
       setDone(r.id); onPublished?.();
     } catch (e) { setError(e.message); }
     setBusy(false);
@@ -64,6 +74,9 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
           <label className="small pop-check"><input type="checkbox" checked={parts} onChange={e => setParts(e.target.checked)} /> {t("Inclure la composition des grandes familles")}</label>
         )}
         <label className="small pop-check"><input type="checkbox" checked={details} onChange={e => setDetails(e.target.checked)} /> {t("Afficher les détails (noms de famille et %) ; le visiteur peut les masquer ou les afficher")}</label>
+        <label className="small">{t("Image de partage")}
+          <select value={shareImage} onChange={e => setShareImage(e.target.value)}>
+            <option value="card">{t("Carte illustrée")}</option><option value="chart">{t("Le graphique")}</option></select></label>
         <div className="pop-pub-tabs" role="tablist">
           {PUB_LANGS.map(([l, label]) => (
             <button key={l} type="button" role="tab" aria-selected={tab === l} className={tab === l ? "chip on" : "chip"} onClick={() => setTab(l)}>
@@ -72,7 +85,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
         </div>
         <div className="pop-pub-texts" dir={tab === "ar" ? "rtl" : "ltr"} lang={tab}>
           <label className="small">{t("Titre")}<input value={title[tab] || ""} maxLength={160} onChange={e => setTitle(x => ({ ...x, [tab]: e.target.value }))} /></label>
-          <label className="small">{t("Introduction")}<textarea rows={3} value={intro[tab] || ""} maxLength={800} onChange={e => setIntro(x => ({ ...x, [tab]: e.target.value }))} /></label>
+          <label className="small">{t("Introduction")}<textarea rows={6} value={intro[tab] || ""} maxLength={6000} onChange={e => setIntro(x => ({ ...x, [tab]: e.target.value }))} /></label>
           <button type="button" className="link-btn small" onClick={() => { setTitle(x => ({ ...x, [tab]: texts(tab).title })); setIntro(x => ({ ...x, [tab]: texts(tab).intro })); }}>{t("Revenir au texte automatique")}</button>
         </div>
         {error && <div className="error" role="alert">{error}</div>}
@@ -82,6 +95,12 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
           <h4 className="pop-chart-title" dir="auto">{title[lang] || title.fr}</h4>
           <ClanChart data={pre.data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief}
             intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} tileFit={!!spec.tileFit} tileList={spec.tileList} />
+          {shareImage === "card" && card && (
+            <figure className="pop-share-card">
+              <img src={card} alt={t("Aperçu de l’image de partage")} width="600" height="315" />
+              <figcaption className="small muted">{t("Image montrée quand le lien est partagé (Facebook, WhatsApp, LinkedIn…), dans la langue du lien. Facebook garde l’ancienne image d’un lien déjà partagé : outil de débogage des partages de Facebook, « Récupérer à nouveau ».")}</figcaption>
+            </figure>
+          )}
           <div className="actions">
             <button type="button" className="btn btn-gold" disabled={busy || !pre.data.items.length || !PUB_LANGS.some(([l]) => title[l]?.trim())} onClick={publish}>
               {busy ? t("Publication…") : t("Publier")}</button>
@@ -97,7 +116,8 @@ function HiddenChart({ c, data, onImage }) {
   const { i18n } = useTranslation();
   const lang = uiLang(i18n.language), ref = useRef(null);
   useEffect(() => {
-    const id = setTimeout(() => previewImage(ref.current, c.title?.[lang] || c.title?.fr || "").then(onImage, () => onImage(null)), 50);
+    const id = setTimeout(() => Promise.all([previewImage(ref.current, c.title?.[lang] || c.title?.fr || "").catch(() => null),
+      c.spec.shareImage === "chart" ? null : shareCards(data, c.spec).catch(() => null)]).then(([image, cards]) => onImage(image, cards)), 50);   // V0.8.86: new cards too
     return () => clearTimeout(id);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -140,7 +160,7 @@ export function PublishedCharts({ stamp }) {
   if (!list) return error ? <div className="error" role="alert">{error}</div> : <p className="muted small">{t("Chargement…")}</p>;
   return (
     <>
-      {redo && <HiddenChart c={redo.c} data={redo.data} onImage={image => { const c = redo.c; setRedo(null); act(c, "refresh", image ? { image } : {}); }} />}
+      {redo && <HiddenChart c={redo.c} data={redo.data} onImage={(image, cards) => { const c = redo.c; setRedo(null); act(c, "refresh", { ...(image ? { image } : {}), ...(cards ? { cards } : {}) }); }} />}
       {error && <div className="error" role="alert">{error}</div>}
       {msg && <div className="success" role="status">{msg}</div>}
       {!list.length ? <p className="muted small">{t("Aucun graphique publié. Publiez-en un depuis les statistiques des grandes familles (📤 Publier ce graphique).")}</p> : (

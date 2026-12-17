@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.86] — 2026-12-17
+
+### Ajouté
+- **Image de partage des graphiques publiés** : carte illustrée 1200 × 630 (par défaut) — « Msaken · Population », grandes familles ou noms de famille, périmètre, les 3 premières avec leur %, mosaïque de rectangles dans la couleur du graphique, minaret et branche d’olivier ; une image par langue (fr / en / ar, en miroir en arabe), celle de la langue du lien, adresse versionnée à chaque mise à jour ; choix « Le graphique » possible ; aperçu dans le panneau « Publier ».
+
+### Modifié
+- **Introduction automatique des grandes familles** (dans la langue courante) : définition de la grande famille, regroupement fait sur la base de l’héritage connu de chaque famille, appel aux suggestions, puis « La grande famille … comprend les noms de famille suivants : (…) » pour chaque grande famille d’au moins 2 noms ; à la publication, un nom de moins de 5 personnes n’est pas cité. Introduction jusqu’à 6 000 caractères.
+
 ## [0.8.85] — 2026-12-17
 
 ### Modifié

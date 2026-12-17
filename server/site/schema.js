@@ -181,6 +181,14 @@ export async function migrateSite() {
       updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
       unpublished_at  TIMESTAMPTZ
     );
+    -- V0.8.86: the illustrated card shown when a chart link is shared (one per language, JPEG 1200 × 630)
+    CREATE TABLE IF NOT EXISTS site.chart_image (
+      chart_id    TEXT NOT NULL REFERENCES site.chart(id) ON DELETE CASCADE,
+      lang        TEXT NOT NULL,
+      image       BYTEA NOT NULL,
+      image_type  TEXT NOT NULL,
+      PRIMARY KEY (chart_id, lang)
+    );
     DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'comment_kind_check' AND conrelid = 'site.comment'::regclass
                      AND pg_get_constraintdef(oid) LIKE '%suggestion%') THEN

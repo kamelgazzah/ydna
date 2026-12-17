@@ -105,7 +105,7 @@ function strips(items, x, y, w, h, byRows, k, rtl) {
   return out;
 }
 /** squarified treemap: items { v } laid out in the rectangle (x, y, w, h) */
-function squarify(items, x, y, w, h) {
+export function squarify(items, x, y, w, h) {
   const total = items.reduce((s, it) => s + it.v, 0);
   if (!total) return [];
   const scale = (w * h) / total, out = [];

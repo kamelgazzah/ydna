@@ -2218,3 +2218,7 @@ details.card[open] > summary { margin-bottom: .8rem; }
 /* V0.8.80 — the two name cleanups */
 .pop-clean-op + .pop-clean-op { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .6rem; }
 .pop-clean-op h4 { margin: .4rem 0 .2rem; font-size: .95rem; }
+/* V0.8.86 — preview of the image of a shared chart link */
+.pop-share-card { margin: .6rem 0; max-width: 600px; }
+.pop-share-card img { width: 100%; height: auto; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); display: block; }
+.pop-share-card figcaption { margin-top: .3rem; }

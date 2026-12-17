@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.85] — 2026-12-17
+
+### Modifié
+- **En-tête** : « Généalogie » retiré sous le logo, dans toutes les langues, dans l’appli et sur les pages partagées ; il reste « Kamel El Gazzah » (« · Y-SNP » gardé dans l’espace Y-SNP et la carte).
+
 ## [0.8.84] — 2026-12-17
 
 ### Ajouté

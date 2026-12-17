@@ -78,7 +78,7 @@ function Header() {
           <img className="brand-logo" src="/favicon.svg" alt="" width="38" height="38" />
           <span className="brand-text">
             <span className="brand-title" dir="ltr">Smart<span className="brand-dna">DNA</span></span>
-            <span className="brand-sub">{t("Kamel El Gazzah")} · {inYsnp || loc.pathname.startsWith("/map") ? t("Y-SNP") : t("Généalogie")}</span>
+            <span className="brand-sub">{t("Kamel El Gazzah")}{(inYsnp || loc.pathname.startsWith("/map")) && <> · {t("Y-SNP")}</>}</span>{/* V0.8.85: no « Généalogie » under the logo (app and shares) */}
           </span>
         </Link>
         {bare ? <nav className="topnav"><LangSwitch /></nav> : <nav className="topnav">

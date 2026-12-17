@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.83] — 2026-12-17
+
+### Modifié
+- **Rectangles proportionnels en arabe** : la disposition automatique commence aussi à droite (le plus grand rectangle en haut à droite), à l’écran, à l’export et sur la page publique ; en français, rien ne change.
+
 ## [0.8.82] — 2026-12-17
 
 ### Ajouté

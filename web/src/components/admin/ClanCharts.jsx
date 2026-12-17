@@ -275,7 +275,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
     const top = introH + 10, h = dense ? 640 : 460;
     H = top + h + 8;
     const kept = rows.filter(r => r.v > 0);
-    const cells = tileLayout === "rows" || tileLayout === "cols" ? strips(kept, 8, top, W - 16, h, tileLayout === "rows", Number(tileStrips) || 0, rtl) : squarify(kept, 8, top, W - 16, h);
+    const cells = tileLayout === "rows" || tileLayout === "cols" ? strips(kept, 8, top, W - 16, h, tileLayout === "rows", Number(tileStrips) || 0, rtl) : squarify(kept, 8, top, W - 16, h).map(c => (rtl ? { ...c, x: W - c.x - c.w } : c));   // V0.8.83: Arabic page, the largest on the right (mirror)
     const vs = cells.map(c => c.v), vmax = Math.max(...vs, 0), vmin = Math.min(...vs, vmax);
     const light = shade(color, 0.55), dark = shade(color, -0.45);
     const fillAt = c => (tile === "cat" ? (c.i < SLICES ? PALETTE[c.i] : OTHERS) : mix(light, dark, vmax > vmin ? (c.v - vmin) / (vmax - vmin) : 1));

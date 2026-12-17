@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.76] — 2026-12-17
+
+### Corrigé
+- **Arabe** : « لكل 10000 » sans espace dans les titres, le choix de la valeur, l’infobulle des graphiques et l’aide.
+
 ## [0.8.75] — 2026-12-17
 
 ### Ajouté

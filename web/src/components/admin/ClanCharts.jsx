@@ -245,7 +245,7 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
       {tip && (
         <div className="pop-chart-tip" style={{ top: `${tip.top}%` }}>
           <b dir="auto">{tip.r.other ? t("Autres") : tip.r.clan}</b>{tip.r.clanLat && <span className="muted"> · {tip.r.clanLat}</span>}
-          <div>{num(tip.r.n)} · {one(measureOf(tip.r.n, data.total, "pct"))} % · {one(measureOf(tip.r.n, data.total, "p10k"))} / 10 000</div>
+          <div>{num(tip.r.n)} · {one(measureOf(tip.r.n, data.total, "pct"))} % · {one(measureOf(tip.r.n, data.total, "p10k"))} / {rtl ? 10000 : "10 000"}</div>
           {tip.r.families != null && <div className="muted small">{t("{{n}} nom(s) de famille", { n: num(tip.r.families) })}</div>}
         </div>
       )}

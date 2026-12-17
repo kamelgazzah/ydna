@@ -81,7 +81,7 @@ export function PublishPanel({ spec, texts, onClose, onPublished }) {
             {hidden > 0 && <> {t("{{n}} de moins de 5 personnes comptée(s) dans « Autres ».", { n: num(hidden) })}</>}</p>
           <h4 className="pop-chart-title" dir="auto">{title[lang] || title.fr}</h4>
           <ClanChart data={pre.data} measure={spec.measure} script={spec.script} type={spec.type} color={spec.color} relief={spec.relief}
-            intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} />
+            intro={intro[lang] || ""} svgRef={svgRef} label={title[lang] || title.fr} details={details} tile={spec.tile} tileValue={spec.tileValue} tileLayout={spec.tileLayout} tileStrips={spec.tileStrips} tileFit={!!spec.tileFit} tileList={spec.tileList} />
           <div className="actions">
             <button type="button" className="btn btn-gold" disabled={busy || !pre.data.items.length || !PUB_LANGS.some(([l]) => title[l]?.trim())} onClick={publish}>
               {busy ? t("Publication…") : t("Publier")}</button>
@@ -103,7 +103,7 @@ function HiddenChart({ c, data, onImage }) {
   return (
     <div className="pop-offscreen" aria-hidden="true">
       <ClanChart data={data} measure={c.spec.measure} script={c.spec.script} type={c.spec.type} color={c.spec.color} relief={c.spec.relief}
-        intro={c.intro?.[lang] || ""} svgRef={ref} label="" details={!!c.spec.details} tile={c.spec.tile} tileValue={c.spec.tileValue} tileLayout={c.spec.tileLayout} tileStrips={c.spec.tileStrips} />
+        intro={c.intro?.[lang] || ""} svgRef={ref} label="" details={!!c.spec.details} tile={c.spec.tile} tileValue={c.spec.tileValue} tileLayout={c.spec.tileLayout} tileStrips={c.spec.tileStrips} tileFit={!!c.spec.tileFit} tileList={c.spec.tileList} />
     </div>
   );
 }

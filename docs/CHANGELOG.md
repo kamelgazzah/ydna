@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.84] — 2026-12-17
+
+### Ajouté
+- **Rectangles proportionnels : noms en entier** (option) : la police diminue dans les petits rectangles, jusqu’à 6 px puis sur deux lignes, pour écrire le nom de famille en entier.
+- **Liste sous le graphique** (option) : les noms incomplets (coupés ou non écrits) ou les 10 / 20 / 30 / 50 derniers du classement, avec rang, nom complet et chiffre ; les rectangles concernés dont le nom n’est pas entier portent leur rang. Les deux réglages sont gardés, publiés avec le graphique (page /g/…) et repris dans les exports PNG / SVG.
+
 ## [0.8.83] — 2026-12-17
 
 ### Modifié

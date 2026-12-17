@@ -3443,4 +3443,11 @@ export default {
   "Trait d’allongement « ـ »": "خط التطويل « ـ »",
   "« عبد » collé au mot suivant": "وصل « عبد » بالكلمة التالية",
   "« عبد الرحمان » devient « عبدالرحمان », l’écriture la plus fréquente : une seule écriture pour les recherches, les statistiques et les grandes familles. Mêmes champs ; seule l’espace après « عبد » est retirée. Les imports la retirent déjà. Rien n’est écrit sans votre confirmation.": "تصبح « عبد الرحمان » « عبدالرحمان »، وهي الكتابة الأكثر شيوعًا: كتابة واحدة للبحث والإحصاءات والعائلات الكبرى. الحقول نفسها؛ تُحذف المسافة بعد « عبد » فقط. عمليات الاستيراد تحذفها مسبقًا. لا يُكتب شيء دون تأكيدك.",
+  "Noms coupés ou non écrits dans les rectangles": "أسماء مقطوعة أو غير مكتوبة في المستطيلات",
+  "Les {{n}} derniers du classement": "آخر {{n}} في الترتيب",
+  "Réduire la police dans les petits rectangles pour écrire le nom de famille en entier": "تصغير الخط في المستطيلات الصغيرة لكتابة اللقب كاملًا",
+  "Noms en entier": "الأسماء كاملة",
+  "Liste sous le graphique": "قائمة تحت الرسم",
+  "Noms incomplets": "الأسماء غير الكاملة",
+  "Les {{n}} derniers": "آخر {{n}}",
 };

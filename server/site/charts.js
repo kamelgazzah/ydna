@@ -41,6 +41,8 @@ export function cleanSpec(s = {}) {
     tile: s.tile === "cat" ? "cat" : "shade",
     tileValue: ["p1k", "p10k"].includes(s.tileValue) ? s.tileValue : "pct",
     tileLayout: ["rows", "cols"].includes(s.tileLayout) ? s.tileLayout : "auto",   // V0.8.78: rectangles in rows or columns
+    tileFit: s.tileFit === true,   // V0.8.84: names in full (smaller writing in the small rectangles)
+    tileList: [-1, 10, 20, 30, 50].includes(Number(s.tileList)) ? Number(s.tileList) : 0,   // V0.8.84: list below the chart
     tileStrips: Number.isInteger(Number(s.tileStrips)) && Number(s.tileStrips) >= 1 && Number(s.tileStrips) <= 8 ? Number(s.tileStrips) : 0,   // V0.8.78: % or for 10 000 written in the rectangles   // V0.8.78: colours of the proportional rectangles   // V0.8.77: number of family names and % shown in the chart (the visitor can hide or show them)
   };
 }

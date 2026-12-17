@@ -83,6 +83,7 @@ const textOn = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) 
 /** V0.8.78 — rectangles in rows (largest first, along the width) or in columns (along the length): the same number of
  * rectangles in each strip, in the order of the ranking; strip size after its total, so every area stays proportional.
  * rtl: the rows and the columns start on the right. k = 0: a number of strips that keeps the rectangles not too far from squares. */
+export const TILE_LISTS = [[0, "Aucune"], [-1, "Noms incomplets"], [10, "Les {{n}} derniers"], [20, "Les {{n}} derniers"], [30, "Les {{n}} derniers"], [50, "Les {{n}} derniers"]];
 export const TILE_LAYOUTS = [["auto", "Automatique"], ["rows", "En largeur (par lignes)"], ["cols", "En longueur (par colonnes)"]];
 function strips(items, x, y, w, h, byRows, k, rtl) {
   const n = items.length, total = items.reduce((s, it) => s + it.v, 0);
@@ -129,7 +130,7 @@ function squarify(items, x, y, w, h) {
 
 /** V0.8.77 — details: the number of family names of each wider family and the share of the total (or the persons when the
  * value is already a %), small and grey, so the chart stays readable; optional (option of the chart, kept when published) */
-export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label, details = false, tile = "shade", tileValue = "pct", tileLayout = "auto", tileStrips = 0 }) {
+export function ClanChart({ data, measure, script, type = "bars", color = SWATCHES[0], relief = false, intro = "", svgRef, label, details = false, tile = "shade", tileValue = "pct", tileLayout = "auto", tileStrips = 0, tileFit = false, tileList = 0 }) {
   const { t, i18n } = useTranslation();
   const [hover, setHover] = useState(null);
   const rtl = i18n.language === "ar", nameRtl = script !== "lat";   // the text in the UI language, the names in their script
@@ -273,41 +274,103 @@ export function ClanChart({ data, measure, script, type = "bars", color = SWATCH
     // V0.8.78: colours by value (one hue, darker = larger share) or one per family (the first 8, the others grey);
     // smaller names (9–13 px, cut with « … »), the writing in white or dark ink after the colour of each rectangle
     const top = introH + 10, h = dense ? 640 : 460;
-    H = top + h + 8;
     const kept = rows.filter(r => r.v > 0);
     const cells = tileLayout === "rows" || tileLayout === "cols" ? strips(kept, 8, top, W - 16, h, tileLayout === "rows", Number(tileStrips) || 0, rtl) : squarify(kept, 8, top, W - 16, h).map(c => (rtl ? { ...c, x: W - c.x - c.w } : c));   // V0.8.83: Arabic page, the largest on the right (mirror)
     const vs = cells.map(c => c.v), vmax = Math.max(...vs, 0), vmin = Math.min(...vs, vmax);
     const light = shade(color, 0.55), dark = shade(color, -0.45);
     const fillAt = c => (tile === "cat" ? (c.i < SLICES ? PALETTE[c.i] : OTHERS) : mix(light, dark, vmax > vmin ? (c.v - vmin) / (vmax - vmin) : 1));
+    const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct";
+    // first pass: what each rectangle can show (needed by the list below the chart: the names cut or not written)
+    const laid = cells.map(c => {
+      const inner = c.w - 14;
+      // V0.8.82: top 100 — the writing down to 7 px in the small rectangles, nothing under about 22 × 12 px (the colour, the bubble on hover)
+      const minPx = dense ? 7 : 9, px0 = Math.max(minPx, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22));
+      let px = px0, lines = [], pad = 7;
+      if (c.w >= (dense ? 22 : 40) && c.h >= px + (dense ? 5 : 10) && width(c.label, px, 500) <= inner) lines = [c.label];
+      // V0.8.84: « names in full » — the font goes down to 6 px until the whole name holds, then on two lines; else cut as before
+      if (!lines.length && tileFit && c.w >= 14 && c.h >= 10) {
+        const in2 = c.w - 8;
+        for (let p = px0; p >= 6 && !lines.length; p -= 0.5) if (c.h >= p + 4 && width(c.label, p, 500) <= in2) { px = p; lines = [c.label]; pad = 4; }
+        const words = c.label.split(/\s+/);
+        if (!lines.length && words.length > 1) {
+          let best = null;
+          for (let k = 1; k < words.length; k++) {
+            const a = words.slice(0, k).join(" "), b = words.slice(k).join(" "), wmax = Math.max(width(a, 6, 500), width(b, 6, 500));
+            if (!best || wmax < best.wmax) best = { a, b, wmax };
+          }
+          for (let p = px0; p >= 6 && !lines.length; p -= 0.5)
+            if (c.h >= 2 * p + 8 && Math.max(width(best.a, p, 500), width(best.b, p, 500)) <= in2) { px = p; lines = [best.a, best.b]; pad = 4; }
+        }
+      }
+      if (!lines.length && c.w >= (dense ? 22 : 40) && c.h >= px + (dense ? 5 : 10)) { const f = fit(c.label, px, inner, 500); if (f) lines = [f]; }
+      const full = lines.length > 0 && lines.join(" ") === c.label.split(/\s+/).join(" ");
+      const vpx = Math.max(px < px0 ? 6 : minPx, Math.min(Math.max(minPx, px0 - 2.5), px - 1.5));
+      return { c, px, vpx, lines, pad, full, inner: c.w - 2 * pad };
+    });
+    // V0.8.84: list below the chart — the names cut or not written (« cut »), or the last n of the ranking
+    const nList = Number(tileList) || 0;
+    const listed = nList === -1 ? laid.filter(l => !l.full) : nList > 0 ? [...laid].sort((a, b) => a.c.i - b.c.i).slice(-nList) : [];
+    listed.sort((a, b) => a.c.i - b.c.i);
+    const inList = new Set(listed.map(l => l.c.i));
+    const figOf = c => showMeasure(measureOf(c.n, data.total, tv), tv);
+    const signOf = c => (tv === "p1k" ? `${figOf(c)} ‰` : tv === "p10k" ? `${figOf(c)} ‱` : figOf(c));
+    // the list: columns of « rank · name · figure », in the order of the ranking (right to left on an Arabic page)
+    const lpx = 11.5, lineH = 17, listTop = top + h + 14, rankW = width(num(rows.length), lpx, 600) + 10;
+    const valW = listed.length ? Math.max(...listed.map(l => width(signOf(l.c), lpx - 1))) + 12 : 0;
+    const listCols = listed.length ? [4, 3, 2, 1].find(k => listed.every(l => width(l.c.label, lpx) <= (W - 16) / k - rankW - valW - 10)) || 1 : 0;
+    const perCol = listCols ? Math.ceil(listed.length / listCols) : 0;
+    const listHead = nList === -1 ? t("Noms coupés ou non écrits dans les rectangles") : t("Les {{n}} derniers du classement", { n: Math.min(nList, laid.length) });
+    H = top + h + 8 + (listed.length ? 30 + perCol * lineH + 6 : 0);
+    const colW = listCols ? (W - 16) / listCols : 0;
     body = <>
       {relief && <defs>{cells.map(c => <Fragment key={c.i}>{grad(`pop-g-t${c.i}`, fillAt(c), true)}</Fragment>)}</defs>}
-      {cells.map(c => {
-        const i = c.i, bg = fillAt(c), fg = textOn(bg), inner = c.w - 14;
-        // V0.8.82: top 100 — the writing down to 7 px in the small rectangles, nothing under about 22 × 12 px (the colour, the bubble on hover)
-        const minPx = dense ? 7 : 9, px = Math.max(minPx, Math.min(13, 8 + Math.sqrt(c.w * c.h) / 22)), vpx = Math.max(minPx, px - 2.5);
-        const name = c.w >= (dense ? 22 : 40) && c.h >= px + (dense ? 5 : 10) ? fit(c.label, px, inner, 500) : "";
+      {laid.map(({ c, px, vpx, lines, pad, full: whole, inner }) => {
+        const i = c.i, bg = fillAt(c), fg = textOn(bg);
         // numbers only on the value line (kept left to right, also in Arabic); the family names on a line of their own, when 2 or more
         // one figure: « 3,6 % », « 36,2 par mille » (في الألف), « 362,0 pour 10 000 »; the words read in the language of the page
-        const tv = ["p1k", "p10k"].includes(tileValue) ? tileValue : "pct", fig = showMeasure(measureOf(c.n, data.total, tv), tv);
+        const fig = figOf(c);
         const full = tv === "p1k" ? t("{{v}} par mille", { v: fig }) : tv === "p10k" ? t("{{v}} pour 10 000", { v: fig }) : fig;
-        const short = tv === "p1k" ? `${fig} ‰` : tv === "p10k" ? `${fig} ‱` : fig;   // no room for the words: the sign
-        const value = name && c.h >= px + vpx + 18 ? [full, short].find(v => width(v, vpx) <= inner) || "" : "";
+        const short = signOf(c);   // no room for the words: the sign
+        const nameH = lines.length * px + (lines.length - 1) * 2;
+        const value = lines.length && c.h >= nameH + vpx + 18 ? [full, short].find(v => width(v, vpx) <= inner) || "" : "";
         const famTxt = value && showNames && c.families > 1 ? namesLabel(c.families, t, i18n.language) : "";
-        const fam = famTxt && c.h >= px + 2 * vpx + 24 && width(famTxt, vpx) <= inner ? famTxt : "";
-        const tx = nameRtl ? c.x + c.w - 7 : c.x + 7, anchor = nameRtl ? "end" : "start";
+        const fam = famTxt && c.h >= nameH + 2 * vpx + 24 && width(famTxt, vpx) <= inner ? famTxt : "";
+        const tx = nameRtl ? c.x + c.w - pad : c.x + pad, anchor = nameRtl ? "end" : "start";
+        // V0.8.84: in the list and the name not whole: the rank instead (to find it in the list)
+        const rank = inList.has(i) && !whole ? num(i + 1) : "";
+        const rpx = Math.max(6, Math.min(11, c.h - 4));
+        const showRank = rank && c.w >= width(rank, rpx, 600) + 4 && c.h >= rpx + 2;
+        const rx = nameRtl ? c.x + c.w - 3 : c.x + 3;   // on the side of the names
         return (
           <g key={c.clan} onMouseEnter={() => setHover(i)}>
             <rect x={c.x + 1} y={c.y + 1} width={Math.max(0, c.w - 2)} height={Math.max(0, c.h - 2)} rx="4"
                   fill={relief ? `url(#pop-g-t${i})` : bg} stroke={hover === i ? INK : "none"} strokeWidth="1.5" />
-            {name && txt({ x: tx, y: c.y + 6 + px, fill: fg, fontSize: px, fontWeight: 500, textAnchor: anchor }, name)}
-            {value && txt({ x: tx, y: c.y + 10 + px + vpx, fill: fg, fontSize: vpx, opacity: 0.8,
+            {showRank ? txt({ x: rx, y: c.y + 2 + rpx, fill: fg, fontSize: rpx, fontWeight: 600, textAnchor: nameRtl ? "end" : "start", style: { direction: "ltr", unicodeBidi: "bidi-override" } }, rank)
+              : lines.map((l, k) => <Fragment key={k}>{txt({ x: tx, y: c.y + pad - 1 + px + k * (px + 2), fill: fg, fontSize: px, fontWeight: 500, textAnchor: anchor }, l)}</Fragment>)}
+            {!showRank && value && txt({ x: tx, y: c.y + pad + 3 + nameH + vpx, fill: fg, fontSize: vpx, opacity: 0.8,
               ...(value !== full || tv === "pct" || !rtl ? { textAnchor: anchor, style: { direction: "ltr", unicodeBidi: value !== full || tv === "pct" ? "bidi-override" : "normal" } }
                 : { textAnchor: nameRtl ? "start" : "end", style: { direction: "rtl" } }) }, value)}   {/* in SVG « start » of a right-to-left text is its right end */}   {/* digits and signs alone: left to right; with words: the language's way */}
-            {fam && txt({ x: tx, y: c.y + 14 + px + 2 * vpx, fill: fg, fontSize: vpx, opacity: 0.7,   /* Arabic: « 13 لقبًا », the number on the right */
+            {!showRank && fam && txt({ x: tx, y: c.y + pad + 7 + nameH + 2 * vpx, fill: fg, fontSize: vpx, opacity: 0.7,   /* Arabic: « 13 لقبًا », the number on the right */
               ...(rtl ? { textAnchor: nameRtl ? "start" : "end", style: { direction: "rtl" } } : { textAnchor: anchor }) }, fam)}
           </g>
         );
       })}
+      {listed.length > 0 && <g className="pop-tile-list">
+        {txt({ x: rtl ? W - 8 : 8, y: listTop + 6, fill: MUTED, fontSize: 12, fontWeight: 600, textAnchor: "start", direction: rtl ? "rtl" : "ltr", style: { direction: rtl ? "rtl" : "ltr" } }, listHead)}
+        {listed.map(({ c }, k) => {
+          const col = Math.floor(k / perCol), row = k % perCol, y = listTop + 30 + row * lineH;
+          const x0 = rtl ? W - 8 - col * colW : 8 + col * colW, dir = rtl ? -1 : 1;   // the start edge of the column
+          const xEnd = x0 + dir * (colW - 12);
+          return (
+            <g key={c.clan} onMouseEnter={() => setHover(c.i)}>
+              <rect x={Math.min(x0, xEnd) - 2} y={y - lpx - 2} width={colW - 8} height={lineH} fill={[TRANSPARENT, HOVER][+(hover === c.i)]} />
+              {txt({ x: x0, y, fill: MUTED, fontSize: lpx, fontWeight: 600, textAnchor: rtl ? "end" : "start", style: { direction: "ltr", unicodeBidi: "bidi-override" } }, num(c.i + 1))}
+              {txt({ x: x0 + dir * rankW, y, fill: INK, fontSize: lpx, textAnchor: rtl ? "end" : "start" }, fit(c.label, lpx, colW - rankW - valW - 14))}
+              {txt({ x: xEnd, y, fill: MUTED, fontSize: lpx - 1, textAnchor: rtl ? "start" : "end", style: { direction: "ltr", unicodeBidi: "bidi-override" } }, signOf(c))}
+            </g>
+          );
+        })}
+      </g>}
     </>;
     if (hover != null && rows[hover]) tip = { r: rows[hover], top: 20 };
   }

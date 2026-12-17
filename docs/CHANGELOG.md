@@ -7,6 +7,34 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.73] — 2026-12-17
+
+### Ajouté
+- **Population, liste** : filtre **Nom de famille contenant…** (nom arabe sans tenir compte des écritures, nom latin sans majuscules ni accents) et case **mot entier** ; combiné aux autres filtres, gardé dans le navigateur ; la barre des noms les plus fréquents et le choix du nom exact le suivent.
+
+### Modifié
+- **Sexe d’après le prénom** : le tableau des règles existantes est replié par défaut (**+ Règles existantes (n)**) ; une recherche de prénom le déplie, la ligne d’ajout reste visible.
+
+## [0.8.72] — 2026-12-17
+
+### Ajouté
+- **Statistiques des grandes familles** : **Regrouper par** grande famille ou par nom de famille (graphique, tableau, titre, introduction automatique et exports suivent le choix).
+- Carte **Composition des grandes familles du top** : noms de famille de chaque grande famille du classement, personnes et part dans la grande famille, « un seul nom » signalé, **Tout déplier**, **Exporter CSV** ; totaux seulement.
+
+## [0.8.71] — 2026-12-17
+
+### Ajouté
+- **Graphiques des grandes familles** : choix du **type** (barres horizontales, colonnes, anneau, secteurs, rectangles proportionnels), du **style** (plat ou **relief** : dégradé et ombre légère, sans perspective) et de la **couleur** (pastilles d’une palette vérifiée pour le daltonisme, ou sélecteur libre) ; anneau et secteurs : une couleur par famille pour les 8 premières, le reste dans « Autres », avec légende.
+- **Texte d’introduction** sous le titre, proposé automatiquement et modifiable langue par langue (fr, en, ar), affiché à l’écran et dans les exports PNG / SVG.
+
+### Modifié
+- **Graphique** sur toute la largeur, avec une marge au-dessus de la plus grande valeur (la barre du maximum ne touche plus le bord) ; largeur des noms et des valeurs mesurée ; en arabe, le graphique garde son sens de lecture (étiquettes à leur place).
+
+## [0.8.70] — 2026-12-17
+
+### Corrigé
+- **Arabe** : la ville de Msaken s’écrit « مساكن » (et non « المكنين », qui est Moknine) dans le périmètre de la population, les titres et exports des statistiques des grandes familles et l’aide.
+
 ## [0.8.69] — 2026-12-16
 
 ### Ajouté

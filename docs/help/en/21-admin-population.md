@@ -20,6 +20,8 @@ Click on a column header to sort the list: ▲ then ▼, a third click goes back
 
 The **Imada** filter is a field: the list narrows at each letter typed (first the imadas that begin with what is typed, then those that contain it), whatever the way of writing (ا / أ / إ / آ, ة / ه, ى / ي); each imada is shown with its delegation and its number of persons. A click, or ↑ ↓ then Enter, chooses it; an imada name typed in full is applied at once (unless a longer name begins the same way: Enter); ✕ removes the filter. The same field is used for « One imada » in the wider-family statistics.
 
+The **Family name containing…** field keeps the persons whose family name contains the word typed: « الشطي » also finds « باية الشطي » and « بن الشطي ». It looks in the Arabic name whatever the way of writing (ا / أ / إ / آ, ة / ه, ى / ي, short vowels) and in the Latin name whatever the case or accents. Ticked, the **whole word** box accepts only the whole word: « علي » finds « بن علي » but not « العليمي ». It is combined with the other filters; the bar of the most frequent names then shows the names found, and a click on one of them chooses it as the exact **Family name**, needed for « These persons descend from the same father… » and the links to validate.
+
 ## Correct a person
 
 The **✎** button opens the card: names in Arabic and Latin, place, sex, date of death. After a change of **sex**, the app offers to give the same sex to the other persons with the same first name and no sex, and to keep the rule. After a correction of the **family name**, it offers the same correction for the persons carrying exactly the old spelling, and to keep it. The kept corrections are listed in the Population zone.
@@ -30,7 +32,7 @@ The Population zone shows, by column, the names written in Arabic, in Latin, mix
 
 ## Sex from the first name
 
-The **Sex from the first name** zone learns the first names always of the same sex (at least 3 persons, in this list and in your trees) and lists the ambiguous first names apart. Keep the rules, then apply them rule by rule or all together. Nothing is written without your click, and a sex corrected by hand is never changed.
+The **Sex from the first name** zone learns the first names always of the same sex (at least 3 persons, in this list and in your trees) and lists the ambiguous first names apart. Keep the rules, then apply them rule by rule or all together. Nothing is written without your click, and a sex corrected by hand is never changed. The **existing rules** are folded by default (button **+ Existing rules (n)**); a first-name search shows them directly, and the line to add a rule stays visible.
 
 The **First names without sex** table groups the ways of writing a first name and shows how many persons of that first name are already men (M) or women (F). **Man** or **Woman** gives that sex to every person of that first name still without sex; tick several first names for a global update. The « Also keep the rule » box keeps the first name for the next imports; **show** filters the list of persons.
 
@@ -57,6 +59,10 @@ The **Wider family** column (a small tribe) groups several family names: for ins
 ## Statistics of the wider families
 
 The **Statistics of the wider families** zone ranks the 10, 20, 30 or 50 largest wider families, over a **perimeter**: **City of Msaken** (by default: the 10 imadas of the city, those of the table `msaken_city` of the source, not the whole delegation), **whole population** or **one imada**. The city perimeter is extended with **+ Add an imada…** (the imadas of the delegation of Msaken outside the city come first) and narrowed with ✕ on an imada; **Back to the city of Msaken** restores the 10 imadas. It is shared by all administrators and shown in the title and the exports (« City of Msaken + 2 imada(s) »). The list of persons has the same **Perimeter** filter (city of Msaken, outside the perimeter). The value may be the number of persons, the **% of the total** or the number **per 10,000**, rounded to one decimal. The horizontal bar chart is exported as **PNG** or **SVG**, with title, logo and date; the table also gives the family names grouped and the other wider families. Only totals are shown.
+
+The chart takes the whole width, with room above the largest value. **Chart**: horizontal bars, columns, donut, pie or proportional rectangles; **Style**: flat or **relief** (gradient and a light shadow, no perspective: the proportions stay right); **Colour**: one hue of your choice (swatches or picker), and for the donut and the pie one colour per family for the first 8, the rest in grey under **Others**, with a legend. The **Introduction text** is suggested automatically and can be changed language by language (**Back to the automatic text** restores it); it is shown under the title, on screen and in the PNG and SVG exports. The settings are kept in the browser.
+
+**Group by** chooses what is counted: the **wider family** (several family names together) or the **family name** (each name on its own); the chart, the table, the title, the automatic introduction and the exports follow this choice. By wider family, the card **Family names in the top wider families** lists the family names of each wider family of the ranking, with the number of persons and the share in the wider family (« one name only » when it has a single one); **Expand all** opens every list and **Export CSV** gives these totals. Only totals are shown, never persons.
 
 ## Tree
 

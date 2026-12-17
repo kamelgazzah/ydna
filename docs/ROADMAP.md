@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.69**
+**Version actuelle : V0.8.73**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -134,6 +134,10 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.67 | Population : ajout à un arbre complet (arbre, nom latin, père, grand-père, mère) ; arbre vide | ✅ | Fait le 2026-12-16 : nouvel arbre créé avec l’ajout ou vide depuis Administration → Arbres (doublons de nom contrôlés), nom de famille latin modifiable, père / grand-père depuis la population, mère cherchée dans les arbres et la population (épouse du père), annulation complète | V0.8.66 |
 | V0.8.68 | Population : filtre Imada par saisie | ✅ | Fait le 2026-12-16 : liste réduite à chaque lettre (début puis contenu), écritures confondues, délégation et nombre affichés, nom complet appliqué aussitôt ; aussi dans les statistiques des grandes familles | V0.8.67 |
 | V0.8.69 | Population ↔ arbres : titres ignorés, tolérance élargie, lien par recherche | ✅ | Fait le 2026-12-16 : الحاج / الشيخ / السيد… ignorés, père texte découpé, niveau « ≈~ à vérifier », 🔗 Lier sur toutes les lignes avec recherche d’une personne de l’arbre | V0.8.68 |
+| V0.8.70 | Correction : « مساكن » en arabe | ✅ | Fait le 2026-12-17 : nom arabe de la ville de Msaken corrigé (périmètre, titres et exports des statistiques, aide) | V0.8.69 |
+| V0.8.71 | Graphiques des grandes familles : types, relief, couleur, introduction | ✅ | Fait le 2026-12-17 : pleine largeur avec marge, barres, colonnes, anneau, secteurs, rectangles proportionnels, style plat ou relief, couleur, texte d’introduction multilingue, exports PNG / SVG | V0.8.70 |
+| V0.8.72 | Statistiques par grande famille ou par nom de famille, composition des grandes familles | ✅ | Fait le 2026-12-17 : « Regrouper par », carte de composition du top (personnes, part, CSV), totaux seulement | V0.8.71 |
+| V0.8.73 | Population : filtre « Nom de famille contenant… » | ✅ | Fait le 2026-12-17 : mot contenu dans le nom arabe ou latin, écritures ignorées, option mot entier ; règles prénom → sexe repliées par défaut | V0.8.72 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

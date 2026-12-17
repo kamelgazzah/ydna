@@ -268,6 +268,14 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   if (first && q.firstKey) add(`first_key = $?`, String(q.firstKey));
   if (family && q.family) add(`family = $?`, String(q.family));
   if (clan && q.clan) add(`clan = $?`, String(q.clan));
+  // V0.8.73: family name containing a word, in Arabic or in Latin, the ways of writing a letter, case and accents ignored;
+  // « whole word »: the word between spaces, hyphens or apostrophes (« علي » finds « بن علي », not « العليمي »)
+  const has = fold(String(q.familyHas || "").trim()).replace(/\s+/g, " ").slice(0, 60);
+  if (has) {
+    const lat = FOLD_SQL("coalesce(family_lat, '')");
+    if (q.familyWord === "1") add(`(family_key ~ $? OR ${lat} ~ $?)`, `(^|[[:space:]'-])${has.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[[:space:]'-])`);
+    else add(`(family_key LIKE $? OR ${lat} LIKE $?)`, `%${like(has)}%`);
+  }
   // V0.8.66: father and grandfather without caring for the ways of writing a letter (ا / أ / إ / آ, ة / ه, ى / ي…)
   if (father && q.father) add(`father_key = $?`, fold(String(q.father)));
   if (grandfather && q.grandfather) add(`grandfather_key = $?`, fold(String(q.grandfather)));
@@ -723,19 +731,30 @@ router.get("/admin/pop/clans/proposals", async (_req, res) => {
 // list or one imada; the rest of the persons are counted together
 router.get("/admin/pop/clans/stats", async (req, res) => {
   const top = [10, 20, 30, 50].includes(Number(req.query.top)) ? Number(req.query.top) : 20;
+  // V0.8.72: grouped by wider family (default) or by family name; with the family names of the wider families shown (totals only)
+  const byFamily = req.query.group === "family";
+  const key = byFamily ? "family" : "clan", keyLat = byFamily ? "family_lat" : "clan_lat";
   const args = [], conds = [];
   if (req.query.imada) { args.push(String(req.query.imada)); conds.push(`imada = $${args.length}`); }
   else if (req.query.scope === "city") conds.push(`(coalesce(delegation, ''), imada) IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
   const w = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+  const and = w ? `${w} AND` : "WHERE";
   const [tot, items] = await Promise.all([
-    pool.query(`SELECT count(*)::int AS total, count(DISTINCT clan)::int AS clans, count(*) FILTER (WHERE coalesce(clan, '') = '')::int AS "noClan"
+    pool.query(`SELECT count(*)::int AS total, count(DISTINCT ${key})::int AS clans, count(*) FILTER (WHERE coalesce(${key}, '') = '')::int AS "noClan"
       FROM pop.person ${w}`, args),
-    pool.query(`SELECT clan, max(clan_lat) AS "clanLat", count(*)::int AS n, count(DISTINCT family)::int AS families
-      FROM pop.person ${w ? `${w} AND` : "WHERE"} coalesce(clan, '') <> '' GROUP BY clan ORDER BY n DESC, clan LIMIT ${top}`, args),
+    pool.query(`SELECT ${key} AS clan, max(${keyLat}) AS "clanLat", count(*)::int AS n, count(DISTINCT family)::int AS families
+      FROM pop.person ${and} coalesce(${key}, '') <> '' GROUP BY ${key} ORDER BY n DESC, ${key} LIMIT ${top}`, args),
   ]);
+  let parts = [];
+  if (!byFamily && items.rows.length) {
+    const k = [...args, items.rows.map(x => x.clan)];
+    parts = (await pool.query(`SELECT clan, family, max(family_lat) AS "familyLat", count(*)::int AS n
+      FROM pop.person ${and} clan = ANY($${k.length}) AND coalesce(family, '') <> '' GROUP BY clan, family ORDER BY clan, n DESC, family`, k)).rows;
+  }
   const t = tot.rows[0];
   const shown = items.rows.reduce((s, x) => s + x.n, 0);
-  res.json({ ...t, top, imada: req.query.imada || "", scope: req.query.imada ? "imada" : req.query.scope === "city" ? "city" : "all", items: items.rows, rest: t.total - shown, at: new Date().toISOString() });
+  res.json({ ...t, top, group: key, imada: req.query.imada || "", scope: req.query.imada ? "imada" : req.query.scope === "city" ? "city" : "all",
+    items: items.rows, parts, rest: t.total - shown, at: new Date().toISOString() });
 });
 router.get("/admin/pop/clans", async (_req, res) => {
   const [top, n, rules] = await Promise.all([

@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { Link } from "react-router-dom";
 import { locale } from "../../i18n/index.js";
 import { exportView, SURFACE } from "../../lib/treeviz.js";
+import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, measureOf, showMeasure, one } from "./ClanCharts.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
 // by a tab, first line = column names) into the separate schema « pop », sent in packets of 2000 lines; then the
@@ -103,7 +104,7 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
       api(`/api/admin/pop/families?${qs}`).then(d => { setItems(d.families); setActive(0); }).catch(() => setItems([]));
     }, 150);
     return () => clearTimeout(id);
-  }, [open, text, filters.imada, filters.scope, filters.gender, filters.q, filters.family, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
+  }, [open, text, filters.imada, filters.scope, filters.gender, filters.q, filters.family, filters.familyHas, filters.familyWord, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
   useEffect(() => {
     const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", out);
@@ -536,6 +537,8 @@ function GenderRules({ stamp, onChanged }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [add, setAdd] = useState({ first: "", gender: "M" });
+  const [showRules, setShowRules] = useState(false);   // V0.8.73: folded by default
+  const rulesOpen = showRules || !!q.trim();
   const load = () => api(`/api/admin/pop/gender${q ? `?q=${encodeURIComponent(q)}` : ""}`).then(setD).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { const id = setTimeout(load, 250); return () => clearTimeout(id); }, [stamp, q]);
   const act = async (fn, text) => {
@@ -579,10 +582,16 @@ function GenderRules({ stamp, onChanged }) {
           <input className="search" dir="auto" placeholder={t("Chercher un prénom…")} value={q} onChange={e => setQ(e.target.value)} />
           {d.covered > 0 && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => confirm(t("Donner leur sexe à {{n}} personne(s) d’après toutes les règles ?", { n: num(d.covered) })) && act(() => api("/api/admin/pop/gender/apply", { method: "POST", body: {} }), applied)}>{t("Appliquer toutes les règles ({{n}})", { n: num(d.covered) })}</button>}
         </div>
+        {/* V0.8.73: the existing rules folded by default (unfolded while a first name is searched) */}
+        {d.rulesList.length > 0 && (
+          <button type="button" className="pop-fold-btn pop-rules-fold" aria-expanded={rulesOpen} onClick={() => setShowRules(o => !o)} disabled={!!q.trim()}>
+            <span className="pop-fold-sign" aria-hidden="true">{rulesOpen ? "−" : "+"}</span>{t("Règles existantes ({{n}})", { n: num(d.rules) })}
+          </button>
+        )}
         <table className="table small">
           <thead><tr><th>{t("Prénom")}</th><th>{t("Sexe")}</th><th>{t("Origine")}</th><th className="num">{t("Sans sexe")}</th><th className="num">{t("Sexe opposé")}</th><th></th></tr></thead>
           <tbody>
-            {d.rulesList.map(r => (
+            {rulesOpen && d.rulesList.map(r => (
               <tr key={r.id}>
                 <td dir="auto">{r.first}</td>
                 <td><select className="pop-sex" value={r.gender} disabled={busy} onChange={e => act(() => api(`/api/admin/pop/gender/rules/${r.id}`, { method: "PATCH", body: { gender: e.target.value } }), () => t("Règle modifiée."))}>
@@ -602,7 +611,7 @@ function GenderRules({ stamp, onChanged }) {
             </tr>
           </tbody>
         </table>
-        {d.rules > d.rulesList.length && <p className="small muted">{t("Les 200 premières règles sont affichées (celles qui concernent le plus de personnes) ; cherchez un prénom pour les autres.")}</p>}
+        {rulesOpen && d.rules > d.rulesList.length && <p className="small muted">{t("Les 200 premières règles sont affichées (celles qui concernent le plus de personnes) ; cherchez un prénom pour les autres.")}</p>}
       </section>
     </>
   );
@@ -787,69 +796,6 @@ function Clans({ stamp, onChanged, onFilter }) {
   );
 }
 
-/** V0.8.57 — statistics of the wider families: table and ranked horizontal bars, exported as PNG / SVG */
-const MEASURES = [["n", "Nombre de personnes"], ["pct", "% du total"], ["p10k", "Pour 10 000"]];
-const BAR = "#3fd1bd", GRID = "rgba(255,255,255,.09)", INK = "#e8eef4", MUTED = "#9fb2c4", HOVER = "rgba(255,255,255,.05)", TRANSPARENT = "transparent";
-const one = v => v.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-function measureOf(n, total, m) {
-  if (m === "pct") return total ? (n * 100) / total : 0;
-  if (m === "p10k") return total ? (n * 10000) / total : 0;
-  return n;
-}
-const showMeasure = (v, m) => (m === "pct" ? `${one(v)} %` : m === "p10k" ? one(v) : num(v));
-// round axis steps: 1, 2, 2.5, 5 × 10^k, about 4 ticks
-function ticks(max) {
-  if (!(max > 0)) return [0];
-  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw);
-  const out = [];
-  for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6));
-  return out;
-}
-
-function ClanChart({ data, measure, script, svgRef, label }) {
-  const { t } = useTranslation();
-  const [hover, setHover] = useState(null);
-  const rows = data.items.map(x => ({ ...x, v: measureOf(x.n, data.total, measure), label: (script === "lat" && x.clanLat) || x.clan }));
-  const W = 900, labelW = 250, valueW = 78, top = 26, rowH = 24, barH = 14;
-  const plotW = W - labelW - valueW, H = top + rows.length * rowH + 6;
-  const max = Math.max(...rows.map(r => r.v), 0);
-  const tk = ticks(max), scaleMax = tk[tk.length - 1] || 1;
-  const x = v => labelW + (v / scaleMax) * plotW;
-  return (
-    <div className="pop-chart-wrap">
-      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" className="pop-chart"
-           aria-label={label} onMouseLeave={() => setHover(null)}>
-        {tk.map(v => (
-          <g key={v}>
-            <line x1={x(v)} x2={x(v)} y1={top - 6} y2={H - 4} stroke={GRID} strokeWidth="1" />
-            <text x={x(v)} y={top - 11} fill={MUTED} fontSize="10.5" textAnchor="middle" fontFamily="Inter, system-ui, sans-serif">{showMeasure(v, measure)}</text>
-          </g>
-        ))}
-        {rows.map((r, i) => {
-          const y = top + i * rowH, w = Math.max(1, x(r.v) - labelW);
-          return (
-            <g key={r.clan} onMouseEnter={() => setHover(i)}>
-              <rect x="0" y={y} width={W} height={rowH} fill={[TRANSPARENT, HOVER][+(hover === i)]} />
-              <text x={labelW - 10} y={y + rowH / 2 + 4} fill={INK} fontSize="12.5" textAnchor="end" fontFamily="Inter, system-ui, sans-serif">{r.label}</text>
-              <path d={`M${labelW},${y + (rowH - barH) / 2} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h${-Math.max(0, w - 4)} z`} fill={BAR} />
-              <text x={labelW + w + 6} y={y + rowH / 2 + 4} fill={INK} fontSize="11.5" fontFamily="Inter, system-ui, sans-serif">{showMeasure(r.v, measure)}</text>
-            </g>
-          );
-        })}
-        <line x1={labelW} x2={labelW} y1={top - 6} y2={H - 4} stroke={MUTED} strokeWidth="1" opacity=".5" />
-      </svg>
-      {hover != null && rows[hover] && (
-        <div className="pop-chart-tip" style={{ top: `${((top + hover * rowH + rowH) / H) * 100}%` }}>
-          <b dir="auto">{rows[hover].clan}</b>{rows[hover].clanLat && <span className="muted"> · {rows[hover].clanLat}</span>}
-          <div>{num(rows[hover].n)} · {one(measureOf(rows[hover].n, data.total, "pct"))} % · {one(measureOf(rows[hover].n, data.total, "p10k"))} / 10 000</div>
-          <div className="muted small">{t("{{n}} nom(s) de famille", { n: num(rows[hover].families) })}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** V0.8.66 — « Ville de Msaken » (Msaken), or with the imadas added / removed */
 function scopeLabel(t, sc) {
   if (!sc) return t("Ville de Msaken");
@@ -915,25 +861,36 @@ function ScopeBox({ onChange = () => {} }) {
   );
 }
 
+/** V0.8.57 — statistics of the wider families: table and chart (V0.8.71 in ClanCharts.jsx), exported as PNG / SVG */
 const FILE_PART = { city: "-msaken" };   // name of the exported chart
 function ClanStats({ stamp, places }) {
-  const { t } = useTranslation();
-  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
+  const { t, i18n } = useTranslation();
+  // V0.8.71: type of chart, flat or relief, colour, introduction (one per language, empty = automatic text)
+  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {},
+    ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
   const [scope, setScope] = useState(null);   // V0.8.66: perimeter « Ville de Msaken »
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const svgRef = useRef(null);
   useEffect(() => { localStorage.setItem("pop.stats", JSON.stringify(o)); }, [o]);
   useEffect(() => {
-    const q = { top: o.top, ...(o.where === "imada" ? { imada: o.imada } : o.where === "city" ? { scope: "city" } : {}) };
+    const q = { top: o.top, group: o.group, ...(o.where === "imada" ? { imada: o.imada } : o.where === "city" ? { scope: "city" } : {}) };
     api(`/api/admin/pop/clans/stats?${new URLSearchParams(q)}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
-  }, [o.top, o.imada, o.where, stamp, scope]);
+  }, [o.top, o.imada, o.where, o.group, stamp, scope]);
   const set = x => setO(p => ({ ...p, ...x }));
   const mLabel = t(MEASURES.find(([k]) => k === o.measure)[1]);
   const where = o.where === "imada" ? o.imada || t("toute la liste") : o.where === "city" ? scopeLabel(t, scope) : t("toute la liste");
-  const title = data && [t("Grandes familles"), where, t("Top {{n}}", { n: o.top }), mLabel,
+  const byFamily = o.group === "family";   // V0.8.72: grouped by family name
+  const title = data && [byFamily ? t("Noms de famille") : t("Grandes familles"), where, t("Top {{n}}", { n: o.top }), mLabel,
     t("{{n}} personne(s)", { n: num(data.total) })].join(" · ");
-  const exp = format => exportView(svgRef.current, `grandes-familles-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
+  const lang = i18n.language;
+  const autoIntro = data && byFamily ? t("Les {{n}} noms de famille les plus nombreux ({{where}}), sur {{total}} personne(s), chaque nom compté seul. Source : liste de population, totaux seulement.",
+    { n: Math.min(o.top, data.items.length), where, total: num(data.total) }) : data ? t("Les {{n}} grandes familles les plus nombreuses ({{where}}), sur {{total}} personne(s). Une grande famille regroupe les noms de famille d’une même famille élargie. Source : liste de population, totaux seulement.",
+    { n: Math.min(o.top, data.items.length), where, total: num(data.total) }) : "";
+  const intro = o.intro?.[lang] ?? autoIntro;
+  const setIntro = v => set({ intro: { ...(o.intro || {}), [lang]: v } });
+  const shares = o.type === "donut" || o.type === "pie";
+  const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
   return (
     <>
       <div className="pop-filters">
@@ -946,6 +903,9 @@ function ClanStats({ stamp, places }) {
             <option value="city">{t("Ville de Msaken")}</option><option value="all">{t("Toute la population")}</option><option value="imada">{t("Une imada")}</option>
           </select></label>
         {o.where === "imada" && <ImadaPick value={o.imada} places={places} onPick={imada => set({ imada })} />}
+        <label className="small">{t("Regrouper par")}
+          <select value={o.group} onChange={e => set({ group: e.target.value })}>
+            <option value="clan">{t("Grande famille")}</option><option value="family">{t("Nom de famille")}</option></select></label>
         <label className="small">{t("Noms dans le graphique")}
           <select value={o.script} onChange={e => set({ script: e.target.value })}><option value="ar">{t("Arabe")}</option><option value="lat">{t("Latin")}</option></select></label>
         {data?.items.length > 0 && <>
@@ -953,34 +913,119 @@ function ClanStats({ stamp, places }) {
           <button className="btn btn-ghost btn-sm" onClick={() => exp("svg")}>{t("Exporter SVG")}</button>
         </>}
       </div>
+      <div className="pop-filters pop-chart-opts">
+        <label className="small">{t("Graphique")}
+          <select value={o.type} onChange={e => set({ type: e.target.value })}>{CHART_TYPES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+        <label className="small">{t("Style")}
+          <select value={o.relief ? "relief" : "flat"} onChange={e => set({ relief: e.target.value === "relief" })}>
+            <option value="flat">{t("Plat")}</option><option value="relief">{t("Relief")}</option></select></label>
+        {shares
+          ? <span className="small muted">{t("Couleurs : une par famille (les 8 premières), « Autres » en gris.")}</span>
+          : <span className="pop-swatches small" role="group" aria-label={t("Couleur")}>{t("Couleur")}
+              {SWATCHES.map(c => <button key={c} type="button" className={["pop-swatch", o.color === c && "on"].filter(Boolean).join(" ")} style={{ background: c }}
+                aria-label={c} aria-pressed={o.color === c} onClick={() => set({ color: c })} />)}
+              <input type="color" value={o.color} onChange={e => set({ color: e.target.value })} aria-label={t("Autre couleur")} title={t("Autre couleur")} /></span>}
+      </div>
+      {data?.items.length > 0 && (
+        <div className="pop-intro">
+          <label className="small" htmlFor="pop-intro">{t("Texte d’introduction ({{lang}})", { lang: lang.toUpperCase() })}</label>
+          <textarea id="pop-intro" dir="auto" rows={2} value={intro} maxLength={600} onChange={e => setIntro(e.target.value)} />
+          {o.intro?.[lang] != null && <button type="button" className="link-btn small" onClick={() => setIntro(undefined)}>{t("Revenir au texte automatique")}</button>}
+        </div>
+      )}
       {o.where === "city" && <ScopeBox onChange={setScope} />}
       {error && <div className="error" role="alert">{error}</div>}
       {data && (data.items.length ? (
         <>
           <h3 className="pop-chart-title">{title}</h3>
-          <ClanChart data={data} measure={o.measure} script={o.script} svgRef={svgRef} label={title} />
+          <ClanChart data={data} measure={o.measure} script={o.script} type={o.type} color={o.color} relief={o.relief} intro={intro} svgRef={svgRef} label={title} />
           <p className="small muted">{t("Total de référence : {{n}} personne(s) ({{w}}). Pourcentages et « pour 10 000 » arrondis à un chiffre après la virgule.", { n: num(data.total), w: where })}</p>
           <div className="pop-table-wrap">
             <table className="table small pop-stats-table">
-              <thead><tr><th className="num">#</th><th>{t("Grande famille")}</th><th className="num">{t("Noms de famille")}</th><th className="num">{t("Personnes")}</th>
+              <thead><tr><th className="num">#</th><th>{byFamily ? t("Nom de famille") : t("Grande famille")}</th>{!byFamily && <th className="num">{t("Noms de famille")}</th>}<th className="num">{t("Personnes")}</th>
                 {o.measure !== "n" && <th className="num">{mLabel}</th>}</tr></thead>
               <tbody>
                 {data.items.map((x, i) => (
                   <tr key={x.clan}><td className="num muted">{i + 1}</td>
                     <td dir="auto">{x.clan}{x.clanLat && <div className="pop-lat" dir="ltr">{x.clanLat}</div>}</td>
-                    <td className="num">{num(x.families)}</td><td className="num">{num(x.n)}</td>
+                    {!byFamily && <td className="num">{num(x.families)}</td>}<td className="num">{num(x.n)}</td>
                     {o.measure !== "n" && <td className="num">{showMeasure(measureOf(x.n, data.total, o.measure), o.measure)}</td>}</tr>
                 ))}
-                <tr className="muted"><td></td><td>{t("Autres grandes familles")}</td><td></td><td className="num">{num(data.rest)}</td>
+                <tr className="muted"><td></td><td>{byFamily ? t("Autres noms de famille") : t("Autres grandes familles")}</td>{!byFamily && <td></td>}<td className="num">{num(data.rest)}</td>
                   {o.measure !== "n" && <td className="num">{showMeasure(measureOf(data.rest, data.total, o.measure), o.measure)}</td>}</tr>
-                <tr className="pop-stats-total"><td></td><td>{t("Total")}</td><td className="num">{num(data.clans)}</td><td className="num">{num(data.total)}</td>
+                <tr className="pop-stats-total"><td></td><td>{t("Total")}</td>{!byFamily && <td className="num">{num(data.clans)}</td>}<td className="num">{num(data.total)}</td>
                   {o.measure !== "n" && <td className="num">{showMeasure(measureOf(data.total, data.total, o.measure), o.measure)}</td>}</tr>
               </tbody>
             </table>
           </div>
+          {!byFamily && <ClanParts data={data} where={where} />}
         </>
       ) : <p className="muted small">{t("Aucune grande famille.")}</p>)}
     </>
+  );
+}
+
+/** V0.8.72 — the family names of each wider family of the top: persons and share in the wider family (totals only), CSV export */
+function ClanParts({ data, where }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(() => new Set());
+  const byClan = useMemo(() => {
+    const m = new Map();
+    for (const p of data.parts || []) { if (!m.has(p.clan)) m.set(p.clan, []); m.get(p.clan).push(p); }
+    return m;
+  }, [data]);
+  const many = data.items.filter(x => (byClan.get(x.clan) || []).length > 1);
+  const pct = (n, of) => `${one((n * 100) / (of || 1))} %`;
+  const toggle = c => setOpen(s => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); return n; });
+  const all = many.length > 0 && many.every(x => open.has(x.clan));
+  const csv = () => {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [[t("Rang"), t("Grande famille"), t("Grande famille (latin)"), t("Nom de famille"), t("Nom de famille (latin)"), t("Personnes"), t("Part dans la grande famille (%)")].map(q).join(";")];
+    data.items.forEach((x, i) => (byClan.get(x.clan) || []).forEach(p =>
+      lines.push([i + 1, x.clan, x.clanLat, p.family, p.familyLat, p.n, one((p.n * 100) / (x.n || 1))].map(q).join(";"))));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `composition-grandes-familles-top${data.top}${data.imada ? "-" + data.imada : FILE_PART[data.scope] ?? ""}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  return (
+    <section className="card pop-parts" aria-labelledby="pop-parts-h">
+      <div className="pop-parts-head">
+        <h3 id="pop-parts-h">{t("Composition des grandes familles du top")}</h3>
+        {many.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(all ? new Set() : new Set(many.map(x => x.clan)))}>
+          {all ? t("Tout replier") : t("Tout déplier")}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={csv}>{t("Exporter CSV")}</button>
+      </div>
+      <p className="small muted">{t("Noms de famille de chaque grande famille ({{w}}) : personnes et part dans la grande famille. Totaux seulement.", { w: where })}</p>
+      <ol className="pop-parts-list">
+        {data.items.map((x, i) => {
+          const ps = byClan.get(x.clan) || [], single = ps.length <= 1, on = open.has(x.clan);
+          return (
+            <li key={x.clan} className={single ? "single" : ""}>
+              <div className="pop-parts-row">
+                <span className="muted num">{i + 1}</span>
+                {single
+                  ? <span className="pop-parts-name"><bdi>{x.clan}</bdi>{x.clanLat && <span className="pop-lat" dir="ltr">{x.clanLat}</span>}</span>
+                  : <button type="button" className="link-btn pop-parts-name" aria-expanded={on} onClick={() => toggle(x.clan)}>
+                      <span aria-hidden="true">{on ? "−" : "+"}</span> <bdi>{x.clan}</bdi>{x.clanLat && <span className="pop-lat" dir="ltr">{x.clanLat}</span>}</button>}
+                <span className="small muted">{single ? t("un seul nom") : t("{{n}} noms de famille", { n: num(ps.length) })}</span>
+                <span className="num small">{t("{{n}} personne(s)", { n: num(x.n) })}</span>
+              </div>
+              {!single && on && (
+                <table className="table small pop-parts-table">
+                  <thead><tr><th>{t("Nom de famille")}</th><th className="num">{t("Personnes")}</th><th className="num">{t("Part")}</th></tr></thead>
+                  <tbody>{ps.map(p => (
+                    <tr key={p.family}><td dir="auto">{p.family}{p.familyLat && <div className="pop-lat" dir="ltr">{p.familyLat}</div>}</td>
+                      <td className="num">{num(p.n)}</td>
+                      <td className="num"><span className="pop-parts-bar" style={{ "--w": `${(p.n * 100) / (x.n || 1)}%` }} />{pct(p.n, x.n)}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -1663,7 +1708,7 @@ export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
-  const EMPTY = { q: "", imada: "", scope: "", family: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
+  const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
   // sort by the column clicked, remembered on this browser
   const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
     if (!sort) sort = "id";
@@ -1715,6 +1760,9 @@ export default function PopulationAdmin() {
     api(`/api/admin/pop/persons?${query(f)}`).then(d => { setList(d); setError(""); }).catch(e => setError(e.message));
   }, [f, stamp]);
   useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);   // same q on return: page kept
+  // V0.8.73: family name containing a word, applied after a short pause
+  const [has, setHas] = useState(f.familyHas);
+  useEffect(() => { const id = setTimeout(() => setF(x => (x.familyHas === has.trim() ? x : { ...x, familyHas: has.trim(), page: 1 })), 350); return () => clearTimeout(id); }, [has]);
   const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
 
   const unlink = async p => {
@@ -1727,7 +1775,7 @@ export default function PopulationAdmin() {
   };
 
   const pages = list ? Math.max(1, Math.ceil(list.total / list.size)) : 1;
-  const filtered = f.q || f.imada || f.scope || f.firstKey || f.family || f.clan || f.clanVs || f.father || f.grandfather || f.inTree || f.gender || f.script || f.tree;
+  const filtered = f.q || f.imada || f.scope || f.firstKey || f.family || f.familyHas || f.clan || f.clanVs || f.father || f.grandfather || f.inTree || f.gender || f.script || f.tree;
   const journal = sum?.batches?.length > 0 && (
     <details className="pop-batches">
       <summary>{t("Journal des imports")}</summary>
@@ -1825,6 +1873,12 @@ export default function PopulationAdmin() {
           </select>
           <FamilyPick of="first" value={f.firstKey} shown={firstLabel} filters={f} onPick={(firstKey, label = "") => { set({ firstKey }); setFirstLabel(label); localStorage.setItem("pop.firstLabel", label); }} />
           <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
+          <span className="pop-has">
+            <input className="search" dir="auto" value={has} maxLength={60} onChange={e => setHas(e.target.value)}
+              placeholder={t("Nom de famille contenant…")} aria-label={t("Nom de famille contenant…")} />
+            <label className="small" title={t("« علي » trouve « بن علي » mais pas « العليمي »")}>
+              <input type="checkbox" checked={f.familyWord === "1"} onChange={e => set({ familyWord: e.target.checked ? "1" : "" })} /> {t("mot entier")}</label>
+          </span>
           <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
           <FamilyPick of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
           <FamilyPick of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
@@ -1844,9 +1898,10 @@ export default function PopulationAdmin() {
           <label className="pop-showid small"><input type="checkbox" checked={showId} onChange={e => toggleId(e.target.checked)} /> {t("Afficher l’id")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showDeath} onChange={e => toggleDeath(e.target.checked)} /> {t("Afficher le décès")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showTree} onChange={e => toggleTree(e.target.checked)} /> {t("Afficher l’arbre")}</label>
-          {filtered && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(""); setF({ ...EMPTY, sort: f.sort, dir: f.dir, page: 1 }); }}>{t("Effacer les filtres")}</button>}
+          {filtered && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(""); setHas(""); setF({ ...EMPTY, sort: f.sort, dir: f.dir, page: 1 }); }}>{t("Effacer les filtres")}</button>}
         </div>
-        {f.father && !f.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}</p>}
+        {f.father && !f.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}
+          {f.familyHas && <> {t("Le filtre « contenant » ne suffit pas : choisissez le nom exact (un clic sur un nom des plus fréquents).")}</>}</p>}
         {f.father && f.family && !sib && list?.total > 0 && (
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}

@@ -10,6 +10,7 @@ import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { clanStats } from "../population.js";
+import { synthStats, perimeter } from "../popsynth.js";
 import { clientIp } from "../client-ip.js";
 
 export const charts = Router();
@@ -27,7 +28,10 @@ const log = (email, action, changes) => pool.query(`INSERT INTO site.change_log 
 /** what the admin chose, checked: only known values are kept */
 export function cleanSpec(s = {}) {
   const where = ["city", "all", "imada"].includes(s.where) ? s.where : "city";
+  // V0.8.90: source « synthèse »: a lot, a perimeter (all, city, wilayas, delegations or imadas chosen) and its label
+  const synth = s.source === "synth" ? { source: "synth", lot: Number(s.lot) || 0, ...perimeter(s), placeLabel: clip(s.placeLabel, 300) } : {};
   return {
+    ...synth,
     top: [10, 20, 30, 50, 100].includes(Number(s.top)) ? Number(s.top) : 20,
     group: s.group === "family" ? "family" : "clan",
     where, imada: where === "imada" ? clip(s.imada, 100) : "",
@@ -60,11 +64,13 @@ export function publicData(raw, spec) {
     const small = own.filter(p => p.n < MIN).reduce((s, p) => s + p.n, 0);
     if (small) parts.push({ clan: x.clan, family: null, familyLat: null, n: small, others: true });
   }
-  return { total: raw.total, top: raw.top, topMax: raw.top, group: raw.group, scope: raw.scope, imada: raw.imada, items, parts, rest: raw.total - shown, at: raw.at };
+  return { total: raw.total, top: raw.top, topMax: raw.top, group: raw.group, scope: raw.scope, imada: raw.imada, items, parts, rest: raw.total - shown, at: raw.at,
+    ...(spec.source === "synth" ? { source: "synth", place: spec.placeLabel || "" } : {}) };
 }
 // V0.8.87: a publication keeps the top 100 (the visitor chooses Top 10…100); the top of the admin is the first view
 const pubStats = spec => statsOf({ ...spec, top: 100 });
-const statsOf = spec => clanStats({ top: spec.top, group: spec.group, ...(spec.where === "imada" ? { imada: spec.imada } : spec.where === "city" ? { scope: "city" } : {}) });
+const statsOf = spec => spec.source === "synth" ? synthStats({ top: spec.top, group: spec.group, lot: spec.lot, level: spec.level, values: spec.values })
+  : clanStats({ top: spec.top, group: spec.group, ...(spec.where === "imada" ? { imada: spec.imada } : spec.where === "city" ? { scope: "city" } : {}) });
 
 const texts = (o, n) => Object.fromEntries(LANGS.map(l => [l, clip(o?.[l], n)]).filter(([, v]) => v));
 function image(dataUrl) {
@@ -86,7 +92,8 @@ async function saveCards(db, id, spec, cards) {
 /** POST /admin/pop/charts/preview { spec } → the totals exactly as they would be published */
 chartsAdmin.post("/admin/pop/charts/preview", async (req, res) => {
   const spec = cleanSpec(req.body?.spec);
-  if (spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
+  if (spec.source !== "synth" && spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
+  if (spec.source === "synth" && (!spec.lot || (spec.level !== "all" && spec.level !== "city" && !spec.values.length))) return fail(res, 400, "Choisissez un lot et un périmètre");
   const raw = await pubStats(spec), data = publicData(raw, spec);
   res.json({ spec, data, min: MIN, hidden: raw.items.length - data.items.length });
 });
@@ -95,7 +102,8 @@ chartsAdmin.post("/admin/pop/charts/preview", async (req, res) => {
 chartsAdmin.post("/admin/pop/charts", async (req, res) => {
   const d = req.body || {};
   const spec = cleanSpec(d.spec), title = texts(d.title, 160), intro = texts(d.intro, 6000), img = image(d.image);
-  if (spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
+  if (spec.source !== "synth" && spec.where === "imada" && !spec.imada) return fail(res, 400, "Choisissez une imada");
+  if (spec.source === "synth" && (!spec.lot || (spec.level !== "all" && spec.level !== "city" && !spec.values.length))) return fail(res, 400, "Choisissez un lot et un périmètre");
   if (!title.fr && !title.en && !title.ar) return fail(res, 400, "Donnez un titre au graphique");
   const data = publicData(await pubStats(spec), spec);
   if (!data.items.length) return fail(res, 400, "Rien à publier : aucune grande famille d’au moins 5 personnes");

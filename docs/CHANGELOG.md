@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.91] — 2026-12-18
+
+### Ajouté
+- **V0.8.89 — Population complète en local** : script `scripts/pop-bulk-import.mjs` (fichier TSV de plusieurs millions de lignes, base locale seulement, paquets de 20 000, lignes nettoyées comme à l’import, grandes familles posées à la fin) ; zone **Lieux** (wilaya → délégation → imada : renommer ou fusionner, aperçu, journal, périmètre « Ville de Msaken » suivi) ; zone **Exporter la synthèse** (comparaison des seuils 1 / 2 / 3 / 5 / 10 : lignes, noms, « autres », part nommée, tailles ; CSV par imada et nom de famille, totaux seulement).
+- **V0.8.90 — Données de synthèse** : import du CSV de synthèse par lots (aperçu, nouveau lot ou remplacement qui garde le numéro, « ـ » retiré, « عبد » collé, débuts de noms appliqués), liste des noms avec ses propres filtres, corrections de noms et grandes familles avec une portée (partout, wilaya, délégation, imada ; la plus précise gagne), écritures proches à fusionner, règles gardées, annulables et réappliquées aux lots suivants, reprise des grandes familles des données individuelles ; **Source : Données individuelles | Synthèse** dans les statistiques des grandes familles (lot, périmètre : toute la synthèse, Ville de Msaken, wilayas / délégations / imadas cochées), mêmes graphiques, options et publication (< 5 personnes → Autres), filtres indépendants de ceux des listes.
+- **V0.8.91 — Vues enregistrées** (communes à tous les administrateurs) dans les statistiques, la liste des personnes et la liste des noms de la synthèse : puces épinglées, menu « 📂 Vues » avec recherche, enregistrer, « • modifiée » avec Mettre à jour / Enregistrer sous, renommer, épingler, copier le lien, supprimer ; lien direct `/admin?vue=<nom>#population` qui déplie la zone et applique la vue ; réglages seulement, 100 vues par zone.
+
+### Corrigé
+- Bouton **Exporter la synthèse** lisible (texte blanc sur fond vert).
+- **Synthèse, périmètre « Ville de Msaken »** : la case des imadas de la ville (retirer, remettre, ajouter, revenir à la ville) s’affiche selon le choix fait en synthèse ; nombres et suggestions comptés dans le lot choisi ; une seule liste de la ville pour les deux sources.
+
 ## [0.8.87] — 2026-12-17
 
 ### Ajouté

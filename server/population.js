@@ -12,7 +12,7 @@ export const PACKET = 2000;
 // a field left empty in SQL Server comes out of « bcp » as a NUL byte, which PostgreSQL refuses: removed everywhere.
 // Names extracted from PDF files are written with Arabic « presentation forms » (one glyph per letter position):
 // NFKC turns them back into ordinary letters, as typed on a keyboard.
-const clip = (v, n = 200) => {
+export const clip = (v, n = 200) => {
   const s = String(v ?? "").replace(/\u0000/g, "").normalize("NFKC").replace(/\u0640/g, "").replace(/\s+/g, " ").trim().slice(0, n);   // V0.8.75: Arabic tatweel « ـ » removed
   return s || null;
 };
@@ -178,14 +178,14 @@ async function seedCityScope() {
 const FOLD_FROM = "أإآٱىة", FOLD_TO = "اااايه";
 export const fold = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g, "")
   .replace(/[أإآٱىة]/g, c => FOLD_TO[FOLD_FROM.indexOf(c)]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const FOLD_SQL = x => `lower(regexp_replace(normalize(translate(regexp_replace(normalize(${x}, NFKC), '[\\u064B-\\u065F\\u0670\\u0640]', '', 'g'), '${FOLD_FROM}', '${FOLD_TO}'), NFD), '[\\u0300-\\u036f]', '', 'g'))`;
+export const FOLD_SQL = x => `lower(regexp_replace(normalize(translate(regexp_replace(normalize(${x}, NFKC), '[\\u064B-\\u065F\\u0670\\u0640]', '', 'g'), '${FOLD_FROM}', '${FOLD_TO}'), NFD), '[\\u0300-\\u036f]', '', 'g'))`;
 
 // V0.8.80 — « عبد » glued to the next word (« عبد الرحمان » = « عبدالرحمان », the most frequent writing); variant key of a
 // family name: folded, « عبد » glued, « ابن » at the start read « بن » (the writings of one name, for the wider families)
 export const glueAbd = s => String(s ?? "").replace(/(^|\s)عبد\s+(?=\S)/g, "$1عبد");
 const GLUE_SQL = x => `regexp_replace(${x}, '(^|\\s)عبد\\s+(\\S)', '\\1عبد\\2', 'g')`;
 export const variantKey = s => glueAbd(fold(s).replace(/\s+/g, " ").trim()).replace(/^ابن /, "بن ");
-const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_replace(${folded}, '\\s+', ' ', 'g'))`)}, '^ابن ', 'بن ')`;
+export const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_replace(${folded}, '\\s+', ' ', 'g'))`)}, '^ابن ', 'بن ')`;
 
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
@@ -193,6 +193,28 @@ router.use("/admin/pop", requireAdmin);
 async function ensureLinkIndex() {
   try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS pop_person_tree_one ON pop.person (tree_person_id) WHERE tree_person_id IS NOT NULL`); }
   catch (e) { console.warn("pop_person_tree_one not created:", e.message); }
+}
+
+/** one row of a file, cleaned as at every import (V0.8.89: shared with scripts/pop-bulk-import.mjs) */
+export function cleanRow(src, r) {
+  const g = v => v && glueAbd(v);   // V0.8.80
+  return [src, g(clip(r.name, 400)), g(clip(r.prenom)), g(clip(r.prenom_pere)), g(clip(r.prenom_grandpere)), g(clip(r.fam_name)),
+    clip(r.wilaya, 100), clip(r.delegation, 100), clip(r.imada, 100), sex(r.sexe), day(r.death_date)];
+}
+
+/** V0.8.89 — end of a bulk import (scripts/pop-bulk-import.mjs), once for the whole batch: the kept starts of family names
+ * and the wider families (own rule, else the rule of another writing, else the family name), as each packet does */
+export async function finishBulk(db, batch) {
+  for (const p of (await db.query(`SELECT prefix, repl, word FROM pop.family_prefix`)).rows)
+    await db.query(`UPDATE pop.person SET family = ${PREFIX_NEW("$1", "$2")} WHERE batch_id = $4 AND edited_at IS NULL
+      AND ${PREFIX_MATCH("$1", "$3")} AND ${PREFIX_NEW("$1", "$2")} <> ''`, [p.prefix, p.repl, p.word, batch]);
+  await db.query(`CREATE TEMP TABLE IF NOT EXISTS bulk_rule (family TEXT, clan TEXT, vk TEXT); TRUNCATE bulk_rule;
+    INSERT INTO bulk_rule SELECT family, clan, ${VKEY_SQL(FOLD_SQL("family"))} FROM pop.clan_rule;`);
+  const r = await db.query(`UPDATE pop.person p SET clan = coalesce(
+      (SELECT b.clan FROM bulk_rule b WHERE b.family = p.family LIMIT 1),
+      (SELECT b.clan FROM bulk_rule b WHERE b.vk = ${VKEY_SQL("p.family_key")} LIMIT 1), p.family), clan_lat = NULL
+    WHERE p.batch_id = $1 AND p.edited_at IS NULL AND NOT p.clan_edited`, [batch]);
+  return r.rowCount;
 }
 
 // a new import: one batch per file
@@ -215,9 +237,7 @@ router.post("/admin/pop/batches/:id/rows", async (req, res) => {
     const src = Number(String(r?.id ?? "").replace(/\u0000/g, "").trim());
     if (!Number.isSafeInteger(src) || src <= 0 || seen.has(src)) { rejected++; continue; }
     seen.add(src);
-    const g = v => v && glueAbd(v);   // V0.8.80
-    ok.push([src, g(clip(r.name, 400)), g(clip(r.prenom)), g(clip(r.prenom_pere)), g(clip(r.prenom_grandpere)), g(clip(r.fam_name)),
-      clip(r.wilaya, 100), clip(r.delegation, 100), clip(r.imada, 100), sex(r.sexe), day(r.death_date)]);
+    ok.push(cleanRow(src, r));
   }
   const client = await pool.connect();
   try {
@@ -838,8 +858,8 @@ async function fixFamily(original, final) {
 }
 // ---------- V0.8.58 — start of family names replaced (e.g. « ابن … » → « بن … »), confirmed by the admin ----------
 // word: only when the start is followed by a space (« ابن علي », not « ابنية »); the new name never starts with a space
-const PREFIX_MATCH = (p, w) => `left(family, length(${p})) = ${p} AND length(family) > length(${p}) AND (NOT ${w} OR substr(family, length(${p}) + 1, 1) = ' ')`;
-const PREFIX_NEW = (p, r) => `CASE WHEN ${r} = '' THEN ltrim(substr(family, length(${p}) + 1)) ELSE ${r} || substr(family, length(${p}) + 1) END`;
+export const PREFIX_MATCH = (p, w) => `left(family, length(${p})) = ${p} AND length(family) > length(${p}) AND (NOT ${w} OR substr(family, length(${p}) + 1, 1) = ' ')`;
+export const PREFIX_NEW = (p, r) => `CASE WHEN ${r} = '' THEN ltrim(substr(family, length(${p}) + 1)) ELSE ${r} || substr(family, length(${p}) + 1) END`;
 const prefixArgs = b => {
   const prefix = clip(b?.prefix, 50), repl = clip(b?.repl, 50) || "";
   const word = b?.word !== false && b?.word !== "0" && b?.word !== "false";
@@ -964,24 +984,30 @@ router.get("/admin/pop/siblings", async (req, res) => {
 });
 // fathers of that first name already in the tree (the ones whose own father matches the grandfather first), and grandfathers
 // ---------- V0.8.66 — perimeter « Ville de Msaken » (the 10 imadas of msaken_city), extended or narrowed by the admin ----------
-const scopeOf = async () => {
+// V0.8.91: with a lot of synthesis (lot), the persons are counted in that lot; the list of the city stays one for both sources
+const lotOf = q => Number(q?.lot) > 0 ? Number(q.lot) : 0;
+const scopeOf = async (lot = 0) => {
+  const count = lot
+    ? `(SELECT coalesce(sum(y.n), 0) FROM pop.synth y WHERE y.lot_id = ${lot} AND y.delegation = s.delegation AND y.imada = s.imada)::int`
+    : `(SELECT count(*) FROM pop.person p WHERE coalesce(p.delegation, '') = s.delegation AND p.imada = s.imada)::int`;
   const rows = (await pool.query(`SELECT s.delegation, s.imada, s.base, s.active, s.created_by AS "createdBy", s.created_at AS "createdAt",
-      (SELECT count(*) FROM pop.person p WHERE coalesce(p.delegation, '') = s.delegation AND p.imada = s.imada)::int AS n
+      ${count} AS n
     FROM pop.scope_imada s ORDER BY s.base DESC, s.imada`)).rows;
   const active = rows.filter(r => r.active);
   return { imadas: active, removed: rows.filter(r => r.base && !r.active), base: rows.filter(r => r.base).length,
     added: active.filter(r => !r.base).length, total: active.reduce((t, r) => t + r.n, 0) };
 };
-router.get("/admin/pop/scope", async (_req, res) => res.json(await scopeOf()));
+router.get("/admin/pop/scope", async (req, res) => res.json(await scopeOf(lotOf(req.query))));
 /** imadas to add: those of the same delegation first, then the most populated */
 router.get("/admin/pop/scope/candidates", async (req, res) => {
   const k = fold(String(req.query.prefix || "").trim().slice(0, 60));
   const args = [];
   let match = "";
   if (k) { args.push(`%${like(k)}%`); match = `AND (${FOLD_SQL("coalesce(p.imada, '')")} LIKE $1 OR ${FOLD_SQL("coalesce(p.delegation, '')")} LIKE $1)`; }
-  const r = await pool.query(`SELECT coalesce(p.delegation, '') AS delegation, p.imada, max(p.wilaya) AS wilaya, count(*)::int AS n,
+  const lot = lotOf(req.query);
+  const r = await pool.query(`SELECT coalesce(p.delegation, '') AS delegation, p.imada, max(p.wilaya) AS wilaya, ${lot ? "sum(p.n)" : "count(*)"}::int AS n,
       bool_or(lower(coalesce(p.delegation, '')) IN (SELECT lower(delegation) FROM pop.scope_imada WHERE base)) AS near
-    FROM pop.person p WHERE coalesce(p.imada, '') <> '' ${match}
+    FROM ${lot ? `pop.synth p WHERE p.lot_id = ${lot} AND` : "pop.person p WHERE"} coalesce(p.imada, '') <> '' ${match}
       AND (coalesce(p.delegation, ''), p.imada) NOT IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)
     GROUP BY 1, 2 ORDER BY near DESC, n DESC LIMIT 30`, args);
   res.json({ imadas: r.rows });
@@ -990,19 +1016,21 @@ const scopeLog = (action, x, email) => pool.query(`INSERT INTO tree.change_log (
 router.post("/admin/pop/scope/imadas", async (req, res) => {
   const delegation = String(req.body?.delegation ?? "").slice(0, 100), imada = String(req.body?.imada ?? "").slice(0, 100);
   if (!imada) return res.status(400).json({ error: "Imada manquante" });
-  if (!(await pool.query(`SELECT 1 FROM pop.person WHERE coalesce(delegation, '') = $1 AND imada = $2 LIMIT 1`, [delegation, imada])).rowCount)
+  const lot = lotOf(req.body);
+  if (!(await pool.query(lot ? `SELECT 1 FROM pop.synth WHERE lot_id = ${lot} AND delegation = $1 AND imada = $2 LIMIT 1`
+    : `SELECT 1 FROM pop.person WHERE coalesce(delegation, '') = $1 AND imada = $2 LIMIT 1`, [delegation, imada])).rowCount)
     return res.status(404).json({ error: "Imada introuvable dans la population" });
   await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, created_by) VALUES ($1, $2, $3) ON CONFLICT (delegation, imada) DO UPDATE SET active = true`,
     [delegation, imada, req.user?.email || null]);
   await scopeLog("population-scope-add", { delegation, imada }, req.user?.email || null);
-  res.status(201).json(await scopeOf());
+  res.status(201).json(await scopeOf(lot));
 });
 router.post("/admin/pop/scope/imadas/remove", async (req, res) => {
   const delegation = String(req.body?.delegation ?? ""), imada = String(req.body?.imada ?? "");
   const r = await pool.query(`UPDATE pop.scope_imada SET active = false WHERE delegation = $1 AND imada = $2 AND base RETURNING 1`, [delegation, imada]);
   if (!r.rowCount) await pool.query(`DELETE FROM pop.scope_imada WHERE delegation = $1 AND imada = $2 AND NOT base`, [delegation, imada]);
   await scopeLog("population-scope-remove", { delegation, imada }, req.user?.email || null);
-  res.json(await scopeOf());
+  res.json(await scopeOf(lotOf(req.body)));
 });
 /** back to the 10 imadas of the city */
 router.post("/admin/pop/scope/reset", async (req, res) => {
@@ -1010,7 +1038,7 @@ router.post("/admin/pop/scope/reset", async (req, res) => {
   await pool.query(`UPDATE pop.scope_imada SET active = true WHERE base`);
   await seedCityScope();
   await scopeLog("population-scope-reset", {}, req.user?.email || null);
-  res.json(await scopeOf());
+  res.json(await scopeOf(lotOf(req.body)));
 });
 
 /** V0.8.64: the family trees, for « ➕ Ajouter à l’arbre » on one line */
@@ -1537,6 +1565,96 @@ router.delete("/admin/pop", async (req, res) => {
   const r = await pool.query(`DELETE FROM pop.person`);
   await pool.query(`DELETE FROM pop.import_batch`);
   res.json({ deleted: r.rowCount });
+});
+
+// ---- V0.8.89 — places and synthesis (a whole population imported in a LOCAL database, scripts/pop-bulk-import.mjs) ----
+const LEVELS = { wilaya: "wilaya", delegation: "delegation", imada: "imada" };
+const placeName = v => clip(v, 100);
+
+/** GET /admin/pop/places → the places with their number of persons: wilaya, delegation, imada */
+router.get("/admin/pop/places", async (_req, res) => {
+  const r = await pool.query(`SELECT coalesce(wilaya, '') AS wilaya, coalesce(delegation, '') AS delegation, coalesce(imada, '') AS imada, count(*)::int AS n
+    FROM pop.person GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
+  res.json({ places: r.rows });
+});
+
+/** where a place is: a wilaya; a delegation in its wilaya; an imada in its delegation and wilaya */
+function placeWhere(level, q, from) {
+  const args = [from], conds = [`coalesce(${LEVELS[level]}, '') = $1`];
+  if (level !== "wilaya") { args.push(String(q.wilaya ?? "")); conds.push(`coalesce(wilaya, '') = $${args.length}`); }
+  if (level === "imada") { args.push(String(q.delegation ?? "")); conds.push(`coalesce(delegation, '') = $${args.length}`); }
+  return { sql: conds.join(" AND "), args };
+}
+
+/** GET /admin/pop/places/preview?level&from&to&wilaya&delegation → persons concerned, and whether « to » already exists (merge) */
+router.get("/admin/pop/places/preview", async (req, res) => {
+  const level = LEVELS[req.query.level] ? req.query.level : null, from = String(req.query.from ?? ""), to = placeName(req.query.to);
+  if (!level || !to) return res.status(400).json({ error: "Lieu ou nouveau nom manquant" });
+  const w = placeWhere(level, req.query, from), t = placeWhere(level, req.query, to);
+  const [a, b] = await Promise.all([pool.query(`SELECT count(*)::int AS n FROM pop.person WHERE ${w.sql}`, w.args),
+    pool.query(`SELECT count(*)::int AS n FROM pop.person WHERE ${t.sql}`, t.args)]);
+  res.json({ persons: a.rows[0].n, existing: b.rows[0].n });
+});
+
+/** POST /admin/pop/places/rename { level, from, to, wilaya?, delegation? } — rename or merge a place (persons and the
+ * perimeter « Ville de Msaken »), one transaction, written in the journal */
+router.post("/admin/pop/places/rename", async (req, res) => {
+  const d = req.body || {}, level = LEVELS[d.level] ? d.level : null, from = String(d.from ?? ""), to = placeName(d.to);
+  if (!level || !to) return res.status(400).json({ error: "Lieu ou nouveau nom manquant" });
+  if (to === from) return res.status(400).json({ error: "Le nouveau nom est le même" });
+  const w = placeWhere(level, d, from), col = LEVELS[level];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const r = await client.query(`UPDATE pop.person SET ${col} = $${w.args.length + 1}, updated_at = now() WHERE ${w.sql}`, [...w.args, to]);
+    let scope = 0;
+    if (level === "delegation") scope = (await client.query(`UPDATE pop.scope_imada s SET delegation = $2 WHERE s.delegation = $1
+      AND NOT EXISTS (SELECT 1 FROM pop.scope_imada x WHERE x.delegation = $2 AND x.imada = s.imada)`, [from, to])).rowCount;
+    if (level === "imada") scope = (await client.query(`UPDATE pop.scope_imada s SET imada = $3 WHERE s.delegation = $1 AND s.imada = $2
+      AND NOT EXISTS (SELECT 1 FROM pop.scope_imada x WHERE x.delegation = $1 AND x.imada = $3)`, [String(d.delegation ?? ""), from, to])).rowCount;
+    await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-place-rename', $1, $2)`,
+      [{ level, from, to, wilaya: d.wilaya ?? null, delegation: d.delegation ?? null, persons: r.rowCount, scope }, req.user?.email || null]);
+    await client.query("COMMIT");
+    res.json({ persons: r.rowCount, scope });
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+  finally { client.release(); }
+});
+
+// the synthesis: persons counted by imada and family name, with the wider family (the most frequent one of the group)
+const SYNTH_G = `SELECT coalesce(wilaya, '') AS wilaya, coalesce(delegation, '') AS delegation, coalesce(imada, '') AS imada,
+    coalesce(family, '') AS family, mode() WITHIN GROUP (ORDER BY clan) AS clan, count(*)::int AS n FROM pop.person GROUP BY 1, 2, 3, 4`;
+export const SYNTH_THRESHOLDS = [1, 2, 3, 5, 10];
+
+/** GET /admin/pop/synth/thresholds → for each threshold: lines, persons named, estimated sizes (CSV, online database) */
+router.get("/admin/pop/synth/thresholds", async (_req, res) => {
+  const r = await pool.query(`WITH g AS (${SYNTH_G}), t AS (SELECT unnest($1::int[]) AS t)
+    SELECT t.t AS min, count(*) FILTER (WHERE g.n >= t.t AND g.family <> '')::int AS names,
+      count(DISTINCT (g.wilaya, g.delegation, g.imada)) FILTER (WHERE g.n < t.t OR g.family = '')::int AS others,
+      coalesce(sum(g.n) FILTER (WHERE g.n >= t.t AND g.family <> ''), 0)::bigint AS named,
+      sum(g.n)::bigint AS total,
+      coalesce(avg(octet_length(concat_ws(',', g.wilaya, g.delegation, g.imada, g.family, g.clan, g.n)) + 6) FILTER (WHERE g.n >= t.t), 60)::int AS line
+    FROM g CROSS JOIN t GROUP BY t.t ORDER BY t.t`, [SYNTH_THRESHOLDS]);
+  res.json({ thresholds: r.rows.map(x => { const lines = x.names + x.others;
+    return { min: x.min, lines, names: x.names, others: x.others, named: Number(x.named), total: Number(x.total),
+      csvBytes: lines * x.line, dbBytes: lines * 130 }; }) });
+});
+
+const csvCell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/** GET /admin/pop/synth/export.csv?min=5 → the synthesis: one line by imada and family name (n ≥ min), the others of
+ * each imada together (« autres » = 1); exact totals, no person */
+router.get("/admin/pop/synth/export.csv", async (req, res) => {
+  const min = Math.max(1, Math.min(100, Number(req.query.min) || 5));
+  const r = await pool.query(`WITH g AS (${SYNTH_G})
+    SELECT wilaya, delegation, imada, family, clan, n, 0 AS others FROM g WHERE n >= $1 AND family <> ''
+    UNION ALL SELECT wilaya, delegation, imada, '', '', sum(n)::int, 1 FROM g WHERE n < $1 OR family = '' GROUP BY 1, 2, 3
+    ORDER BY 1, 2, 3, 7, 6 DESC, 4`, [min]);
+  const day = new Date().toISOString().slice(0, 10);
+  res.set("Content-Type", "text/csv; charset=utf-8").set("Content-Disposition", `attachment; filename="synthese_imada_min${min}_${day}.csv"`);
+  const out = ["\uFEFFwilaya,delegation,imada,famille,grande_famille,nombre,autres"];
+  for (const x of r.rows) out.push([x.wilaya, x.delegation, x.imada, x.family, x.clan || x.family, x.n, x.others].map(csvCell).join(","));
+  await pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, 'population-synthesis-export', $1, $2)`,
+    [{ min, lines: r.rows.length }, req.user?.email || null]);
+  res.send(out.join("\n") + "\n");
 });
 
 export const population = router;

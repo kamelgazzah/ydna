@@ -6,6 +6,9 @@ import { locale } from "../../i18n/index.js";
 import { exportView, SURFACE } from "../../lib/treeviz.js";
 import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, TILE_LAYOUTS, TILE_LISTS, measureOf, showMeasure, one } from "./ClanCharts.jsx";
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
+import { Places, SynthExport } from "./PopSynth.jsx";
+import ViewBar from "./ViewBar.jsx";
+import SynthData, { PerimeterPick, perimLabel, useLots, usePlaces } from "./PopSynthData.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
 // by a tab, first line = column names) into the separate schema « pop », sent in packets of 2000 lines; then the
@@ -806,7 +809,7 @@ function scopeLabel(t, sc) {
   const removed = sc.removed.length;
   return [t("Ville de Msaken"), sc.added && t("+ {{n}} imada(s)", { n: sc.added }), removed && t("− {{n}} imada(s)", { n: removed })].filter(Boolean).join(" ");
 }
-function ScopeBox({ onChange = () => {} }) {
+function ScopeBox({ onChange = () => {}, lot = 0 }) {   // V0.8.91: lot = persons counted in a lot of synthesis
   const { t } = useTranslation();
   const [sc, setSc] = useState(null);
   const [text, setText] = useState("");
@@ -815,10 +818,11 @@ function ScopeBox({ onChange = () => {} }) {
   const [msg, setMsg] = useState("");
   const box = useRef(null);
   const got = d => { setSc(d); onChange(d); };
-  useEffect(() => { api("/api/admin/pop/scope").then(got).catch(e => setMsg(e.message)); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const L = lot ? { lot } : {};
+  useEffect(() => { api(`/api/admin/pop/scope?${new URLSearchParams(L)}`).then(got).catch(e => setMsg(e.message)); }, [lot]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
-    const id = setTimeout(() => api(`/api/admin/pop/scope/candidates?${new URLSearchParams({ prefix: text })}`).then(d => setItems(d.imadas)).catch(() => setItems([])), 150);
+    const id = setTimeout(() => api(`/api/admin/pop/scope/candidates?${new URLSearchParams({ prefix: text, ...L })}`).then(d => setItems(d.imadas)).catch(() => setItems([])), 150);
     return () => clearTimeout(id);
   }, [open, text, sc]);
   useEffect(() => {
@@ -827,9 +831,9 @@ function ScopeBox({ onChange = () => {} }) {
     return () => document.removeEventListener("mousedown", out);
   }, []);
   const act = async (url, body) => { setMsg(""); try { got(await api(url, { method: "POST", body })); } catch (e) { setMsg(e.message); } };
-  const add = x => { setOpen(false); setText(""); act("/api/admin/pop/scope/imadas", { delegation: x.delegation, imada: x.imada }); };
-  const remove = x => act("/api/admin/pop/scope/imadas/remove", { delegation: x.delegation, imada: x.imada });
-  const reset = () => { if (confirm(t("Revenir aux 10 imadas de la ville de Msaken ? Les imadas ajoutées sont retirées du périmètre."))) act("/api/admin/pop/scope/reset", {}); };
+  const add = x => { setOpen(false); setText(""); act("/api/admin/pop/scope/imadas", { delegation: x.delegation, imada: x.imada, ...L }); };
+  const remove = x => act("/api/admin/pop/scope/imadas/remove", { delegation: x.delegation, imada: x.imada, ...L });
+  const reset = () => { if (confirm(t("Revenir aux 10 imadas de la ville de Msaken ? Les imadas ajoutées sont retirées du périmètre."))) act("/api/admin/pop/scope/reset", L); };
   if (!sc) return msg ? <div className="error">{msg}</div> : null;
   return (
     <div className="pop-scope small" role="group" aria-label={t("Périmètre")}>
@@ -868,27 +872,46 @@ function ScopeBox({ onChange = () => {} }) {
 const NUM_LOCALE = { fr: "fr-FR", en: "en-GB", ar: "ar-TN" };   // V0.8.74: numbers of the texts published in each language
 /** V0.8.57 — statistics of the wider families: table and chart (V0.8.71 in ClanCharts.jsx), exported as PNG / SVG */
 const FILE_PART = { city: "-msaken" };   // name of the exported chart
+const SYNTH_FILE = "-synthese";   // V0.8.90: chart of a lot of synthesis
+const STATS_DEFAULT = { top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {}, details: true, tile: "shade", tileValue: "pct", tileLayout: "auto", tileStrips: 0, tileFit: false, tileList: 0 };
 function ClanStats({ stamp, places, onPublished }) {
   const { t, i18n } = useTranslation();
   // V0.8.71: type of chart, flat or relief, colour, introduction (one per language, empty = automatic text)
-  const [o, setO] = useState(() => ({ top: 20, measure: "n", imada: "", where: "city", script: "ar", group: "clan", type: "bars", relief: false, color: SWATCHES[0], intro: {}, details: true, tile: "shade", tileValue: "pct", tileLayout: "auto", tileStrips: 0, tileFit: false, tileList: 0,
-    ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
+  const [o, setO] = useState(() => ({ ...STATS_DEFAULT, ...JSON.parse(localStorage.getItem("pop.stats") || "{}") }));
   const [scope, setScope] = useState(null);   // V0.8.66: perimeter « Ville de Msaken »
+  // V0.8.90: source of the totals: the persons (individual data) or a lot of synthesis, with its own perimeter (pop.synth.stats),
+  // apart from the filters of the list of persons and of the list of names of the synthesis
+  const [src, setSrc] = useState(() => localStorage.getItem("pop.stats.src") === "synth" ? "synth" : "pop");
+  const [so, setSo] = useState(() => ({ lot: 0, level: "city", values: [], ...JSON.parse(localStorage.getItem("pop.synth.stats") || "{}") }));
+  const lots = useLots(stamp);
+  const synth = src === "synth";
+  const lot = lots?.some(l => l.id === so.lot) ? so.lot : lots?.[0]?.id || 0;
+  const synthPlaces = usePlaces(synth ? lot : 0);
+  useEffect(() => { localStorage.setItem("pop.stats.src", src); }, [src]);
+  useEffect(() => { localStorage.setItem("pop.synth.stats", JSON.stringify(so)); }, [so]);
+  const synthQuery = { lot, level: so.level, ...(so.values?.length ? { values: JSON.stringify(so.values) } : {}) };
+  const synthReady = !!lot && (so.level === "all" || so.level === "city" || so.values?.length > 0);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const svgRef = useRef(null);
   useEffect(() => { localStorage.setItem("pop.stats", JSON.stringify(o)); }, [o]);
   useEffect(() => {
+    if (synth) {
+      if (!lot) { setData(null); return; }
+      api(`/api/admin/pop/synth/stats?${new URLSearchParams({ top: o.top, group: o.group, ...synthQuery })}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
+      return;
+    }
     const q = { top: o.top, group: o.group, ...(o.where === "imada" ? { imada: o.imada } : o.where === "city" ? { scope: "city" } : {}) };
     api(`/api/admin/pop/clans/stats?${new URLSearchParams(q)}`).then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
-  }, [o.top, o.imada, o.where, o.group, stamp, scope]);
+  }, [o.top, o.imada, o.where, o.group, stamp, scope, src, lot, so.level, JSON.stringify(so.values)]);
   const set = x => setO(p => ({ ...p, ...x }));
   const mLabel = t(MEASURES.find(([k]) => k === o.measure)[1]);
-  const where = o.where === "imada" ? o.imada || t("toute la liste") : o.where === "city" ? scopeLabel(t, scope) : t("toute la liste");
+  const lang = i18n.language;
+  const whereOf = (T, l = lang) => synth ? (so.level === "city" ? scopeLabel(T, scope) : perimLabel(T, so, l)) : o.where === "imada" ? o.imada || T("toute la liste") : o.where === "city" ? scopeLabel(T, scope) : T("toute la liste");
+  const where = whereOf(t);
   const byFamily = o.group === "family";   // V0.8.72: grouped by family name
   const title = data && [byFamily ? t("Noms de famille") : t("Grandes familles"), where, t("Top {{n}}", { n: o.top }), mLabel,
     t("{{n}} personne(s)", { n: num(data.total) })].join(" · ");
-  const lang = i18n.language;
   // V0.8.86: the wider families explained, then the family names of each one that groups 2 or more (in the order of the
   // ranking, in the script of the chart); published (minN 5): a name of fewer than 5 persons is not named, « and n other(s) »
   const composition = (T, l, minN = 0) => {
@@ -917,25 +940,41 @@ function ClanStats({ stamp, places, onPublished }) {
   const [pub, setPub] = useState(false);
   const textsFor = (l, publish = false) => {   // V0.8.86: published, the names of fewer than 5 persons are not named
     const T = i18n.getFixedT(l);
-    const w = o.where === "imada" ? o.imada || T("toute la liste") : o.where === "city" ? scopeLabel(T, scope) : T("toute la liste");
+    const w = whereOf(T, l);
     const head = [byFamily ? T("Noms de famille") : T("Grandes familles"), w, T("Top {{n}}", { n: o.top }), T(MEASURES.find(([k]) => k === o.measure)[1])].join(" · ");
     const auto = data ? autoText(T, l, w, Number(data.total || 0).toLocaleString(NUM_LOCALE[l]), publish ? 5 : 0) : "";
     return { title: head, intro: o.intro?.[l] ?? auto };
   };
-  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details, tile: o.tile || "shade", tileValue: o.tileValue || "pct", tileLayout: o.tileLayout || "auto", tileStrips: Number(o.tileStrips) || 0, tileFit: !!o.tileFit, tileList: Number(o.tileList) || 0 };
-  const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
+  const spec = { top: o.top, group: o.group, where: o.where, imada: o.imada, measure: o.measure, type: o.type, relief: o.relief, color: o.color, script: o.script, details: !!o.details, tile: o.tile || "shade", tileValue: o.tileValue || "pct", tileLayout: o.tileLayout || "auto", tileStrips: Number(o.tileStrips) || 0, tileFit: !!o.tileFit, tileList: Number(o.tileList) || 0,
+    ...(synth ? { source: "synth", lot, level: so.level, values: so.values || [], placeLabel: so.level === "all" || so.level === "city" ? "" : perimLabel(t, so, "ar") } : {}) };
+  const exp = format => exportView(svgRef.current, `${byFamily ? "noms-de-famille" : "grandes-familles"}-${o.type}-top${o.top}${synth ? SYNTH_FILE : o.where === "imada" && o.imada ? "-" + o.imada : FILE_PART[o.where] ?? ""}.${format}`, format, SURFACE, null, title);
+  // V0.8.91: a saved view of the chart keeps its settings (introduction included), the source and the perimeter of the synthesis
+  const viewNow = { o, src, so: { lot: so.lot || 0, level: so.level, values: so.values || [] } };
+  const applyView = v => { setO({ ...STATS_DEFAULT, ...(v.o || {}) }); setSrc(v.src === "synth" ? "synth" : "pop"); setSo({ lot: 0, level: "city", values: [], ...(v.so || {}) }); };
   return (
     <>
+      <ViewBar zone="stats" current={viewNow} onApply={applyView} />
+      <div className="pop-filters pop-source">
+        <span className="small">{t("Source")}</span>
+        <div className="seg" role="group" aria-label={t("Source")}>
+          <button type="button" className={src === "pop" ? "chip on" : "chip"} aria-pressed={src === "pop"} onClick={() => setSrc("pop")}>{t("Données individuelles")}</button>
+          <button type="button" className={synth ? "chip on" : "chip"} aria-pressed={synth} onClick={() => setSrc("synth")} disabled={!lots?.length}
+                  title={lots?.length ? "" : t("Aucun lot de synthèse importé")}>{t("Synthèse")}</button>
+        </div>
+        {synth && <label className="small">{t("Lot")}
+          <select value={lot} onChange={e => setSo(p => ({ ...p, lot: Number(e.target.value), values: [] }))}>{(lots || []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+        {synth && <PerimeterPick places={synthPlaces} value={so} onChange={p => setSo(x => ({ ...x, ...p }))} />}
+      </div>
       <div className="pop-filters">
         <label className="small">{t("Valeur")}
           <select value={o.measure} onChange={e => set({ measure: e.target.value })}>{MEASURES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
         <label className="small">{t("Nombre")}
           <select value={o.top} onChange={e => set({ top: Number(e.target.value) })}>{[10, 20, 30, 50, 100].map(n => <option key={n} value={n}>{t("Top {{n}}", { n })}</option>)}</select></label>
-        <label className="small">{t("Périmètre")}
+        {!synth && <label className="small">{t("Périmètre")}
           <select value={o.where} onChange={e => set({ where: e.target.value })}>
             <option value="city">{t("Ville de Msaken")}</option><option value="all">{t("Toute la population")}</option><option value="imada">{t("Une imada")}</option>
-          </select></label>
-        {o.where === "imada" && <ImadaPick value={o.imada} places={places} onPick={imada => set({ imada })} />}
+          </select></label>}
+        {!synth && o.where === "imada" && <ImadaPick value={o.imada} places={places} onPick={imada => set({ imada })} />}
         <label className="small">{t("Regrouper par")}
           <select value={o.group} onChange={e => set({ group: e.target.value })}>
             <option value="clan">{t("Grande famille")}</option><option value="family">{t("Nom de famille")}</option></select></label>
@@ -944,7 +983,7 @@ function ClanStats({ stamp, places, onPublished }) {
         {data?.items.length > 0 && <>
           <button className="btn btn-ghost btn-sm" onClick={() => exp("png")}>{t("Exporter PNG")}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => exp("svg")}>{t("Exporter SVG")}</button>
-          <button className="btn btn-gold btn-sm" onClick={() => setPub(true)} disabled={o.where === "imada" && !o.imada}>📤 {t("Publier ce graphique")}</button>
+          <button className="btn btn-gold btn-sm" onClick={() => setPub(true)} disabled={synth ? !synthReady : o.where === "imada" && !o.imada}>📤 {t("Publier ce graphique")}</button>
         </>}
       </div>
       <div className="pop-filters pop-chart-opts">
@@ -983,7 +1022,7 @@ function ClanStats({ stamp, places, onPublished }) {
         </div>
       )}
       {pub && data?.items.length > 0 && <PublishPanel key={JSON.stringify(spec)} spec={spec} texts={l => textsFor(l, true)} onClose={() => setPub(false)} onPublished={onPublished} />}
-      {o.where === "city" && <ScopeBox onChange={setScope} />}
+      {(synth ? so.level === "city" : o.where === "city") && <ScopeBox key={synth ? `s${lot}` : "p"} lot={synth ? lot : 0} onChange={setScope} />}
       {error && <div className="error" role="alert">{error}</div>}
       {data && (data.items.length ? (
         <>
@@ -1855,6 +1894,7 @@ export default function PopulationAdmin() {
   const [q, setQ] = useState(() => f.q);
   const [error, setError] = useState("");
   const [stamp, setStamp] = useState(0);
+  const synthLots = useLots(stamp);   // V0.8.90: the statistics also work with a lot of synthesis only
   const [editing, setEditing] = useState(null);
   const [same, setSame] = useState(null);   // proposal after a sex set by hand
   const [sameFam, setSameFam] = useState(null);   // proposal after a family name corrected by hand
@@ -1883,6 +1923,15 @@ export default function PopulationAdmin() {
   const [has, setHas] = useState(f.familyHas);
   useEffect(() => { const id = setTimeout(() => setF(x => (x.familyHas === has.trim() ? x : { ...x, familyHas: has.trim(), page: 1 })), 350); return () => clearTimeout(id); }, [has]);
   const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
+  // V0.8.91: a saved view of the list: filters, sort, columns shown (not the page)
+  const { page: _page, ...fNoPage } = f;
+  const listView = { f: fNoPage, firstLabel, showId, showDeath, showTree };
+  const applyListView = v => {
+    const nf = { ...EMPTY, sort: "id", dir: "asc", ...(v.f || {}), page: 1 };
+    setF(nf); setQ(nf.q || ""); setHas(nf.familyHas || "");
+    setFirstLabel(v.firstLabel || ""); localStorage.setItem("pop.firstLabel", v.firstLabel || "");
+    toggleId(v.showId !== false); toggleTree(!!v.showTree); setShowDeath(!!v.showDeath); localStorage.setItem("pop.showDeath", v.showDeath ? "1" : "0");
+  };
 
   const unlink = async p => {
     if (!confirm(t("Retirer le lien entre cette ligne et l’arbre ? L’arbre n’est pas touché."))) return;
@@ -1961,15 +2010,31 @@ export default function PopulationAdmin() {
         </Fold>
       )}
 
-      {sum?.all > 0 && (
+      <Fold className="pop-synth-data-fold" title={t("Données de synthèse")}>
+        <SynthData stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
+      </Fold>
+
+      {(sum?.all > 0 || synthLots?.length > 0) && (
         <Fold className="pop-clan-stats" title={t("Statistiques des grandes familles")}>
           <ClanStats stamp={stamp} places={sum?.places} onPublished={() => setPubStamp(x => x + 1)} />
         </Fold>
       )}
 
-      {sum?.all > 0 && (
+      {(sum?.all > 0 || synthLots?.length > 0) && (
         <Fold className="pop-pub-charts" title={t("Graphiques publiés")}>
           <PublishedCharts stamp={pubStamp} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-places-fold" title={t("Lieux")}>
+          <Places stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
+        <Fold className="pop-synth-fold" title={t("Exporter la synthèse")}>
+          <SynthExport />
         </Fold>
       )}
 
@@ -1988,6 +2053,7 @@ export default function PopulationAdmin() {
       )}
 
       <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small>{t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
+        <ViewBar zone="list" current={listView} onApply={applyListView} />
         <div className="pop-filters">
           <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} />
           <ImadaPick value={f.imada} places={sum?.places} onPick={imada => set({ imada })} />

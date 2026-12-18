@@ -31,7 +31,7 @@ export function guess(h) {
 }
 
 /** Text of a file: UTF-8, otherwise the old Windows code pages (Arabic, then Western) */
-function decode(buf) {
+export function decode(buf) {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, ""); } catch { /* not UTF-8 */ }
   const ar = new TextDecoder("windows-1256").decode(buf);
   return /[ء-ي]{3}/.test(ar) ? ar : new TextDecoder("windows-1252").decode(buf);

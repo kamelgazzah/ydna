@@ -87,3 +87,27 @@ The **Published charts** area lists the pages with their views, reactions, comme
 ## Tree
 
 The **Tree** column looks for the tree of the family name, then the person through the chain first name → father → grandfather: **✔** found, **≈** probable (first name and father), **🌳** tree of the name only, **—** no tree. A click opens the person or the tree. Nothing is added to the trees. For a person already added to a tree (column **In the tree**: « ✔ yes · tree name »), that tree is shown.
+
+## Whole population locally and synthesis
+
+A whole population (millions of persons) is not imported through the import screen: it is loaded **on this computer only**, into a local database, by the script `scripts/pop-bulk-import.mjs` (TSV file of 11 columns: id, full name, first name, father, grandfather, family name, wilaya, delegation, imada, sex, death date). Each row is cleaned as at import (« ـ » removed, « عبد » glued); a person already there is kept as it is; the wider families are set at the end. The script refuses a database that is not local.
+
+**Places**: the tree wilaya → delegation → imada with the number of persons, a search, and **Rename…** on each place: preview of the persons concerned, merge when the new name already exists at the same level, confirmation, log. The perimeter « City of Msaken » follows the change.
+
+**Export the synthesis**: **Compare the thresholds** computes, for a threshold of 1, 2, 3, 5 or 10 persons, the number of lines, the names kept, the « others » lines, the share of persons named, the file size and an estimate of the space online. **Export the synthesis** downloads a CSV (wilaya, delegation, imada, family, wider family, number, others): one line by imada and family name above the threshold, the other names of each imada together; no person, exact totals.
+
+## Synthesis data
+
+The **Synthesis data** zone receives the CSV made by **Export the synthesis** on a local database: totals by imada and family name, **no person**. **Import a synthesis file** reads the file in the browser, shows the number of lines, persons, imadas and invalid lines (ignored), then sends it in packets: **New lot** or **Replace** an existing lot (it keeps its number; its published charts follow when updated). At import, « ـ » is removed, « عبد » glued and the starts of names (« ابن » → « بن ») applied. **Imported lots**: rename or delete.
+
+**Family names of the synthesis**: the list has its own filters (lot, perimeter, search, sort, « changed only »), independent of the chart and of the list of persons. On each name:
+- **Correct…** replaces the name by another spelling, with a **scope**: everywhere, a wilaya, a delegation or an imada where the name is found; preview (lines, persons) and merge if the new name already exists;
+- **Wider family…** gives the wider family of the name in a scope; the most precise rule wins (imada, then delegation, wilaya, everywhere). Without a rule, it is the wider family of the file, otherwise the name itself.
+
+**Close spellings** proposes names written nearly the same way (forms of alef, ta marbuta, ya, spaces, « عبد », ابن/بن): tick the name to keep, **Merge into the ticked name**. **Synthesis rules** lists the corrections and the wider families with their author; **Undo** removes a rule and computes again. Rules are kept and also applied to the next lots. **Reuse the wider families** creates an « Everywhere » rule for each name that has another wider family in the individual data.
+
+In **Wider family statistics**, **Source: Individual data | Synthesis** chooses where the totals come from. With the synthesis: the **lot** and the **perimeter** (whole synthesis, City of Msaken, or wilayas, delegations or imadas ticked in a list with search, « Tick all », « Untick all »). Charts, options, exports and publication are the same (fewer than 5 persons → « Others »). With « City of Msaken », the box of the imadas of the city is shown (remove, put back, add) with the numbers of the lot; the list of the city is the same for both sources. These choices do not change the filters of the list of names nor those of the list of persons.
+
+## Saved views
+
+The zones **Wider family statistics**, **Persons** and **Family names of the synthesis** have a **Views** bar, shared by all the administrators. **💾 Save the view…** keeps the settings only (chart with its introduction, source and perimeter; or filters, sort and columns of the list; never the data), with a name (80 characters) and, if ticked, a pinned chip (★). **📂 Views** lists the views of the zone with a search: apply, pin, **🔗** copy the direct link, **✎** rename, **🗑** delete. After a change, « • changed » appears: **Update** or **Save as…**. The link `/admin?vue=<name>#population` opens the Population page, unfolds the right zone and applies the view. 100 views at most per zone.

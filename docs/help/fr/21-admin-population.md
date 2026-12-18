@@ -87,3 +87,27 @@ La zone **Graphiques publiés** liste les pages avec leurs vues, réactions, com
 ## Arbre
 
 La colonne **Arbre** cherche l’arbre du nom de famille, puis la personne par la chaîne prénom → père → grand-père : **✔** trouvée, **≈** probable (prénom et père), **🌳** arbre du nom seulement, **—** sans arbre. Un clic ouvre la personne ou l’arbre. Rien n’est ajouté aux arbres. Pour une personne déjà ajoutée à un arbre (colonne **Dans l’arbre** : « ✔ oui · nom de l’arbre »), c’est cet arbre qui est affiché.
+
+## Population complète en local et synthèse
+
+Une population complète (des millions de personnes) ne s’importe pas par l’écran d’import : elle se charge **sur cet ordinateur seulement**, dans une base locale, par le script `scripts/pop-bulk-import.mjs` (fichier TSV de 11 colonnes : identifiant, nom complet, prénom, père, grand-père, nom de famille, wilaya, délégation, imada, sexe, date de décès). Chaque ligne est nettoyée comme à l’import (« ـ » retiré, « عبد » collé) ; une personne déjà présente est gardée telle quelle ; les grandes familles sont posées à la fin. Le script refuse une base qui n’est pas locale.
+
+**Lieux** : l’arbre wilaya → délégation → imada avec le nombre de personnes, une recherche, et **Renommer…** sur chaque lieu : aperçu des personnes concernées, fusion si le nouveau nom existe déjà au même niveau, confirmation, journal. Le périmètre « Ville de Msaken » suit le changement.
+
+**Exporter la synthèse** : **Comparer les seuils** calcule, pour un seuil de 1, 2, 3, 5 ou 10 personnes, le nombre de lignes, les noms gardés, les lignes « autres », la part des personnes nommées, la taille du fichier et une estimation de la place en ligne. Le bouton **Exporter la synthèse** télécharge un CSV (wilaya, délégation, imada, famille, grande famille, nombre, autres) : une ligne par imada et par nom de famille au-dessus du seuil, les autres noms de chaque imada ensemble ; aucune personne, des totaux exacts.
+
+## Données de synthèse
+
+La zone **Données de synthèse** reçoit le CSV fait par **Exporter la synthèse** sur une base locale : des totaux par imada et par nom de famille, **aucune personne**. **Importer un fichier de synthèse** lit le fichier dans le navigateur, montre le nombre de lignes, de personnes, d’imadas et de lignes invalides (ignorées), puis l’envoie par paquets : **Nouveau lot** ou **Remplacer** un lot existant (il garde son numéro, ses graphiques publiés suivent à leur mise à jour). À l’import, « ـ » est retiré, « عبد » collé et les débuts de noms (« ابن » → « بن ») appliqués. **Lots importés** : renommer ou supprimer.
+
+**Noms de famille de la synthèse** : la liste a ses propres filtres (lot, périmètre, recherche, tri, « modifiés seulement »), indépendants du graphique et de la liste des personnes. Sur chaque nom :
+- **Corriger…** remplace le nom par une autre écriture, avec une **portée** : partout, une wilaya, une délégation ou une imada où le nom se trouve ; aperçu (lignes, personnes) et fusion si le nouveau nom existe déjà ;
+- **Grande famille…** donne la grande famille du nom dans une portée ; la règle la plus précise gagne (imada, puis délégation, wilaya, partout). Sans règle, c’est la grande famille du fichier, sinon le nom lui-même.
+
+**Écritures proches** propose les noms écrits presque pareil (formes d’alef, ta marbouta, ya, espaces, « عبد », ابن/بن) : cochez le nom à garder, **Fusionner dans le nom coché**. **Règles de la synthèse** liste les corrections et les grandes familles avec leur auteur ; **Annuler** retire une règle et recalcule. Les règles sont gardées et appliquées aussi aux lots suivants. **Reprendre les grandes familles** crée une règle « Partout » pour chaque nom qui a une autre grande famille dans les données individuelles.
+
+Dans **Statistiques des grandes familles**, **Source : Données individuelles | Synthèse** choisit d’où viennent les totaux. En synthèse : le **lot** et le **périmètre** (toute la synthèse, Ville de Msaken, ou des wilayas, délégations ou imadas cochées dans une liste avec recherche, « Tout cocher », « Tout décocher »). Les graphiques, options, exports et la publication sont les mêmes (moins de 5 personnes → « Autres »). Avec « Ville de Msaken », la case des imadas de la ville s’affiche (retirer, remettre, ajouter) avec les nombres du lot ; la liste de la ville est la même pour les deux sources. Ces choix ne changent pas les filtres de la liste des noms ni ceux de la liste des personnes.
+
+## Vues enregistrées
+
+Les zones **Statistiques des grandes familles**, **Personnes** et **Noms de famille de la synthèse** ont une barre **Vues**, commune à tous les administrateurs. **💾 Enregistrer la vue…** garde les réglages seulement (graphique avec son introduction, source et périmètre ; ou filtres, tri et colonnes de la liste ; jamais les données), avec un nom (80 caractères) et, si coché, une puce épinglée (★). **📂 Vues** liste les vues de la zone avec une recherche : appliquer, épingler, **🔗** copier le lien direct, **✎** renommer, **🗑** supprimer. Après un changement, « • modifiée » apparaît : **Mettre à jour** ou **Enregistrer sous…**. Le lien `/admin?vue=<nom>#population` ouvre la page Population, déplie la bonne zone et applique la vue. 100 vues au plus par zone.

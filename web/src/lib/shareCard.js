@@ -118,7 +118,8 @@ export async function shareCard({ data, spec, lang }) {
   let tp = 64;   // the title on one line: smaller rather than cut
   do { ctx.font = `800 ${tp}px ${FONT}`; } while (ctx.measureText(L.title).width > tw + 40 && (tp -= 2) > 40);
   ctx.fillStyle = INK; ctx.fillText(bidi(fitText(ctx, L.title, tw + 40)), tx, 170);
-  const where = spec.where === "imada" ? spec.imada || "" : spec.where === "all" ? L.all : L.city;
+  const lv = spec.source === "synth" ? spec.level : spec.where;   // V0.8.90: a lot of synthesis names its own perimeter
+  const where = spec.source === "synth" && spec.placeLabel ? spec.placeLabel : lv === "imada" ? spec.imada || "" : lv === "all" ? L.all : L.city;
   ctx.fillStyle = GOLD; ctx.font = `600 30px ${FONT}`; ctx.fillText(bidi(fitText(ctx, spec.group === "family" ? L.family : L.clan, tw)), tx, 226);
   ctx.fillStyle = MUTED; ctx.font = `500 26px ${FONT}`; ctx.fillText(bidi(fitText(ctx, where, tw)), tx, 266);
   const top = data.items.filter(x => x.n > 0).slice(0, 3), first = top[0]?.n || 1;

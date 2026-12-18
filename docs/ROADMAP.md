@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.87**
+**Version actuelle : V0.8.91**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -152,6 +152,9 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.85 | En-tête : « Généalogie » retiré sous le logo | ✅ | Fait le 2026-12-17 : toutes les langues, appli et partages ; « Y-SNP » gardé dans l’espace Y-SNP | V0.8.84 |
 | V0.8.86 | Partage des graphiques : carte illustrée ; introduction des grandes familles | ✅ | Fait le 2026-12-17 : carte 1200 × 630 par langue (Msaken · Population, top 3, mosaïque, minaret, olivier), og:image versionnée ; introduction : définition, héritage, suggestions, composition de chaque grande famille (noms < 5 personnes non cités à la publication) | V0.8.85 |
 | V0.8.87 | Page publique d’un graphique : Top et type choisis par le visiteur | ✅ | Fait le 2026-12-17 : publication du Top 100, première vue = choix de l’admin, menus Top et Graphique, choix dans l’adresse ; ordre des noms arabes dans l’introduction | V0.8.86 |
+| V0.8.89 | Population complète en local : lieux et export de la synthèse | ✅ | Fait le 2026-12-18 : import en masse dans une base locale (9,6 millions de lignes), renommer / fusionner les lieux, comparaison des seuils, CSV par imada et nom de famille | V0.8.87 |
+| V0.8.90 | Données de synthèse : import, nettoyage des noms, statistiques | ✅ | Fait le 2026-12-18 : lots, corrections et grandes familles par portée (la plus précise gagne), écritures proches, règles réappliquées, source Données individuelles / Synthèse, périmètres wilaya / délégation / imadas, filtres indépendants | V0.8.89 |
+| V0.8.91 | Vues enregistrées de la Population | ✅ | Fait le 2026-12-18 : communes aux administrateurs, statistiques / personnes / noms de la synthèse, puces épinglées, menu avec recherche, état « modifiée », lien direct par nom | V0.8.90 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

@@ -34,6 +34,8 @@ import { stories, migrateStories, createStoryHandler, updateStoryHandler, upload
 import { servePage } from "./og.js";
 import { charts, chartsAdmin, chartBody } from "./site/charts.js";
 import { population, migratePopulation } from "./population.js";
+import { popSynth, migrateSynth } from "./popsynth.js";
+import { popViews, migratePopViews } from "./popviews.js";
 
 checkConfig();
 
@@ -71,6 +73,9 @@ app.post("/api/phylo/trees/:slug/str/preview", requireUser, express.json({ limit
 app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit: "2mb" }), strImportHandler);
 // V0.8.56 population list: packets of 2000 rows, admin checked BEFORE the body is read
 app.post("/api/admin/pop/batches/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());
+app.post("/api/admin/pop/synth/lots/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());   // V0.8.90 synthesis: packets of 5000 lines
+app.post(["/api/admin/pop/synth/fix", "/api/admin/pop/synth/clan"], requireAdmin, express.json({ limit: "1mb" }), (_req, _res, next) => next());
+app.use("/api/admin/pop/views", requireAdmin, express.json({ limit: "128kb" }));   // V0.8.91 a view keeps the introduction texts of a chart
 app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0.8.5 summaries of a few thousand characters
 // V0.8.74 published charts: the preview image (≤ 1.5 MB) comes with the publication, admin checked BEFORE the body is read
 app.post("/api/admin/pop/charts", requireAdmin, chartBody);
@@ -91,6 +96,8 @@ app.use("/api", inquiryAdmin);                                 // V0.8.37 /api/a
 app.use("/api", socialAdmin);                                  // V0.8.19 /api/admin/site/social, /api/admin/site/comments
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", chartsAdmin);                                   // V0.8.74 /api/admin/pop/charts/* (published charts)
+app.use("/api", popViews);                                      // V0.8.91 /api/admin/pop/views/* (saved views, shared by the admins)
+app.use("/api", popSynth);                                      // V0.8.90 /api/admin/pop/synth/* (synthesis lots, names, rules, stats)
 app.use("/api", population);                                    // V0.8.56 /api/admin/pop/* (Administration → Population)
 app.use("/api", admin);
 app.use("/api", tree);
@@ -146,6 +153,8 @@ await migrateArticles();
 await migrateMembers();
 await migrateStr();
 await migratePopulation();
+await migrateSynth();
+await migratePopViews();
 await purgeRejected().catch(console.error);
 setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
 await purgeOldVisits();

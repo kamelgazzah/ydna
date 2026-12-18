@@ -93,7 +93,7 @@ function Rename({ edit, onClose, onDone }) {
     <div className="pop-place-edit">
       <label className="small">{t("Nouveau nom")} <input value={to} onChange={e => setTo(e.target.value)} dir="auto" autoFocus /></label>
       {prev && <span className="small muted">{prev.existing ? t("Fusion : « {{to}} » existe déjà ({{n}} personne(s)).", { to: to.trim(), n: num(prev.existing) }) : t("{{n}} personne(s) concernée(s).", { n: num(prev.persons) })}</span>}
-      <button type="button" className="btn btn-sm" disabled={busy || !prev} onClick={go}>{prev?.existing ? t("Fusionner") : t("Renommer")}</button>
+      <button type="button" className="btn btn-primary btn-sm" disabled={busy || !prev} onClick={go}>{prev?.existing ? t("Fusionner") : t("Renommer")}</button>
       <button type="button" className="link-btn small" onClick={onClose}>{t("Annuler")}</button>
       {error && <div className="error" role="alert">{error}</div>}
     </div>
@@ -116,7 +116,7 @@ export function SynthExport() {
   return (
     <div className="pop-synth">
       <p className="small muted">{t("La synthèse compte les personnes par imada et par nom de famille (wilaya, délégation, imada, nom de famille, grande famille, nombre) : aucune personne n’y figure. Sous le seuil choisi, les noms d’une imada sont comptés ensemble sur une ligne « autres » : les totaux restent exacts. Le fichier CSV s’importe ensuite dans SmartDNA en ligne.")}</p>
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={calc}>{busy ? t("Calcul…") : rows ? t("Recalculer") : t("Comparer les seuils")}</button>
+      <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={calc}>{busy ? t("Calcul…") : rows ? t("Recalculer") : t("Comparer les seuils")}</button>
       {error && <div className="error" role="alert">{error}</div>}
       {rows && (
         <div className="pop-table-wrap">

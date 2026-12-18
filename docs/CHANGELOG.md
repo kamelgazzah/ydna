@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.92] — 2026-12-18
+
+### Corrigé
+- Boutons **Comparer les seuils** (Exporter la synthèse) et **Renommer / Fusionner** (Lieux) lisibles : texte blanc sur fond vert.
+
 ## [0.8.91] — 2026-12-18
 
 ### Ajouté

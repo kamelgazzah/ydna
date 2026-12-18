@@ -3610,4 +3610,13 @@ export default {
   "{{n}} sûre(s)": "{{n}} sure",
   "{{n}} à décider": "{{n}} to decide",
   "— pas de lien —": "— no link —",
+  "Aperçu ({{n}} premières)": "Preview (first {{n}})",
+  "Aucune correspondance sûre par id": "No sure match by id",
+  "Correspondances par id": "Matches by id",
+  "Lier les {{n}} correspondances par id": "Link the {{n}} matches by id",
+  "Lier {{n}} ligne(s) de la population à la personne d’arbre de même id, même prénom et même nom ? Rien n’est créé ni changé dans les arbres ; le lot peut être annulé.": "Link {{n}} line(s) of the population to the tree person with the same id, same first name and same family name? Nothing is created or changed in the trees; the batch can be undone.",
+  "Personnes des arbres qui ont gardé l’id de leur source, égal à l’id d’une ligne de la population": "Persons of the trees that kept the id of their source, equal to the id of a population line",
+  "Recherche…": "Searching…",
+  "{{n}} paire(s) de même id": "{{n}} pair(s) with the same id",
+  "écartées : prénom différent {{a}}, nom différent {{b}}, déjà liées {{c}}": "set aside: other first name {{a}}, other family name {{b}}, already linked {{c}}",
 };

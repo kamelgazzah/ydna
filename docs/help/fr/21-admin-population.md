@@ -122,3 +122,5 @@ La case **Prénom, père et nom renseignés** garde les lignes qui ont ces trois
 - **—** : pas de correspondance exacte (les correspondances approchées restent dans « Liens à valider »).
 
 **🔗 Lier toutes les occurrences sûres (n)** fait tous les liens sûrs en un seul lot, après confirmation ; **Annuler ce lot** les retire. Rien n’est créé ni changé dans les arbres. Le résultat est oublié dès que les filtres changent.
+
+**🔎 Correspondances par id** cherche, dans tous les arbres, les personnes qui ont gardé l’id de leur source égal à l’id d’une ligne de la population. Une paire est **sûre** quand le prénom et le nom de famille sont aussi les mêmes (écritures d’une même lettre, espaces des prénoms composés, « ال » et signes ignorés ; nom de la personne, sinon celui de son arbre) et que la ligne et la personne de l’arbre ne sont liées à rien. Le même id seul ne suffit pas : deux sources peuvent numéroter dans la même plage. Les paires écartées sont comptées (prénom différent, nom différent, déjà liées) ; un aperçu montre les 50 premières paires sûres. **🔗 Lier les n correspondances par id** les lie en un seul lot, annulable ; rien n’est changé dans les arbres.

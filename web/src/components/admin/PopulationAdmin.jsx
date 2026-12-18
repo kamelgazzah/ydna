@@ -8,7 +8,7 @@ import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, T
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 import { Places, SynthExport } from "./PopSynth.jsx";
 import ViewBar from "./ViewBar.jsx";
-import { ExactBar, ExactCell, ExactPick } from "./ExactCheck.jsx";
+import { ExactBar, ExactCell, ExactPick, IdLinks } from "./ExactCheck.jsx";
 import SynthData, { PerimeterPick, perimLabel, useLots, usePlaces } from "./PopSynthData.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
@@ -2108,6 +2108,7 @@ export default function PopulationAdmin() {
         )}
         {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
         {f.homonym && <p className="small"><span className="chip on">{t("Homonymes de la ligne {{id}}", { id: f.homonym })} <button type="button" className="link-btn" aria-label={t("Retirer")} onClick={() => set({ homonym: "" })}>✕</button></span></p>}
+        <IdLinks onLinked={() => setStamp(x => x + 1)} />
         <ExactBar filters={f} total={list?.total} result={exact} onResult={setExact} onLinked={() => setStamp(x => x + 1)} />
         {exactPick && <ExactPick srcId={exactPick} onDone={() => { setStamp(x => x + 1); setExact(null); }} onClose={() => setExactPick(null)} />}
         <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setAddOne(null); setLinks(true); }} />

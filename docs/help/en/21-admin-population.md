@@ -122,3 +122,5 @@ The box **First name, father, family name known** keeps the lines that have thes
 - **—**: no exact match (close matches stay in « Links to check »).
 
 **🔗 Link all the sure occurrences (n)** makes all the sure links in one batch, after confirmation; **Undo this batch** removes them. Nothing is created or changed in the trees. The result is forgotten as soon as the filters change.
+
+**🔎 Matches by id** looks, in all the trees, for the persons that kept the id of their source equal to the id of a population line. A pair is **sure** when the first name and the family name are the same too (ways of writing a letter, spaces of compound first names, « ال » and marks set aside; name of the person, else that of its tree) and neither the line nor the tree person is linked to anything. The same id alone is not enough: two sources may number in the same range. The pairs set aside are counted (other first name, other family name, already linked); a preview shows the first 50 sure pairs. **🔗 Link the n matches by id** links them in one undoable batch; nothing is changed in the trees.

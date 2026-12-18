@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.94] — 2026-12-18
+
+### Ajouté
+- **Population › Personnes : correspondances par id** : personnes des arbres dont l’id d’origine (legacy_id) est égal à l’id d’une ligne de la population, avec le même prénom et le même nom de famille (écritures, espaces des prénoms composés, « ال » ignorés ; nom de la personne ou de son arbre), les deux encore libres ; paires écartées comptées (prénom, nom, déjà liées), aperçu de 50, liaison en un lot annulable, rien n’est changé dans les arbres.
+
 ## [0.8.93] — 2026-12-18
 
 ### Ajouté

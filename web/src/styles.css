@@ -2266,3 +2266,4 @@ details.card[open] > summary { margin-bottom: .8rem; }
 /* V0.8.93 exact correspondences */
 .pop-exact { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .5rem 0; }
 .pop-exact-sure { color: var(--teal-2); font-weight: 600; }
+.pop-idlinks-sample { flex-basis: 100%; }

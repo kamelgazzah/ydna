@@ -1502,6 +1502,62 @@ router.get("/admin/pop/exact-check/one", async (req, res) => {
   res.json({ lines: lines.map(withScripts), cands: [...byId.values()] });
 });
 
+// V0.8.94 — links by id: a person of a tree that kept the id of its source (legacy_id) equal to the id of a population line, with
+// the same first name and the same family name (ways of writing set aside; the family name of the person, else that of its tree);
+// both still free. The same id alone is not enough (two sources may number in the same range).
+const firstK = v => glueAbd(fold(v)).replace(/\s+/g, "");
+const arFam = v => (v ? noAl(arKey(glueAbd(String(v)))).replace(/\s+/g, "") : "");
+const latFam = v => (v ? latNoEl(latinKey(v) || "").replace(/(.)\1/g, "$1") : "");
+async function idPairs() {
+  const rows = (await pool.query(`SELECT p.src_id AS "srcId", p.full_name AS "fullName", p.first_name AS "first", p.first_lat AS "firstLat", p.father, p.family,
+      p.family_lat AS "familyLat", p.imada, p.tree_person_id AS "popLinked", t.id, t.first_name_ar AS "tFirst", t.first_name_lat AS "tFirstLat",
+      t.father_name_ar AS "tFather", t.father_name_lat AS "tFatherLat", t.family_name_ar AS "tFamily", t.family_name_lat AS "tFamilyLat",
+      f.slug, f.name_ar AS "treeAr", f.name_lat AS "treeLat", (SELECT o.src_id FROM pop.person o WHERE o.tree_person_id = t.id LIMIT 1) AS "takenBy"
+    FROM tree.person t JOIN pop.person p ON p.src_id = t.legacy_id
+    LEFT JOIN LATERAL (SELECT f.slug, f.name_ar, f.name_lat FROM tree.family_person fp JOIN tree.family f ON f.id = fp.family_id WHERE fp.person_id = t.id ORDER BY f.id LIMIT 1) f ON true
+    ORDER BY p.src_id`)).rows;
+  return rows.map(r => {
+    const first = (r.first && r.tFirst && firstK(r.first) === firstK(r.tFirst)) || (!!r.firstLat && !!r.tFirstLat && latFam(r.firstLat) === latFam(r.tFirstLat));
+    const popA = [r.family].map(arFam).filter(Boolean), popL = [r.familyLat, r.family].map(latFam).filter(k => /^[a-z]{2,}$/.test(k));
+    const tA = (r.tFamily ? [r.tFamily] : [r.treeAr]).map(arFam).filter(Boolean), tL = (r.tFamilyLat || r.tFamily ? [r.tFamilyLat] : [r.treeLat]).map(latFam).filter(Boolean);
+    const family = popA.some(k => tA.includes(k)) || popL.some(k => tL.includes(k));
+    const why = r.popLinked ? (Number(r.popLinked) === r.id ? "done" : "popLinked") : r.takenBy ? "taken" : !first ? "first" : !family ? "family" : "";
+    return { ...r, srcId: String(r.srcId), takenBy: r.takenBy ? String(r.takenBy) : null, why, sure: !why };
+  });
+}
+router.get("/admin/pop/id-links", async (_req, res) => {
+  const pairs = await idPairs(), count = k => pairs.filter(x => x.why === k).length;
+  const sure = pairs.filter(x => x.sure);
+  res.json({ pairs: pairs.length, sure: sure.length, done: count("done"), popLinked: count("popLinked"), taken: count("taken"), first: count("first"), family: count("family"),
+    sample: sure.slice(0, 50).map(x => ({ srcId: x.srcId, fullName: x.fullName, imada: x.imada, id: x.id, tFirst: x.tFirst || x.tFirstLat, tFather: x.tFather || x.tFatherLat,
+      tFamily: x.tFamily || x.tFamilyLat || "", tree: x.treeLat || x.treeAr || x.slug || "", slug: x.slug || "" })) });
+});
+/** POST /admin/pop/id-links/commit → all the sure pairs linked in one batch (undo: « Annuler ce lot ») */
+router.post("/admin/pop/id-links/commit", async (req, res) => {
+  const email = req.user?.email || null;
+  const sure = (await idPairs()).filter(x => x.sure);
+  if (!sure.length) return res.status(400).json({ error: "Aucune correspondance sûre par id" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE pop.link_batch IN EXCLUSIVE MODE");
+    const batch = (await client.query(`INSERT INTO pop.link_batch (family, created_by) VALUES ('id', $1) RETURNING id`, [email])).rows[0].id;
+    let linked = 0;
+    for (const x of sure) {
+      const r = await client.query(`UPDATE pop.person p SET tree_person_id = t.id, tree_father_id = t.father_id, tree_link_batch_id = $3, updated_at = now()
+        FROM tree.person t WHERE p.src_id = $1 AND t.id = $2 AND p.tree_person_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM pop.person o WHERE o.tree_person_id = t.id)`, [x.srcId, x.id, batch]);
+      if (!r.rowCount) continue;
+      await client.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES ($1, 'population-link', $2, $3)`, [x.id, { srcId: Number(x.srcId), linkBatch: batch, by: "id" }, email]);
+      linked++;
+    }
+    await client.query(`UPDATE pop.link_batch SET linked = $2 WHERE id = $1`, [batch, linked]);
+    await client.query("COMMIT");
+    res.status(201).json({ batch, linked });
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+  finally { client.release(); }
+});
+
 router.get("/admin/pop/links/batches", async (_req, res) => {
   res.json({ batches: (await pool.query(`SELECT b.id, b.family, b.linked, b.created_by AS "createdBy", b.created_at AS "createdAt", b.undone_at AS "undoneAt",
       (SELECT count(*) FROM pop.person p WHERE p.tree_link_batch_id = b.id)::int AS still FROM pop.link_batch b ORDER BY b.id DESC LIMIT 10`)).rows });

@@ -3610,4 +3610,13 @@ export default {
   "{{n}} sûre(s)": "{{n}} مؤكدة",
   "{{n}} à décider": "{{n}} للحسم",
   "— pas de lien —": "— بدون ربط —",
+  "Aperçu ({{n}} premières)": "معاينة (أول {{n}})",
+  "Aucune correspondance sûre par id": "لا يوجد تطابق مؤكد حسب المعرّف",
+  "Correspondances par id": "التطابقات حسب المعرّف",
+  "Lier les {{n}} correspondances par id": "ربط التطابقات حسب المعرّف ({{n}})",
+  "Lier {{n}} ligne(s) de la population à la personne d’arbre de même id, même prénom et même nom ? Rien n’est créé ni changé dans les arbres ; le lot peut être annulé.": "ربط {{n}} سطر من السكان بشخص الشجرة الذي له نفس المعرّف والاسم واللقب؟ لا يُنشأ ولا يُغيَّر شيء في الأشجار؛ يمكن إلغاء الدفعة.",
+  "Personnes des arbres qui ont gardé l’id de leur source, égal à l’id d’une ligne de la population": "أشخاص الأشجار الذين احتفظوا بمعرّف مصدرهم، المساوي لمعرّف سطر من السكان",
+  "Recherche…": "جارٍ البحث…",
+  "{{n}} paire(s) de même id": "{{n}} زوج بنفس المعرّف",
+  "écartées : prénom différent {{a}}, nom différent {{b}}, déjà liées {{c}}": "مستبعدة: اسم مختلف {{a}}، لقب مختلف {{b}}، مربوطة مسبقًا {{c}}",
 };

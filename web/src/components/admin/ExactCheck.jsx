@@ -124,3 +124,52 @@ export function ExactPick({ srcId, onDone, onClose }) {
     </div>
   );
 }
+
+/** V0.8.94 — « Correspondances par id »: a person of a tree that kept the id of its source equal to the id of a population line,
+ * same first name and same family name, both free; all linked in one undoable batch */
+export function IdLinks({ onLinked }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [last, setLast] = useState(null);
+  const load = () => api("/api/admin/pop/id-links").then(setD);
+  const run = async () => { setBusy(true); setMsg(null); try { await load(); } catch (e) { setMsg({ error: e.message }); } setBusy(false); };
+  const link = async () => {
+    if (!confirm(t("Lier {{n}} ligne(s) de la population à la personne d’arbre de même id, même prénom et même nom ? Rien n’est créé ni changé dans les arbres ; le lot peut être annulé.", { n: d.sure }))) return;
+    setBusy(true); setMsg(null);
+    try { const r = await api("/api/admin/pop/id-links/commit", { method: "POST", body: {} }); setLast(r.batch); setMsg({ ok: t("{{n}} lien(s) faits.", { n: r.linked }) }); onLinked(); await load(); }
+    catch (e) { setMsg({ error: e.message }); }
+    setBusy(false);
+  };
+  const undo = async () => {
+    setBusy(true);
+    try { const r = await api(`/api/admin/pop/links/${last}/undo`, { method: "POST", body: {} }); setLast(null); setMsg({ ok: t("Lot annulé : {{n}} lien(s) retiré(s).", { n: r.unlinked }) }); onLinked(); await load(); }
+    catch (e) { setMsg({ error: e.message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="pop-exact pop-idlinks small">
+      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={run}
+              title={t("Personnes des arbres qui ont gardé l’id de leur source, égal à l’id d’une ligne de la population")}>🔎 {busy ? t("Recherche…") : t("Correspondances par id")}</button>
+      {d && <span>{t("{{n}} paire(s) de même id", { n: num(d.pairs) })} · <b className="pop-exact-sure">✔ {t("{{n}} sûre(s)", { n: num(d.sure) })}</b>
+        {" · "}{t("écartées : prénom différent {{a}}, nom différent {{b}}, déjà liées {{c}}", { a: num(d.first), b: num(d.family), c: num(d.popLinked + d.taken) })}
+        {d.done > 0 && <> · {t("{{n}} déjà liée(s)", { n: num(d.done) })}</>}</span>}
+      {d?.sure > 0 && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={link}>🔗 {t("Lier les {{n}} correspondances par id", { n: num(d.sure) })}</button>}
+      {msg?.ok && <span className="ok">{msg.ok}{last && <> · <button type="button" className="link-btn" disabled={busy} onClick={undo}>{t("Annuler ce lot")}</button></>}</span>}
+      {msg?.error && <span className="error">{msg.error}</span>}
+      {d?.sample?.length > 0 && (
+        <details className="pop-idlinks-sample">
+          <summary>{t("Aperçu ({{n}} premières)", { n: d.sample.length })}</summary>
+          <table className="table small pop-table">
+            <thead><tr><th>id</th><th>{t("Population")}</th><th>{t("Imada")}</th><th>{t("Personne de l’arbre")}</th><th>{t("Arbre")}</th></tr></thead>
+            <tbody>{d.sample.map(x => (
+              <tr key={x.srcId}><td className="num muted">{x.srcId}</td><td dir="auto">{x.fullName}</td><td dir="auto">{x.imada}</td>
+                <td dir="auto">{[x.tFirst, x.tFather].filter(Boolean).join(" ← ")}{x.tFamily ? ` · ${x.tFamily}` : ""}</td>
+                <td>{x.slug ? <Link to={`/tree?f=${encodeURIComponent(x.slug)}&p=${x.id}`}><bdi dir="auto">{x.tree}</bdi></Link> : "—"}</td></tr>))}</tbody>
+          </table>
+        </details>
+      )}
+    </div>
+  );
+}

@@ -111,3 +111,14 @@ Dans **Statistiques des grandes familles**, **Source : Données individuelles | 
 ## Vues enregistrées
 
 Les zones **Statistiques des grandes familles**, **Personnes** et **Noms de famille de la synthèse** ont une barre **Vues**, commune à tous les administrateurs. **💾 Enregistrer la vue…** garde les réglages seulement (graphique avec son introduction, source et périmètre ; ou filtres, tri et colonnes de la liste ; jamais les données), avec un nom (80 caractères) et, si coché, une puce épinglée (★). **📂 Vues** liste les vues de la zone avec une recherche : appliquer, épingler, **🔗** copier le lien direct, **✎** renommer, **🗑** supprimer. Après un changement, « • modifiée » apparaît : **Mettre à jour** ou **Enregistrer sous…**. Le lien `/admin?vue=<nom>#population` ouvre la page Population, déplie la bonne zone et applique la vue. 100 vues au plus par zone.
+
+## Occurrences et correspondances exactes avec les arbres
+
+La case **Prénom, père et nom renseignés** garde les lignes qui ont ces trois noms. La colonne **Occurrences** donne, pour chaque ligne de la page, le nombre de lignes de **toute la population** qui ont les mêmes prénom, père et nom de famille (écritures d’une même lettre confondues) ; un clic sur un nombre supérieur à 1 affiche ces homonymes (puce « Homonymes de la ligne … », ✕ pour l’enlever).
+
+**🔎 Vérifier dans les arbres** compare, à la demande, les lignes de la vue (prénom, père et nom renseignés, **200 au plus** : sinon, affinez les filtres) avec les personnes des arbres. La colonne **Correspondance** indique :
+- **✔ Sûr** : la ligne est la seule de la population avec ces trois noms, et une seule personne des arbres, pas encore liée, a exactement les mêmes prénom, père et nom (sans faute de saisie ni titre), et le même grand-père quand les deux le connaissent ;
+- **🔗 Choisir** : plusieurs occurrences ou plusieurs personnes des arbres ; le panneau montre les homonymes de la population et les personnes des arbres, vous choisissez le lien de chaque ligne (une personne de l’arbre pour une seule ligne) ;
+- **—** : pas de correspondance exacte (les correspondances approchées restent dans « Liens à valider »).
+
+**🔗 Lier toutes les occurrences sûres (n)** fait tous les liens sûrs en un seul lot, après confirmation ; **Annuler ce lot** les retire. Rien n’est créé ni changé dans les arbres. Le résultat est oublié dès que les filtres changent.

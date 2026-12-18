@@ -111,3 +111,14 @@ In **Wider family statistics**, **Source: Individual data | Synthesis** chooses 
 ## Saved views
 
 The zones **Wider family statistics**, **Persons** and **Family names of the synthesis** have a **Views** bar, shared by all the administrators. **💾 Save the view…** keeps the settings only (chart with its introduction, source and perimeter; or filters, sort and columns of the list; never the data), with a name (80 characters) and, if ticked, a pinned chip (★). **📂 Views** lists the views of the zone with a search: apply, pin, **🔗** copy the direct link, **✎** rename, **🗑** delete. After a change, « • changed » appears: **Update** or **Save as…**. The link `/admin?vue=<name>#population` opens the Population page, unfolds the right zone and applies the view. 100 views at most per zone.
+
+## Occurrences and exact matches with the trees
+
+The box **First name, father, family name known** keeps the lines that have these three names. The column **Occurrences** gives, for each line of the page, the number of lines of the **whole population** with the same first name, father and family name (ways of writing a letter set aside); a click on a number above 1 shows these homonyms (chip « Homonyms of line … », ✕ to remove it).
+
+**🔎 Check in the trees** compares, on demand, the lines of the view (first name, father and family name known, **200 at most**: otherwise narrow the filters) with the persons of the trees. The column **Match** shows:
+- **✔ Sure**: the line is the only one of the population with these three names, and one single person of the trees, not yet linked, has exactly the same first name, father and family name (no typing error, no title), and the same grandfather when both know it;
+- **🔗 Choose**: several occurrences or several persons of the trees; the panel shows the homonyms of the population and the persons of the trees, you choose the link of each line (one person of the tree for one line only);
+- **—**: no exact match (close matches stay in « Links to check »).
+
+**🔗 Link all the sure occurrences (n)** makes all the sure links in one batch, after confirmation; **Undo this batch** removes them. Nothing is created or changed in the trees. The result is forgotten as soon as the filters change.

@@ -8,6 +8,7 @@ import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, T
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 import { Places, SynthExport } from "./PopSynth.jsx";
 import ViewBar from "./ViewBar.jsx";
+import { ExactBar, ExactCell, ExactPick } from "./ExactCheck.jsx";
 import SynthData, { PerimeterPick, perimLabel, useLots, usePlaces } from "./PopSynthData.jsx";
 
 // V0.8.56 — Administration → Population: import of a population list (TSV file: one person a line, columns separated
@@ -1866,7 +1867,7 @@ export default function PopulationAdmin() {
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
   const [pubStamp, setPubStamp] = useState(0);   // V0.8.74: list of the published charts reloaded after a publication
-  const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "" };
+  const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "", named: "", homonym: "" };
   // sort by the column clicked, remembered on this browser
   const [f, setF] = useState(() => { let [sort, dir] = (localStorage.getItem("pop.sort") ?? "").split(":");
     if (!sort) sort = "id";
@@ -1910,7 +1911,11 @@ export default function PopulationAdmin() {
   const toggleDeath = on => { setShowDeath(on); localStorage.setItem("pop.showDeath", on ? "1" : "0"); if (!on && f.sort === "death") set({ sort: "id", dir: "asc" }); };
   const [showTree, setShowTree] = useState(() => localStorage.getItem("pop.showTree") === "1");   // hidden unless asked, remembered
   const toggleTree = on => { setShowTree(on); localStorage.setItem("pop.showTree", on ? "1" : "0"); };
-  const cols = 10 + (showId ? 1 : 0) + (showDeath ? 1 : 0) + (showTree ? 1 : 0);
+  // V0.8.93: exact correspondences with the trees, checked on demand for the view (forgotten when the filters change)
+  const [exact, setExact] = useState(null);
+  const [exactPick, setExactPick] = useState(null);
+  const exactBy = useMemo(() => new Map((exact?.items || []).map(x => [x.srcId, x])), [exact]);
+  const cols = 11 + (showId ? 1 : 0) + (showDeath ? 1 : 0) + (showTree ? 1 : 0) + (exact?.items ? 1 : 0);
 
   const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
   useEffect(() => {
@@ -1923,6 +1928,9 @@ export default function PopulationAdmin() {
   const [has, setHas] = useState(f.familyHas);
   useEffect(() => { const id = setTimeout(() => setF(x => (x.familyHas === has.trim() ? x : { ...x, familyHas: has.trim(), page: 1 })), 350); return () => clearTimeout(id); }, [has]);
   const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
+  const { page: _p0, sort: _s0, dir: _d0, ...filterOnly } = f;
+  const filterKey = JSON.stringify(filterOnly);
+  useEffect(() => { setExact(null); setExactPick(null); }, [filterKey]);
   // V0.8.91: a saved view of the list: filters, sort, columns shown (not the page)
   const { page: _page, ...fNoPage } = f;
   const listView = { f: fNoPage, firstLabel, showId, showDeath, showTree };
@@ -2087,6 +2095,7 @@ export default function PopulationAdmin() {
             <option value="">{t("Arbre : tous")}</option><option value="found">{t("✔ Trouvée dans un arbre")}</option>
             <option value="probable">{t("≈ Probable")}</option><option value="tree">{t("🌳 Arbre du nom seulement")}</option><option value="none">{t("Sans arbre")}</option>
           </select>
+          <label className="pop-showid small" title={t("Prénom, père et nom de famille renseignés")}><input type="checkbox" checked={f.named === "1"} onChange={e => set({ named: e.target.checked ? "1" : "" })} /> {t("Prénom, père et nom renseignés")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showId} onChange={e => toggleId(e.target.checked)} /> {t("Afficher l’id")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showDeath} onChange={e => toggleDeath(e.target.checked)} /> {t("Afficher le décès")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showTree} onChange={e => toggleTree(e.target.checked)} /> {t("Afficher l’arbre")}</label>
@@ -2098,6 +2107,9 @@ export default function PopulationAdmin() {
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}
         {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
+        {f.homonym && <p className="small"><span className="chip on">{t("Homonymes de la ligne {{id}}", { id: f.homonym })} <button type="button" className="link-btn" aria-label={t("Retirer")} onClick={() => set({ homonym: "" })}>✕</button></span></p>}
+        <ExactBar filters={f} total={list?.total} result={exact} onResult={setExact} onLinked={() => setStamp(x => x + 1)} />
+        {exactPick && <ExactPick srcId={exactPick} onDone={() => { setStamp(x => x + 1); setExact(null); }} onClose={() => setExactPick(null)} />}
         <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setAddOne(null); setLinks(true); }} />
         {links && f.family && <LinkPanel filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setLinks(false)} />}
         {linkOne && <LinkOne srcId={linkOne} onDone={() => setStamp(x => x + 1)} onClose={() => setLinkOne(null)} />}
@@ -2109,7 +2121,9 @@ export default function PopulationAdmin() {
               <table className="table small pop-table">
                 <thead><tr>{showId && <Th k="id">id</Th>}<Th k="fullName">{t("Nom complet")}</Th><Th k="first">{t("Prénom")}</Th><Th k="father">{t("Père")}</Th>
                   <Th k="grandfather">{t("Grand-père")}</Th><Th k="family">{t("Nom de famille")}</Th><Th k="clan">{t("Grande famille")}</Th><Th k="imada">{t("Imada")}</Th>
-                  <Th k="gender">{t("Sexe")}</Th>{showDeath && <Th k="death">{t("Décès")}</Th>}{showTree && <th>{t("Arbre")}</th>}<th>{t("Dans l’arbre")}</th><th></th></tr></thead>
+                  <Th k="gender">{t("Sexe")}</Th>{showDeath && <Th k="death">{t("Décès")}</Th>}{showTree && <th>{t("Arbre")}</th>}
+                  <th className="num" title={t("Lignes de toute la population avec les mêmes prénom, père et nom de famille")}>{t("Occurrences")}</th>
+                  {exact?.items && <th>{t("Correspondance")}</th>}<th>{t("Dans l’arbre")}</th><th></th></tr></thead>
                 <tbody>
                   {list.persons.map(p => (
                     <Fragment key={p.srcId}>
@@ -2123,6 +2137,9 @@ export default function PopulationAdmin() {
                         <button className="link-btn" onClick={() => set({ clan: p.clan || "" })} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
                         {p.clanLat && <div className="pop-lat" dir="ltr">{p.clanLat}</div>}</td>
                       <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.treePersonId ? { level: "found", slug: p.treeSlug || "", tree: p.treeName || p.treeSlug || "", personId: p.treePersonId } : p.tree} /></td>}
+                      <td className="num">{p.occ == null ? <span className="muted">·</span> : p.occ > 1
+                        ? <button type="button" className="link-btn" title={t("Voir les homonymes")} onClick={() => set({ homonym: String(p.srcId) })}>{num(p.occ)}</button> : num(p.occ)}</td>
+                      {exact?.items && <ExactCell x={exactBy.get(String(p.srcId))} onPick={() => setExactPick(p.srcId)} />}
                       <td>{p.treePersonId ? <><Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link>
                         {p.linkMade && <> <button type="button" className="link-btn danger small" title={t("Retirer le lien (l’arbre n’est pas touché)")} onClick={() => unlink(p)}>{t("Délier")}</button></>}</>
                         : <><span className="muted">{t("non")}</span>{MAYBE_IN.has(p.tree?.level)

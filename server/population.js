@@ -157,6 +157,8 @@ export async function migratePopulation() {
     );
   `);
   await ensureLinkIndex();
+  // V0.8.93: occurrences of a same first name + father + family name (homonyms), counted for the lines of a page
+  await pool.query(`CREATE INDEX IF NOT EXISTS pop_person_name3 ON pop.person (family_key, first_key, father_key)`);
   await seedCityScope();
 }
 /** V0.8.66: the 10 imadas of the city of Msaken, taken once from the lines of the file population_msaken.tsv (exported with
@@ -312,6 +314,9 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   // V0.8.66: perimeter « Ville de Msaken » (with the imadas added by the admin) or outside it
   if (q.scope === "city") conds.push(`(coalesce(delegation, ''), imada) IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
   if (q.scope === "out") conds.push(`(coalesce(delegation, ''), coalesce(imada, '')) NOT IN (SELECT delegation, imada FROM pop.scope_imada WHERE active)`);
+  // V0.8.93: first name, father and family name known; the homonyms of one line (same three names, ways of writing set aside)
+  if (q.named === "1") conds.push(`first_key <> '' AND father_key <> '' AND family_key <> ''`);
+  if (/^\d{1,15}$/.test(String(q.homonym || ""))) add(`(family_key, first_key, father_key) = (SELECT h.family_key, h.first_key, h.father_key FROM pop.person h WHERE h.src_id = $?)`, Number(q.homonym));
   if (q.inTree === "yes") conds.push(`tree_person_id IS NOT NULL`);
   if (q.inTree === "no") conds.push(`tree_person_id IS NULL`);
   if (q.clanVs === "diff") conds.push(`coalesce(clan, '') <> coalesce(family, '')`);   // wider family other than the family name
@@ -364,6 +369,14 @@ function orderBy(q) {
   const ties = ["family", "clan", "imada"].includes(q.sort) ? `, first_key, ${SORT.father} NULLS LAST` : "";
   return `${e} ${dir} NULLS LAST${ties}, src_id`;
 }
+/** V0.8.93 — for some lines (a page, at most a few hundred): how many lines of the whole population have the same first name,
+ * father and family name (index pop_person_name3); null when one of the three is missing */
+async function occurrences(srcIds) {
+  if (!srcIds.length) return new Map();
+  const r = await pool.query(`SELECT p.src_id AS id, (SELECT count(*) FROM pop.person o WHERE o.family_key = p.family_key AND o.first_key = p.first_key
+      AND o.father_key = p.father_key)::int AS n FROM pop.person p WHERE p.src_id = ANY($1::bigint[]) AND p.first_key <> '' AND p.father_key <> '' AND p.family_key <> ''`, [srcIds]);
+  return new Map(r.rows.map(x => [String(x.id), x.n]));
+}
 router.get("/admin/pop/persons", async (req, res) => {
   const w = where(req.query);
   const size = 50, page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
@@ -374,14 +387,15 @@ router.get("/admin/pop/persons", async (req, res) => {
     const all = (await pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order}`, w.args)).rows;
     const st = await treeStatus(all);
     const keep = all.map((p, i) => ({ ...p, tree: st[i] })).filter(p => p.tree.level === tree);
-    return res.json({ persons: keep.slice((page - 1) * size, page * size).map(withScripts), total: keep.length, page, size });
+    const cut = keep.slice((page - 1) * size, page * size), occ = await occurrences(cut.map(p => p.srcId));
+    return res.json({ persons: cut.map(p => withScripts({ ...p, occ: occ.get(String(p.srcId)) ?? null })), total: keep.length, page, size });
   }
   const [rows, n] = await Promise.all([
     pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`, w.args),
     pool.query(`SELECT count(*)::int n FROM pop.person ${w.sql}`, w.args),
   ]);
-  const st = await treeStatus(rows.rows);
-  res.json({ persons: rows.rows.map((p, i) => withScripts({ ...p, tree: st[i] })), total: n.rows[0].n, page, size });
+  const [st, occ] = await Promise.all([treeStatus(rows.rows), occurrences(rows.rows.map(p => p.srcId))]);
+  res.json({ persons: rows.rows.map((p, i) => withScripts({ ...p, tree: st[i], occ: occ.get(String(p.srcId)) ?? null })), total: n.rows[0].n, page, size });
 });
 
 // script of the name cells: Arabic, Latin, mixed, empty (by column), and the Latin already written
@@ -1438,6 +1452,56 @@ router.post("/admin/pop/links/commit", async (req, res) => {
     throw e;
   } finally { client.release(); }
 });
+// V0.8.93 — exact correspondences with the trees, on demand, for a filtered view of at most EXACT_MAX lines: same first name,
+// father and family name (no typing error, no title), same grandfather when both know it. « Sure »: the line is the only one of
+// the population with these names and one single free person of the trees has them; otherwise the admin decides.
+export const EXACT_MAX = 200;
+function exactCands(cands, taken) {
+  return cands.filter(c => (c.level === "found" || c.level === "probable") && !c.close?.length && !c.titled)
+    .map(c => ({ ...c, takenBy: taken.get(c.id) || null }));
+}
+async function takenOf(cands) {
+  const ids = [...new Set(cands.flat().map(c => c.id))];
+  if (!ids.length) return new Map();
+  return new Map((await pool.query(`SELECT tree_person_id AS id, src_id AS "srcId" FROM pop.person WHERE tree_person_id = ANY($1::int[])`, [ids])).rows.map(r => [r.id, String(r.srcId)]));
+}
+router.get("/admin/pop/exact-check", async (req, res) => {
+  const w = where({ ...req.query, named: "1" });
+  const total = (await pool.query(`SELECT count(*)::int AS n FROM pop.person ${w.sql}`, w.args)).rows[0].n;
+  if (total > EXACT_MAX) return res.json({ tooMany: true, total, max: EXACT_MAX });
+  const rows = (await pool.query(`SELECT ${LINK_COLS}, tree_person_id AS "treePersonId" FROM pop.person ${w.sql} ORDER BY src_id`, w.args)).rows;
+  const free = rows.filter(r => !r.treePersonId);
+  const [cands, occ] = await Promise.all([linkCandidates(free), occurrences(rows.map(r => r.srcId))]);
+  const taken = await takenOf(cands);
+  const items = rows.map(r => ({ srcId: String(r.srcId), occ: occ.get(String(r.srcId)) ?? null, status: r.treePersonId ? "linked" : "none", cands: [] }));
+  const at = new Map(items.map(x => [x.srcId, x]));
+  free.forEach((r, i) => {
+    const x = at.get(String(r.srcId)), ex = exactCands(cands[i], taken), open = ex.filter(c => !c.takenBy);
+    x.cands = ex;
+    if (!ex.length) return;
+    x.status = x.occ === 1 && ex.length === 1 && open.length === 1 && !open[0].issues.length ? "sure" : "decide";
+    if (x.status === "sure") x.choice = open[0].id;
+  });
+  // one person of the trees for two lines of the view: the admin decides
+  const uses = new Map();
+  for (const x of items) if (x.status === "sure") uses.set(x.choice, (uses.get(x.choice) || 0) + 1);
+  for (const x of items) if (x.status === "sure" && uses.get(x.choice) > 1) { x.status = "decide"; delete x.choice; }
+  const count = k => items.filter(x => x.status === k).length;
+  res.json({ total, max: EXACT_MAX, items, sure: count("sure"), decide: count("decide"), linked: count("linked"), none: count("none") });
+});
+/** the homonyms of one line (same three names, 50 at most) and the persons of the trees that have exactly these names */
+router.get("/admin/pop/exact-check/one", async (req, res) => {
+  const src = Number(req.query.srcId) || 0;
+  const lines = (await pool.query(`SELECT ${LINK_COLS}, tree_person_id AS "treePersonId" FROM pop.person
+    WHERE (family_key, first_key, father_key) = (SELECT family_key, first_key, father_key FROM pop.person WHERE src_id = $1)
+    ORDER BY tree_person_id NULLS FIRST, src_id LIMIT 50`, [src])).rows;
+  if (!lines.length) return res.status(404).json({ error: "Personne introuvable" });
+  const cands = await linkCandidates(lines), taken = await takenOf(cands);
+  const byId = new Map();
+  for (const list of cands) for (const c of exactCands(list, taken)) if (!byId.has(c.id)) byId.set(c.id, c);
+  res.json({ lines: lines.map(withScripts), cands: [...byId.values()] });
+});
+
 router.get("/admin/pop/links/batches", async (_req, res) => {
   res.json({ batches: (await pool.query(`SELECT b.id, b.family, b.linked, b.created_by AS "createdBy", b.created_at AS "createdAt", b.undone_at AS "undoneAt",
       (SELECT count(*) FROM pop.person p WHERE p.tree_link_batch_id = b.id)::int AS still FROM pop.link_batch b ORDER BY b.id DESC LIMIT 10`)).rows });

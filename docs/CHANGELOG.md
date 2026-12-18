@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.93] — 2026-12-18
+
+### Ajouté
+- **Population › Personnes : occurrences et correspondances exactes avec les arbres** : case « Prénom, père et nom renseignés » ; colonne **Occurrences** (lignes de toute la population avec les mêmes prénom, père et nom, calculée pour la page, nouvel index) et filtre des homonymes ; **Vérifier dans les arbres** à la demande sur une vue de 200 lignes au plus : « ✔ Sûr » (une seule occurrence, une seule personne des arbres libre avec exactement les mêmes noms et le même grand-père s’il est connu des deux côtés), « 🔗 Choisir » (homonymes et personnes des arbres, liens choisis un à un) ; **Lier toutes les occurrences sûres** en un lot annulable ; rien n’est changé dans les arbres.
+
 ## [0.8.92] — 2026-12-18
 
 ### Corrigé

@@ -51,6 +51,8 @@ The insertion is recorded, dated and signed, in the **History** of the new branc
 
 **Proposed ages** (split and insertion): YFull dates a branch by the SNPs gathered between its formation and its TMRCA, at a rate assumed regular. Taking k of n SNPs therefore cuts that duration in the same proportion. Insertion: the new branch forms when J-B1 formed, and its TMRCA ≈ formation of J-B1 − k/n × (formation − TMRCA of J-B1). Example: J-B1 formed 5,900 years ago, TMRCA 1,600 years, 53 SNPs, 2 taken → TMRCA ≈ 5,750 years. Split: the new sub-branch forms after the SNPs the branch keeps and keeps its TMRCA. Values rounded to 50 years, with min and max, editable; a warning flags an impossible age (TMRCA more recent than a branch placed under it…). The ages that logically change are listed: a YFull branch keeps YFull's (YFull restores them); a branch added by hand is updated if the box stays ticked, and the undo gives its previous ages back.
 
+**New SNPs (V0.8.107)**: in « ⑂ Create a sub-branch » as in « ⤒ Insert a parent branch », the SNP step also takes SNPs typed by hand (field under the boxes, aliases after /), then **Check these SNPs**: a SNP unknown to the tree is **new** and will be added to the new branch; a SNP already on the chosen branch is ticked; a SNP of another branch asks for **Move here** or **↻ Recurrent**. The boxes become optional: a branch with a single SNP (or none) can get a sub-branch or a parent branch with its own new SNP, and that SNP may give it its name (marked « typed »). Undoing the split or the insertion removes the new SNPs and gives the SNPs taken elsewhere back to their branch.
+
 ## Notes
 **Add notes** / **Edit notes** on the card: sources, remarks, history of the branch.
 

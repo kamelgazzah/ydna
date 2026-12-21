@@ -2382,3 +2382,7 @@ span.ph-badge.ph-rec { cursor: default; }
 .ph-snp-check li.ph-snp-away { border-inline-start: 3px solid rgba(255,200,90,.7); }
 .ph-snp-check .warn-text { color: #ffd27a; }
 .ph-snp-choice { display: flex; flex-direction: column; gap: .2rem; margin-top: .3rem; }
+
+/* V0.8.107 — SNPs typed for a new branch (split, insertion) */
+.ph-typed { margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed rgba(255,255,255,.15); }
+.ph-typed input { width: 100%; }

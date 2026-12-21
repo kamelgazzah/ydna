@@ -47,9 +47,9 @@ export function NodeAdminActions({ node, tree, info, onReload, admin }) {
       {msg && <p className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</p>}
       <div className="ph-admin-actions">
         {btn("add", t("+ Sous-branche"))}
-        {node.snps.length > 1 && btn("split", t("⑂ Créer une sous-branche"))}
+        {!node.paragroup && btn("split", t("⑂ Créer une sous-branche"))}
         {node.split && btn("unsplit", t("Annuler ce découpage"))}
-        {!isRoot && !node.paragroup && node.snps.length > 1 && btn("insert", t("⤒ Insérer une branche parente"))}
+        {!isRoot && !node.paragroup && btn("insert", t("⤒ Insérer une branche parente"))}
         {node.inserted && node.manual && btn("uninsert", t("Annuler cette insertion"))}
         {!node.paragroup && btn("compare", t("⇄ Comparer avec une liste"))}
         {node.manual && btn("edit", t("Modifier"))}
@@ -351,21 +351,83 @@ function ageWarnings(t, ages, { olderThan = [], youngerThan = [] }) {
   return [...new Set(w)];
 }
 
+// V0.8.107 — SNPs typed for a new branch (split, insertion), checked in the whole tree (name or alias): new → added
+// to the new branch; already on this branch → ticked above; on another branch → « Déplacer ici » or « ↻ Récurrent ».
+const NO_TYPED = { text: "", items: null, choices: {} };
+function typedState(typed) {
+  const items = typed.items || [];
+  const fresh = items.filter(i => i.status === "new"), away = items.filter(i => i.status === "away");
+  const names = [...fresh.map(i => i.names[0]), ...away.filter(i => typed.choices[i.tok] === "move").map(i => i.owner.snp.name)];
+  return {
+    fresh, away, names, count: fresh.length + away.filter(i => typed.choices[i.tok]).length,
+    ready: !typed.text.trim() || (typed.items != null && away.every(i => typed.choices[i.tok])),
+    body: typed.items?.length ? { newSnps: [...fresh, ...away].map(i => i.tok).join(", "),
+                                  choices: Object.fromEntries(away.map(i => [snpKey(i.names[0]), typed.choices[i.tok]])) } : {},
+  };
+}
+function TypedSnps({ node, tree, typed, setTyped, snps, setSnps }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState("");
+  const check = () => {
+    setError("");
+    const items = [], invalid = [], seen = new Set(), own = [];
+    for (const tok of String(typed.text).split(/[\s,;]+/).filter(Boolean)) {
+      const names = tok.split("/").map(x => x.trim()).filter(Boolean);
+      if (!names.length || !names.every(x => SNP_RE.test(x))) { invalid.push(tok); continue; }
+      if (seen.has(snpKey(names[0]))) continue;
+      seen.add(snpKey(names[0]));
+      const main = snpOwners(tree, names).find(o => !o.recurrent) || null;
+      if (main && main.n.id === node.id) { own.push(main.snp.id); continue; }
+      items.push({ tok: names.join("/"), names, status: main ? "away" : "new", owner: main });
+    }
+    if (invalid.length) return setError(t("SNP invalide : {{list}}", { list: invalid.join(", ") }));
+    if (own.length) setSnps(new Set([...snps, ...own]));
+    setTyped({ text: items.map(i => i.tok).join(", "), items, choices: {}, own: own.length });
+  };
+  return (
+    <div className="ph-typed">
+      <label className="small">{t("Et / ou tapez des SNP nouveaux pour la nouvelle branche (séparés par des virgules ; alias après /)")}
+        <input dir="ltr" value={typed.text} onChange={e => setTyped({ text: e.target.value, items: null, choices: {} })} placeholder="FT999999, Y123456/FGC1234" spellCheck={false} autoComplete="off" /></label>
+      <div className="actions"><button type="button" className="btn btn-ghost btn-sm" disabled={!typed.text.trim()} onClick={check}>{t("Vérifier ces SNP")}</button></div>
+      {error && <p className="error small">{error}</p>}
+      {typed.own > 0 && <p className="small muted">{t("{{n}} SNP déjà sur {{name}} : cochés ci-dessus.", { n: typed.own, name: node.name })}</p>}
+      {typed.text.trim() && typed.items == null && <p className="muted small">{t("Cliquez sur « Vérifier ces SNP » avant de continuer.")}</p>}
+      {typed.items?.length > 0 && <ul className="ph-snp-check">{typed.items.map(i => (
+        <li key={i.tok} className={`ph-snp-${i.status}`}>
+          <bdi dir="ltr"><b>{i.tok}</b></bdi>{" "}
+          {i.status === "new" && <span className="ok small">{t("nouveau : sera ajouté")}</span>}
+          {i.status === "away" && <>
+            <span className="warn-text small">{t("déjà sur la branche {{name}}", { name: i.owner.n.name })}</span>
+            <span className="ph-snp-choice">
+              <label className="check small"><input type="radio" name={`tc-${i.tok}`} checked={typed.choices[i.tok] === "move"} onChange={() => setTyped({ ...typed, choices: { ...typed.choices, [i.tok]: "move" } })} />
+                {t("Déplacer ici")} <span className="muted">({t("il quitte {{name}}", { name: i.owner.n.name })})</span></label>
+              <label className="check small"><input type="radio" name={`tc-${i.tok}`} checked={typed.choices[i.tok] === "recurrent"} onChange={() => setTyped({ ...typed, choices: { ...typed.choices, [i.tok]: "recurrent" } })} />
+                ↻ {t("Récurrent")} <span className="muted">({t("reste sur {{name}} et s’ajoute ici : même mutation apparue dans une autre lignée", { name: i.owner.n.name })})</span></label>
+            </span>
+          </>}
+        </li>))}</ul>}
+    </div>
+  );
+}
+
 function SplitForm({ node, tree, onCancel, onDone }) {
   const { t } = useTranslation();
   const taken = useMemo(() => new Set([...tree.byId.values()].map(n => n.name.toUpperCase())), [tree]);
   const free = s => !taken.has((prefixOf(node.name) + s.name).toUpperCase());
   const [step, setStep] = useState(0);
   const [snps, setSnps] = useState(new Set());
+  const [typed, setTyped] = useState(NO_TYPED);
   const [kids, setKids] = useState(new Set());
   const [nameSnp, setNameSnp] = useState(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = node.snps.filter(s => snps.has(s.id));
-  const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
+  const ts = typedState(typed);
+  const cands = [...chosen.map(s => ({ name: s.name })), ...ts.names.map(x => ({ name: x, typed: true }))];
+  const named = cands.find(s => s.name === nameSnp && free(s)) || cands.find(free);
   const name = named ? prefixOf(node.name) + named.name : "";
-  const proposal = useMemo(() => (snps.size ? proposeSplit(node, snps.size) : null), [node, snps.size]);
+  const proposal = useMemo(() => (snps.size && node.snps.length ? proposeSplit(node, snps.size) : null), [node, snps.size]);
   const [ages, setAges] = useState(agesOf(null));
   const [follow, setFollow] = useState(true);
   useEffect(() => { setAges(strAges(proposal)); }, [proposal]);
@@ -378,12 +440,13 @@ function SplitForm({ node, tree, onCancel, onDone }) {
   const movable = node.children.filter(c => !(c.paragroup && c.manual));
   const steps = [t("SNP"), ...(movable.length ? [t("Sous-branches")] : []), t("Nom"), t("Âges"), t("Commentaire")];
   const key = ["snps", ...(movable.length ? ["kids"] : []), "name", "ages", "comment"][step];
-  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, kids: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
+  const total = snps.size + ts.count;
+  const ok = { snps: total > 0 && ts.names.length + snps.size > 0 && ts.ready && (!node.snps.length || snps.size < node.snps.length), kids: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
     try {
       const d = await api(`/api/phylo/nodes/${node.id}/split`, { method: "POST",
-        body: { snpIds: [...snps], childIds: [...kids], nameSnpId: named.id, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
+        body: { snpIds: [...snps], ...ts.body, childIds: [...kids], nameSnp: named.name, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
       onDone(t("Sous-branche {{name}} créée.", { name: d.name }), d.id);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -396,6 +459,7 @@ function SplitForm({ node, tree, onCancel, onDone }) {
       {key === "snps" && <>
         <p className="small">{t("Cochez les SNP qui passent à la nouvelle sous-branche ({{name}} doit en garder au moins un).", { name: node.name })}</p>
         <SnpPicker node={node} snps={snps} setSnps={setSnps} />
+        <TypedSnps node={node} tree={tree} typed={typed} setTyped={setTyped} snps={snps} setSnps={setSnps} />
       </>}
 
       {key === "kids" && <>
@@ -407,9 +471,9 @@ function SplitForm({ node, tree, onCancel, onDone }) {
 
       {key === "name" && <>
         <p className="small">{t("Choisissez le SNP qui donne son nom à la sous-branche.")}</p>
-        <div className="ph-checks" dir="ltr">{chosen.map(s => (
-          <label key={s.id} className={free(s) ? "ph-check" : "ph-check off"}><input type="radio" name="split-name" disabled={!free(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
-            <span>{prefixOf(node.name)}{s.name}{!free(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
+        <div className="ph-checks" dir="ltr">{cands.map(s => (
+          <label key={s.name} className={free(s) ? "ph-check" : "ph-check off"}><input type="radio" name="split-name" disabled={!free(s)} checked={named?.name === s.name} onChange={() => setNameSnp(s.name)} />
+            <span>{prefixOf(node.name)}{s.name}{s.typed && <span className="muted"> ({t("tapé")})</span>}{!free(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
         {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
       </>}
 
@@ -419,8 +483,8 @@ function SplitForm({ node, tree, onCancel, onDone }) {
         <label>{t("Commentaire (obligatoire) : pourquoi ce découpage, quelle source")}
           <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
         <div className="ph-split-sum small">
-          <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP et {{k}} sous-branche(s).", { name, parent: node.name, n: snps.size, k: kids.size })}</p>
-          <p dir="ltr" className="muted">{chosen.map(s => s.name).join(", ")}</p>
+          <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP et {{k}} sous-branche(s).", { name, parent: node.name, n: total, k: kids.size })}</p>
+          <p dir="ltr" className="muted">{[...chosen.map(s => s.name), ...ts.fresh.map(i => `+ ${i.tok}`), ...ts.away.map(i => `${i.owner.snp.name} (${typed.choices[i.tok] === "move" ? "→" : "↻"} ${i.owner.n.name})`)].join(", ")}</p>
           {kids.size > 0 && <p dir="ltr" className="muted">↳ {node.children.filter(c => kids.has(c.id)).map(c => c.name).join(", ")}</p>}
           <AgesSummary ages={ages} />
           <p className="muted">{t("Le changement est enregistré dans l’historique, daté et signé ; il est conservé lors des imports suivants.")}</p>
@@ -477,13 +541,16 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
   const freeUp = s => free(s) || (prefixOf(node.name) + s.name).toUpperCase() === node.name.toUpperCase();
   const [step, setStep] = useState(0);
   const [snps, setSnps] = useState(new Set());
+  const [typed, setTyped] = useState(NO_TYPED);
   const [sis, setSis] = useState(new Set());
   const [nameSnp, setNameSnp] = useState(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = node.snps.filter(s => snps.has(s.id));
-  const named = chosen.find(s => s.id === nameSnp && freeUp(s)) || chosen.find(freeUp);
+  const ts = typedState(typed);
+  const cands = [...chosen.map(s => ({ name: s.name })), ...ts.names.map(x => ({ name: x, typed: true }))];
+  const named = cands.find(s => s.name === nameSnp && freeUp(s)) || cands.find(freeUp);
   const name = named ? prefixOf(node.name) + named.name : "";
   // V0.8.98: the original branch keeps its name, or takes the name of one of the SNPs it keeps
   const [renameSnp, setRenameSnp] = useState(null);
@@ -492,7 +559,7 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
   const childName = renamed ? prefixOf(node.name) + renamed.name : node.name;
   const nameGoes = chosen.some(s => (prefixOf(node.name) + s.name).toUpperCase() === node.name.toUpperCase());
   const mustRename = Boolean(named) && name.toUpperCase() === node.name.toUpperCase();
-  const proposal = useMemo(() => (snps.size ? proposeInsert(node, snps.size) : null), [node, snps.size]);
+  const proposal = useMemo(() => (snps.size && node.snps.length ? proposeInsert(node, snps.size) : null), [node, snps.size]);
   const [ages, setAges] = useState(agesOf(null));
   const [follow, setFollow] = useState(true);
   useEffect(() => { setAges(strAges(proposal)); }, [proposal]);
@@ -504,12 +571,13 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
     ...sisters.filter(c => sis.has(c.id) && !known(c.tmrca) && !known(c.formed)).map(c => t("{{name}} n’a pas d’âge : vérifiez à la main.", { name: c.name }))];
   const steps = [t("SNP"), ...(sisters.length ? [t("Branches sœurs")] : []), t("Nom"), t("Âges"), t("Commentaire")];
   const key = ["snps", ...(sisters.length ? ["sis"] : []), "name", "ages", "comment"][step];
-  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named) && (!mustRename || Boolean(renamed)), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
+  const total = snps.size + ts.count;
+  const ok = { snps: total > 0 && ts.names.length + snps.size > 0 && ts.ready && (!node.snps.length || snps.size < node.snps.length), sis: true, name: Boolean(named) && (!mustRename || Boolean(renamed)), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
     try {
       const d = await api(`/api/phylo/nodes/${node.id}/insert-parent`, { method: "POST",
-        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, renameSnpId: renamed?.id ?? null, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
+        body: { snpIds: [...snps], ...ts.body, siblingIds: [...sis], nameSnp: named.name, renameSnpId: renamed?.id ?? null, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
       onDone(t("Branche parente {{name}} insérée.", { name: d.name }), d.id);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -524,6 +592,7 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
       {key === "snps" && <>
         <p className="small">{t("Cochez les SNP qui passent à la nouvelle branche parente ({{name}} doit en garder au moins un).", { name: node.name })}</p>
         <SnpPicker node={node} snps={snps} setSnps={setSnps} />
+        <TypedSnps node={node} tree={tree} typed={typed} setTyped={setTyped} snps={snps} setSnps={setSnps} />
       </>}
 
       {key === "sis" && <>
@@ -535,9 +604,9 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
 
       {key === "name" && <>
         <p className="small">{t("Choisissez le SNP qui donne son nom à la nouvelle branche.")}</p>
-        <div className="ph-checks" dir="ltr">{chosen.map(s => (
-          <label key={s.id} className={freeUp(s) ? "ph-check" : "ph-check off"}><input type="radio" name="insert-name" disabled={!freeUp(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
-            <span>{prefixOf(node.name)}{s.name}{!freeUp(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
+        <div className="ph-checks" dir="ltr">{cands.map(s => (
+          <label key={s.name} className={freeUp(s) ? "ph-check" : "ph-check off"}><input type="radio" name="insert-name" disabled={!freeUp(s)} checked={named?.name === s.name} onChange={() => setNameSnp(s.name)} />
+            <span>{prefixOf(node.name)}{s.name}{s.typed && <span className="muted"> ({t("tapé")})</span>}{!freeUp(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
         {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
         <p className="small ph-rename-q">{t("Et la branche d’origine {{name}} ?", { name: node.name })}</p>
         {nameGoes && <p className="warn small">{t("Le SNP qui donne son nom à {{name}} passe à la nouvelle branche : vous pouvez la renommer.", { name: node.name })}</p>}
@@ -558,11 +627,11 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
           <textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} autoFocus /></label>
         <div className="ph-split-sum small">
           <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP ; {{child}} et {{k}} branche(s) sœur(s) passeront dessous.",
-            { name, parent: parent?.name, n: snps.size, child: node.name, k: sis.size })}</p>
+            { name, parent: parent?.name, n: total, child: node.name, k: sis.size })}</p>
           {renamed && <p>{t("{{old}} sera renommée {{name}}.", { old: node.name, name: childName })}</p>}
           <ul className="plain ph-insert-sum" dir="ltr">
             <li><strong>{parent?.name}</strong></li>
-            <li>↳ <strong>{name}</strong> <span className="muted">[{few(chosen)}]</span></li>
+            <li>↳ <strong>{name}</strong> <span className="muted">[{few([...chosen, ...ts.fresh.map(i => ({ name: `+${i.tok}` })), ...ts.away.map(i => ({ name: `${i.owner.snp.name} ${typed.choices[i.tok] === "move" ? "→" : "↻"}` }))])}]</span></li>
             <li className="ph-insert-l2">↳ <strong>{childName}</strong>{renamed && <span className="muted"> ({node.name})</span>} <span className="muted">[{few(kept)}]</span></li>
             {sisters.filter(c => sis.has(c.id)).map(c => <li key={c.id} className="ph-insert-l2">↳ {c.name}</li>)}
           </ul>
@@ -688,6 +757,9 @@ export function summary(h) {
   const moved = c.countries?.length && `${c.countries.map(x => countryName(x.country || x, locale())).join(", ")}`;
   return [main, st, moved].filter(Boolean).join(" · ");
 }
+/** V0.8.107: SNPs typed for a new branch (new ones, taken from another branch, recurrent) */
+const typedSum = c => [c.newSnps?.length && `+ ${c.newSnps.join(", ")}`, c.fromOther?.length && c.fromOther.map(m => `${m.snp} : ${m.from} →`).join(", "),
+  c.recurrent?.length && `↻ ${c.recurrent.map(x => `${x.snp} (${x.on})`).join(", ")}`].filter(Boolean).join(" · ");
 function summaryOf(h, c) {
   if (h.action === "undo") return `↶ ${summaryOf({ action: c.action }, c.original || {})}`;
   if (h.action === "yfull-update") {
@@ -702,9 +774,9 @@ function summaryOf(h, c) {
   if (h.action === "country-add" || h.action === "country-remove") return [countryName(c.country, locale()), c.source].filter(Boolean).join(" — ");
   if (h.action === "ftdna-link") { const f = x => (!x ? "—" : x.name || "✕"); return `${f(c.before)} → ${f(c.after)}`; }
   if (h.action === "node-split" || h.action === "node-unsplit")
-    return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
+    return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), typedSum(c), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-insert" || h.action === "node-uninsert")
-    return [`${c.parent} › ${c.name} › ${c.child}`, c.rename && `${c.rename.from} → ${c.rename.to}`, c.renamedBack && `${c.renamedBack.from} → ${c.renamedBack.to}`, c.snps?.length && c.snps.join(", "),
+    return [`${c.parent} › ${c.name} › ${c.child}`, c.rename && `${c.rename.from} → ${c.rename.to}`, c.renamedBack && `${c.renamedBack.from} → ${c.renamedBack.to}`, c.snps?.length && c.snps.join(", "), typedSum(c),
             (c.siblings || c.children?.filter(x => x !== c.child))?.length && `↳ ${(c.siblings || c.children.filter(x => x !== c.child)).join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "node-delete") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");

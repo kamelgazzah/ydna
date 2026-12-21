@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.107] — 2026-12-21
+
+### Ajouté
+- **Y-SNP — sous-branche ou branche parente avec un SNP nouveau** : dans « ⑂ Créer une sous-branche » et « ⤒ Insérer une branche parente », l’étape SNP accepte des SNP tapés à la main (alias après /) vérifiés dans tout l’arbre (**Vérifier ces SNP**) : nouveau → ajouté à la nouvelle branche ; déjà sur la branche choisie → coché ; sur une autre branche → **Déplacer ici** ou **↻ Récurrent** (obligatoire, sinon 409). Le nom peut venir d’un SNP tapé. Les deux boutons apparaissent maintenant sur toute branche (sauf paragroupe ; racine exclue pour l’insertion), même avec 0 ou 1 SNP.
+- Annuler le découpage ou l’insertion (bouton ou **↶ Annuler** du journal) retire les SNP nouveaux et rend les SNP pris ailleurs à leur branche (avec leur `phylo.snp_move` d’avant) ; la branche quittée par un SNP reçoit une ligne au journal (`role: from`).
+
+### Modifié
+- Code commun `takeSnps` / `giveBackSnps` / `typedSnps` (server/phylo/routes.js) pour l’ajout de SNP, « Comparer avec une liste », le découpage et l’insertion ; l’ancien corps (`snpIds`, `nameSnpId`) reste accepté.
+
 ## [0.8.106] — 2026-12-21
 
 ### Ajouté

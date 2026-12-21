@@ -3855,4 +3855,13 @@ export default {
   "{{n}} récurrent(s)": "{{n}} متكرّر",
   "« {{q}} » : aucune branche ni aucun SNP de cet arbre ne porte ce nom.": "«{{q}}»: لا يوجد فرع ولا SNP في هذه الشجرة بهذا الاسم.",
   "… et {{n}} autre(s) : précisez la recherche": "… و{{n}} نتيجة أخرى: دقّق البحث",
+  "Et / ou tapez des SNP nouveaux pour la nouvelle branche (séparés par des virgules ; alias après /)": "و/أو اكتب طفرات SNP جديدة للفرع الجديد (مفصولة بفواصل؛ الأسماء البديلة بعد /)",
+  "Vérifier ces SNP": "تحقّق من هذه الطفرات",
+  "{{n}} SNP déjà sur {{name}} : cochés ci-dessus.": "{{n}} SNP موجودة مسبقًا في {{name}}: حُدّدت أعلاه.",
+  "Cliquez sur « Vérifier ces SNP » avant de continuer.": "انقر «تحقّق من هذه الطفرات» قبل المتابعة.",
+  "tapé": "مكتوب",
+  "Le nom doit venir de l’un des SNP de la nouvelle branche": "يجب أن يأتي الاسم من إحدى طفرات الفرع الجديد",
+  "SNP introuvable sur cette branche": "لم يُعثر على الطفرة في هذا الفرع",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "اختر أو اكتب طفرة واحدة على الأقل للفرع الفرعي الجديد",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "اختر أو اكتب طفرة واحدة على الأقل للفرع الأب الجديد",
 };

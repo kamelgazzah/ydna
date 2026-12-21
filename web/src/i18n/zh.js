@@ -1135,4 +1135,13 @@ export default {
   "{{n}} récurrent(s)": "{{n}} 个重复突变",
   "« {{q}} » : aucune branche ni aucun SNP de cet arbre ne porte ce nom.": "「{{q}}」：本树中没有此名称的分支或 SNP。",
   "… et {{n}} autre(s) : précisez la recherche": "……还有 {{n}} 个：请缩小搜索范围",
+  "Et / ou tapez des SNP nouveaux pour la nouvelle branche (séparés par des virgules ; alias après /)": "和/或为新分支输入新的 SNP（用逗号分隔；别名写在 / 后）",
+  "Vérifier ces SNP": "核对这些 SNP",
+  "{{n}} SNP déjà sur {{name}} : cochés ci-dessus.": "{{n}} 个 SNP 已在 {{name}} 上：已在上方勾选。",
+  "Cliquez sur « Vérifier ces SNP » avant de continuer.": "继续之前请点击「核对这些 SNP」。",
+  "tapé": "手动输入",
+  "Le nom doit venir de l’un des SNP de la nouvelle branche": "名称必须来自新分支的某个 SNP",
+  "SNP introuvable sur cette branche": "此分支上未找到该 SNP",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "请为新子分支选择或输入至少一个 SNP",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "请为新父分支选择或输入至少一个 SNP",
 };

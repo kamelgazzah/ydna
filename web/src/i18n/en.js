@@ -3855,4 +3855,13 @@ export default {
   "{{n}} récurrent(s)": "{{n}} recurrent",
   "« {{q}} » : aucune branche ni aucun SNP de cet arbre ne porte ce nom.": "« {{q}} »: no branch and no SNP of this tree has this name.",
   "… et {{n}} autre(s) : précisez la recherche": "… and {{n}} more: narrow the search",
+  "Et / ou tapez des SNP nouveaux pour la nouvelle branche (séparés par des virgules ; alias après /)": "And / or type new SNPs for the new branch (separated by commas; aliases after /)",
+  "Vérifier ces SNP": "Check these SNPs",
+  "{{n}} SNP déjà sur {{name}} : cochés ci-dessus.": "{{n}} SNP already on {{name}}: ticked above.",
+  "Cliquez sur « Vérifier ces SNP » avant de continuer.": "Click « Check these SNPs » before going on.",
+  "tapé": "typed",
+  "Le nom doit venir de l’un des SNP de la nouvelle branche": "The name must come from one of the SNPs of the new branch",
+  "SNP introuvable sur cette branche": "SNP not found on this branch",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "Choose or type at least one SNP for the new sub-branch",
+  "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "Choose or type at least one SNP for the new parent branch",
 };

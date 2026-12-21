@@ -479,17 +479,11 @@ phylo.post("/phylo/nodes/:id/snp-sync", tx(async (db, req) => {
   return applySnpSync(db, n, { add, moveIds, removeIds, comment }, req.user.email);
 }));
 
-/** V0.8.106: the body of « snp-sync », shared with the add of SNPs found on another branch; recurrent = SNPs of
- *  other branches (rows of phylo.snp) also recorded on this one */
-async function applySnpSync(db, n, { add, moveIds, removeIds, recurrent = [], comment }, email) {
-  if (!add.length && !moveIds.length && !removeIds.length && !recurrent.length) throw new Bad(400, "Aucun changement choisi");
-  if (moveIds.length > 500 || removeIds.length > 500) throw new Bad(400, "500 SNP au plus à la fois");
-
-  const rem = (await db.query(`SELECT * FROM phylo.snp WHERE id = ANY($1::int[]) AND node_id = $2 FOR UPDATE`, [removeIds, n.id])).rows;
-  if (rem.length !== removeIds.length) throw new Bad(409, `SNP à retirer introuvable sur ${n.name}`);
-  const src = rem.filter(s => !s.manual);
-  if (src.length) throw new Bad(400, `SNP de la source, non retirable (il revient à chaque import) : ${src.map(s => s.name).join(", ")}`);
-
+/** V0.8.107 — gives SNPs to the branch n (shared by « snp-sync », the add of SNPs, a split and an insertion):
+ *  moveIds = SNPs of OTHER branches moved to n (a source SNP is recorded in phylo.snp_move so imports keep it; the
+ *  branch it leaves must keep at least one SNP); add = new SNPs (by hand); recurrent = rows of phylo.snp of other
+ *  branches also recorded on n. Returns what to log and to give back on undo. */
+async function takeSnps(db, n, { add = [], moveIds = [], recurrent = [] }, email) {
   const mv = (await db.query(`SELECT s.*, x.name AS node FROM phylo.snp s JOIN phylo.node x ON x.id = s.node_id
                                WHERE s.id = ANY($1::int[]) AND s.tree_id = $2 FOR UPDATE OF s`, [moveIds, n.tree_id])).rows;
   if (mv.length !== moveIds.length) throw new Bad(409, "SNP à déplacer introuvable dans cet arbre");
@@ -499,9 +493,6 @@ async function applySnpSync(db, n, { add, moveIds, removeIds, recurrent = [], co
     const left = (await db.query(`SELECT count(*)::int AS k FROM phylo.snp WHERE node_id = $1 AND NOT (id = ANY($2::int[]))`, [f, moveIds])).rows[0].k;
     if (!left) throw new Bad(409, `La branche ${mv.find(s => s.node_id === f).node} doit garder au moins un SNP`);
   }
-
-  // removed, then moved, then added (an added name must be free once the others are done)
-  if (rem.length) await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [rem.map(s => s.id)]);
   const moved = [];
   for (const s of mv) {
     const prev = (await db.query(`SELECT from_node, node_id FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [n.tree_id, s.name])).rows[0] || null;
@@ -523,6 +514,77 @@ async function applySnpSync(db, n, { add, moveIds, removeIds, recurrent = [], co
                               ON CONFLICT (node_id, name) DO NOTHING`, [n.tree_id, n.id, h.name, h.aliases || [], email]);
     if (r.rowCount) rec.push({ snp: h.name, aliases: h.aliases || [], on: h.node });
   }
+  return { moved, rec, fromIds };
+}
+
+/** V0.8.107 — undoes what takeSnps gave to the branch n before it goes (split / insertion undone): new SNPs removed,
+ *  SNPs taken from other branches back there (with their former phylo.snp_move); recurrent rows go with n. */
+async function giveBackSnps(db, n, c, email) {
+  const fresh = (c.newSnps || []).map(x => String(x).split("/")[0]);
+  if (fresh.length) await db.query(`DELETE FROM phylo.snp WHERE node_id = $1 AND manual AND name = ANY($2::text[])`, [n.id, fresh]);
+  for (const m of c.fromOther || []) {
+    const f = (await db.query(`SELECT id FROM phylo.node WHERE id = $1 AND tree_id = $2`, [m.fromId, n.tree_id])).rows[0];
+    if (!f) throw new Bad(409, `La branche ${m.from} n’existe plus : le SNP ${m.snp} ne peut pas y revenir`);
+    const u = await db.query(`UPDATE phylo.snp SET node_id = $3 WHERE tree_id = $1 AND name = $2 AND node_id = $4`, [n.tree_id, m.snp, m.fromId, n.id]);
+    if (!u.rowCount) continue;   // no longer here: nothing to give back
+    if (m.prevMove) await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
+                                    ON CONFLICT (tree_id, snp_name) DO UPDATE SET from_node = EXCLUDED.from_node, node_id = EXCLUDED.node_id`,
+                                   [n.tree_id, m.snp, m.prevMove.from_node, m.prevMove.node_id, email]);
+    else await db.query(`DELETE FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [n.tree_id, m.snp]);
+  }
+}
+
+/** V0.8.107 — SNPs typed for a new branch (split, insertion): body.newSnps "A/alias, B", body.choices { key: move |
+ *  recurrent } for those found on another branch; those already on the branch ownId count as ticked (own) */
+async function typedSnps(db, treeId, ownId, b) {
+  const list = parseSnps(b?.newSnps);
+  const choices = b?.choices && typeof b.choices === "object" ? b.choices : {};
+  const hits = await snpHits(db, treeId, list.flatMap(keysOf));
+  const own = [], add = [], move = [], recurrent = [], undecided = [];
+  for (const s of list) {
+    const h = hitOf(hits, s);
+    if (!h) add.push(s);
+    else if (h.node_id === ownId) own.push(h.id);
+    else if (choices[snpKey(s.name)] === "move") move.push(h);
+    else if (choices[snpKey(s.name)] === "recurrent") recurrent.push(h);
+    else undecided.push(h);
+  }
+  if (undecided.length) throw new Bad(409, `SNP déjà sur une autre branche (choisir : déplacer ici ou récurrent) : ${undecided.map(h => `${h.name} (${h.node})`).join(", ")}`);
+  return { own, add, move, recurrent };
+}
+
+/** V0.8.107 — the SNP naming a new branch: nameSnp (a name: one ticked, typed new, or moved here), or nameSnpId */
+function newBranchSnpName(b, moved, typed) {
+  const pool = [...moved.map(s => s.name), ...typed.add.map(s => s.name), ...typed.move.map(h => h.name)];
+  if (b.nameSnp) {
+    const hit = pool.find(x => snpKey(x) === snpKey(b.nameSnp));
+    if (hit) return hit;
+  } else {
+    const hit = moved.find(s => s.id === Number(b.nameSnpId));
+    if (hit) return hit.name;
+  }
+  throw new Bad(400, "Le nom doit venir de l’un des SNP de la nouvelle branche");
+}
+const takenLog = (typed, taken) => ({
+  ...(typed.add.length ? { newSnps: typed.add.map(s => (s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name)) } : {}),
+  ...(taken.moved.length ? { fromOther: taken.moved } : {}),
+  ...(taken.rec.length ? { recurrent: taken.rec } : {}),
+});
+
+/** V0.8.106: the body of « snp-sync », shared with the add of SNPs found on another branch; recurrent = SNPs of
+ *  other branches (rows of phylo.snp) also recorded on this one */
+async function applySnpSync(db, n, { add, moveIds, removeIds, recurrent = [], comment }, email) {
+  if (!add.length && !moveIds.length && !removeIds.length && !recurrent.length) throw new Bad(400, "Aucun changement choisi");
+  if (moveIds.length > 500 || removeIds.length > 500) throw new Bad(400, "500 SNP au plus à la fois");
+
+  const rem = (await db.query(`SELECT * FROM phylo.snp WHERE id = ANY($1::int[]) AND node_id = $2 FOR UPDATE`, [removeIds, n.id])).rows;
+  if (rem.length !== removeIds.length) throw new Bad(409, `SNP à retirer introuvable sur ${n.name}`);
+  const src = rem.filter(s => !s.manual);
+  if (src.length) throw new Bad(400, `SNP de la source, non retirable (il revient à chaque import) : ${src.map(s => s.name).join(", ")}`);
+
+  // removed, then moved, then added (an added name must be free once the others are done)
+  if (rem.length) await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [rem.map(s => s.id)]);
+  const { moved, rec, fromIds } = await takeSnps(db, n, { add, moveIds, recurrent }, email);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = ANY($1::int[])`, [[n.id, ...fromIds], email]);
   const changes = { name: n.name, added: add.map(s => s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name),
                     moved, removed: rem.map(s => ({ snp: s.name, aliases: s.aliases })), ...(rec.length ? { recurrent: rec } : {}), comment };
@@ -584,12 +646,13 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
   await mayEdit(db, req.user, p.tree_id);
   const comment = cleanComment(b.comment);
   const all = (await db.query(`SELECT id, name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [p.id])).rows;
-  const snpIds = ids(b.snpIds), moved = all.filter(s => snpIds.includes(s.id));
-  if (!moved.length || moved.length !== snpIds.length) throw new Bad(400, "Choisissez au moins un SNP de cette branche pour la nouvelle sous-branche");
-  if (moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
-  const named = moved.find(s => s.id === Number(b.nameSnpId));
-  if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
-  const name = cleanName(prefixOf(p.name) + named.name);
+  // V0.8.107: SNPs typed for the new sub-branch (new ones, or taken from another branch); those of P count as ticked
+  const typed = await typedSnps(db, p.tree_id, p.id, b);
+  const snpIds = [...new Set([...ids(b.snpIds), ...typed.own])], moved = all.filter(s => snpIds.includes(s.id));
+  if (moved.length !== snpIds.length) throw new Bad(400, "SNP introuvable sur cette branche");
+  if (!moved.length && !typed.add.length && !typed.move.length) throw new Bad(400, "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche");
+  if (all.length && moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
+  const name = cleanName(prefixOf(p.name) + newBranchSnpName(b, moved, typed));
   await nameClash(db, p.tree_id, name);
   const kids = (await db.query(`SELECT * FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [p.id])).rows;
   const childIds = ids(b.childIds), movedKids = kids.filter(k => childIds.includes(k.id) && !(k.is_paragroup && k.manual));
@@ -600,6 +663,7 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
                              VALUES ($1, $2, $3, true, true, true, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
                             [p.tree_id, name, p.id, req.user.email, ...ageVals(ages, AGES)])).rows[0];
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
+  const taken = await takeSnps(db, { id: n.id, tree_id: p.tree_id, name }, { add: typed.add, moveIds: typed.move.map(h => h.id), recurrent: typed.recurrent }, req.user.email);
   // source SNPs: remember where the source puts them (a SNP moved twice keeps its first source branch)
   for (const s of moved.filter(x => !x.manual))
     await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
@@ -616,10 +680,11 @@ phylo.post("/phylo/nodes/:id/split", tx(async (db, req, res) => {
     Object.assign(agesBefore, await followAges(db, kids.filter(k => k.manual && !k.is_paragroup && !childIds.includes(k.id)), FORMED, v, req.user.email));
   }
   const paragroups = await syncParagroups(db, [n.id, p.id], req.user.email);
-  const changes = { name, parent: p.name, snps: moved.map(s => s.name), children: movedKids.map(k => k.name),
+  const changes = { name, parent: p.name, snps: moved.map(s => s.name), ...takenLog(typed, taken), children: movedKids.map(k => k.name),
                     childrenManualParent: Object.fromEntries(movedKids.map(k => [k.name, k.manual_parent])), ages, agesBefore, paragroups, comment };
   await log(db, p.tree_id, n.id, "node-split", { ...changes, role: "new" }, req.user.email);
   await log(db, p.tree_id, p.id, "node-split", { ...changes, role: "parent" }, req.user.email);
+  for (const f of taken.fromIds) await log(db, p.tree_id, f, "node-split", { ...changes, role: "from" }, req.user.email);   // V0.8.107
   res.status(201);
   return { ok: true, id: n.id, name };
 }));
@@ -640,6 +705,7 @@ async function unsplit(db, n, comment, email, undoOf = null) {
   const op = (await db.query(`SELECT id, action, changes, at, user_email FROM phylo.change_log WHERE node_id = $1 AND action = 'node-split' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0];
   const before = op?.changes;
   const wasManual = before?.childrenManualParent || {};
+  await giveBackSnps(db, n, before || {}, email);   // V0.8.107: typed SNPs removed / given back first
   const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
   const starsGone = await dropManualStars(db, n.id, p.id);
   const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;
@@ -685,12 +751,13 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   const comment = cleanComment(b.comment);
   const p = await getNode(db, c.parent_id);
   const all = (await db.query(`SELECT id, name, manual FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [c.id])).rows;
-  const snpIds = ids(b.snpIds), moved = all.filter(s => snpIds.includes(s.id));
-  if (!moved.length || moved.length !== snpIds.length) throw new Bad(400, "Choisissez au moins un SNP de cette branche pour la nouvelle branche parente");
-  if (moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
-  const named = moved.find(s => s.id === Number(b.nameSnpId));
-  if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
-  const name = cleanName(prefixOf(c.name) + named.name);
+  // V0.8.107: SNPs typed for the new parent branch (new ones, or taken from another branch); those of B1 count as ticked
+  const typed = await typedSnps(db, c.tree_id, c.id, b);
+  const snpIds = [...new Set([...ids(b.snpIds), ...typed.own])], moved = all.filter(s => snpIds.includes(s.id));
+  if (moved.length !== snpIds.length) throw new Bad(400, "SNP introuvable sur cette branche");
+  if (!moved.length && !typed.add.length && !typed.move.length) throw new Bad(400, "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente");
+  if (all.length && moved.length === all.length) throw new Bad(400, "La branche doit garder au moins un SNP");
+  const name = cleanName(prefixOf(c.name) + newBranchSnpName(b, moved, typed));
   // V0.8.98: B1 may take a new name, from one of the SNPs it keeps; its former name stays as an alias (search, STR
   // files) and, for a branch of the source, as its source name (imports and YFull updates still find it)
   let rename = null;
@@ -728,6 +795,7 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   for (const s of moved.filter(x => !x.manual))
     await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
                     ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [c.tree_id, s.name, cName, n.id, req.user.email]);
+  const taken = await takeSnps(db, { id: n.id, tree_id: c.tree_id, name }, { add: typed.add, moveIds: typed.move.map(h => h.id), recurrent: typed.recurrent }, req.user.email);
   await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
                  [kids.map(k => k.id), n.id, req.user.email]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
@@ -735,12 +803,13 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   const agesBefore = b.followManual && ages.tmrca != null
     ? await followAges(db, kids.filter(k => k.manual), FORMED, ageVals(ages, TMRCA), req.user.email) : {};
   const paragroups = await syncParagroups(db, [n.id, p.id], req.user.email);
-  const changes = { name, parent: p.name, child: cName, ...(rename ? { rename } : {}), snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
+  const changes = { name, parent: p.name, child: cName, ...(rename ? { rename } : {}), snps: moved.map(s => s.name), ...takenLog(typed, taken), siblings: movedSis.map(k => k.name),
                     childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), ages, agesBefore, paragroups, comment };
   await log(db, c.tree_id, n.id, "node-insert", { ...changes, role: "new" }, req.user.email);
   await log(db, c.tree_id, c.id, "node-insert", { ...changes, role: "child" }, req.user.email);
   await log(db, c.tree_id, p.id, "node-insert", { ...changes, role: "parent" }, req.user.email);
   for (const k of movedSis) await log(db, c.tree_id, k.id, "node-insert", { ...changes, role: "sibling" }, req.user.email);
+  for (const f of taken.fromIds) await log(db, c.tree_id, f, "node-insert", { ...changes, role: "from" }, req.user.email);   // V0.8.107
   res.status(201);
   return { ok: true, id: n.id, name };
 }));
@@ -763,6 +832,7 @@ async function uninsert(db, n, comment, email, undoOf = null) {
   const c = (await db.query(`SELECT * FROM phylo.node WHERE tree_id = $1 AND parent_id = $2 AND upper(name) = upper($3) FOR UPDATE`, [n.tree_id, n.id, before.child])).rows[0];
   if (!c) throw new Bad(409, `La branche « ${before.child} » n’est plus sous « ${n.name} » : remettez-la d’abord sous cette branche, ou déplacez les sous-branches à la main`);
   const wasManual = before.childrenManualParent || {};
+  await giveBackSnps(db, n, before, email);   // V0.8.107: typed SNPs removed / given back first
   const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
   const starsGone = await dropManualStars(db, n.id, p.id);
   const kids = (await db.query(`SELECT id, name, manual FROM phylo.node WHERE parent_id = $1 ORDER BY id`, [n.id])).rows;

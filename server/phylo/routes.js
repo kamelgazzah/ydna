@@ -219,7 +219,7 @@ const AGE_COL = { formed: "formed", formedLow: "formed_low", formedHigh: "formed
 
 
 /** "Y13969/FGC30642, Y14000" → [{ name: "Y13969", aliases: ["FGC30642"] }, { name: "Y14000", aliases: [] }] */
-function parseSnps(text) {
+function parseSnps(text, max = 50) {
   const out = [], seen = new Set();
   for (const tok of String(text || "").split(/[\s,;]+/).filter(Boolean)) {
     const [name, ...aliases] = tok.split("/").map(x => x.trim()).filter(Boolean);
@@ -228,7 +228,7 @@ function parseSnps(text) {
     seen.add(name.toUpperCase());
     out.push({ name, aliases });
   }
-  if (out.length > 50) throw new Bad(400, "50 SNP au plus à la fois");
+  if (out.length > max) throw new Bad(400, `${max} SNP au plus à la fois`);
   return out;
 }
 
@@ -410,6 +410,64 @@ phylo.delete("/phylo/snps/:id", tx(async (db, req) => {
   await db.query(`DELETE FROM phylo.snp WHERE id = $1`, [s.id]);
   await log(db, s.tree_id, s.node_id, "snp-remove", { name: s.node, snp: s.name, aliases: s.aliases }, req.user.email);
   return { ok: true };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.99 — make a branch agree with a list of SNPs (« Comparer avec une liste »). The screen compares the list with
+// the branch and the whole tree; the editor ticks what to change; this route applies it in one operation:
+//   add    : SNPs found nowhere in the tree, added by hand to the branch;
+//   moveIds: SNPs of OTHER branches moved to this one (a source SNP is recorded in phylo.snp_move, as a split does,
+//            so imports keep the move; the branch it leaves must keep at least one SNP);
+//   removeIds: SNPs of this branch added by hand (source SNPs come back with each import: never removed here).
+// A comment is required (where the list comes from). Logged as « snp-sync » on the branch (+ one row per branch a
+// SNP leaves); undone from the journal.
+// ---------------------------------------------------------------------------------------------------------------
+phylo.post("/phylo/nodes/:id/snp-sync", tx(async (db, req) => {
+  const n = await getNode(db, req.params.id), b = req.body || {};
+  await mayEdit(db, req.user, n.tree_id);
+  if (n.is_paragroup) throw new Bad(400, "Un paragroupe n’a pas de SNP propre");
+  const comment = cleanComment(b.comment);
+  const add = parseSnps(b.add, 500), moveIds = ids(b.moveIds), removeIds = ids(b.removeIds);
+  if (!add.length && !moveIds.length && !removeIds.length) throw new Bad(400, "Aucun changement choisi");
+  if (moveIds.length > 500 || removeIds.length > 500) throw new Bad(400, "500 SNP au plus à la fois");
+
+  const rem = (await db.query(`SELECT * FROM phylo.snp WHERE id = ANY($1::int[]) AND node_id = $2 FOR UPDATE`, [removeIds, n.id])).rows;
+  if (rem.length !== removeIds.length) throw new Bad(409, `SNP à retirer introuvable sur ${n.name}`);
+  const src = rem.filter(s => !s.manual);
+  if (src.length) throw new Bad(400, `SNP de la source, non retirable (il revient à chaque import) : ${src.map(s => s.name).join(", ")}`);
+
+  const mv = (await db.query(`SELECT s.*, x.name AS node FROM phylo.snp s JOIN phylo.node x ON x.id = s.node_id
+                               WHERE s.id = ANY($1::int[]) AND s.tree_id = $2 FOR UPDATE OF s`, [moveIds, n.tree_id])).rows;
+  if (mv.length !== moveIds.length) throw new Bad(409, "SNP à déplacer introuvable dans cet arbre");
+  if (mv.some(s => s.node_id === n.id)) throw new Bad(400, `Ce SNP est déjà sur ${n.name}`);
+  const fromIds = [...new Set(mv.map(s => s.node_id))];
+  for (const f of fromIds) {
+    const left = (await db.query(`SELECT count(*)::int AS k FROM phylo.snp WHERE node_id = $1 AND NOT (id = ANY($2::int[]))`, [f, moveIds])).rows[0].k;
+    if (!left) throw new Bad(409, `La branche ${mv.find(s => s.node_id === f).node} doit garder au moins un SNP`);
+  }
+
+  // removed, then moved, then added (an added name must be free once the others are done)
+  if (rem.length) await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [rem.map(s => s.id)]);
+  const moved = [];
+  for (const s of mv) {
+    const prev = (await db.query(`SELECT from_node, node_id FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [n.tree_id, s.name])).rows[0] || null;
+    await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = $1`, [s.id, n.id]);
+    if (!s.manual) {
+      const from = prev?.from_node ?? s.node;
+      if (from === n.name) await db.query(`DELETE FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [n.tree_id, s.name]);   // back on its source branch
+      else await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
+                           ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [n.tree_id, s.name, from, n.id, req.user.email]);
+    }
+    moved.push({ snp: s.name, aliases: s.aliases, manual: s.manual, fromId: s.node_id, from: s.node, prevMove: prev });
+  }
+  await snpClash(db, n.tree_id, add);
+  await insertSnps(db, n.tree_id, n.id, add);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = ANY($1::int[])`, [[n.id, ...fromIds], req.user.email]);
+  const changes = { name: n.name, added: add.map(s => s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name),
+                    moved, removed: rem.map(s => ({ snp: s.name, aliases: s.aliases })), comment };
+  await log(db, n.tree_id, n.id, "snp-sync", { ...changes, role: "target" }, req.user.email);
+  for (const f of fromIds) await log(db, n.tree_id, f, "snp-sync", { ...changes, role: "from" }, req.user.email);
+  return { ok: true, added: add.length, moved: moved.length, removed: rem.length };
 }));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -688,10 +746,10 @@ async function uninsert(db, n, comment, email, undoOf = null) {
 // first. Split and insertion: same as « Annuler ce découpage / cette insertion ». The operation is marked undone
 // (undone_at) and the undo is logged (action 'undo', or node-unsplit / node-uninsert, with undoOf).
 // ---------------------------------------------------------------------------------------------------------------
-export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "node-split", "node-insert",
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert",
                          "country-add", "country-remove", "notes"];
 const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée", "node-move": "branche déplacée", "node-delete": "branche supprimée",
-  "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
+  "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
   "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR" };
 
@@ -731,7 +789,7 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
                                   WHERE c.tree_id = o.tree_id AND c.action = o.action AND c.at = o.at AND c.user_email IS NOT DISTINCT FROM o.user_email ORDER BY c.id`,
                                 [e.id])).rows;
   const lastId = Math.max(...group.map(g => Number(g.id)));
-  const main = group.find(g => g.changes?.role === "new") || group[0];
+  const main = group.find(g => g.changes?.role === "new" || g.changes?.role === "target") || group[0];
   const n = main.node_id != null ? (await db.query(`SELECT * FROM phylo.node WHERE id = $1 FOR UPDATE`, [main.node_id])).rows[0] : null;
   const gone = () => new Bad(409, "La branche concernée n’existe plus : rien à annuler");
   const check = async (ids, names) => { const d = await laterOn(db, tree, lastId, ids, names); if (d) throw blocked(d); };
@@ -789,6 +847,32 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
     const off = r.filter(x => x.node_id !== n.id || !x.manual);
     if (off.length || r.length !== names.length) throw new Bad(409, `Ces SNP ne sont plus sur ${n.name} : ${[...off.map(x => x.name), ...names.filter(x => !r.some(y => y.name === x))].join(", ")}`);
     await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [r.map(x => x.id)]);
+  } else if (e.action === "snp-sync") {
+    if (!n) throw gone();
+    const moved = c.moved || [];
+    await check([n.id, ...moved.map(m => m.fromId)], [n.name]);
+    const added = (c.added || []).map(x => String(x).split("/")[0]);
+    const r = (await db.query(`SELECT id, name, node_id, manual FROM phylo.snp WHERE tree_id = $1 AND name = ANY($2::text[])`, [tree, added])).rows;
+    const off = [...r.filter(x => x.node_id !== n.id || !x.manual).map(x => x.name), ...added.filter(x => !r.some(y => y.name === x))];
+    const away = (await db.query(`SELECT name FROM phylo.snp WHERE tree_id = $1 AND name = ANY($2::text[]) AND node_id <> $3`, [tree, moved.map(m => m.snp), n.id])).rows;
+    const notHere = [...off, ...away.map(x => x.name)];
+    if (notHere.length) throw new Bad(409, `Ces SNP ne sont plus sur ${n.name} : ${notHere.join(", ")}`);
+    for (const m of moved) {
+      const f = (await db.query(`SELECT id FROM phylo.node WHERE id = $1 AND tree_id = $2`, [m.fromId, tree])).rows[0];
+      if (!f) throw new Bad(409, `La branche ${m.from} n’existe plus`);
+    }
+    if (r.length) await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [r.map(x => x.id)]);
+    for (const m of moved) {
+      const u = await db.query(`UPDATE phylo.snp SET node_id = $3 WHERE tree_id = $1 AND name = $2 AND node_id = $4`, [tree, m.snp, m.fromId, n.id]);
+      if (!u.rowCount) throw new Bad(409, `Le SNP ${m.snp} n’est plus sur ${n.name}`);
+      if (m.prevMove) await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
+                                      ON CONFLICT (tree_id, snp_name) DO UPDATE SET from_node = EXCLUDED.from_node, node_id = EXCLUDED.node_id`,
+                                     [tree, m.snp, m.prevMove.from_node, m.prevMove.node_id, email]);
+      else await db.query(`DELETE FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [tree, m.snp]);
+    }
+    const back = (c.removed || []).map(x => ({ name: x.snp, aliases: x.aliases || [] }));
+    await snpClash(db, tree, back);
+    await insertSnps(db, tree, n.id, back);
   } else if (e.action === "snp-remove") {
     if (!n) throw gone();
     await check([n.id], [n.name]);

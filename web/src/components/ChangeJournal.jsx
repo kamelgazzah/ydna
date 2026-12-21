@@ -215,7 +215,7 @@ export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose
                         {more > 0 && <button type="button" className="link-btn jr-more" aria-expanded={open} onClick={() => toggleRow(r.key)}>
                           {open ? "▾" : "▸"} {t("{{n}} changements", { n: r.n })}</button>}
                         {kind === "phylo" && r.undoneAt && <span className="ph-badge jr-undone" title={when(r.undoneAt)}>{t("annulée")}</span>}
-                        {kind === "phylo" && canUndo(r) && <button type="button" className="link-btn jr-undo" aria-expanded={undoKey === r.key} onClick={() => startUndo(r)}>↶ {t("Annuler")}</button>}
+                        {kind === "phylo" && canUndo(r) && <button type="button" className="link-btn jr-undo" aria-expanded={undoKey === r.key} onClick={() => startUndo(r)}>{t("↶ Annuler")}</button>}
                       </td>
                     </tr>,
                     undoKey === r.key && (

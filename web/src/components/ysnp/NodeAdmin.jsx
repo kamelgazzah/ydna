@@ -50,6 +50,7 @@ export function NodeAdminActions({ node, tree, info, onReload, admin }) {
         {node.split && btn("unsplit", t("Annuler ce découpage"))}
         {!isRoot && !node.paragroup && node.snps.length > 1 && btn("insert", t("⤒ Insérer une branche parente"))}
         {node.inserted && node.manual && btn("uninsert", t("Annuler cette insertion"))}
+        {!node.paragroup && btn("compare", t("⇄ Comparer avec une liste"))}
         {node.manual && btn("edit", t("Modifier"))}
         {!isRoot && btn("move", t("Déplacer"))}
         {!isRoot && admin && btn("delete", t("Supprimer"), "btn btn-ghost btn-sm danger")}
@@ -62,6 +63,7 @@ export function NodeAdminActions({ node, tree, info, onReload, admin }) {
       {mode === "unsplit" && <UnsplitForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "insert" && <InsertParentForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "uninsert" && <UninsertForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
+      {mode === "compare" && <SnpCompareForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "edit" && <BranchForm node={node} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "move" && <MoveForm node={node} tree={tree} onCancel={() => setMode(null)} onDone={done} />}
       {mode === "delete" && <DeleteForm node={node} onCancel={() => setMode(null)} onDone={done} />}
@@ -155,6 +157,129 @@ function SnpPicker({ node, snps, setSnps }) {
     <p className="muted small">{t("{{n}} SNP choisi(s) sur {{total}}", { n: snps.size, total: node.snps.length })}</p>
     {node.snps.length > 0 && snps.size === node.snps.length && <p className="error small">{t("Tous les SNP sont cochés : {{name}} doit en garder au moins un.", { name: node.name })}</p>}
   </>;
+}
+
+// V0.8.99 — compare the SNPs of a branch with a pasted list (by name or alias, case ignored) and make the branch agree
+// with it: SNPs missing from the branch are added (found nowhere in the tree) or moved here (found on another branch);
+// SNPs of the branch not in the list are removed (only those added by hand). Everything is ticked or unticked first.
+const SNP_RE = /^[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}$/u;
+const namesBranch = (s, n) => (prefixOf(n.name) + s.name).toUpperCase() === n.name.replace(/\*+$/, "").toUpperCase();
+export function compareSnpList(node, nodes, text) {
+  const index = new Map();
+  for (const n of nodes) for (const s of n.snps) for (const k of [s.name, ...(s.aliases || [])])
+    if (!index.has(k.toUpperCase())) index.set(k.toUpperCase(), { snp: s, node: n });
+  const items = [], invalid = [], seen = new Set();
+  for (const tok of parseSnpList(text)) {
+    const names = tok.split("/").map(x => x.trim()).filter(Boolean);
+    if (!names.length || !names.every(x => SNP_RE.test(x))) { invalid.push(tok); continue; }
+    const hit = names.map(x => index.get(x.toUpperCase())).find(Boolean);
+    const keys = hit ? [hit.snp.name, ...(hit.snp.aliases || [])] : names;
+    if (keys.some(k => seen.has(k.toUpperCase())) || names.some(k => seen.has(k.toUpperCase()))) continue;
+    [...keys, ...names].forEach(k => seen.add(k.toUpperCase()));
+    items.push({ key: hit ? `s${hit.snp.id}` : `n${names[0].toUpperCase()}`, tok: names.join("/"), names, hit });
+  }
+  const common = items.filter(i => i.hit?.node.id === node.id);
+  const inList = new Set(common.map(i => i.hit.snp.id));
+  return { common, missing: items.filter(i => i.hit?.node.id !== node.id), extra: node.snps.filter(s => !inList.has(s.id)), invalid, total: items.length };
+}
+
+function SnpCompareForm({ node, tree, onCancel, onDone }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState("");
+  const [res, setRes] = useState(null);
+  const [pick, setPick] = useState(new Set());     // keys of missing items to add / move
+  const [drop, setDrop] = useState(new Set());     // ids of extra SNPs to remove
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const compare = () => {
+    const r = compareSnpList(node, [...tree.byId.values()], list);
+    setRes(r); setError("");
+    setPick(new Set(r.missing.filter(i => !i.hit).map(i => i.key)));   // new SNPs ticked; SNPs of other branches: your choice
+    setDrop(new Set());
+  };
+  const removable = res ? res.extra.filter(s => s.manual) : [];
+  const chosen = res ? res.missing.filter(i => pick.has(i.key)) : [];
+  const adds = chosen.filter(i => !i.hit), moves = chosen.filter(i => i.hit);
+  // a branch a SNP leaves must keep at least one
+  const emptied = useMemo(() => {
+    const by = new Map();
+    for (const i of moves) by.set(i.hit.node.id, [...(by.get(i.hit.node.id) || []), i]);
+    return [...by.values()].filter(a => a.length >= a[0].hit.node.snps.length).map(a => a[0].hit.node.name);
+  }, [moves]);
+  const count = adds.length + moves.length + drop.size;
+  const apply = async () => {
+    setError(""); setBusy(true);
+    try {
+      const d = await api(`/api/phylo/nodes/${node.id}/snp-sync`, { method: "POST",
+        body: { add: adds.map(i => i.tok).join(", "), moveIds: moves.map(i => i.hit.snp.id), removeIds: [...drop], comment: comment.trim() } });
+      onDone(t("{{name}} : {{a}} SNP ajouté(s), {{m}} déplacé(s), {{r}} retiré(s).", { name: node.name, a: d.added, m: d.moved, r: d.removed }), node.id);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const all = (items, set, on) => set(on ? new Set(items) : new Set());
+  return (
+    <div className="ph-edit form ph-compare">
+      <p className="muted small">{t("Collez la liste de SNP d’une source (article, YFull, FTDNA…) : elle est comparée aux SNP de {{name}} et de tout l’arbre.", { name: node.name })}</p>
+      <label>{t("Liste de SNP (séparés par , ou ; — alias après /)")}
+        <textarea rows={4} dir="ltr" value={list} onChange={e => { setList(e.target.value); setRes(null); }}
+                  placeholder="FT185296, Y185239/FGC1234; Z33969" spellCheck={false} autoComplete="off" /></label>
+      <div className="actions">
+        <button type="button" className="btn btn-primary btn-sm" disabled={!parseSnpList(list).length} onClick={compare}>{t("Comparer")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t("Annuler")}</button>
+      </div>
+      {res && <>
+        <p className="small" role="status">{t("{{n}} SNP dans la liste : {{c}} en commun, {{m}} manquant(s) dans la branche, {{e}} en trop dans la branche.",
+          { n: res.total, c: res.common.length, m: res.missing.length, e: res.extra.length })}</p>
+        {res.invalid.length > 0 && <p className="warn small">{t("Ignorés (écriture invalide) :")} <bdi dir="ltr">{res.invalid.join(", ")}</bdi></p>}
+        {res.missing.length === 0 && res.extra.length === 0 && <p className="success small">{t("La branche est déjà en accord avec la liste.")}</p>}
+
+        {res.missing.length > 0 && <fieldset className="ph-cmp-group">
+          <legend>{t("Manquants dans {{name}}", { name: node.name })} <small className="muted">{res.missing.length}</small></legend>
+          <div className="actions small">
+            <button type="button" className="link-btn small" onClick={() => all(res.missing.map(i => i.key), setPick, true)}>{t("Tout cocher")}</button>
+            <button type="button" className="link-btn small" onClick={() => all([], setPick, false)}>{t("Tout décocher")}</button>
+          </div>
+          {res.missing.map(i => (
+            <label key={i.key} className="ph-cmp-row"><input type="checkbox" checked={pick.has(i.key)} onChange={() => setPick(toggle(pick, i.key))} />
+              <bdi dir="ltr" className="ph-cmp-snp">{i.hit ? [i.hit.snp.name, ...(i.hit.snp.aliases || [])].join(" / ") : i.names.join(" / ")}</bdi>
+              {!i.hit ? <span className="ph-badge">{t("à ajouter")}</span> : <>
+                <span className="ph-badge ph-badge-warn">{t("déjà dans {{name}} — le déplacer ici", { name: i.hit.node.name })}</span>
+                {!i.hit.snp.manual && <span className="muted small">{t("(SNP de la source : le déplacement est gardé lors des imports)")}</span>}
+                {namesBranch(i.hit.snp, i.hit.node) && <span className="ph-cmp-warn">{t("c’est le SNP qui donne son nom à {{name}}", { name: i.hit.node.name })}</span>}
+              </>}
+            </label>))}
+          {emptied.length > 0 && <p className="error small">{t("Impossible : {{names}} n’aurait plus aucun SNP. Décochez au moins un de ses SNP.", { names: emptied.join(", ") })}</p>}
+        </fieldset>}
+
+        {res.extra.length > 0 && <fieldset className="ph-cmp-group">
+          <legend>{t("En trop dans {{name}} (absents de la liste)", { name: node.name })} <small className="muted">{res.extra.length}</small></legend>
+          {removable.length > 0 && <div className="actions small">
+            <button type="button" className="link-btn small" onClick={() => all(removable.map(s => s.id), setDrop, true)}>{t("Tout cocher")}</button>
+            <button type="button" className="link-btn small" onClick={() => all([], setDrop, false)}>{t("Tout décocher")}</button>
+          </div>}
+          {res.extra.map(s => (
+            <label key={s.id} className="ph-cmp-row"><input type="checkbox" disabled={!s.manual} checked={drop.has(s.id)} onChange={() => setDrop(toggle(drop, s.id))} />
+              <bdi dir="ltr" className="ph-cmp-snp">{[s.name, ...(s.aliases || [])].join(" / ")}</bdi>
+              {s.manual ? <span className="ph-badge">{t("ajouté à la main — à retirer")}</span>
+                        : <span className="muted small">{t("SNP de la source YFull : il ne se retire pas (il revient à chaque import)")}</span>}
+              {namesBranch(s, node) && <span className="ph-cmp-warn">{t("c’est le SNP qui donne son nom à {{name}}", { name: node.name })}</span>}
+            </label>))}
+        </fieldset>}
+
+        {res.common.length > 0 && <details className="ph-cmp-group"><summary>{t("En commun")} <small className="muted">{res.common.length}</small></summary>
+          <p className="small" dir="ltr">{res.common.map(i => i.hit.snp.name).join(", ")}</p></details>}
+
+        {(res.missing.length > 0 || removable.length > 0) && <>
+          <label>{t("Commentaire (obligatoire : d’où vient la liste)")}<textarea rows={2} value={comment} onChange={e => setComment(e.target.value)} /></label>
+          <p className="small">{t("{{a}} ajout(s), {{m}} déplacement(s), {{r}} retrait(s).", { a: adds.length, m: moves.length, r: drop.size })}</p>
+          {error && <p className="error">{error}</p>}
+          <div className="actions">
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !count || emptied.length > 0 || comment.trim().length < 3} onClick={apply}>{t("Appliquer")}</button>
+          </div>
+        </>}
+      </>}
+    </div>
+  );
 }
 
 // V0.7.8 — ages proposed for the branch created by a split or an insertion. YFull dates a branch by the SNPs on the
@@ -550,9 +675,9 @@ function DeleteForm({ node, onCancel, onDone }) {
 export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
-  "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation" };
+  "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste" };
 /** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
-export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "node-split", "node-insert", "country-add", "country-remove", "notes"];
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes"];
 export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual);
 
 export function summary(h) {
@@ -584,6 +709,9 @@ function summaryOf(h, c) {
   if (h.action === "node-delete") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "snp-add") return (c.snps || []).join(", ");
   if (h.action === "snp-remove") return c.snp;
+  if (h.action === "snp-sync")
+    return [c.added?.length && `+ ${c.added.join(", ")}`, c.moved?.length && c.moved.map(m => `${m.snp} : ${m.from} → ${c.name}`).join(", "),
+            c.removed?.length && `− ${c.removed.map(x => x.snp).join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-edit" || h.action === "node-move")
     return Object.keys(c.after || {}).map(k => `${k}: ${c.before?.[k] ?? "—"} → ${c.after[k] ?? "—"}`).join(" · ");
   return "";

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.98**
+**Version actuelle : V0.8.99**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -162,8 +162,9 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.96 | Sauvegarde JSON et restauration d’un arbre | ✅ | Fait le 2026-12-21 : téléchargement JSON (arbre généalogique, arbre Y-SNP sans données génétiques), restauration avec contrôle de redondance et solution proposée, annulation ; badge de la base | V0.8.95 |
 | V0.8.97 | Démarrage sans base, connexion admin de secours | ✅ | Fait le 2026-12-21 : mode secours (essai chaque minute, retour automatique), 503 clair, bandeau, page /rescue (empreinte scrypt, 5 essais / 15 min, cookie signé 2 h) | V0.8.96 |
 | V0.8.98 | Y-SNP : renommer la branche d’origine à l’insertion, « ↶ Annuler » dans le journal | ✅ | Fait le 2026-12-21 : nom gardé ou pris d’un SNP gardé, ancien nom = nom dans la source (imports et mises à jour YFull) + alias ; annulation de chaque opération, refusée si une modification plus récente en dépend | V0.8.97 |
-| V0.8.99 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.98 |
-| V0.9.0 | Site public en russe (6e langue) | ⏳ | | V0.8.99 |
+| V0.8.99 | Y-SNP : comparer les SNP d’une branche avec une liste et la mettre en accord | ✅ | Fait le 2026-12-21 : en commun / manquants (ajouter ou déplacer ici) / en trop (retirer si ajout manuel), cases à cocher, commentaire, une opération annulable depuis le journal | V0.8.98 |
+| V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
+| V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |

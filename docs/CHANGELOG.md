@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.99] — 2026-12-21
+
+### Ajouté
+- **Y-SNP — « ⇄ Comparer avec une liste » sur la fiche d’une branche** : la liste de SNP d’une source (séparés par , ; ou espaces, alias après /, majuscules ignorées, nom ou alias reconnu) est comparée à la branche et à tout l’arbre : SNP en commun, manquants dans la branche (à ajouter s’ils sont inconnus de l’arbre, cochés d’office ; à déplacer ici s’ils sont sur une autre branche, non cochés d’office), en trop dans la branche (à retirer s’ils ont été ajoutés à la main ; ceux de YFull ne se retirent pas). Cocher / décocher, tout cocher par groupe, écritures invalides signalées, SNP qui nomme une branche signalé, refus si une branche perdait son dernier SNP. Commentaire obligatoire ; une seule opération (`POST /api/phylo/nodes/:id/snp-sync`, journal « SNP mis en accord avec une liste », annulable par « ↶ Annuler ») ; un SNP de YFull déplacé est gardé par les imports (`phylo.snp_move`, comme un découpage).
+
+### Modifié
+- Bouton « ↶ Annuler » du journal : « ↶ Undo » en anglais.
+
 ## [0.8.98] — 2026-12-21
 
 ### Ajouté

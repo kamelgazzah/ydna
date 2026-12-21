@@ -11,7 +11,7 @@ export const PHYLO_TYPES = {
   move: ["node-move"],
   structure: ["node-split", "node-insert", "paragroup-sync"],
   delete: ["node-delete", "snp-remove", "country-remove", "sample-remove"],
-  snp: ["snp-add", "snp-remove"],
+  snp: ["snp-add", "snp-remove", "snp-sync"],   // V0.8.99 snp-sync: branch made to agree with a list
   country: ["country-add", "country-remove"],
   import: ["import", "yfull-update"],
   undo: ["node-unsplit", "node-uninsert", "undo"],   // V0.8.98 undo from the journal

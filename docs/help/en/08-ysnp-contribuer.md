@@ -4,7 +4,7 @@ title: Y-SNP phylogeny — contributing (contributor)
 audience: contributor
 page: ysnp
 order: 22
-keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion | add a country | remove a country | country source | journal | change log | log of changes | who changed | latest changes | recent changes | csv export | rename | new name | former name | keep its name | undo | revert | ↶ undo | go back | previous state
+keywords: contributor | reader | role | edit | modify | add | sub-branch | branch | new branch | move | snp | add a snp | remove | notes | history | import | re-import | manual | delete | split | split off | divide | new node | subgroup | subclade | undo this split | comment | insert | insertion | parent branch | new parent branch | intermediate branch | sisters | siblings | undo this insertion | add a country | remove a country | country source | journal | change log | log of changes | who changed | latest changes | recent changes | csv export | rename | new name | former name | keep its name | undo | revert | ↶ undo | go back | previous state | compare | compare with a list | snp list | missing snps | extra snps | agreement | make agree
 questions: How do I add a sub-branch? | How do I add or remove SNPs on a branch? | Why can't I delete a branch? | How do I split a branch by creating a sub-branch with some of its SNPs? | How do I insert a parent branch between a branch and its parent? | How do I move a branch under another one? | How do I add a country to a branch? | Who changed the Y-SNP tree, and when?
 ---
 
@@ -22,6 +22,8 @@ The administrator gives each account a role per Y-SNP tree: a **Reader** views, 
 
 ## Add or remove SNPs
 **+ Add SNPs** on any branch. SNPs added by hand are marked « manual » and are removed with ✕; YFull's cannot be removed.
+
+**⇄ Compare with a list**: paste the SNP list of a source (article, YFull, FTDNA…), separated by commas, semicolons or spaces (aliases after /), then **Compare**. Case is ignored and a SNP is recognised by its name or an alias. The result gives the SNPs **in common**, those **missing from the branch** and those **extra in the branch** (not in the list). Tick what to change: a SNP unknown to the tree is **added** (ticked by default); a SNP already on another branch can be **moved here** (not ticked by default; a YFull SNP moved stays moved after later imports, and the branch it leaves must keep at least one SNP); an extra SNP added by hand can be **removed** (a YFull SNP cannot be removed). The SNP that gives a branch its name is flagged. A comment is required (where the list comes from), then **Apply**: everything is done in one operation, logged in the journal (« SNPs made to agree with a list ») and undone with **↶ Undo**.
 
 ## Split a branch (create a sub-branch with some of its SNPs)
 **⑂ Split off a sub-branch** (on a branch with at least 2 SNPs) creates a new branch directly below, in 5 steps:

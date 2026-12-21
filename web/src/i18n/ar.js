@@ -3808,4 +3808,8 @@ export default {
   "{{n}} noms les plus fréquents : tapez la suite pour préciser": "{{n}} من الأسماء الأكثر تواترًا: واصل الكتابة للتدقيق",
   "comptes en cours de mise à jour": "الأعداد قيد التحديث",
   "Suggestions trop longues : tapez quelques lettres de plus ou précisez un filtre.": "استغرقت الاقتراحات وقتًا طويلًا: اكتب بضعة أحرف إضافية أو حدّد مرشّحًا.",
+  "Commentaire sur ce fichier (facultatif) : ce qu’il contient, comment les personnes ont été choisies. Il s’affiche en tête de Population et dans le journal des imports.": "تعليق على هذا الملف (اختياري): ما يحتويه وكيف اختير الأشخاص. يظهر في أعلى صفحة السكان وفي سجل الاستيراد.",
+  "ou le lire dans un fichier texte :": "أو قراءته من ملف نصي:",
+  "Modifier le commentaire": "تعديل التعليق",
+  "À propos de ces données": "حول هذه البيانات",
 };

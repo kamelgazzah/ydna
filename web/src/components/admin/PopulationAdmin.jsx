@@ -42,6 +42,7 @@ function Import({ onDone }) {
   const [data, setData] = useState(null);
   const [progress, setProgress] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [note, setNote] = useState("");   // V0.8.104: comment of the import, shown in Population
   const input = useRef(null);
 
   const choose = async f => {
@@ -55,7 +56,7 @@ function Import({ onDone }) {
     setMsg(null);
     const total = { added: 0, updated: 0, rejected: 0, kept: 0 };
     try {
-      const { id } = await api("/api/admin/pop/batches", { method: "POST", body: { fileName: file.name } });
+      const { id } = await api("/api/admin/pop/batches", { method: "POST", body: { fileName: file.name, note } });
       for (let i = 0; i < data.rows.length; i += PACKET) {
         setProgress({ done: i, total: data.rows.length });
         const r = await api(`/api/admin/pop/batches/${id}/rows`, { method: "POST", body: { rows: data.rows.slice(i, i + PACKET) } });
@@ -65,7 +66,7 @@ function Import({ onDone }) {
       setProgress({ done: data.rows.length, total: data.rows.length });
       setMsg({ type: "ok", text: t("Import terminé : {{added}} ajoutée(s), {{updated}} mise(s) à jour, {{rejected}} rejetée(s).", { added: num(total.added), updated: num(total.updated), rejected: num(total.rejected) })
         + (total.kept ? ` ${t("{{n}} personne(s) modifiée(s) à la main conservée(s) telle(s) quelle(s).", { n: num(total.kept) })}` : "") });
-      setData(null); setFile(null); if (input.current) input.current.value = "";
+      setData(null); setFile(null); setNote(""); if (input.current) input.current.value = "";
       onDone();
     } catch (e) {
       setMsg({ type: "error", text: `${e.message} — ${t("Relancez l’import avec le même fichier : les lignes déjà reçues sont mises à jour, sans doublon.")}` });
@@ -84,12 +85,45 @@ function Import({ onDone }) {
           {data.unknown.length > 0 && t("Colonnes ignorées : {{list}}.", { list: data.unknown.join(", ") })}
         </p>
       )}
+      <label className="pop-note-field">
+        <span>{t("Commentaire sur ce fichier (facultatif) : ce qu’il contient, comment les personnes ont été choisies. Il s’affiche en tête de Population et dans le journal des imports.")}</span>
+        <textarea rows={4} dir="auto" value={note} maxLength={4000} disabled={busy} onChange={e => setNote(e.target.value)} />
+      </label>
+      <label className="small pop-note-file">{t("ou le lire dans un fichier texte :")}{" "}
+        <input type="file" accept=".txt,.md,text/plain" disabled={busy} onChange={async e => { const f = e.target.files[0]; if (f) setNote((await f.text()).replace(/^\uFEFF/, "").slice(0, 4000)); e.target.value = ""; }} />
+      </label>
       {progress && <progress className="pop-progress" max={progress.total} value={progress.done} aria-label={t("Progression")} />}
       {progress && <span className="small muted"> {num(progress.done)} / {num(progress.total)}</span>}
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
       <div className="actions">
         <button className="btn btn-primary" disabled={!data || !data.rows.length || !data.columns.includes("id") || busy} onClick={run}>{t("Importer")}</button>
       </div>
+    </div>
+  );
+}
+
+/** V0.8.104 — comment of an import: shown, edited by the administrator (line breaks kept) */
+function BatchNote({ batch, onSaved, compact = false }) {
+  const { t } = useTranslation();
+  const [edit, setEdit] = useState(null);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    setErr("");
+    try { await api(`/api/admin/pop/batches/${batch.id}/note`, { method: "PATCH", body: { note: edit } }); setEdit(null); onSaved(); }
+    catch (e) { setErr(e.message); }
+  };
+  if (edit != null) return (
+    <div className="pop-note-edit">
+      <textarea rows={compact ? 4 : 7} dir="auto" value={edit} maxLength={4000} onChange={e => setEdit(e.target.value)} aria-label={t("Commentaire")} />
+      {err && <div className="error small">{err}</div>}
+      <div className="actions"><button className="btn btn-primary btn-sm" onClick={save}>{t("Enregistrer")}</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button></div>
+    </div>
+  );
+  return (
+    <div className={compact ? "pop-note pop-note-compact" : "pop-note"}>
+      {batch.note ? <div className="pop-note-text" dir="auto" title={compact ? batch.note : undefined}>{batch.note}</div> : <span className="muted">—</span>}
+      <button className="btn btn-ghost btn-sm" onClick={() => setEdit(batch.note || "")} title={t("Modifier le commentaire")}>✎{!compact && ` ${t("Modifier")}`}</button>
     </div>
   );
 }
@@ -2030,7 +2064,8 @@ export default function PopulationAdmin() {
     const gaveUp = e => e?.name === "AbortError" || c.signal.aborted;
     const fail = e => { if (!gaveUp(e)) setRun({ phase: "error", f: mine, message: e.message, timeout: !!e.data?.timeout }); };
     const prev = listRef.current;
-    const sameFilters = !!prev?.f && prev.total != null && filtersKey(prev.f) === filtersKey(mine);
+    // V0.8.104: same filters AND same data (stamp): an import, a correction or a comment saved asks the total and the summary again
+    const sameFilters = !!prev?.f && prev.total != null && prev.stamp === stamp && filtersKey(prev.f) === filtersKey(mine);
     let sumPart = null;
     const lite = !!sumRef.current?.places && sumStamp.current === stamp;
     const sumP = sameFilters ? Promise.resolve() : api(`/api/admin/pop/summary?${query({ ...filters, ...(lite ? { lite: 1 } : {}) })}`, { signal: c.signal })
@@ -2039,7 +2074,7 @@ export default function PopulationAdmin() {
     let rows = null, total = sameFilters ? prev.total : null;
     const finish = () => {
       if (c.signal.aborted || !rows || total == null) return;
-      const l = { ...rows, total, f: mine }, ms = performance.now() - start;
+      const l = { ...rows, total, f: mine, stamp }, ms = performance.now() - start;
       setList(l); setError("");
       setRun({ phase: total ? "done" : "empty", f: mine, total, ms });
       sumP.then(() => {
@@ -2053,7 +2088,7 @@ export default function PopulationAdmin() {
       api(`/api/admin/pop/persons?${query({ ...mine, count: 0 })}`, { signal: c.signal }).then(d => {
         if (c.signal.aborted) return;
         rows = d;
-        if (total == null) { setList({ ...d, total: null, f: mine }); setRun({ phase: "counting", f: mine, start }); }
+        if (total == null) { setList({ ...d, total: null, f: mine, stamp }); setRun({ phase: "counting", f: mine, start }); }
         finish();
       }).catch(fail);
       if (total == null) api(`/api/admin/pop/persons/count?${query(filters)}`, { signal: c.signal }).then(d => { total = d.total; finish(); }).catch(fail);
@@ -2133,14 +2168,16 @@ export default function PopulationAdmin() {
   // while the total is being counted, « Suivant » stays possible when the page is full
   const pages = !list ? 1 : list.total == null ? (list.persons.length === list.size ? applied.page + 1 : applied.page) : Math.max(1, Math.ceil(list.total / list.size));
   const filtered = filtersKey(draft) !== filtersKey(EMPTY) || filtersKey(applied) !== filtersKey(EMPTY);
+  const aboutData = sum?.batches?.find(b => b.note);   // V0.8.104: the comment of the latest import that has one
   const journal = sum?.batches?.length > 0 && (
     <details className="pop-batches">
       <summary>{t("Journal des imports")}</summary>
       <table className="table small">
-        <thead><tr><th>{t("Fichier")}</th><th>{t("Date")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Ajoutées")}</th><th className="num">{t("Mises à jour")}</th><th className="num">{t("Rejetées")}</th></tr></thead>
+        <thead><tr><th>{t("Fichier")}</th><th>{t("Date")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Ajoutées")}</th><th className="num">{t("Mises à jour")}</th><th className="num">{t("Rejetées")}</th><th>{t("Commentaire")}</th></tr></thead>
         <tbody>{sum.batches.map(b => (
           <tr key={b.id}><td>{b.fileName || "—"}{!b.finishedAt && <span className="muted"> ({t("interrompu")})</span>}</td><td>{fmt(b.createdAt)}</td>
-            <td className="num">{num(b.rowsRead)}</td><td className="num">{num(b.added)}</td><td className="num">{num(b.updated)}</td><td className="num">{num(b.rejected)}</td></tr>
+            <td className="num">{num(b.rowsRead)}</td><td className="num">{num(b.added)}</td><td className="num">{num(b.updated)}</td><td className="num">{num(b.rejected)}</td>
+            <td className="pop-note-cell"><BatchNote batch={b} compact onSaved={() => setStamp(s => s + 1)} /></td></tr>
         ))}</tbody>
       </table>
     </details>
@@ -2148,6 +2185,12 @@ export default function PopulationAdmin() {
   return (
     <>
       {error && <div className="error" role="alert">{error}</div>}
+      {aboutData && (
+        <aside className="pop-about" aria-label={t("À propos de ces données")}>
+          <h3>{t("À propos de ces données")} <small className="muted">· {aboutData.fileName || "—"} · {fmt(aboutData.createdAt)}</small></h3>
+          <BatchNote batch={aboutData} onSaved={() => setStamp(s => s + 1)} />
+        </aside>
+      )}
       <Fold className="pop-import-card" title={t("Importer une liste de population")}>
         <Import onDone={() => setStamp(s => s + 1)} />
         {journal}

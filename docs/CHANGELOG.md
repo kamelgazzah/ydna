@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.104] — 2026-12-21
+
+### Ajouté
+- **Population — commentaire d’un import** : champ **Commentaire sur ce fichier** à l’import (tapé ou lu dans un fichier texte, retours à la ligne gardés, 4 000 caractères au plus) ; le commentaire du dernier import qui en a un s’affiche en tête de Population (**À propos de ces données**, avec le fichier et la date) ; colonne **Commentaire** dans le journal des imports ; ✎ **Modifier** à tout moment (`pop.import_batch.note`, `note_at`, `note_by` ; `PATCH /api/admin/pop/batches/:id/note`).
+- **Fichier « Msaken + noms typiques »** : script `scripts/pop-export-msaken.sql` (base locale complète → TSV de 11 colonnes prêt à importer) : toute la délégation de Msaken, plus, hors délégation, les porteurs des noms typiques de Msaken (au moins 20 porteurs dans la délégation **et** au moins 10 % de leurs porteurs y vivant ; écritures d’un nom réunies). Choix expliqué dans l’aide (Population complète en local et synthèse) et dans le commentaire de l’import.
+
+### Corrigé
+- **Population** : après un import, une correction ou un commentaire enregistré, le total et le résumé (journal des imports, noms les plus fréquents) sont redemandés ; auparavant, avec les mêmes filtres, l’écran gardait l’ancien total et l’ancien journal.
+
 ## [0.8.103] — 2026-12-21
 
 ### Ajouté

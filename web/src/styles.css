@@ -2076,6 +2076,16 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-fam-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem .8rem; cursor: pointer; font-size: .9rem; }
 .pop-fam-list li.on { background: rgba(243, 208, 138, .12); color: var(--gold); }
 .pop-fam-list li b { color: var(--muted); font-weight: 600; }
+/* V0.8.104: comment of an import */
+.pop-note-field { display: grid; gap: .3rem; margin: .7rem 0 .3rem; font-size: .88rem; }
+.pop-note-field textarea, .pop-note-edit textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+.pop-note-file { display: block; color: var(--muted); margin-bottom: .6rem; }
+.pop-about { border: 1px solid var(--line); border-inline-start: 3px solid var(--teal); border-radius: 10px; padding: .6rem .9rem; margin: .6rem 0 .9rem; background: rgba(18, 165, 148, .06); }
+.pop-about h3 { font-size: .95rem; margin: 0 0 .35rem; }
+.pop-note { display: flex; gap: .6rem; align-items: flex-start; justify-content: space-between; }
+.pop-note-text { white-space: pre-line; font-size: .9rem; line-height: 1.45; }
+.pop-note-compact .pop-note-text { max-width: 22rem; max-height: 3.2em; overflow: hidden; font-size: .82rem; }
+.pop-note-cell { min-width: 12rem; }
 /* V0.8.103: state of the name suggestions */
 .pop-fam-list li.pop-fam-note, .pop-fam-list li.pop-fam-foot { cursor: default; justify-content: flex-start; align-items: center; gap: .45rem; font-size: .82rem; }
 .pop-fam-list li.pop-fam-foot { border-top: 1px solid var(--line); margin-top: .2rem; padding-top: .45rem; }

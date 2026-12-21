@@ -3808,4 +3808,8 @@ export default {
   "{{n}} noms les plus fréquents : tapez la suite pour préciser": "{{n}} most frequent names: keep typing to narrow",
   "comptes en cours de mise à jour": "counts being updated",
   "Suggestions trop longues : tapez quelques lettres de plus ou précisez un filtre.": "Suggestions took too long: type a few more letters or narrow a filter.",
+  "Commentaire sur ce fichier (facultatif) : ce qu’il contient, comment les personnes ont été choisies. Il s’affiche en tête de Population et dans le journal des imports.": "Comment on this file (optional): what it holds, how the persons were chosen. It is shown at the top of Population and in the import log.",
+  "ou le lire dans un fichier texte :": "or read it from a text file:",
+  "Modifier le commentaire": "Edit the comment",
+  "À propos de ces données": "About these data",
 };

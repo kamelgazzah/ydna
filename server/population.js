@@ -162,6 +162,10 @@ export async function migratePopulation() {
   await pool.query(`CREATE INDEX IF NOT EXISTS pop_person_clan_key ON pop.person (clan_key)`);   // V0.8.103: wider family by key
   await seedCityScope();
   await migrateNameCounts();   // V0.8.103: names already counted for the suggestions
+  // V0.8.104: comment of an import, shown in Population
+  await pool.query(`ALTER TABLE pop.import_batch ADD COLUMN IF NOT EXISTS note TEXT;
+    ALTER TABLE pop.import_batch ADD COLUMN IF NOT EXISTS note_at TIMESTAMPTZ;
+    ALTER TABLE pop.import_batch ADD COLUMN IF NOT EXISTS note_by TEXT`);
 }
 /** V0.8.66: the 10 imadas of the city of Msaken, taken once from the lines of the file population_msaken.tsv (exported with
  *  imada IN msaken_city); kept only if they are exactly 10 imadas of the delegation of Msaken */
@@ -222,10 +226,19 @@ export async function finishBulk(db, batch) {
 }
 
 // a new import: one batch per file
+// V0.8.104: a comment on an import (what the file holds, how it was chosen), shown in Population; line breaks kept
+const NOTE_MAX = 4000;
+const noteOf = v => { const s = String(v ?? "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim().slice(0, NOTE_MAX); return s || null; };
 router.post("/admin/pop/batches", async (req, res) => {
-  const r = await pool.query(`INSERT INTO pop.import_batch (file_name, created_by) VALUES ($1, $2) RETURNING id`,
-    [clip(req.body?.fileName, 200), req.user?.id || null]);
+  const r = await pool.query(`INSERT INTO pop.import_batch (file_name, created_by, note) VALUES ($1, $2, $3) RETURNING id`,
+    [clip(req.body?.fileName, 200), req.user?.id || null, noteOf(req.body?.note)]);
   res.json({ id: r.rows[0].id });
+});
+router.patch("/admin/pop/batches/:id/note", async (req, res) => {
+  const r = await pool.query(`UPDATE pop.import_batch SET note = $2, note_at = now(), note_by = $3 WHERE id = $1 RETURNING id, note`,
+    [Number(req.params.id) || 0, noteOf(req.body?.note), req.user?.id || null]);
+  if (!r.rowCount) return res.status(404).json({ error: "Import introuvable" });
+  res.json(r.rows[0]);
 });
 
 // one packet of rows (at most PACKET): inserted, or updated when the source id is already there — except the persons
@@ -399,7 +412,7 @@ router.get("/admin/pop/summary", search(async (req, res, q) => {
     q(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
     q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
     q(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
-      added, updated, rejected, kept FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
+      added, updated, rejected, kept, note, note_at AS "noteAt" FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
     q(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),
   ]);
   res.json({ ...total.rows[0], all: places.rows.reduce((s, r) => s + r.n, 0), places: places.rows, families: families.rows,

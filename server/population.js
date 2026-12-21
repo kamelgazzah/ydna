@@ -169,16 +169,18 @@ export async function migratePopulation() {
 }
 /** V0.8.66: the 10 imadas of the city of Msaken, taken once from the lines of the file population_msaken.tsv (exported with
  *  imada IN msaken_city); kept only if they are exactly 10 imadas of the delegation of Msaken */
-const CITY_FILE = "population_msaken.tsv", CITY_IMADAS = 10;
+// V0.8.105: the 10 imadas of the city of Msaken (delegation « msaken »), written here: the perimeter « Ville de Msaken » no longer
+// depends on the name of an imported file nor on persons (filters and charts work before any import). Put in place when the
+// perimeter has no imada of the city at all (an imada renamed in « Lieux » is never put back under its old name).
+export const CITY_DELEGATION = "msaken";
+export const CITY_IMADA_NAMES = ["التوارة الجنوبية", "التوارة الشمالية", "الجبليين", "الجديديين", "الحبيب ثامر", "الغربيين", "القبليين", "المناعمة", "النجاجرة", "النور"];
 async function seedCityScope() {
-  if ((await pool.query(`SELECT 1 FROM pop.scope_imada WHERE base LIMIT 1`)).rowCount) return;
-  const r = (await pool.query(`SELECT DISTINCT coalesce(p.delegation, '') AS delegation, p.imada FROM pop.person p JOIN pop.import_batch b ON b.id = p.batch_id
-    WHERE b.file_name = $1 AND coalesce(p.imada, '') <> ''`, [CITY_FILE])).rows;
-  if (r.length !== CITY_IMADAS || r.some(x => x.delegation.toLowerCase() !== "msaken")) {
-    if (r.length) console.warn(`city of Msaken perimeter not filled: ${r.length} imada(s) found in ${CITY_FILE}`);
-    return;
-  }
-  for (const x of r) await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, base, created_by) VALUES ($1, $2, true, 'import') ON CONFLICT DO NOTHING`, [x.delegation, x.imada]);
+  if ((await pool.query(`SELECT 1 FROM pop.scope_imada WHERE base LIMIT 1`)).rowCount) return 0;
+  let n = 0;
+  for (const imada of CITY_IMADA_NAMES)
+    n += (await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, base, created_by) VALUES ($1, $2, true, 'app')
+      ON CONFLICT (delegation, imada) DO UPDATE SET base = true, active = true`, [CITY_DELEGATION, imada])).rowCount;
+  return n;
 }
 
 // search without caring for the ways of writing a letter: hamza forms of alif, ta marbuta / ha, alif maqsura / ya,
@@ -1183,15 +1185,18 @@ router.get("/admin/pop/scope/candidates", async (req, res) => {
 });
 const scopeLog = (action, x, email) => pool.query(`INSERT INTO tree.change_log (person_id, action, changes, user_email) VALUES (NULL, $1, $2, $3)`, [action, x, email]);
 router.post("/admin/pop/scope/imadas", async (req, res) => {
-  const delegation = String(req.body?.delegation ?? "").slice(0, 100), imada = String(req.body?.imada ?? "").slice(0, 100);
+  // V0.8.105: « free » = an imada typed by the administrator, without persons yet (counted 0 until an import)
+  const free = req.body?.free === true;
+  const delegation = free ? clip(req.body?.delegation, 100) || CITY_DELEGATION : String(req.body?.delegation ?? "").slice(0, 100);
+  const imada = free ? clip(req.body?.imada, 100) : String(req.body?.imada ?? "").slice(0, 100);
   if (!imada) return res.status(400).json({ error: "Imada manquante" });
   const lot = lotOf(req.body);
-  if (!(await pool.query(lot ? `SELECT 1 FROM pop.synth WHERE lot_id = ${lot} AND delegation = $1 AND imada = $2 LIMIT 1`
+  if (!free && !(await pool.query(lot ? `SELECT 1 FROM pop.synth WHERE lot_id = ${lot} AND delegation = $1 AND imada = $2 LIMIT 1`
     : `SELECT 1 FROM pop.person WHERE coalesce(delegation, '') = $1 AND imada = $2 LIMIT 1`, [delegation, imada])).rowCount)
     return res.status(404).json({ error: "Imada introuvable dans la population" });
   await pool.query(`INSERT INTO pop.scope_imada (delegation, imada, created_by) VALUES ($1, $2, $3) ON CONFLICT (delegation, imada) DO UPDATE SET active = true`,
     [delegation, imada, req.user?.email || null]);
-  await scopeLog("population-scope-add", { delegation, imada }, req.user?.email || null);
+  await scopeLog("population-scope-add", { delegation, imada, ...(free ? { free } : {}) }, req.user?.email || null);
   res.status(201).json(await scopeOf(lot));
 });
 router.post("/admin/pop/scope/imadas/remove", async (req, res) => {
@@ -1200,6 +1205,50 @@ router.post("/admin/pop/scope/imadas/remove", async (req, res) => {
   if (!r.rowCount) await pool.query(`DELETE FROM pop.scope_imada WHERE delegation = $1 AND imada = $2 AND NOT base`, [delegation, imada]);
   await scopeLog("population-scope-remove", { delegation, imada }, req.user?.email || null);
   res.json(await scopeOf(lotOf(req.body)));
+});
+/** V0.8.105: the 10 imadas of the city put in place when the perimeter has none (the imadas added are kept) */
+router.post("/admin/pop/scope/fill", async (req, res) => {
+  const n = await seedCityScope();
+  if (n) await scopeLog("population-scope-fill", { n }, req.user?.email || null);
+  res.json(await scopeOf(lotOf(req.body)));
+});
+/** V0.8.105: the perimeter as a TSV file (delegation, imada, ville 1/0, actif 1/0), to move it from one base to another */
+const SCOPE_COLS = ["delegation", "imada", "ville", "actif"];
+router.get("/admin/pop/scope/export.tsv", async (_req, res) => {
+  const rows = (await pool.query(`SELECT delegation, imada, base, active FROM pop.scope_imada ORDER BY base DESC, delegation, imada`)).rows;
+  const cell = v => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+  res.setHeader("Content-Type", "text/tab-separated-values; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="imadas_perimetre.tsv"`);
+  res.send([SCOPE_COLS.join("\t"), ...rows.map(r => [cell(r.delegation), cell(r.imada), r.base ? 1 : 0, r.active ? 1 : 0].join("\t"))].join("\n") + "\n");
+});
+/** V0.8.105: imadas read from such a file (persons not needed): added or updated, never removed; « ville » 1 = one of the city
+ *  (kept by « Revenir à la ville de Msaken »), « actif » 0 = listed but outside the perimeter; both 1 when the column is absent */
+router.post("/admin/pop/scope/import", async (req, res) => {
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 500) : [];
+  const flag = v => !/^(0|non|no|false|faux)$/i.test(String(v ?? "1").trim());
+  const seen = new Set(), list = [];
+  for (const r of rows) {
+    const imada = clip(r?.imada, 100), delegation = clip(r?.delegation, 100) || CITY_DELEGATION;
+    if (!imada || seen.has(delegation + "|" + imada)) continue;
+    seen.add(delegation + "|" + imada);
+    list.push({ delegation, imada, base: flag(r.ville), active: flag(r.actif) });
+  }
+  if (!list.length) return res.status(400).json({ error: "Aucune imada lue : colonnes attendues delegation, imada (ville, actif facultatives)" });
+  let added = 0, updated = 0;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const x of list) {
+      const r = await client.query(`INSERT INTO pop.scope_imada (delegation, imada, base, active, created_by) VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (delegation, imada) DO UPDATE SET base = EXCLUDED.base, active = EXCLUDED.active RETURNING (xmax = 0) AS inserted`,
+        [x.delegation, x.imada, x.base, x.active, req.user?.email || null]);
+      if (r.rows[0].inserted) added++; else updated++;
+    }
+    await client.query("COMMIT");
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+  finally { client.release(); }
+  await scopeLog("population-scope-import", { added, updated, n: list.length }, req.user?.email || null);
+  res.json({ ...(await scopeOf(lotOf(req.body))), imported: { added, updated } });
 });
 /** back to the 10 imadas of the city */
 router.post("/admin/pop/scope/reset", async (req, res) => {

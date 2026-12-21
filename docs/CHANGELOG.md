@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.105] — 2026-12-21
+
+### Ajouté
+- **Population — périmètre « Ville de Msaken » sans fichier ni personnes** : les 10 imadas de la ville (délégation msaken) sont écrites dans l’application et mises en place au démarrage quand le périmètre n’en a aucune (une imada renommée dans « Lieux » n’est jamais remise sous son ancien nom) ; bouton **Remplir avec les 10 imadas de la ville de Msaken** à la place du message « imadas non trouvées (fichier population_msaken.tsv) ».
+- **Ajouter une imada absente de la population** : dans « + Ajouter une imada… », un nom inconnu (ou « nom / délégation ») propose **➕ Ajouter « … » (aucune personne pour l’instant)** ; elle compte dans les filtres et les graphiques, avec 0 personne jusqu’à un import.
+- **Périmètre en fichier TSV** : **📤 Exporter la liste (TSV)** (colonnes delegation, imada, ville 1/0, actif 1/0) et **📥 Importer une liste (TSV)** (ville et actif facultatives ; imadas ajoutées ou mises à jour, aucune retirée ; journal), pour reporter en ligne le périmètre réglé en local.
+
 ## [0.8.104] — 2026-12-21
 
 ### Ajouté

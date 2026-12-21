@@ -2076,6 +2076,11 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-fam-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem .8rem; cursor: pointer; font-size: .9rem; }
 .pop-fam-list li.on { background: rgba(243, 208, 138, .12); color: var(--gold); }
 .pop-fam-list li b { color: var(--muted); font-weight: 600; }
+/* V0.8.105: perimeter of the city: imada typed by hand, file in / out */
+.pop-scope-io { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .4rem; }
+.pop-scope-io label { cursor: pointer; }
+.pop-scope-fill { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.pop-fam-list li.pop-scope-free { color: var(--gold); }
 /* V0.8.104: comment of an import */
 .pop-note-field { display: grid; gap: .3rem; margin: .7rem 0 .3rem; font-size: .88rem; }
 .pop-note-field textarea, .pop-note-edit textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }

@@ -904,6 +904,7 @@ function ScopeBox({ onChange = () => {}, lot = 0 }) {   // V0.8.91: lot = person
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [msg, setMsg] = useState("");
+  const [note, setNote] = useState("");
   const box = useRef(null);
   const got = d => { setSc(d); onChange(d); };
   const L = lot ? { lot } : {};
@@ -922,12 +923,38 @@ function ScopeBox({ onChange = () => {}, lot = 0 }) {   // V0.8.91: lot = person
   const add = x => { setOpen(false); setText(""); act("/api/admin/pop/scope/imadas", { delegation: x.delegation, imada: x.imada, ...L }); };
   const remove = x => act("/api/admin/pop/scope/imadas/remove", { delegation: x.delegation, imada: x.imada, ...L });
   const reset = () => { if (confirm(t("Revenir aux 10 imadas de la ville de Msaken ? Les imadas ajoutées sont retirées du périmètre."))) act("/api/admin/pop/scope/reset", L); };
+  // V0.8.105: an imada typed by hand, without persons yet: « name » or « name / delegation » (delegation of the city by default)
+  const typed = (() => {
+    const [im, de] = text.split("/").map(x => x.trim());
+    if (!im) return null;
+    const k = fold(im);
+    const known = [...items, ...(sc?.imadas || [])].some(x => fold(x.imada || "").trim() === k.trim());
+    return known ? null : { imada: im, delegation: de || sc?.imadas.find(x => x.base)?.delegation || sc?.removed[0]?.delegation || "msaken" };
+  })();
+  const addFree = x => { setOpen(false); setText(""); act("/api/admin/pop/scope/imadas", { ...x, free: true, ...L }); };
+  // V0.8.105: the perimeter read from a TSV file (columns delegation, imada, ville, actif), or saved to one
+  const importFile = async f => {
+    setMsg(""); setNote("");
+    if (!f) return;
+    const lines = (await f.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+    const head = (lines[0] || "").split("\t").map(h => h.trim().toLowerCase());
+    if (!head.includes("imada")) { setMsg(t("Colonne « imada » absente : la première ligne doit donner les noms des colonnes (delegation, imada, ville, actif), séparés par une tabulation.")); return; }
+    const rows = lines.slice(1).map(l => Object.fromEntries(l.split("\t").map((v, i) => [head[i], v.trim()])));
+    if (!confirm(t("Importer {{n}} imada(s) dans le périmètre ? Les imadas déjà présentes sont mises à jour ; aucune n’est retirée.", { n: rows.length }))) return;
+    try {
+      const d = await api("/api/admin/pop/scope/import", { method: "POST", body: { rows, ...L } });
+      got(d); setNote(t("{{a}} imada(s) ajoutée(s), {{u}} mise(s) à jour.", { a: num(d.imported.added), u: num(d.imported.updated) }));
+    } catch (e) { setMsg(e.message); }
+  };
   if (!sc) return msg ? <div className="error">{msg}</div> : null;
   return (
     <div className="pop-scope small" role="group" aria-label={t("Périmètre")}>
       <div className="pop-scope-head"><b>{scopeLabel(t, sc)}</b> · {t("{{n}} personne(s)", { n: num(sc.total) })}
         {(sc.added > 0 || sc.removed.length > 0) && <> · <button type="button" className="link-btn" onClick={reset}>{t("Revenir à la ville de Msaken")}</button></>}</div>
-      {!sc.base && <p className="error">{t("Les imadas de la ville de Msaken n’ont pas été trouvées (fichier population_msaken.tsv) : ajoutez-les ci-dessous.")}</p>}
+      {!sc.base && (
+        <p className="warn pop-scope-fill">{t("Le périmètre ne contient aucune des 10 imadas de la ville de Msaken.")}{" "}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => act("/api/admin/pop/scope/fill", L)}>{t("Remplir avec les 10 imadas de la ville de Msaken")}</button></p>
+      )}
       <div className="pop-scope-chips">
         {sc.imadas.map(x => (
           <span key={x.delegation + "|" + x.imada} className={["chip", "on", !x.base && "pop-scope-added"].filter(Boolean).join(" ")} title={x.delegation}>
@@ -947,11 +974,23 @@ function ScopeBox({ onChange = () => {}, lot = 0 }) {   // V0.8.91: lot = person
                   <span dir="auto">{x.imada} <small className="muted">· {x.delegation}{x.wilaya ? ` · ${x.wilaya}` : ""}{x.near ? ` · ${t("délégation de Msaken, hors ville")}` : ""}</small></span><b>{num(x.n)}</b>
                 </li>
               ))}
-              {!items.length && <li className="muted">{t("Aucune imada.")}</li>}
+              {typed && (
+                <li role="option" aria-selected="false" className="pop-scope-free" onMouseDown={e => { e.preventDefault(); addFree(typed); }}>
+                  <span>➕ {t("Ajouter « {{x}} »", { x: typed.imada })} <small className="muted">· {typed.delegation} · {t("aucune personne pour l’instant")}</small></span>
+                </li>
+              )}
+              {!items.length && !typed && <li className="muted">{t("Aucune imada.")}</li>}
+              {text.trim() && <li className="muted small pop-fam-foot">{t("Une imada absente de la population : tapez son nom, ou « nom / délégation ».")}</li>}
             </ul>
           )}
         </span>
       </div>
+      <div className="pop-scope-io">
+        <a className="link-btn" href="/api/admin/pop/scope/export.tsv" download>📤 {t("Exporter la liste (TSV)")}</a>
+        <label className="link-btn">📥 {t("Importer une liste (TSV)")}
+          <input type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain" hidden onChange={e => { importFile(e.target.files[0]); e.target.value = ""; }} /></label>
+      </div>
+      {note && <div className="success small" role="status">{note}</div>}
       {msg && <div className="error">{msg}</div>}
     </div>
   );

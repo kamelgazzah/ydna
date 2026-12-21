@@ -35,3 +35,19 @@ export async function mayEdit(db, user, treeId) {
   if (!r.rowCount) throw new Bad(403, "Vous n’êtes pas contributeur de cet arbre");
 }
 
+
+// V0.8.98 — source branches renamed by hand (node.source_name): the imports and YFull updates read the source names;
+// before comparing, each source name is replaced by the current name of the branch it means.
+/** Map: source name → current name, for the branches of a tree renamed by hand */
+export async function sourceRenames(db, treeId) {
+  const r = await db.query(`SELECT source_name, name FROM phylo.node WHERE tree_id = $1 AND source_name IS NOT NULL AND source_name <> name`, [treeId]);
+  return new Map(r.rows.map(x => [x.source_name, x.name]));
+}
+/** nodes of a parsed source, names and parents mapped (srcName keeps the source name). A mapping whose new name is
+ *  itself in the source is skipped: the source now has that name, the source wins. */
+export function applyRenames(nodes, map) {
+  if (!map?.size) return nodes;
+  const inFile = new Set(nodes.map(n => n.name));
+  const to = x => (x != null && map.has(x) && !inFile.has(map.get(x)) ? map.get(x) : x);
+  return nodes.map(n => ({ ...n, srcName: n.srcName ?? n.name, name: to(n.name), parent: to(n.parent) }));
+}

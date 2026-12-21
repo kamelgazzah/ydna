@@ -233,6 +233,7 @@ function PhyloTreePage({ slug, shared = null }) {
     const out = [];
     for (const n of tree.byId.values()) {
       if (n.name.toLowerCase().includes(q)) { out.push({ n, via: null }); continue; }
+      if (n.sourceName?.toLowerCase().includes(q)) { out.push({ n, via: null, was: n.sourceName }); continue; }   // V0.8.98 former name
       const s = n.snps.find(x => x.name.toLowerCase().includes(q) || x.aliases.some(a => a.toLowerCase().includes(q)));
       if (s) out.push({ n, via: [s.name, ...s.aliases].join(" / ") });
       if (out.length >= 30) break;
@@ -343,9 +344,10 @@ function PhyloTreePage({ slug, shared = null }) {
                  onChange={e => setQuery(e.target.value)} aria-label={t("Rechercher une branche ou un SNP")} />
           {results.length > 0 && (
             <ul className="tree-results">
-              {results.map(({ n, via }) => (
+              {results.map(({ n, via, was }) => (
                 <li key={n.id}><button onClick={() => focus(n.id)}>
                   <bdi dir="ltr">{n.name}</bdi>{via && <span className="muted small"> · SNP <bdi dir="ltr">{via}</bdi></span>}
+                  {was && <span className="muted small"> · {t("anciennement")} <bdi dir="ltr">{was}</bdi></span>}
                 </button></li>
               ))}
             </ul>
@@ -457,7 +459,7 @@ function PhyloTreePage({ slug, shared = null }) {
       {haplos && data.canEdit && !shared && <Haplotypes slug={slug} tree={tree} onClose={() => setHaplos(false)} />}
       {classify && data.canEdit && !shared && <Classify slug={slug} tree={tree} onClose={() => setClassify(false)} onReload={() => reload(sel)} />}
       {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
-        onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} />}
+        onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} onChanged={id => reload(id ?? sel)} />}
       </div>
 
       <Attribution info={info} flags={flags.any} />
@@ -492,6 +494,7 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
       <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <><span className="site-tag">{t("Paragroupe")}</span><HelpLink topic="ysnp-comprendre" section={2} /></>}
         {canEdit && node.manual && <span className="ph-badge">{node.split ? t("issue d’un découpage") : node.inserted ? t("branche parente insérée") : t("ajout manuel")}</span>}
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
+      {node.sourceName && node.sourceName !== node.name && <p className="muted small">{t("Nom dans la source (YFull) :")} <bdi dir="ltr">{node.sourceName}</bdi></p>}
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
         {path.map((p, i) => <span key={p.id}>{i > 0 && " › "}{p.id === node.id ? <bdi dir="ltr">{p.name}</bdi> : <button className="link-btn" onClick={() => focus(p.id)}><bdi dir="ltr">{p.name}</bdi></button>}</span>)}
@@ -546,7 +549,7 @@ const FTDNA = name => `https://discover.familytreedna.com/y-dna/${encodeURICompo
 function FtdnaLink({ node, admin, onReload }) {
   const { t } = useTranslation();
   const row = node.sources.find(s => s.source === "ftdna");
-  const name = row ? row.name : node.paragroup ? null : node.name;
+  const name = row ? row.name : node.paragroup ? null : node.sourceName || node.name;   // V0.8.98: renamed → source name
   const [edit, setEdit] = useState(false);
   const [mode, setMode] = useState(row ? (row.name ? "name" : "hidden") : "default");
   const [val, setVal] = useState(row?.name || node.name.replace(/\*+$/, ""));

@@ -349,7 +349,7 @@ async function undoFamily(db, r, user) {
 // Y-SNP tree
 // ---------------------------------------------------------------------------------------------------------------
 const NODE_COLS = ["id", "name", "parent_id", "is_paragroup", "formed", "formed_low", "formed_high", "tmrca", "tmrca_low", "tmrca_high",
-  "in_source", "notes", "manual", "manual_parent", "split", "inserted"];
+  "in_source", "notes", "manual", "manual_parent", "split", "inserted", "source_name"];   // source_name: V0.8.98
 
 export async function phyloFile(db, id) {
   const t = (await db.query(`SELECT * FROM phylo.tree WHERE id = $1`, [Number(id) || 0])).rows[0];
@@ -439,13 +439,14 @@ async function restorePhylo(db, f, { slug, force }, user, fileName) {
     id: map.get(int(n.id)), name: clean(n.name, 200), is_paragroup: n.is_paragroup === true,
     formed: int(n.formed), formed_low: int(n.formed_low), formed_high: int(n.formed_high),
     tmrca: int(n.tmrca), tmrca_low: int(n.tmrca_low), tmrca_high: int(n.tmrca_high), in_source: n.in_source !== false,
-    notes: clean(n.notes, 8000), manual: n.manual === true, manual_parent: n.manual_parent === true, split: n.split === true, inserted: n.inserted === true }));
+    notes: clean(n.notes, 8000), manual: n.manual === true, manual_parent: n.manual_parent === true, split: n.split === true, inserted: n.inserted === true,
+    source_name: clean(n.source_name, 200) || null }));
   await db.query(`
     INSERT INTO phylo.node (id, tree_id, name, is_paragroup, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high, in_source, notes,
-                            manual, manual_parent, split, inserted, updated_by)
-    SELECT id, $2, name, is_paragroup, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high, in_source, notes, manual, manual_parent, split, inserted, $3
+                            manual, manual_parent, split, inserted, source_name, updated_by)
+    SELECT id, $2, name, is_paragroup, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high, in_source, notes, manual, manual_parent, split, inserted, source_name, $3
       FROM jsonb_to_recordset($1) AS x(id int, name text, is_paragroup boolean, formed int, formed_low int, formed_high int, tmrca int, tmrca_low int,
-           tmrca_high int, in_source boolean, notes text, manual boolean, manual_parent boolean, split boolean, inserted boolean)`,
+           tmrca_high int, in_source boolean, notes text, manual boolean, manual_parent boolean, split boolean, inserted boolean, source_name text)`,
     [JSON.stringify(rows), t.id, user.email]);
   const kept = new Set(rows.map(r => r.id));
   const parents = nodes.map(n => ({ id: map.get(int(n.id)), p: n.parent_id != null && map.has(int(n.parent_id)) ? map.get(int(n.parent_id)) : null }))

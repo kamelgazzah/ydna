@@ -8,6 +8,7 @@ import { YFULL_RAW, YFULL_REPO, extractSubtree } from "./yfull-extract.js";
 import { journal, phyloSpec } from "../changelog.js";
 import { Bad, log, tx, getNode, mayEdit } from "./common.js";
 import { membersOf } from "./members.js";
+import { haploKey } from "./str.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -95,7 +96,7 @@ export async function phyloPayload(tree, user) {
   const admin = Boolean(user) && isAdmin(user);
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
-           n.manual, n.manual_parent AS "manualParent", n.split, n.inserted,
+           n.manual, n.manual_parent AS "manualParent", n.split, n.inserted, n.source_name AS "sourceName",
            n.formed, n.formed_low AS "formedLow", n.formed_high AS "formedHigh", n.tmrca, n.tmrca_low AS "tmrcaLow", n.tmrca_high AS "tmrcaHigh",
            coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
                                                        'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
@@ -375,7 +376,7 @@ phylo.patch("/phylo/nodes/:id", tx(async (db, req) => {
       if (loop.rowCount) throw new Bad(400, "Impossible : la nouvelle parente est la branche elle-même ou l’une de ses sous-branches");
       const old = (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [n.parent_id])).rows[0];
       set.parent_id = p.id; before.parent = old?.name ?? null; after.parent = p.name;
-      if (!n.manual) set.manual_parent = true;
+      if (!n.manual) { set.manual_parent = true; if (!n.manual_parent) before.manualParent = false; }   // V0.8.98: for an undo
     }
   }
   const cols = Object.keys(set);
@@ -509,10 +510,16 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   const n = await getNode(db, req.params.id);
   await mayEdit(db, req.user, n.tree_id);
   const comment = cleanComment(req.body?.comment);
+  return unsplit(db, n, comment, req.user.email);
+}));
+/** merges the branch n (made by a split) back into its parent and marks the split undone. V0.8.98: also called by
+ *  the undo of the journal (undoOf = the journal row undone) */
+async function unsplit(db, n, comment, email, undoOf = null) {
   if (!n.split || !n.manual || n.parent_id == null) throw new Bad(400, "Cette branche ne vient pas d’un découpage");
   const p = await getNode(db, n.parent_id);
   // how the moved sub-branches stood before the split (a source branch not moved by hand goes back to manual_parent = false)
-  const before = (await db.query(`SELECT changes FROM phylo.change_log WHERE node_id = $1 AND action = 'node-split' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0]?.changes;
+  const op = (await db.query(`SELECT id, action, changes, at, user_email FROM phylo.change_log WHERE node_id = $1 AND action = 'node-split' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0];
+  const before = op?.changes;
   const wasManual = before?.childrenManualParent || {};
   const snps = (await db.query(`SELECT name FROM phylo.snp WHERE node_id = $1 ORDER BY id`, [n.id])).rows.map(s => s.name);
   const starsGone = await dropManualStars(db, n.id, p.id);
@@ -523,22 +530,23 @@ phylo.post("/phylo/nodes/:id/unsplit", tx(async (db, req) => {
   await db.query(`UPDATE phylo.snp_move SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   for (const k of kids)
     await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
-                   [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
+                   [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: the parent keeps the countries of the merged branch
   await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at) SELECT tribe_id, $2, created_by, created_at FROM lib.tribe_branch WHERE node_id = $1 ON CONFLICT DO NOTHING`, [n.id, p.id]);   // V0.8.39 its tribes too
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
-  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
-  await restoreAges(db, n.tree_id, before?.agesBefore, req.user.email);
-  const ps = await syncParagroups(db, [p.id], req.user.email);
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, email]);
+  await restoreAges(db, n.tree_id, before?.agesBefore, email);
+  const ps = await syncParagroups(db, [p.id], email);
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   const changes = { name: n.name, parent: p.name, snps, children: kids.map(k => k.name), notes: n.notes, agesRestored: before?.agesBefore || {}, paragroups,
                     ...(countries.length ? { countries } : {}),
-                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
-  await log(db, n.tree_id, n.id, "node-unsplit", changes, req.user.email);
-  await log(db, n.tree_id, p.id, "node-unsplit", changes, req.user.email);
+                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment, ...(undoOf ? { undoOf } : {}) };
+  await log(db, n.tree_id, n.id, "node-unsplit", changes, email);
+  await log(db, n.tree_id, p.id, "node-unsplit", changes, email);
+  if (op) await markUndone(db, n.tree_id, op, email);
   return { ok: true, parentId: p.id };
-}));
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.7.7 — insert a parent branch: B1 (child of B0) gets a new parent B2, itself a child of B0. B2 takes some of
@@ -564,7 +572,29 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   const named = moved.find(s => s.id === Number(b.nameSnpId));
   if (!named) throw new Bad(400, "Le nom doit venir de l’un des SNP choisis");
   const name = cleanName(prefixOf(c.name) + named.name);
-  await nameClash(db, c.tree_id, name);
+  // V0.8.98: B1 may take a new name, from one of the SNPs it keeps; its former name stays as an alias (search, STR
+  // files) and, for a branch of the source, as its source name (imports and YFull updates still find it)
+  let rename = null;
+  if (b.renameSnpId != null && b.renameSnpId !== "") {
+    const rs = all.find(s => s.id === Number(b.renameSnpId) && !snpIds.includes(s.id));
+    if (!rs) throw new Bad(400, "Le nouveau nom de la branche d’origine doit venir de l’un des SNP qu’elle garde");
+    const to = cleanName(prefixOf(c.name) + rs.name);
+    if (to !== c.name) { await nameClash(db, c.tree_id, to, c.id); rename = { from: c.name, to, sourceBefore: c.source_name ?? null }; }
+  }
+  // the new branch may take B1's name (the SNP naming B1 goes up): then B1 must be renamed
+  const takesName = name.toUpperCase() === c.name.toUpperCase();
+  if (takesName && !rename) throw new Bad(409, `« ${name} » est le nom de la branche d’origine : donnez-lui un nouveau nom (l’un des SNP qu’elle garde)`);
+  await nameClash(db, c.tree_id, name, takesName ? c.id : 0);
+  const cName = rename ? rename.to : c.name;
+  if (rename) {   // before the new branch is created (it may take the former name)
+    await db.query(`UPDATE phylo.node SET name = $2, source_name = CASE WHEN manual THEN source_name ELSE coalesce(source_name, $3) END,
+                           updated_at = now(), updated_by = $4 WHERE id = $1`, [c.id, rename.to, rename.from, req.user.email]);
+    await db.query(`UPDATE phylo.snp_move SET from_node = $3 WHERE tree_id = $1 AND from_node = $2`, [c.tree_id, rename.from, rename.to]);
+    // the former name as an alias, unless the new branch now bears it
+    const a = takesName ? { rowCount: 0 } : await db.query(`INSERT INTO phylo.haplo_alias (tree_id, alias, node_id, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+                                                           [c.tree_id, haploKey(rename.from), c.id, req.user.email]);
+    rename.alias = a.rowCount > 0;
+  }
   const sisters = (await db.query(`SELECT * FROM phylo.node
                                     WHERE parent_id = $1 AND id <> $2 AND NOT is_paragroup ORDER BY id`, [p.id, c.id])).rows;
   const siblingIds = ids(b.siblingIds), movedSis = sisters.filter(k => siblingIds.includes(k.id));
@@ -578,7 +608,7 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   await db.query(`UPDATE phylo.snp SET node_id = $2 WHERE id = ANY($1::int[])`, [moved.map(s => s.id), n.id]);
   for (const s of moved.filter(x => !x.manual))
     await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
-                    ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [c.tree_id, s.name, c.name, n.id, req.user.email]);
+                    ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [c.tree_id, s.name, cName, n.id, req.user.email]);
   await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
                  [kids.map(k => k.id), n.id, req.user.email]);
   await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
@@ -586,7 +616,7 @@ phylo.post("/phylo/nodes/:id/insert-parent", tx(async (db, req, res) => {
   const agesBefore = b.followManual && ages.tmrca != null
     ? await followAges(db, kids.filter(k => k.manual), FORMED, ageVals(ages, TMRCA), req.user.email) : {};
   const paragroups = await syncParagroups(db, [n.id, p.id], req.user.email);
-  const changes = { name, parent: p.name, child: c.name, snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
+  const changes = { name, parent: p.name, child: cName, ...(rename ? { rename } : {}), snps: moved.map(s => s.name), siblings: movedSis.map(k => k.name),
                     childrenManualParent: Object.fromEntries(kids.map(k => [k.name, k.manual_parent])), ages, agesBefore, paragroups, comment };
   await log(db, c.tree_id, n.id, "node-insert", { ...changes, role: "new" }, req.user.email);
   await log(db, c.tree_id, c.id, "node-insert", { ...changes, role: "child" }, req.user.email);
@@ -601,8 +631,14 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   const n = await getNode(db, req.params.id);
   await mayEdit(db, req.user, n.tree_id);
   const comment = cleanComment(req.body?.comment);
+  return uninsert(db, n, comment, req.user.email);
+}));
+/** removes the branch n (made by an insertion): B1 gets its SNPs back (and its former name, V0.8.98), the sub-branches
+ *  go back under B0; the insertion is marked undone. Also called by the undo of the journal (undoOf) */
+async function uninsert(db, n, comment, email, undoOf = null) {
   if (!n.inserted || !n.manual || n.parent_id == null) throw new Bad(400, "Cette branche ne vient pas d’une insertion de branche parente");
-  const before = (await db.query(`SELECT changes FROM phylo.change_log WHERE node_id = $1 AND action = 'node-insert' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0]?.changes;
+  const op = (await db.query(`SELECT id, action, changes, at, user_email FROM phylo.change_log WHERE node_id = $1 AND action = 'node-insert' ORDER BY id DESC LIMIT 1`, [n.id])).rows[0];
+  const before = op?.changes;
   if (!before?.child) throw new Bad(409, "Historique de l’insertion introuvable : annulation impossible");
   const p = await getNode(db, n.parent_id);
   const c = (await db.query(`SELECT * FROM phylo.node WHERE tree_id = $1 AND parent_id = $2 AND upper(name) = upper($3) FOR UPDATE`, [n.tree_id, n.id, before.child])).rows[0];
@@ -615,24 +651,183 @@ phylo.post("/phylo/nodes/:id/uninsert", tx(async (db, req) => {
   // SNPs back on their source branch need no record; the others now follow B1
   await db.query(`DELETE FROM phylo.snp_move WHERE node_id = $1 AND from_node = $2`, [n.id, c.name]);
   await db.query(`UPDATE phylo.snp_move SET node_id = $2 WHERE node_id = $1`, [n.id, c.id]);
-  for (const k of kids)
+  // V0.8.98: B1 renamed by the insertion gets its former name back (after B2 is gone: B2 may bear that name)
+  const rn = before.rename, back = rn?.from && c.name === rn.to ? rn.from : null;
+  for (const k of kids)   // (keys of wasManual: the names before the insertion)
     await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = $3, updated_at = now(), updated_by = $4 WHERE id = $1`,
-                   [k.id, p.id, !k.manual && (wasManual[k.name] ?? true), req.user.email]);
+                   [k.id, p.id, !k.manual && (wasManual[k.id === c.id && back ? back : k.name] ?? true), email]);
   await db.query(`UPDATE phylo.sample SET node_id = $2 WHERE node_id = $1`, [n.id, p.id]);
   const countries = await moveCountries(db, n.id, p.id);   // V0.7.10: B0 keeps the countries of the removed B2
   await db.query(`INSERT INTO lib.tribe_branch (tribe_id, node_id, created_by, created_at) SELECT tribe_id, $2, created_by, created_at FROM lib.tribe_branch WHERE node_id = $1 ON CONFLICT DO NOTHING`, [n.id, p.id]);   // V0.8.39 its tribes too
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
-  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, req.user.email]);
-  await restoreAges(db, n.tree_id, before.agesBefore, req.user.email);
-  const ps = await syncParagroups(db, [p.id], req.user.email);
+  if (back) {
+    await nameClash(db, n.tree_id, back, c.id);
+    await db.query(`UPDATE phylo.node SET name = $2, source_name = $3, updated_at = now(), updated_by = $4 WHERE id = $1`, [c.id, back, rn.sourceBefore ?? null, email]);
+    await db.query(`UPDATE phylo.snp_move SET from_node = $3 WHERE tree_id = $1 AND from_node = $2`, [n.tree_id, rn.to, back]);
+    if (rn.alias) await db.query(`DELETE FROM phylo.haplo_alias WHERE tree_id = $1 AND alias = $2 AND node_id = $3`, [n.tree_id, haploKey(back), c.id]);
+    c.renamedFrom = c.name; c.name = back;
+  }
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = $1`, [p.id, email]);
+  await restoreAges(db, n.tree_id, before.agesBefore, email);
+  const ps = await syncParagroups(db, [p.id], email);
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
-  const changes = { name: n.name, parent: p.name, child: c.name, agesRestored: before.agesBefore || {}, paragroups, snps, children: kids.map(k => k.name), notes: n.notes,
+  const changes = { name: n.name, parent: p.name, child: c.name, ...(c.renamedFrom ? { renamedBack: { from: c.renamedFrom, to: c.name } } : {}), agesRestored: before.agesBefore || {}, paragroups, snps, children: kids.map(k => (k.id === c.id ? c.name : k.name)), notes: n.notes,
                     ...(countries.length ? { countries } : {}),
-                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment };
-  await log(db, n.tree_id, n.id, "node-uninsert", changes, req.user.email);
-  await log(db, n.tree_id, p.id, "node-uninsert", changes, req.user.email);
-  for (const k of kids) await log(db, n.tree_id, k.id, "node-uninsert", changes, req.user.email);
+                    ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), comment, ...(undoOf ? { undoOf } : {}) };
+  await log(db, n.tree_id, n.id, "node-uninsert", changes, email);
+  await log(db, n.tree_id, p.id, "node-uninsert", changes, email);
+  for (const k of kids) await log(db, n.tree_id, k.id, "node-uninsert", changes, email);
+  if (op) await markUndone(db, n.tree_id, op, email);
   return { ok: true, parentId: p.id, childId: c.id };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.98 — general undo from the journal: « ↶ Annuler » on an operation brings the tree back to its state before it.
+// An operation = the rows written together (same tree, action, instant and author). Refused, with the reason, when a
+// later change (not undone) depends on it: a change on the same branch, or under it; the undo of a later change
+// first. Split and insertion: same as « Annuler ce découpage / cette insertion ». The operation is marked undone
+// (undone_at) and the undo is logged (action 'undo', or node-unsplit / node-uninsert, with undoOf).
+// ---------------------------------------------------------------------------------------------------------------
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "node-split", "node-insert",
+                         "country-add", "country-remove", "notes"];
+const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée", "node-move": "branche déplacée", "node-delete": "branche supprimée",
+  "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
+  "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
+  "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR" };
+
+/** marks the operation of the row `op` undone (all its rows) */
+async function markUndone(db, treeId, op, email) {
+  // (compared in SQL: a date read into JavaScript loses its microseconds)
+  await db.query(`UPDATE phylo.change_log c SET undone_at = now(), undone_by = $3 FROM phylo.change_log o
+                   WHERE o.id = $2 AND c.tree_id = $1 AND c.action = o.action AND c.at = o.at
+                     AND c.user_email IS NOT DISTINCT FROM o.user_email AND c.undone_at IS NULL`, [treeId, op.id, email]);
+}
+
+/** later changes (not undone, not undos) on these branches (ids) or under / around these names */
+async function laterOn(db, treeId, afterId, ids, names) {
+  return (await db.query(`
+    SELECT c.id, c.action, c.at, coalesce(x.name, c.changes->>'name') AS name FROM phylo.change_log c LEFT JOIN phylo.node x ON x.id = c.node_id
+     WHERE c.tree_id = $1 AND c.id > $2 AND c.undone_at IS NULL AND NOT (coalesce(c.changes, '{}'::jsonb) ? 'undoOf')
+       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export')
+       AND (c.node_id = ANY($3::int[]) OR c.changes->>'parent' = ANY($4::text[]) OR c.changes->>'child' = ANY($4::text[])
+            OR c.changes->'before'->>'parent' = ANY($4::text[]) OR c.changes->'after'->>'parent' = ANY($4::text[]))
+     ORDER BY c.id LIMIT 1`, [treeId, afterId, ids.filter(x => x != null), names.filter(Boolean)])).rows[0];
+}
+const blocked = d => new Bad(409, `Annulation impossible : une modification plus récente en dépend (${LABEL[d.action] || d.action}${d.name ? ` sur ${d.name}` : ""}, le ${new Date(d.at).toLocaleString("fr-FR", { timeZone: "Africa/Tunis", dateStyle: "short", timeStyle: "short" })}). Annulez-la d’abord.`);
+const nodeByName = async (db, treeId, name) =>
+  (await db.query(`SELECT * FROM phylo.node WHERE tree_id = $1 AND upper(name) = upper($2) FOR UPDATE`, [treeId, String(name ?? "")])).rows[0];
+
+/** POST /api/phylo/log/:id/undo { comment } (admin or contributor of the tree) */
+phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
+  const e = (await db.query(`SELECT * FROM phylo.change_log WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!e || e.tree_id == null) throw new Bad(404, "Modification introuvable");
+  await mayEdit(db, req.user, e.tree_id);
+  await db.query(`SELECT 1 FROM phylo.tree WHERE id = $1 FOR UPDATE`, [e.tree_id]);   // one undo at a time per tree
+  if (!UNDOABLE.includes(e.action) || e.changes?.undoOf) throw new Bad(400, "Cette modification ne s’annule pas depuis le journal");
+  if (e.undone_at) throw new Bad(409, "Cette modification est déjà annulée");
+  const comment = cleanComment(req.body?.comment);
+  const email = req.user.email, tree = e.tree_id, c = e.changes || {};
+  const group = (await db.query(`SELECT c.* FROM phylo.change_log c JOIN phylo.change_log o ON o.id = $1
+                                  WHERE c.tree_id = o.tree_id AND c.action = o.action AND c.at = o.at AND c.user_email IS NOT DISTINCT FROM o.user_email ORDER BY c.id`,
+                                [e.id])).rows;
+  const lastId = Math.max(...group.map(g => Number(g.id)));
+  const main = group.find(g => g.changes?.role === "new") || group[0];
+  const n = main.node_id != null ? (await db.query(`SELECT * FROM phylo.node WHERE id = $1 FOR UPDATE`, [main.node_id])).rows[0] : null;
+  const gone = () => new Bad(409, "La branche concernée n’existe plus : rien à annuler");
+  const check = async (ids, names) => { const d = await laterOn(db, tree, lastId, ids, names); if (d) throw blocked(d); };
+
+  // split / insertion: the dedicated undo
+  if (e.action === "node-split" || e.action === "node-insert") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const out = e.action === "node-split" ? await unsplit(db, n, comment, email, Number(e.id)) : await uninsert(db, n, comment, email, Number(e.id));
+    return { ...out, undone: e.action };
+  }
+
+  let target = n?.id ?? main.node_id;
+  if (e.action === "node-add") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const kids = (await db.query(`SELECT count(*)::int AS k FROM phylo.node WHERE parent_id = $1 AND NOT (is_paragroup AND manual)`, [n.id])).rows[0].k;
+    if (kids) throw new Bad(409, `La branche ${n.name} a maintenant ${kids} sous-branche(s) : annulez ou déplacez-les d’abord`);
+    const samples = (await db.query(`SELECT count(*)::int AS k FROM phylo.sample WHERE node_id = $1 OR node_id IN (SELECT id FROM phylo.node WHERE parent_id = $1)`, [n.id])).rows[0].k;
+    if (samples) throw new Bad(409, `${samples} personne(s) rattachée(s) à ${n.name} : les retirer d’abord`);
+    await dropManualStars(db, n.id, n.parent_id);
+    await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
+    await syncParagroups(db, [n.parent_id], email);
+  } else if (e.action === "node-edit") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const set = {};
+    if ("name" in (c.before || {})) { if (n.name !== c.after?.name) throw new Bad(409, `Le nom a changé depuis (${n.name})`); await nameClash(db, tree, c.before.name, n.id); set.name = c.before.name; }
+    for (const k of AGES) if (k in (c.before || {})) set[AGE_COL[k]] = c.before[k];
+    const cols = Object.keys(set);
+    if (cols.length) await db.query(`UPDATE phylo.node SET ${cols.map((x, i) => `${x} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${cols.length + 2} WHERE id = $1`,
+                                    [n.id, ...cols.map(x => set[x]), email]);
+  } else if (e.action === "node-move") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const set = {};
+    if ("parent" in (c.before || {})) {
+      const to = await nodeByName(db, tree, c.before.parent);
+      if (!to) throw new Bad(409, `L’ancienne branche parente ${c.before.parent} n’existe plus`);
+      const loop = await db.query(`WITH RECURSIVE up AS (SELECT id, parent_id FROM phylo.node WHERE id = $1
+                                    UNION ALL SELECT x.id, x.parent_id FROM phylo.node x JOIN up ON x.id = up.parent_id) SELECT 1 FROM up WHERE id = $2`, [to.id, n.id]);
+      if (loop.rowCount) throw new Bad(409, `Impossible : ${c.before.parent} est maintenant sous ${n.name}`);
+      set.parent_id = to.id;
+    }
+    if ("manualParent" in (c.before || {})) set.manual_parent = Boolean(c.before.manualParent);
+    const cols = Object.keys(set);
+    if (cols.length) await db.query(`UPDATE phylo.node SET ${cols.map((x, i) => `${x} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${cols.length + 2} WHERE id = $1`,
+                                    [n.id, ...cols.map(x => set[x]), email]);
+    if (!n.is_paragroup) await syncParagroups(db, [n.id, n.parent_id, set.parent_id], email);
+  } else if (e.action === "snp-add") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const names = (c.snps || []).map(x => String(x).split("/")[0]);
+    const r = (await db.query(`SELECT id, name, node_id, manual FROM phylo.snp WHERE tree_id = $1 AND name = ANY($2::text[])`, [tree, names])).rows;
+    const off = r.filter(x => x.node_id !== n.id || !x.manual);
+    if (off.length || r.length !== names.length) throw new Bad(409, `Ces SNP ne sont plus sur ${n.name} : ${[...off.map(x => x.name), ...names.filter(x => !r.some(y => y.name === x))].join(", ")}`);
+    await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [r.map(x => x.id)]);
+  } else if (e.action === "snp-remove") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    await snpClash(db, tree, [{ name: c.snp }]);
+    await insertSnps(db, tree, n.id, [{ name: c.snp, aliases: c.aliases || [] }]);
+  } else if (e.action === "country-add" || e.action === "country-remove") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    if (e.action === "country-add") await db.query(`DELETE FROM phylo.node_country WHERE node_id = $1 AND country = $2`, [n.id, c.country]);
+    else await db.query(`INSERT INTO phylo.node_country (node_id, tree_id, country, source, added_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (node_id, country) DO NOTHING`,
+                        [n.id, tree, c.country, c.source ?? null, email]);
+  } else if (e.action === "notes") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    await db.query(`UPDATE phylo.node SET notes = $2, updated_at = now(), updated_by = $3 WHERE id = $1`, [n.id, c.before ?? null, email]);
+  } else if (e.action === "node-delete") {
+    // a branch added by hand comes back with its id, SNPs, ages, notes and countries (a source branch comes back with the next import)
+    if (!c.manual) throw new Bad(400, "Branche de la source : elle revient avec le prochain import YFull");
+    if (n) throw new Bad(409, "La branche existe déjà");
+    if (await nodeByName(db, tree, c.name)) throw new Bad(409, `Une branche « ${c.name} » existe de nouveau dans l’arbre`);
+    const parent = await nodeByName(db, tree, c.parent);
+    if (!parent) throw new Bad(409, `La branche parente ${c.parent} n’existe plus`);
+    await check([], [c.name]);
+    const snps = (c.snps || []).map(x => ({ name: x, aliases: [] }));
+    await snpClash(db, tree, snps);
+    const a = c.ages || {};
+    await db.query(`INSERT INTO phylo.node (id, tree_id, name, parent_id, ${AGES.map(k => AGE_COL[k]).join(", ")}, notes, manual, in_source, updated_by)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, true, $12)`,
+                   [main.node_id, tree, c.name, parent.id, ...AGES.map(k => a[k] ?? null), c.notes ?? null, email]);
+    await insertSnps(db, tree, main.node_id, snps);
+    for (const x of c.countries || [])
+      await db.query(`INSERT INTO phylo.node_country (node_id, tree_id, country, source, added_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+                     [main.node_id, tree, x.country, x.source ?? null, email]);
+    await syncParagroups(db, [main.node_id, parent.id], email);
+    target = main.node_id;
+  }
+  await markUndone(db, tree, e, email);
+  await log(db, tree, target, "undo", { undoOf: Number(e.id), action: e.action, name: n?.name ?? c.name ?? null, original: c, comment }, email);
+  return { ok: true, undone: e.action, nodeId: e.action === "node-add" ? n.parent_id : target };
 }));
 
 // V0.7.9 — missing paragroups of a tree (branches made before V0.7.9): preview, then create / remove after confirmation
@@ -787,7 +982,7 @@ phyloAdmin.put("/admin/phylo/nodes/:id/ftdna", tx(async (db, req) => {
 phylo.get("/phylo/nodes/:id/history", tx(async (db, req) => {
   const n = await getNode(db, req.params.id);
   await mayEdit(db, req.user, n.tree_id);
-  const r = await db.query(`SELECT id, action, changes, user_email AS "user", at FROM phylo.change_log WHERE node_id = $1 ORDER BY at DESC, id DESC LIMIT 100`,
+  const r = await db.query(`SELECT id, action, changes, user_email AS "user", at, undone_at AS "undoneAt" FROM phylo.change_log WHERE node_id = $1 ORDER BY at DESC, id DESC LIMIT 100`,
                              [n.id]);
   return { history: r.rows };
 }));
@@ -870,15 +1065,18 @@ async function yfullPublished(version) {
 /** "https://www.yfull.com/tree/J-FT388093/" | "J-FT388093" | "" → name of a branch of the tree (or its root) */
 async function updateScope(tree, target) {
   let t = String(target || "").trim();
-  if (!t) return tree.root_name;
+  if (!t) return { name: tree.root_name, src: tree.root_name };
   const m = /yfull\.com\/tree\/([^/?#\s]+)/i.exec(t);
   if (m) t = decodeURIComponent(m[1]);
   else if (/^https?:/i.test(t)) throw new Bad(400, "Adresse non reconnue : attendu une adresse de branche YFull (https://www.yfull.com/tree/J-…/)");
   t = t.replace(/\*+$/, "");
   if (!/^[A-Za-z0-9][\w\-~.+/]{0,79}$/.test(t)) throw new Bad(400, "Nom de branche invalide");
-  const n = (await pool.query(`SELECT name FROM phylo.node WHERE tree_id = $1 AND upper(name) = upper($2) ORDER BY (name = $2) DESC LIMIT 1`, [tree.id, t])).rows[0];
+  // V0.8.98: a branch renamed by hand is found by either name; YFull is read under its source name
+  const n = (await pool.query(`SELECT name, coalesce(source_name, name) AS src FROM phylo.node
+                                WHERE tree_id = $1 AND (upper(name) = upper($2) OR upper(source_name) = upper($2))
+                                ORDER BY (name = $2) DESC, (upper(name) = upper($2)) DESC LIMIT 1`, [tree.id, t])).rows[0];
   if (!n) throw new Bad(404, `La branche ${t} n’est pas dans l’arbre ${tree.root_name} : importez-la d’abord, ou choisissez une branche de cet arbre`);
-  return n.name;
+  return n;
 }
 
 /** POST /api/admin/phylo/trees/:id/yfull-update { target, commit, ids, confirm } — commit=false → preview */
@@ -886,15 +1084,15 @@ phyloAdmin.post("/admin/phylo/trees/:id/yfull-update", async (req, res) => {
   try {
     const tree = (await pool.query(`SELECT * FROM phylo.tree WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
     if (!tree) throw new Bad(404, "Arbre introuvable");
-    const scope = await updateScope(tree, req.body?.target);
+    const { name: scope, src } = await updateScope(tree, req.body?.target);
     const commit = Boolean(req.body?.commit);
     if (commit && req.body?.confirm !== true) throw new Bad(400, "Confirmation manquante");
-    const { extract, version } = await yfullExtract(scope, commit);
+    const { extract, version } = await yfullExtract(src, commit);
     const parsed = parseExtract(extract);
     if (parsed.errors.length) return res.status(400).json({ error: "Extrait YFull refusé", errors: parsed.errors.slice(0, 30) });
     if (!commit) {
       const diff = await diffUpdate(pool, tree, parsed, scope);
-      return res.json({ scope, version, published: await yfullPublished(version), repo: YFULL_REPO, current: tree.source_version, url: yfullUrl(scope), ...diff });
+      return res.json({ scope, version, published: await yfullPublished(version), repo: YFULL_REPO, current: tree.source_version, url: yfullUrl(src), ...diff });
     }
     const db = await pool.connect();
     try {

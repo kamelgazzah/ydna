@@ -347,6 +347,8 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
   const sisters = (parent?.children || []).filter(c => c.id !== node.id && !c.paragroup);
   const taken = useMemo(() => new Set([...tree.byId.values()].map(n => n.name.toUpperCase())), [tree]);
   const free = s => !taken.has((prefixOf(node.name) + s.name).toUpperCase());
+  // V0.8.98: the new branch may take the name of this one (its naming SNP goes up); this one is then renamed
+  const freeUp = s => free(s) || (prefixOf(node.name) + s.name).toUpperCase() === node.name.toUpperCase();
   const [step, setStep] = useState(0);
   const [snps, setSnps] = useState(new Set());
   const [sis, setSis] = useState(new Set());
@@ -355,8 +357,15 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = node.snps.filter(s => snps.has(s.id));
-  const named = chosen.find(s => s.id === nameSnp && free(s)) || chosen.find(free);
+  const named = chosen.find(s => s.id === nameSnp && freeUp(s)) || chosen.find(freeUp);
   const name = named ? prefixOf(node.name) + named.name : "";
+  // V0.8.98: the original branch keeps its name, or takes the name of one of the SNPs it keeps
+  const [renameSnp, setRenameSnp] = useState(null);
+  const keptFree = node.snps.filter(s => !snps.has(s.id) && free(s));
+  const renamed = keptFree.find(s => s.id === renameSnp) || null;
+  const childName = renamed ? prefixOf(node.name) + renamed.name : node.name;
+  const nameGoes = chosen.some(s => (prefixOf(node.name) + s.name).toUpperCase() === node.name.toUpperCase());
+  const mustRename = Boolean(named) && name.toUpperCase() === node.name.toUpperCase();
   const proposal = useMemo(() => (snps.size ? proposeInsert(node, snps.size) : null), [node, snps.size]);
   const [ages, setAges] = useState(agesOf(null));
   const [follow, setFollow] = useState(true);
@@ -369,12 +378,12 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
     ...sisters.filter(c => sis.has(c.id) && !known(c.tmrca) && !known(c.formed)).map(c => t("{{name}} n’a pas d’âge : vérifiez à la main.", { name: c.name }))];
   const steps = [t("SNP"), ...(sisters.length ? [t("Branches sœurs")] : []), t("Nom"), t("Âges"), t("Commentaire")];
   const key = ["snps", ...(sisters.length ? ["sis"] : []), "name", "ages", "comment"][step];
-  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
+  const ok = { snps: snps.size > 0 && snps.size < node.snps.length, sis: true, name: Boolean(named) && (!mustRename || Boolean(renamed)), ages: !badOrder(ages), comment: comment.trim().length >= 3 }[key];
   const save = async () => {
     setBusy(true); setError("");
     try {
       const d = await api(`/api/phylo/nodes/${node.id}/insert-parent`, { method: "POST",
-        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
+        body: { snpIds: [...snps], siblingIds: [...sis], nameSnpId: named.id, renameSnpId: renamed?.id ?? null, ages: agesBody(ages), followManual: follow, comment: comment.trim() } });
       onDone(t("Branche parente {{name}} insérée.", { name: d.name }), d.id);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -401,9 +410,19 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
       {key === "name" && <>
         <p className="small">{t("Choisissez le SNP qui donne son nom à la nouvelle branche.")}</p>
         <div className="ph-checks" dir="ltr">{chosen.map(s => (
-          <label key={s.id} className={free(s) ? "ph-check" : "ph-check off"}><input type="radio" name="insert-name" disabled={!free(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
-            <span>{prefixOf(node.name)}{s.name}{!free(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
+          <label key={s.id} className={freeUp(s) ? "ph-check" : "ph-check off"}><input type="radio" name="insert-name" disabled={!freeUp(s)} checked={named?.id === s.id} onChange={() => setNameSnp(s.id)} />
+            <span>{prefixOf(node.name)}{s.name}{!freeUp(s) && <span className="muted"> — {t("nom déjà pris")}</span>}</span></label>))}</div>
         {!named && <p className="error small">{t("Aucun nom libre parmi les SNP choisis : revenez à l’étape 1 et ajoutez un autre SNP.")}</p>}
+        <p className="small ph-rename-q">{t("Et la branche d’origine {{name}} ?", { name: node.name })}</p>
+        {nameGoes && <p className="warn small">{t("Le SNP qui donne son nom à {{name}} passe à la nouvelle branche : vous pouvez la renommer.", { name: node.name })}</p>}
+        <div className="ph-checks" dir="ltr">
+          <label className={mustRename ? "ph-check off" : "ph-check"}><input type="radio" name="insert-rename" disabled={mustRename} checked={!renamed} onChange={() => setRenameSnp(null)} />
+            <span>{node.name} <span className="muted">— {mustRename ? t("nom pris par la nouvelle branche") : t("garde son nom")}</span></span></label>
+          {keptFree.map(s => (
+            <label key={s.id} className="ph-check"><input type="radio" name="insert-rename" checked={renamed?.id === s.id} onChange={() => setRenameSnp(s.id)} />
+              <span>{prefixOf(node.name)}{s.name}</span></label>))}
+        </div>
+        {renamed && <p className="muted small">{t("L’ancien nom {{old}} reste connu : on retrouve la branche en le cherchant, et les mises à jour YFull la reconnaissent toujours. Annuler l’insertion lui rend son nom.", { old: node.name })}</p>}
       </>}
 
       {key === "ages" && <AgesStep name={name} ages={ages} setAges={setAges} proposal={proposal} warnings={warnings} follows={follows} follow={follow} setFollow={setFollow} />}
@@ -414,10 +433,11 @@ function InsertParentForm({ node, tree, onCancel, onDone }) {
         <div className="ph-split-sum small">
           <p>{t("{{name}} sera créée sous {{parent}} avec {{n}} SNP ; {{child}} et {{k}} branche(s) sœur(s) passeront dessous.",
             { name, parent: parent?.name, n: snps.size, child: node.name, k: sis.size })}</p>
+          {renamed && <p>{t("{{old}} sera renommée {{name}}.", { old: node.name, name: childName })}</p>}
           <ul className="plain ph-insert-sum" dir="ltr">
             <li><strong>{parent?.name}</strong></li>
             <li>↳ <strong>{name}</strong> <span className="muted">[{few(chosen)}]</span></li>
-            <li className="ph-insert-l2">↳ <strong>{node.name}</strong> <span className="muted">[{few(kept)}]</span></li>
+            <li className="ph-insert-l2">↳ <strong>{childName}</strong>{renamed && <span className="muted"> ({node.name})</span>} <span className="muted">[{few(kept)}]</span></li>
             {sisters.filter(c => sis.has(c.id)).map(c => <li key={c.id} className="ph-insert-l2">↳ {c.name}</li>)}
           </ul>
           <AgesSummary ages={ages} />
@@ -530,7 +550,10 @@ function DeleteForm({ node, onCancel, onDone }) {
 export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
-  "country-add": "Pays ajouté", "country-remove": "Pays retiré" };
+  "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation" };
+/** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "node-split", "node-insert", "country-add", "country-remove", "notes"];
+export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual);
 
 export function summary(h) {
   const c = h.changes || {};
@@ -540,6 +563,7 @@ export function summary(h) {
   return [main, st, moved].filter(Boolean).join(" · ");
 }
 function summaryOf(h, c) {
+  if (h.action === "undo") return `↶ ${summaryOf({ action: c.action }, c.original || {})}`;
   if (h.action === "yfull-update") {
     const v = c.version ? ` (v${c.version})` : "";
     if (c.kind === "add-node") return `+ ${c.name} ↳ ${c.parent}${c.snps?.length ? " · " + c.snps.join(", ") : ""}${c.takes?.length ? " · " + c.takes.map(x => x.snp).join(", ") : ""}${v}`;
@@ -554,9 +578,10 @@ function summaryOf(h, c) {
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-insert" || h.action === "node-uninsert")
-    return [`${c.parent} › ${c.name} › ${c.child}`, c.snps?.length && c.snps.join(", "),
+    return [`${c.parent} › ${c.name} › ${c.child}`, c.rename && `${c.rename.from} → ${c.rename.to}`, c.renamedBack && `${c.renamedBack.from} → ${c.renamedBack.to}`, c.snps?.length && c.snps.join(", "),
             (c.siblings || c.children?.filter(x => x !== c.child))?.length && `↳ ${(c.siblings || c.children.filter(x => x !== c.child)).join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-add") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
+  if (h.action === "node-delete") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "snp-add") return (c.snps || []).join(", ");
   if (h.action === "snp-remove") return c.snp;
   if (h.action === "node-edit" || h.action === "node-move")
@@ -577,6 +602,7 @@ function History({ node }) {
       <li key={x.id}>
         <span className="muted">{new Date(x.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</span> — {t(ACTIONS[x.action] || x.action)}
         {summary(x) && <> : <bdi dir="ltr">{summary(x)}</bdi></>} <span className="muted">· <bdi>{x.user}</bdi></span>
+        {x.undoneAt && <span className="ph-badge" title={new Date(x.undoneAt).toLocaleString(locale())}>{t("annulée")}</span>}
         {x.changes?.comment && <div className="ph-hist-comment">« <bdi>{x.changes.comment}</bdi> »</div>}
       </li>))}
     </ul>

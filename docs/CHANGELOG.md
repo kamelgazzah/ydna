@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.98] — 2026-12-21
+
+### Ajouté
+- **Y-SNP — renommer la branche d’origine lors de l’insertion d’une branche parente** : à l’étape « Nom », la branche d’origine garde son nom ou prend celui de l’un des SNP qu’elle garde. Si le SNP qui la nomme passe à la nouvelle branche, celle-ci peut prendre ce nom (la branche d’origine est alors renommée). L’ancien nom reste connu : recherche (« anciennement … »), « Nom dans la source (YFull) » sur la fiche, alias pour les fichiers STR, lien FTDNA par défaut ; les imports et mises à jour YFull reconnaissent la branche sous son nom d’origine (colonne `phylo.node.source_name`), rien n’est recréé. « Annuler cette insertion » rend l’ancien nom.
+- **Y-SNP — « ↶ Annuler » dans le journal de l’arbre** : chaque opération (branche ajoutée, modifiée, déplacée, supprimée à la main ; SNP ajoutés ou retiré ; notes ; pays ; découpage ; insertion) se défait, commentaire obligatoire, et l’arbre revient à son état d’avant. Refusé, avec la raison, si une modification plus récente en dépend. L’opération porte l’étiquette « annulée » (colonnes `undone_at`, `undone_by` du journal) et l’annulation est journalisée (type « Annulations »). Les découpages et insertions annulés avant cette version sont marqués au démarrage.
+- La sauvegarde JSON d’un arbre Y-SNP garde le nom d’origine des branches renommées.
+
 ## [0.8.97] — 2026-12-21
 
 ### Ajouté

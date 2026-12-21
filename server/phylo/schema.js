@@ -153,5 +153,25 @@ export async function migratePhylo() {
     CREATE INDEX IF NOT EXISTS phylo_node_country_tree_idx ON phylo.node_country (tree_id);
     -- V0.7.12: journal of a whole tree (newest first)
     CREATE INDEX IF NOT EXISTS phylo_change_log_tree_at_idx ON phylo.change_log (tree_id, at DESC);
+    -- V0.8.98: general undo from the journal. An operation (rows written together: same tree, action, instant and
+    -- author) is marked undone; the undo itself is logged (action 'undo', or node-unsplit / node-uninsert, with undoOf).
+    ALTER TABLE phylo.change_log ADD COLUMN IF NOT EXISTS undone_at TIMESTAMPTZ;
+    ALTER TABLE phylo.change_log ADD COLUMN IF NOT EXISTS undone_by TEXT;
+    -- V0.8.98: name of a source branch renamed by hand (insertion of a parent branch): imports and YFull updates
+    -- still find it under its source name. NULL = not renamed (or a branch added by hand).
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS source_name TEXT;
   `);
+  // V0.8.98: splits and insertions undone before this version (« Annuler ce découpage / cette insertion ») are marked
+  // undone, so that they do not block the undo of older changes. Idempotent (only rows not marked yet).
+  await pool.query(`
+    WITH g AS (
+      SELECT n.tree_id, n.action, n.at, n.user_email, min(u.at) AS uat, (array_agg(u.user_email ORDER BY u.id))[1] AS uby
+        FROM phylo.change_log n
+        JOIN phylo.change_log u ON u.node_id = n.node_id AND u.id > n.id
+                               AND u.action = CASE n.action WHEN 'node-split' THEN 'node-unsplit' ELSE 'node-uninsert' END
+       WHERE n.action IN ('node-split', 'node-insert') AND n.changes->>'role' = 'new' AND n.undone_at IS NULL
+       GROUP BY n.tree_id, n.action, n.at, n.user_email)
+    UPDATE phylo.change_log c SET undone_at = g.uat, undone_by = g.uby FROM g
+     WHERE c.undone_at IS NULL AND c.tree_id = g.tree_id AND c.action = g.action AND c.at = g.at
+       AND c.user_email IS NOT DISTINCT FROM g.user_email`);
 }

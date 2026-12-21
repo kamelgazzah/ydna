@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { HelpLink } from "./help/Help.jsx";
-import { ACTIONS as PHYLO_ACTIONS, summary as phyloSummary } from "./ysnp/NodeAdmin.jsx";
+import { ACTIONS as PHYLO_ACTIONS, summary as phyloSummary, canUndo } from "./ysnp/NodeAdmin.jsx";
 import { ACTIONS as TREE_ACTIONS } from "./tree/PersonCard.jsx";
 
 // V0.7.12 — journal of a whole tree (Y-SNP tree: admin and contributors; family trees: admin). One line per operation
@@ -58,7 +58,7 @@ function personLabel(p, ar) {
   return { first: first || "?", father, family: ar ? p.familyAr || p.familyLat : p.familyLat || p.familyAr };
 }
 
-export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose, families = null }) {
+export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose, families = null, onChanged = null }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === "ar";
   const [period, setPeriod] = useState("30");
@@ -71,6 +71,22 @@ export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [openRows, setOpenRows] = useState(() => new Set());
+  // V0.8.98 « ↶ Annuler » an operation of a Y-SNP tree (comment required; the server refuses if a later change depends on it)
+  const [undoKey, setUndoKey] = useState(null);
+  const [undoNote, setUndoNote] = useState("");
+  const [undoErr, setUndoErr] = useState("");
+  const [undoMsg, setUndoMsg] = useState("");
+  const startUndo = r => { setUndoKey(undoKey === r.key ? null : r.key); setUndoNote(""); setUndoErr(""); setUndoMsg(""); };
+  const doUndo = async r => {
+    setBusy(true); setUndoErr("");
+    try {
+      const out = await api(`/api/phylo/log/${r.id}/undo`, { method: "POST", body: { comment: undoNote.trim() } });
+      setUndoKey(null); setUndoMsg(t("Modification annulée : l’arbre est revenu à l’état d’avant."));
+      onChanged?.(out.nodeId ?? out.parentId ?? null);
+      await load();
+    } catch (e) { setUndoErr(e.message); }
+    setBusy(false);
+  };
   const panelRef = useRef(null);
   useEffect(() => { const id = setTimeout(() => setQq(q.trim()), 300); return () => clearTimeout(id); }, [q]);
   useEffect(() => {
@@ -179,6 +195,7 @@ export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose
         </div>
         <p className="muted small jr-count" role="status">{d ? t("{{n}} opération(s)", { n: d.total }) : t("Chargement…")}</p>
         {error && <p className="error">{error}</p>}
+        {undoMsg && <p className="ok small" role="status">{undoMsg}</p>}
         <div className="jr-list">
           {d && d.rows.length === 0 && <p className="muted">{t("Aucune modification pour ces filtres.")}</p>}
           {d && d.rows.length > 0 && (
@@ -197,8 +214,23 @@ export default function ChangeJournal({ kind, url, title, admin, onOpen, onClose
                         <span dir={dirOf(summarize(r))}>{summarize(r)}</span>
                         {more > 0 && <button type="button" className="link-btn jr-more" aria-expanded={open} onClick={() => toggleRow(r.key)}>
                           {open ? "▾" : "▸"} {t("{{n}} changements", { n: r.n })}</button>}
+                        {kind === "phylo" && r.undoneAt && <span className="ph-badge jr-undone" title={when(r.undoneAt)}>{t("annulée")}</span>}
+                        {kind === "phylo" && canUndo(r) && <button type="button" className="link-btn jr-undo" aria-expanded={undoKey === r.key} onClick={() => startUndo(r)}>↶ {t("Annuler")}</button>}
                       </td>
                     </tr>,
+                    undoKey === r.key && (
+                      <tr key={`${r.key}-undo`} className="jr-undo-row"><td colSpan={5}>
+                        <form className="confirm-box" onSubmit={e => { e.preventDefault(); doUndo(r); }}>
+                          <p className="small">{t("Annuler cette modification et revenir à l’état d’avant ? L’annulation est refusée si une modification plus récente en dépend.")}</p>
+                          <label>{t("Commentaire (obligatoire)")}<textarea rows={2} maxLength={2000} value={undoNote} onChange={e => setUndoNote(e.target.value)} autoFocus /></label>
+                          {undoErr && <p className="error">{undoErr}</p>}
+                          <div className="actions">
+                            <button className="btn danger-solid btn-sm" disabled={busy || undoNote.trim().length < 3}>↶ {t("Confirmer l’annulation")}</button>
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUndoKey(null)}>{t("Fermer")}</button>
+                          </div>
+                        </form>
+                      </td></tr>
+                    ),
                     open && (
                       <tr key={`${r.key}-items`} className="jr-items"><td colSpan={5}>
                         <ul>{r.items.map(x => <li key={x.id}><Target r={x} /> <span className="muted small" dir={dirOf(itemText(x, r))}>{itemText(x, r)}</span></li>)}</ul>

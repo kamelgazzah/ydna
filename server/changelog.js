@@ -14,7 +14,7 @@ export const PHYLO_TYPES = {
   snp: ["snp-add", "snp-remove"],
   country: ["country-add", "country-remove"],
   import: ["import", "yfull-update"],
-  undo: ["node-unsplit", "node-uninsert"],
+  undo: ["node-unsplit", "node-uninsert", "undo"],   // V0.8.98 undo from the journal
 };
 export const TREE_TYPES = {
   add: ["create", "marriage-add", "parent-add"],
@@ -90,7 +90,7 @@ export async function journal(db, spec, query, admin) {
   const before = Number(query.before) || null;
   const pageParams = [...params, before, limit + 1];
   const rows = (await db.query(`
-    SELECT g.*, c.${spec.targetCol} AS target, c.changes, ${spec.nameCols}
+    SELECT g.*, c.${spec.targetCol} AS target, c.changes, ${spec.nameCols}${spec.extraCols || ""}
       FROM (${groups}) g JOIN ${spec.table} c ON c.id = g.rep ${spec.nameJoin}
      WHERE ($${pageParams.length - 1}::bigint IS NULL OR g.key < $${pageParams.length - 1})
      ORDER BY g.key DESC LIMIT $${pageParams.length}`, pageParams)).rows;
@@ -103,7 +103,7 @@ export async function journal(db, spec, query, admin) {
     const ip = [...params, multi.map(g => g.atKey), multi.map(g => g.user_email), multi.map(g => g.action)];
     const n = ip.length;
     const r = await db.query(`
-      SELECT c.id, c.${spec.targetCol} AS target, c.action, c.changes, c.at::text AS "atKey", c.user_email, ${spec.nameCols}
+      SELECT c.id, c.${spec.targetCol} AS target, c.action, c.changes, c.at::text AS "atKey", c.user_email, ${spec.nameCols}${spec.extraCols || ""}
         FROM (${base}) c0 JOIN ${spec.table} c ON c.id = c0.id ${spec.nameJoin}
         JOIN unnest($${n - 2}::timestamptz[], $${n - 1}::text[], $${n}::text[]) AS k(at, u, a)
           ON c.at = k.at AND c.user_email IS NOT DISTINCT FROM k.u AND c.action = k.a
@@ -133,11 +133,12 @@ export const phyloSpec = treeId => ({
   scopeParams: [treeId],
   nameJoin: "LEFT JOIN phylo.node x ON x.id = c.node_id",
   nameCols: `x.name AS "targetName"`,
+  extraCols: `, c.undone_at AS "undoneAt"`,   // V0.8.98
   targetCol: "node_id",
   search: `x.name ILIKE {q} OR c.changes::text ILIKE {q}`,
   types: PHYLO_TYPES,
   out: r => ({ id: r.id ?? r.rep, nodeId: r.target ?? null, name: r.targetName || r.changes?.name || r.changes?.node || null,
-               gone: r.target != null && !r.targetName, changes: r.changes }),
+               gone: r.target != null && !r.targetName, changes: r.changes, undoneAt: r.undoneAt ?? null }),
 });
 
 /** Family trees: target = person (current names; for a deleted person, the names kept in the row), her families */

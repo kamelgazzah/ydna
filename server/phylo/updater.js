@@ -1,4 +1,5 @@
 import { yfullUrl } from "./importer.js";
+import { sourceRenames, applyRenames } from "./common.js";
 
 // V0.6.21 — controlled update of an existing Y-SNP tree from YFull (whole tree, or one branch and what is under it).
 // diffUpdate() lists the changes the current YFull version brings, each with a stable id; the admin ticks some, then
@@ -38,6 +39,7 @@ function subtree(cur, rootName) {
 /** parsed = parseExtract() of the YFull subtree whose root is `scope` (a branch of the tree, or its root) */
 export async function diffUpdate(db, tree, parsed, scope) {
   const cur = await loadTree(db, tree.id);
+  parsed = { ...parsed, nodes: applyRenames(parsed.nodes, await sourceRenames(db, tree.id)) };   // V0.8.98
   const changes = [], conflicts = [], newNames = new Set();
   const why = s => (s.moved ? "split" : "manual");
   for (const n of parsed.nodes) {

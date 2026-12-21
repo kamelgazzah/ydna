@@ -1,4 +1,5 @@
 import { pool } from "../db.js";
+import { sourceRenames, applyRenames } from "./common.js";
 
 // Import of a haplogroup tree from an extract of the YFull YTree (CC BY 4.0) made by scripts/yfull-extract.mjs:
 // { source: "YFull YTree", version, license, licenseUrl, url, repo, root, upstream?, nodes: [{ id, parent, snps[], formed,
@@ -83,6 +84,7 @@ export async function analyse(p, db = pool) {
                UNION SELECT m.snp_name FROM phylo.snp_move m WHERE m.tree_id = n.tree_id AND m.from_node = n.name) q), '{}') AS snps
         FROM phylo.node n LEFT JOIN phylo.node pn ON pn.id = n.parent_id WHERE n.tree_id = $1`, [tree.id]);
     for (const x of r.rows) existing.set(x.name, x);
+    p = { ...p, nodes: applyRenames(p.nodes, await sourceRenames(db, tree.id)) };   // V0.8.98: branches renamed by hand
   }
   const s = { root: p.meta.root, upstream: p.meta.upstream, slug: p.meta.slug, version: p.meta.version, exists: Boolean(tree),
     nodes: p.nodes.length, snps: p.nodes.reduce((a, n) => a + n.snps.length, 0), paragroups: p.nodes.filter(n => n.paragroup).length,
@@ -134,6 +136,7 @@ export async function commitImport(p, { filename, stats, userEmail }) {
         source_version = EXCLUDED.source_version, license = EXCLUDED.license, license_url = EXCLUDED.license_url,
         source_url = EXCLUDED.source_url, repo_url = EXCLUDED.repo_url, imported_at = now()
       RETURNING id`, [m.slug, m.root, m.upstream, m.source, m.version, m.license, m.licenseUrl, m.url, m.repo])).rows[0];
+    p = { ...p, nodes: applyRenames(p.nodes, await sourceRenames(client, tree.id)) };   // V0.8.98: branches renamed by hand
     const batch = (await client.query(`INSERT INTO phylo.import_batch (tree_id, filename, source_version, stats, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
       [tree.id, String(filename || "").slice(0, 200), m.version, stats, userEmail])).rows[0];
     const col = k => p.nodes.map(n => n[k]);
@@ -178,7 +181,7 @@ export async function commitImport(p, { filename, stats, userEmail }) {
       INSERT INTO phylo.node_source (node_id, source, ext_name, url, version, retrieved_at)
       SELECT x.id, 'yfull', x.name, x.url, $3, now() FROM unnest($1::int[], $2::text[], $4::text[]) AS x(id, name, url)
       ON CONFLICT (node_id, source) DO UPDATE SET ext_name = EXCLUDED.ext_name, url = EXCLUDED.url, version = EXCLUDED.version, retrieved_at = now()`,
-      [p.nodes.map(n => ids.get(n.name)), col("name"), m.version, p.nodes.map(n => yfullUrl(n.name))]);
+      [p.nodes.map(n => ids.get(n.name)), p.nodes.map(n => n.srcName ?? n.name), m.version, p.nodes.map(n => yfullUrl(n.srcName ?? n.name))]);
     await client.query(`INSERT INTO phylo.change_log (tree_id, action, changes, user_email) VALUES ($1, 'import', $2, $3)`,
       [tree.id, { batch: batch.id, version: m.version, nodes: p.nodes.length, flaggedAbsent: absent.rowCount,
                   keptSnpMoves: keptMoves.rowCount, droppedSnpMoves: droppedMoves.rows.map(x => x.snp_name) }, userEmail]);

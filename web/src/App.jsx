@@ -19,6 +19,7 @@ import MySpace from "./pages/MySpace.jsx";
 import Notifications from "./components/Notifications.jsx";
 import Start from "./pages/Start.jsx";
 import Ysnp from "./pages/Ysnp.jsx";
+import HaplotypesPage from "./pages/HaplotypesPage.jsx";
 import MapPage from "./pages/MapPage.jsx";
 import Library from "./pages/Library.jsx";
 import StoryPage from "./components/library/Stories.jsx";
@@ -89,6 +90,7 @@ function Header() {
           {user && <Link to="/persons" className={loc.pathname.startsWith("/persons") ? "active" : undefined}>{t("Personnes")}</Link>}
           {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"} className={inYsnp ? "nav-ysnp active" : "nav-ysnp"}>
             <bdi dir="ltr">{phylo.length === 1 ? phylo[0].root : t("Phylogénie Y-SNP")}</bdi></Link>}
+          {mods?.str && <Link to="/haplotypes" className={loc.pathname.startsWith("/haplotypes") ? "nav-str active" : "nav-str"} title={t("Haplotypes STR")} aria-label={t("Haplotypes STR")}>🧬 STR</Link>}{/* V0.8.109 */}
           {phylo.length > 0 && <Link to="/map" className={loc.pathname.startsWith("/map") ? "nav-map active" : "nav-map"}>{t("Carte")}</Link>}
           {user && <Link to="/library" className={loc.pathname.startsWith("/library") ? "active" : undefined}>{t("Bibliothèque")}</Link>}
           {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
@@ -168,6 +170,7 @@ export default function App() {
           <Route path="/start" element={<Protected><Start /></Protected>} />
           <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
           <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />
+          <Route path="/haplotypes" element={<Protected><HaplotypesPage /></Protected>} />{/* V0.8.109 */}
           <Route path="/map" element={<Protected><MapPage /></Protected>} />
           <Route path="/map/:slug" element={<Protected><MapPage /></Protected>} />
           <Route path="/library" element={<Protected><Library /></Protected>} />

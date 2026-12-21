@@ -276,6 +276,7 @@ const INFO = [["nameLat", "label"], ["firstName", "first_name"], ["familyName", 
 async function plan(db, tree, ref, body, user) {
   const remembered = new Map((await db.query(`SELECT header, target FROM phylo.str_mapping`)).rows.map(r => [r.header, r.target]));
   const parsed = parseImport(ref, body, remembered);
+  const minValues = body.minValues === undefined || body.minValues === null || body.minValues === "" ? 12 : Math.max(0, Math.min(400, Math.floor(Number(body.minValues)) || 0));
   const over = body.rows && typeof body.rows === "object" ? body.rows : {};
   const deflt = body.nodeId && body.fallback === "default"
     ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(body.nodeId) || 0, tree.id])).rows[0] : null;
@@ -354,11 +355,17 @@ async function plan(db, tree, ref, body, user) {
       row.values.push({ marker: name, value: n.value, old: was ?? null, status: was == null ? "new" : was === n.value ? "same" : "changed" });
     }
     if (row.action === "update" && !row.values.some(v => v.status !== "same") && !row.fields.length && !row.assign) row.action = "nothing";
+    // V0.8.109: a line of a file (CSV, table) without a haplotype — fewer than `minValues` readable STR values — is skipped
+    // (a value of a multi-copy marker counts once per copy: DYS385 « 11-14 » = 2, so a full Y-12 panel gives 12)
+    const good = row.values.filter(v => v.status !== "refused").reduce((a, v) => a + String(v.value).split("-").length, 0);
+    if (parsed.layout !== "values" && minValues && good < minValues && row.action !== "refused") {
+      row.action = "skipped"; row.reason = `moins de ${minValues} valeurs STR (${good})`; row.valueCount = good;
+    }
   }
   const sum = k => out.filter(r => r.action === k).length;
   const vals = s => out.reduce((a, r) => a + r.values.filter(v => v.status === s).length, 0);
   return { ...parsed, records: undefined, rows: out,
-    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"),
+    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), minValues,
                unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length,
                new: vals("new"), changed: vals("changed"), same: vals("same"), refusedValues: vals("refused") } };
 }
@@ -425,7 +432,7 @@ export function modal(members, markers) {
 }
 const cmp = (a, b) => { const x = a.split("-").map(Number), y = b.split("-").map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1); return 0; };
 
-const csvCell = v => { const s = String(v ?? ""); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const csvCell = v => { const s = String(v ?? ""); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 // ---------------------------------------------------------------------------------------------------------------
 export const str = Router();
@@ -572,7 +579,7 @@ str.get("/phylo/nodes/:id/str.csv", async (req, res) => {
 // The CSV export (administrator) is the learning set of the STR → haplogroup prediction: no name, kit nor place.
 // ---------------------------------------------------------------------------------------------------------------
 const ORIGINS = ["snp", "declared", "str", "unassigned"];
-const esc = x => `%${x.replace(/[\\%_]/g, m => "\\" + m)}%`;
+export const esc = x => `%${x.replace(/[\\%_]/g, m => "\\" + m)}%`;
 async function haplotypes(db, tree, q, { all = false } = {}) {
   const args = [tree.id], where = ["s.tree_id = $1", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
@@ -610,7 +617,7 @@ async function haplotypes(db, tree, q, { all = false } = {}) {
   return { total, page, pages, size, rows };
 }
 /** The largest standard panel (Y-12 … Y-111) whose markers are all there */
-function panelOf(ref, values) {
+export function panelOf(ref, values) {
   let best = null;
   for (const p of STANDARD) if (panelMarkers(ref, p).every(m => values[m.name] != null)) best = p; else break;
   return best;
@@ -656,6 +663,14 @@ export const strPreviewHandler = tx(async (db, req) => {
 /** POST /api/phylo/trees/:slug/str/import — applies it: mode « complete » (keeps the values already there) or « replace » */
 const BODY_KEY = { label: "nameLat", first_name: "firstName", family_name: "familyName", name_ar: "nameAr", haplo_declared: "haploDeclared",
   place_id: "placeId", tribe_id: "tribeId", country: "country", region: "region", place: "place", tribe: "tribe", lab: "lab", kit: "kit" };
+/** V0.8.109 — title, origin, project, tags and note of an import batch (all optional; the title defaults to the file name) */
+export const cleanTags = a => [...new Set((Array.isArray(a) ? a : String(a ?? "").split(/[,;\n]+/)).map(x => String(x).replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+const line = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max) || null;
+export function batchInfo(b, fileName) {
+  b = b && typeof b === "object" ? b : {};
+  return { title: line(b.title, 160) || line(fileName, 160), origin: line(b.origin, 60), project: line(b.project, 120), tags: cleanTags(b.tags),
+           note: String(b.note ?? "").trim().slice(0, 1000) || null };
+}
 const toBody = info => Object.fromEntries(Object.entries(info).filter(([, v]) => v != null).map(([k, v]) => [BODY_KEY[k] || k, v]));
 
 export const strImportHandler = tx(async (db, req) => {
@@ -672,9 +687,14 @@ export const strImportHandler = tx(async (db, req) => {
       await db.query(`INSERT INTO phylo.str_mapping (header, target, updated_by) VALUES ($1, $2, $3)
                       ON CONFLICT (header) DO UPDATE SET target = EXCLUDED.target, updated_by = EXCLUDED.updated_by, updated_at = now()`, [norm(h), target, req.user.email]);
     }
-  const todo = p.rows.filter(r => r.action === "create" || r.action === "update");
-  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
-    [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email])).rows[0].id : null;
+  // V0.8.109: the batch (lot) carries a title, an origin, a project, tags and a note; every kit of the file is linked to it
+  // (phylo.sample_batch), also the kits found again without change, so a project keeps all its kits
+  const todo = p.rows.filter(r => r.action === "create" || r.action === "update" || (r.action === "nothing" && r.memberId));
+  const info = batchInfo(body.batchInfo, body.fileName);
+  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by, title, origin, project, tags, note)
+                                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email, info.title, info.origin, info.project, info.tags, info.note])).rows[0].id : null;
+  const linkBatch = id => batch && id && db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, batch]);
   let created = 0, updated = 0, values = 0, unassigned = 0, infos = 0;
   for (const row of p.rows) {
     if (row.action === "create") {
@@ -682,10 +702,14 @@ export const strImportHandler = tx(async (db, req) => {
       const source = row.branchFrom === "chosen" || row.branchFrom === "default" ? "manual" : row.branchFrom === "none" ? null : row.branchFrom;
       const id = await insertMember(db, node, { ...toBody(row.create), evidence: "declared", visibility: "private" }, req.user, { batch_id: batch, assign_source: source });
       row.memberId = id; created++;
+      await linkBatch(id);
       if (!row.nodeId) unassigned++;
       values += await writeValues(db, id, row.values, mode, req.user.email);
       if (row.values.some(v => v.status === "new")) await log(db, tree.id, row.nodeId, "str-import", { sampleId: id }, req.user.email);
+    } else if (row.action === "nothing" && row.memberId) {
+      await linkBatch(row.memberId);
     } else if (row.action === "update") {
+      await linkBatch(row.memberId);
       const n = await writeValues(db, row.memberId, row.values, mode, req.user.email);
       let f = 0;
       // information: « compléter » fills what is empty, « remplacer » takes the file's
@@ -704,7 +728,7 @@ export const strImportHandler = tx(async (db, req) => {
     }
   }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
-  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, kept: mode === "complete" ? p.summary.changed : 0 };
+  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, kept: mode === "complete" ? p.summary.changed : 0 };
 });
 
 // ---------------------------------------------------------------------------------------------------------------

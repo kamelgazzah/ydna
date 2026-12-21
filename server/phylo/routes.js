@@ -35,7 +35,9 @@ phylo.get("/me/modules", async (req, res) => {
   const admin = isAdmin(req.user);
   const msaken = admin || (await pool.query(`SELECT 1 FROM tree.member_access WHERE user_id = $1 LIMIT 1`, [req.user.id])).rowCount > 0;
   const trees = (await treesFor(req.user)).filter(t => t.nodes > 0).map(t => ({ slug: t.slug, root: t.root }));
-  res.json({ msaken, phylo: trees, admin });
+  // V0.8.109: menu « Haplotypes STR » for the administrator and the contributors of a Y-SNP tree
+  const str = admin || (await pool.query(`SELECT 1 FROM phylo.member_access WHERE user_id = $1 AND role = 'contributor' LIMIT 1`, [req.user.id])).rowCount > 0;
+  res.json({ msaken, phylo: trees, admin, str });
 });
 
 phylo.get("/phylo/trees", async (req, res) => res.json({ trees: await treesFor(req.user), admin: isAdmin(req.user) }));
@@ -882,7 +884,8 @@ export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "s
 const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée", "node-move": "branche déplacée", "node-delete": "branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
-  "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR" };
+  "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR",
+  "sample-tags": "étiquettes d’un kit", "str-batch-edit": "lot d’import modifié" };
 
 /** marks the operation of the row `op` undone (all its rows) */
 async function markUndone(db, treeId, op, email) {
@@ -897,7 +900,7 @@ async function laterOn(db, treeId, afterId, ids, names) {
   return (await db.query(`
     SELECT c.id, c.action, c.at, coalesce(x.name, c.changes->>'name') AS name FROM phylo.change_log c LEFT JOIN phylo.node x ON x.id = c.node_id
      WHERE c.tree_id = $1 AND c.id > $2 AND c.undone_at IS NULL AND NOT (coalesce(c.changes, '{}'::jsonb) ? 'undoOf')
-       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export')
+       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags')
        AND (c.node_id = ANY($3::int[]) OR c.changes->>'parent' = ANY($4::text[]) OR c.changes->>'child' = ANY($4::text[])
             OR c.changes->'before'->>'parent' = ANY($4::text[]) OR c.changes->'after'->>'parent' = ANY($4::text[]))
      ORDER BY c.id LIMIT 1`, [treeId, afterId, ids.filter(x => x != null), names.filter(Boolean)])).rows[0];

@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.109] — 2026-12-21
+
+### Ajouté
+- **Menu « 🧬 STR » — page « Haplotypes STR »** (`/haplotypes`, administrateur et contributeurs d’un arbre Y-SNP) : tous les kits avec des valeurs STR de tous les arbres que l’on peut modifier, une ligne par kit :
+  - haplogroupe avec lien vers la branche dans l’arbre Y-SNP (`/ysnp/<arbre>?n=<branche>`), sinon l’haplogroupe déclaré ; origine (test SNP, déclaré, prédit, à classer) ;
+  - lieu avec lien vers la carte de la branche ; personne de l’arbre généalogique avec lien vers sa fiche ;
+  - lots d’import et étiquettes ; nombre de marqueurs et panel ; valeurs avec écarts au modal ;
+  - filtres : arbre, haplogroupe ou SNP (avec sous-branches), origine, minimum de marqueurs, personne, lieu, lot, origine des données, projet, étiquette, recherche ; tri par colonne ; filtres dans l’adresse ;
+  - modification sur la ligne : branche (par nom ou SNP), lieu (Bibliothèque), étiquettes propres au kit ; personne (administrateur) ;
+  - export CSV complet (administrateur), noté dans le journal (`str-export-full`).
+- **Lots d’import STR** : titre (nom du fichier par défaut), origine des données, projet, étiquettes et commentaire, saisis à l’import et modifiables ensuite (panneau « 📦 Lots d’import », « Voir ses kits ») ; un kit appartient à tous les lots dont le fichier le contenait (table `phylo.sample_batch`, anciens lots repris) ; étiquettes propres à un kit (`phylo.sample.tags`).
+- **Import STR : lignes sans haplotype ignorées** : une ligne de fichier ou de tableau avec moins de 12 valeurs STR lisibles est ignorée (une valeur à plusieurs copies compte pour chaque copie : un Y-12 complet = 12) ; seuil affiché et modifiable (0 = tout garder).
+
 ## [0.8.108] — 2026-12-21
 
 ### Modifié

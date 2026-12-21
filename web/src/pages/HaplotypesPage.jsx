@@ -1,0 +1,313 @@
+// V0.8.109 — menu « Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (administrator,
+// contributors), one row per kit: its branch (link to the Y-SNP tree), its place (link to the map), the person of a
+// family tree (link), its import batches with their title, origin, project and tags, the number of markers, then the
+// values (differences with the modal value of the rows shown). Filters, search and sort live in the address (a link
+// opens the same list); CSV export for the administrator. Inline editing: branch, place, tags; person: administrator.
+// Import batches (« lots »): title, origin, project, tags and note, editable afterwards.
+// GENETIC DATA: administrator and contributors only (the server checks it); nothing reaches the public side.
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { api } from "../lib/api.js";
+import { locale } from "../i18n/index.js";
+import { HelpLink } from "../components/help/Help.jsx";
+import { memberName } from "../components/ysnp/Members.jsx";
+import { diffOf, cls, sign, BatchLists } from "../components/ysnp/Str.jsx";
+import { Person } from "../components/ysnp/Haplotypes.jsx";
+import { LinkSearch } from "../components/library/Stories.jsx";
+
+const ORIGINS = [
+  ["", "Toutes"], // i18n
+  ["snp", "Test SNP"], // i18n
+  ["declared", "Déclaré"], // i18n
+  ["str", "Prédit (STR)"], // i18n
+  ["unassigned", "À classer"], // i18n
+];
+const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (STR)", unassigned: "À classer" };
+const MINS = [0, 12, 25, 37, 67, 111];
+const SIZES = [25, 50, 100, 200];
+const KEYS = ["tree", "haplo", "kids", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
+const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
+
+export default function HaplotypesPage() {
+  const { t, i18n } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const f = Object.fromEntries(KEYS.map(k => [k, params.get(k) || ""]));
+  const page = Math.max(1, Number(f.page) || 1);
+  const [meta, setMeta] = useState(null);
+  const [d, setD] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [n, setN] = useState(0);                     // reload the rows
+  const [m, setM] = useState(0);                     // reload the batches, tags, places
+  const [typed, setTyped] = useState(f.q);
+  const [haplo, setHaplo] = useState(f.haplo);
+  const [lots, setLots] = useState(false);
+  const num = x => Number(x || 0).toLocaleString(locale());
+  const set = next => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(next)) { if (v === null || v === "" || v === undefined) p.delete(k); else p.set(k, String(v)); }
+    if (!("page" in next)) p.delete("page");
+    setParams(p, { replace: true });
+  };
+  const query = (extra = {}) => { const q = new URLSearchParams(); for (const k of KEYS) if (f[k]) q.set(k, f[k]); for (const [k, v] of Object.entries(extra)) q.set(k, v); return q; };
+  const qs = query().toString();
+  useEffect(() => { api("/api/phylo/haplotypes/meta").then(setMeta).catch(e => setError(e.message)); }, [m]);
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    api(`/api/phylo/haplotypes?${qs}`).then(r => { if (live) { setD(r); setError(""); setLoading(false); } }).catch(e => { if (live) { setError(e.message); setLoading(false); } });
+    return () => { live = false; };
+  }, [qs, n]);
+  useEffect(() => { const h = setTimeout(() => { if (typed !== f.q) set({ q: typed }); }, 400); return () => clearTimeout(h); }, [typed]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = setTimeout(() => { if (haplo !== f.haplo) set({ haplo: haplo.trim() }); }, 500); return () => clearTimeout(h); }, [haplo]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTyped(f.q); setHaplo(f.haplo); }, [f.q, f.haplo]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const sortBy = k => set({ sort: k, dir: f.sort === k && f.dir !== "desc" ? "desc" : "" , page: "" });
+  const arrow = k => (f.sort === k ? (f.dir === "desc" ? " ▼" : " ▲") : "");
+  const reset = () => { setParams(new URLSearchParams(), { replace: true }); setTyped(""); setHaplo(""); };
+  const filtered = KEYS.some(k => f[k] && !["sort", "dir", "size", "page"].includes(k));
+  const many = (meta?.trees.length || 0) > 1;
+  const H = ({ k, children, title }) => <th title={title}><button type="button" className="link-btn" onClick={() => sortBy(k)}>{children}{arrow(k)}</button></th>;
+  const pager = d && d.pages > 1 && (
+    <nav className="vl-pager" aria-label={t("Pages")}>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => set({ page: 1 })} aria-label={t("Première page")}>«</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => set({ page: page - 1 })}>{t("‹ Précédente")}</button>
+      <span className="small">{t("Page {{p}} sur {{n}}", { p: num(d.page), n: num(d.pages) })}</span>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page >= d.pages} onClick={() => set({ page: page + 1 })}>{t("Suivante ›")}</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={page >= d.pages} onClick={() => set({ page: d.pages })} aria-label={t("Dernière page")}>»</button>
+    </nav>
+  );
+  return (
+    <div className="container hpg" dir={i18n.dir()}>
+      <h1>🧬 {t("Haplotypes STR")} {d && <small className="muted">{t("{{n}} kit(s)", { n: num(d.total) })}</small>}<HelpLink topic="ysnp-str" section={6} /></h1>
+      <p className="muted small">{t("Tous les kits avec des valeurs STR des arbres Y-SNP que vous pouvez modifier : leur haplogroupe, leur lieu, la personne de l’arbre généalogique et les lots d’import d’où ils viennent. Données génétiques : visibles seulement par l’administrateur et les contributeurs.")}</p>
+
+      <div className="seg hp-origins" role="group" aria-label={t("Origine de l’haplogroupe")}>
+        {ORIGINS.map(([o, l]) => <button key={o} type="button" className={f.origin === o ? "seg-btn active" : "seg-btn"} aria-pressed={f.origin === o} onClick={() => set({ origin: o })}>{t(l)}</button>)}
+      </div>
+      <div className="jr-filters hp-filters">
+        {many && <select value={f.tree} onChange={e => set({ tree: e.target.value })} aria-label={t("Arbre Y-SNP")}>
+          <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
+        <input className="str-branch" dir="ltr" value={haplo} onChange={e => setHaplo(e.target.value)} placeholder={t("Haplogroupe ou SNP…")} aria-label={t("Haplogroupe ou SNP")} />
+        <label className="check small"><input type="checkbox" checked={f.kids !== "0"} onChange={e => set({ kids: e.target.checked ? "" : "0" })} /> {t("Inclure les sous-branches")}</label>
+        <select value={f.min} onChange={e => set({ min: e.target.value === "0" ? "" : e.target.value })} aria-label={t("Nombre minimum de marqueurs")}>
+          {MINS.map(x => <option key={x} value={x || ""}>{x ? t("{{n}} marqueurs ou plus", { n: x }) : t("Tous les kits")}</option>)}
+        </select>
+        <select value={f.person} onChange={e => set({ person: e.target.value })} aria-label={t("Personne de l’arbre généalogique")}>
+          <option value="">{t("Reliés ou non à une personne")}</option>
+          <option value="linked">{t("Reliés à une personne")}</option>
+          <option value="unlinked">{t("Non reliés")}</option>
+        </select>
+        <select value={f.place} onChange={e => set({ place: e.target.value })} aria-label={t("Lieu")}>
+          <option value="">{t("Tous les lieux")}</option>
+          <option value="set">{t("Avec un lieu")}</option>
+          <option value="none">{t("Sans lieu")}</option>
+          {meta?.places.map(p => <option key={p.id} value={p.id}>{(i18n.language === "ar" && p.nameAr) || p.name} ({num(p.n)})</option>)}
+        </select>
+        <select value={f.lot} onChange={e => set({ lot: e.target.value })} aria-label={t("Lot d’import")}>
+          <option value="">{t("Tous les lots d’import")}</option>
+          {meta?.batches.map(b => <option key={b.id} value={b.id}>{b.title || t("Lot n° {{n}}", { n: b.id })} ({num(b.kits)})</option>)}
+        </select>
+        {meta?.origins.length > 0 && <select value={f.src} onChange={e => set({ src: e.target.value })} aria-label={t("Origine des données")}>
+          <option value="">{t("Toutes les origines")}</option>{meta.origins.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>}
+        {meta?.projects.length > 0 && <select value={f.project} onChange={e => set({ project: e.target.value })} aria-label={t("Projet")}>
+          <option value="">{t("Tous les projets")}</option>{meta.projects.map(x => <option key={x} value={x}>{x}</option>)}</select>}
+        {meta?.tags.length > 0 && <select value={f.tag} onChange={e => set({ tag: e.target.value })} aria-label={t("Étiquette")}>
+          <option value="">{t("Toutes les étiquettes")}</option>{meta.tags.map(x => <option key={x.tag} value={x.tag}>{x.tag} ({num(x.n)})</option>)}</select>}
+        <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
+        {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
+      </div>
+      <div className="hpg-tools">
+        <button type="button" className={lots ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={lots} onClick={() => setLots(v => !v)}>
+          📦 {t("Lots d’import")}{meta && ` (${num(meta.batches.length)})`}</button>
+        <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
+        {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
+          title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
+      </div>
+      {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
+      {error && <p className="error">{t(error)}</p>}
+      {pager}
+      {!d ? <p className="muted">{t("Chargement…")}</p> : !d.rows.length ? <p className="muted">{t("Aucun kit ne correspond à ces filtres.")}</p> : (
+        <div className={loading ? "str-scroll hpg-scroll is-loading" : "str-scroll hpg-scroll"} dir="ltr">
+          <table className="str-table hp-table">
+            <thead>
+              <tr>
+                <H k="kit">{t("Identifiant")}</H>
+                {many && <H k="tree">{t("Arbre")}</H>}
+                <H k="haplo">{t("Haplogroupe")}</H><th>{t("Origine")}</th>
+                <H k="place">{t("Lieu")}</H><H k="person">{t("Personne de l’arbre")}</H>
+                <H k="lot">{t("Lots et étiquettes")}</H><H k="markers">{t("Marqueurs")}</H>
+                {d.used.map(x => <th key={x} className="str-mk">{x}</th>)}
+              </tr>
+              <tr className="str-modal">
+                <th className="str-sticky">{t("Modal")}</th>{many && <th />}<th /><th /><th /><th /><th /><th />
+                {d.used.map(x => <td key={x}>{d.modal[x] ?? ""}</td>)}
+              </tr>
+            </thead>
+            <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []}
+              onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
+          </table>
+        </div>
+      )}
+      {pager}
+      <p className="muted small str-legend">{t("Première ligne : valeur modale (la plus fréquente). Écarts :")} <span className="str-sw d-m2">−2</span><span className="str-sw d-m1">−1</span><span className="str-sw d-p1">+1</span><span className="str-sw d-p2">+2</span><span className="str-sw d-x">≠</span> {t("(nombre de copies différent)")}</p>
+    </div>
+  );
+}
+
+function Row({ x, many, used, modal, admin, tags, onChanged }) {
+  const { t } = useTranslation();
+  const origin = x.nodeId ? x.evidence : "unassigned";
+  const mapUrl = `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}`;
+  return (
+    <tr>
+      <th className="str-sticky" dir="auto"><bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
+        {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}</th>
+      {many && <td className="small"><bdi dir="ltr">{x.treeName || x.tree}</bdi></td>}
+      <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>
+      <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
+        {origin === "str" && x.assignScore != null && <small className="muted"> {Math.round(x.assignScore * 100)} %</small>}</td>
+      <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>
+      <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} /></td>
+      <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /></td>
+      <td className="small num">{x.markers}{x.panel && <small className="muted"> · {x.panel}</small>}</td>
+      {used.map(m => { const v = x.values[m], df = v == null ? 0 : diffOf(v, modal[m]);
+        return <td key={m} className={cls(df)} data-d={sign(df) || undefined} title={df ? `${m} : ${v} (${t("modal")} ${modal[m]})` : undefined}>{v ?? ""}</td>; })}
+    </tr>);
+}
+
+/** The branch: link to it in the Y-SNP tree; ✎ chooses another by its name or one of its SNPs */
+function Branch({ x, onChanged }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open || !q.trim()) { setFound(null); return; }
+    const h = setTimeout(() => api(`/api/phylo/haplotypes/branches?tree=${encodeURIComponent(x.tree)}&q=${encodeURIComponent(q.trim())}`).then(r => setFound(r.branches)).catch(e => setError(e.message)), 250);
+    return () => clearTimeout(h);
+  }, [q, open, x.tree]);
+  const save = async nodeId => {
+    setError("");
+    try { await api(`/api/phylo/members/${x.id}`, { method: "PATCH", body: { nodeId } }); setOpen(false); setQ(""); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  return (
+    <span>
+      {x.nodeId ? <Link className="link" to={`/ysnp/${encodeURIComponent(x.tree)}?n=${x.nodeId}`} title={t("Ouvrir la branche dans l’arbre Y-SNP")}><bdi dir="ltr">{x.branch}</bdi></Link>
+        : <><bdi dir="ltr">{x.declared || "—"}</bdi>{x.declared && <small className="muted"> ({t("déclaré")})</small>}</>}
+      {!open && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer la branche")} title={t("Changer la branche")}>✎</button>}
+      {open && <span className="hp-link">
+        <input autoFocus dir="ltr" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche ou SNP")} />
+        <button type="button" className="link-btn" onClick={() => { setOpen(false); setQ(""); }} aria-label={t("Annuler")}>✕</button>
+        {found && (found.length ? <span className="hp-found">{found.map(b => <button type="button" key={b.id} className="link-btn" onClick={() => save(b.id)}>
+          <bdi dir="ltr">{b.name}</bdi>{b.snp && <small className="muted"> ({t("SNP {{s}}", { s: b.snp })})</small>}</button>)}</span>
+          : <small className="muted"> {t("Aucune branche ni SNP de ce nom dans cet arbre")}</small>)}
+      </span>}
+      {error && <small className="error"> {t(error)}</small>}
+    </span>);
+}
+
+/** The place: name (link to the map of the tree, on the kit's branch); ✎ picks a place of the Library */
+function Place({ x, mapUrl, onChanged }) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const save = async placeId => {
+    setError("");
+    try { await api(`/api/phylo/members/${x.id}`, { method: "PATCH", body: placeId ? { placeId, place: "" } : { placeId: null } }); setOpen(false); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  const name = (i18n.language === "ar" && x.placeAr) || x.place;
+  return (
+    <span>
+      {name ? <Link className="link" to={mapUrl} title={t("Voir sur la carte")}>📍 <bdi dir="auto">{name}</bdi></Link> : <span className="muted">—</span>}
+      {!open && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer le lieu")} title={t("Changer le lieu")}>✎</button>}
+      {open && <span className="hpg-pop">
+        <LinkSearch kind="place" url={q => `/api/library/places?q=${encodeURIComponent(q)}&limit=6`} map={p => ({ ref: String(p.id), label: p.nameLat || p.nameAr, sub: p.region })}
+          onPick={l => save(Number(l.ref))} placeholder={t("Chercher dans les lieux de la Bibliothèque")} />
+        {x.placeId && <button type="button" className="link-btn danger" onClick={() => save(null)}>{t("Retirer le lieu")}</button>}
+        <button type="button" className="link-btn" onClick={() => setOpen(false)}>{t("Annuler")}</button>
+      </span>}
+      {error && <small className="error"> {t(error)}</small>}
+    </span>);
+}
+
+/** The import batches of the kit (titles) and the tags (of its batches, and its own: ✎ edits them) */
+function Tags({ x, all, onChanged }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState("");
+  const [error, setError] = useState("");
+  const own = x.tags || [];
+  const fromLots = tagsOf({ tags: [], lots: x.lots });
+  const save = async () => {
+    setError("");
+    try { await api(`/api/phylo/members/${x.id}/tags`, { method: "PATCH", body: { tags: v } }); setOpen(false); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  return (
+    <span>
+      {x.lots.map(l => <span key={l.id} className="hpg-lot" title={[l.origin, l.project].filter(Boolean).join(" · ")}>📦 <bdi dir="auto">{l.title || t("Lot n° {{n}}", { n: l.id })}</bdi></span>)}
+      {fromLots.map(g => <span key={`l${g}`} className="hpg-tag" title={t("Étiquette du lot d’import")}><bdi dir="auto">{g}</bdi></span>)}
+      {own.map(g => <span key={`o${g}`} className="hpg-tag own" title={t("Étiquette de ce kit")}><bdi dir="auto">{g}</bdi></span>)}
+      {!open && <button type="button" className="link-btn hpg-edit" onClick={() => { setV(own.join(", ")); setOpen(true); }} aria-label={t("Étiquettes de ce kit")} title={t("Étiquettes de ce kit")}>✎</button>}
+      {open && <span className="hp-link">
+        <input autoFocus dir="auto" list="hpg-tags" value={v} onChange={e => setV(e.target.value)} onKeyDown={e => e.key === "Enter" && save()} placeholder={t("étiquettes séparées par des virgules")} aria-label={t("Étiquettes de ce kit")} />
+        <datalist id="hpg-tags">{all.map(g => <option key={g.tag} value={g.tag} />)}</datalist>
+        <button type="button" className="link-btn" onClick={save}>{t("Enregistrer")}</button>
+        <button type="button" className="link-btn" onClick={() => setOpen(false)} aria-label={t("Annuler")}>✕</button>
+      </span>}
+      {error && <small className="error"> {t(error)}</small>}
+    </span>);
+}
+
+/** The import batches: title, origin, project, tags, note (editable), kits, date and author; « Filtrer » shows its kits */
+function Lots({ meta, onFilter, onChanged }) {
+  const { t } = useTranslation();
+  const [edit, setEdit] = useState(null);
+  const [error, setError] = useState("");
+  const loc = locale();
+  const tags = useMemo(() => meta.tags.map(g => g.tag), [meta]);
+  const save = async () => {
+    setError("");
+    try { await api(`/api/phylo/str-batches/${edit.id}`, { method: "PATCH", body: { title: edit.title, origin: edit.origin, project: edit.project, tags: edit.tags, note: edit.note } }); setEdit(null); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  if (!meta.batches.length) return <p className="muted small hpg-lots-box">{t("Aucun lot d’import pour l’instant : chaque import de valeurs STR en crée un.")}</p>;
+  return (
+    <section className="card hpg-lots-box">
+      <BatchLists meta={meta} />
+      <table className="hpg-lot-table">
+        <thead><tr><th>{t("Titre")}</th><th>{t("Origine des données")}</th><th>{t("Projet")}</th><th>{t("Étiquettes")}</th><th>{t("Kits")}</th><th>{t("Importé le")}</th><th /></tr></thead>
+        <tbody>{meta.batches.map(b => edit?.id === b.id ? (
+          <tr key={b.id} className="hpg-lot-edit"><td colSpan={7}>
+            <div className="hpg-lot-form">
+              <label>{t("Titre")}<input value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} dir="auto" /></label>
+              <label>{t("Origine des données")}<input list="hpg-origins" value={edit.origin} onChange={e => setEdit({ ...edit, origin: e.target.value })} dir="auto" /></label>
+              <label>{t("Projet")}<input list="hpg-projects" value={edit.project} onChange={e => setEdit({ ...edit, project: e.target.value })} dir="auto" /></label>
+              <label>{t("Étiquettes")}<input list="hpg-tags-lot" value={edit.tags} onChange={e => setEdit({ ...edit, tags: e.target.value })} dir="auto" placeholder={t("étiquettes séparées par des virgules")} />
+                <datalist id="hpg-tags-lot">{tags.map(g => <option key={g} value={g} />)}</datalist></label>
+              <label className="wide">{t("Commentaire")}<textarea rows={2} value={edit.note} onChange={e => setEdit({ ...edit, note: e.target.value })} dir="auto" /></label>
+            </div>
+            <p className="muted small">{t("Fichier : {{f}}", { f: b.fileName || "—" })}</p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={save}>{t("Enregistrer")}</button>{" "}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
+            {error && <p className="error small">{t(error)}</p>}
+          </td></tr>
+        ) : (
+          <tr key={b.id}>
+            <td><bdi dir="auto">{b.title || t("Lot n° {{n}}", { n: b.id })}</bdi>{b.note && <small className="muted hpg-note"><bdi dir="auto">{b.note}</bdi></small>}</td>
+            <td>{b.origin ? t(b.origin) : "—"}</td><td><bdi dir="auto">{b.project || "—"}</bdi></td>
+            <td>{b.tags.map(g => <span key={g} className="hpg-tag"><bdi dir="auto">{g}</bdi></span>)}</td>
+            <td className="num">{b.kits.toLocaleString(loc)}</td>
+            <td className="small">{new Date(b.at).toLocaleDateString(loc)} · <bdi>{b.by}</bdi></td>
+            <td className="nowrap">
+              <button type="button" className="link-btn" onClick={() => onFilter(b.id)}>{t("Voir ses kits")}</button>{" · "}
+              <button type="button" className="link-btn" onClick={() => setEdit({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "" })}>✎ {t("Modifier")}</button>
+            </td>
+          </tr>))}</tbody>
+      </table>
+    </section>);
+}

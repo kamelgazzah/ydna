@@ -24,7 +24,7 @@ const ORIGINS = [
 ];
 const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (STR)", unassigned: "À classer" };
 const MINS = [0, 12, 25, 37, 67, 111];
-const personName = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
+export const personName = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
 
 export default function Haplotypes({ slug, tree, onClose }) {
   const { t, i18n } = useTranslation();
@@ -139,7 +139,7 @@ function Row({ x, used, modal, admin, onChanged }) {
 }
 
 /** The person of a family tree linked to this kit: link to the tree, and for the admin: link / unlink */
-function Person({ x, admin, onChanged }) {
+export function Person({ x, admin, onChanged }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");

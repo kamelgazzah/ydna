@@ -1,0 +1,231 @@
+import { Router } from "express";
+import { pool } from "../db.js";
+import { requireUser } from "../roles.js";
+import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
+import { reference, modal, panelOf, esc, csvCell, cleanTags } from "./str.js";
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
+// administrator: all; a contributor: the trees he contributes to), one row per kit, with links to its branch, its
+// place on the map and the persons of the family tree; filters, search, sort, CSV export (administrator, logged).
+// Import batches (« lots ») carry a title, an origin, a project, tags and a note, editable afterwards; a kit belongs
+// to every batch whose file held it (phylo.sample_batch) and may carry its own tags (phylo.sample.tags).
+// GENETIC DATA (GDPR art. 9): editors of the trees only; nothing here reaches the public side.
+// ---------------------------------------------------------------------------------------------------------------
+export async function migrateHaplos() {
+  await pool.query(`
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS title      TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS origin     TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS project    TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS tags       TEXT[] NOT NULL DEFAULT '{}';
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS note       TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS updated_by TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+    ALTER TABLE phylo.sample    ADD COLUMN IF NOT EXISTS tags       TEXT[] NOT NULL DEFAULT '{}';
+    CREATE TABLE IF NOT EXISTS phylo.sample_batch (
+      sample_id  INT NOT NULL REFERENCES phylo.sample(id) ON DELETE CASCADE,
+      batch_id   INT NOT NULL REFERENCES phylo.str_batch(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (sample_id, batch_id));
+    CREATE INDEX IF NOT EXISTS phylo_sample_batch_batch ON phylo.sample_batch (batch_id);
+  `);
+  // once: the batches before V0.8.109 take their file name as title, and their kits are linked to them
+  await pool.query(`UPDATE phylo.str_batch SET title = file_name WHERE title IS NULL AND updated_at IS NULL AND file_name IS NOT NULL`);
+  await pool.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id)
+                    SELECT id, batch_id FROM phylo.sample WHERE batch_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM phylo.sample_batch LIMIT 1)
+                    ON CONFLICT DO NOTHING`);
+}
+
+/** The trees the user may edit: { ids, trees: [{ id, slug, name }] }; nobody else comes here */
+async function editable(db, user) {
+  const r = isAdmin(user)
+    ? await db.query(`SELECT id, slug, root_name AS name FROM phylo.tree ORDER BY slug`)
+    : await db.query(`SELECT t.id, t.slug, t.root_name AS name FROM phylo.tree t JOIN phylo.member_access a ON a.tree_id = t.id
+                       WHERE a.user_id = $1 AND a.role = 'contributor' ORDER BY t.slug`, [user.id]);
+  if (!isAdmin(user) && !r.rowCount) throw new Bad(403, "Réservé à l’administrateur et aux contributeurs");
+  return { ids: r.rows.map(t => t.id), trees: r.rows };
+}
+
+const ORIGINS = ["snp", "declared", "str", "unassigned"];
+const KEY_SQL = x => `regexp_replace(upper(${x}), '[[:space:]-]', '', 'g')`;
+const snpKey = v => String(v ?? "").toUpperCase().replace(/[\s-]/g, "");
+const SORTS = {
+  tree: "t.slug", kit: "lower(s.kit)", haplo: "lower(coalesce(nd.name, s.haplo_declared))", place: "lower(coalesce(lp.name_lat, lp.name_ar, s.place))",
+  person: "lower(coalesce(p.family_name_lat, p.family_name_ar, p.first_name_lat, p.first_name_ar))",
+  markers: "(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id)",
+  lot: "(SELECT lower(min(b.title)) FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id)",
+  date: "s.created_at",
+};
+const TAG_OF = (x, arg) => `(EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE lower(g) = lower(${arg}))
+  OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id, unnest(b.tags) g WHERE sb.sample_id = s.id AND lower(g) = lower(${arg})))`;
+
+async function list(db, ids, q, { all = false } = {}) {
+  const args = [ids], where = ["s.tree_id = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
+  const arg = v => { args.push(v); return `$${args.length}`; };
+  let sub = "";
+  if (q.tree) where.push(`t.slug = ${arg(String(q.tree))}`);
+  // haplogroup: a branch name or a SNP of a branch (with its sub-branches), or the haplogroup written for a kit « à classer »
+  const h = String(q.haplo || "").trim().slice(0, 60);
+  if (h) {
+    const name = arg(h.toLowerCase()), key = arg(snpKey(h));
+    sub = `WITH RECURSIVE hit AS (
+             SELECT n.id FROM phylo.node n WHERE n.tree_id = ANY($1::int[]) AND (lower(n.name) = ${name}
+               OR EXISTS (SELECT 1 FROM phylo.snp sn WHERE sn.node_id = n.id AND (${KEY_SQL("sn.name")} = ${key} OR EXISTS (SELECT 1 FROM unnest(sn.aliases) a WHERE ${KEY_SQL("a")} = ${key}))))
+             UNION SELECT c.id FROM phylo.node c JOIN hit ON c.parent_id = hit.id WHERE ${q.kids === "0" ? "false" : "true"}) `;
+    where.push(`(s.node_id IN (SELECT id FROM hit) OR (s.node_id IS NULL AND lower(s.haplo_declared) = ${name}))`);
+  }
+  if (q.origin === "unassigned") where.push("s.node_id IS NULL");
+  else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
+  const min = Math.max(0, Math.min(400, Number(q.min) || 0));
+  if (min) where.push(`(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id) >= ${arg(min)}`);
+  if (q.person === "linked") where.push("s.person_id IS NOT NULL");
+  else if (q.person === "unlinked") where.push("s.person_id IS NULL");
+  if (q.place === "none") where.push("s.place_id IS NULL AND s.place IS NULL");
+  else if (q.place === "set") where.push("(s.place_id IS NOT NULL OR s.place IS NOT NULL)");
+  else if (Number(q.place)) where.push(`s.place_id = ${arg(Number(q.place))}`);
+  if (Number(q.lot)) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb WHERE sb.sample_id = s.id AND sb.batch_id = ${arg(Number(q.lot))})`);
+  if (q.src) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.origin) = lower(${arg(String(q.src))}))`);
+  if (q.project) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${arg(String(q.project))}))`);
+  if (q.tag) where.push(TAG_OF("s", arg(String(q.tag))));
+  const text = String(q.q || "").trim().slice(0, 60);
+  if (text) {
+    const t = arg(esc(text));
+    where.push(`(s.kit ILIKE ${t} OR s.label ILIKE ${t} OR s.name_ar ILIKE ${t} OR s.haplo_declared ILIKE ${t} OR nd.name ILIKE ${t}
+      OR lp.name_lat ILIKE ${t} OR lp.name_ar ILIKE ${t} OR s.place ILIKE ${t}
+      OR p.first_name_lat ILIKE ${t} OR p.first_name_ar ILIKE ${t} OR p.family_name_lat ILIKE ${t} OR p.family_name_ar ILIKE ${t}
+      OR EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE g ILIKE ${t})
+      OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id
+                   AND (b.title ILIKE ${t} OR b.origin ILIKE ${t} OR b.project ILIKE ${t} OR b.file_name ILIKE ${t} OR EXISTS (SELECT 1 FROM unnest(b.tags) g WHERE g ILIKE ${t})))
+      OR s.id::text = ${arg(text.replace(/^s/i, ""))})`);
+  }
+  const from = `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+    LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${where.join(" AND ")}`;
+  const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
+  const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = all ? 1 : Math.min(pages, Math.max(1, Math.floor(Number(q.page)) || 1));
+  const order = SORTS[q.sort] ? `${SORTS[q.sort]} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, ` : "";
+  const rows = (await db.query(`${sub}
+    SELECT s.id, t.slug AS tree, t.root_name AS "treeName", s.kit, s.node_id AS "nodeId", nd.name AS branch, s.haplo_declared AS declared, s.evidence,
+           s.assign_source AS "assignSource", s.assign_score AS "assignScore", s.label AS "nameLat", s.name_ar AS "nameAr", s.country,
+           s.place_id AS "placeId", coalesce(lp.name_lat, lp.name_ar, s.place) AS place, lp.name_ar AS "placeAr", lp.lat AS "placeLat", lp.lng AS "placeLng",
+           s.person_id AS "personId", p.first_name_lat AS "personLat", p.first_name_ar AS "personAr", p.family_name_lat AS "familyLat", p.family_name_ar AS "familyAr",
+           f.first_name_lat AS "fatherLat", f.first_name_ar AS "fatherAr", p.birth_year AS "birthYear",
+           (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id ORDER BY fm.id LIMIT 1) AS "personTree",
+           s.tags, s.created_at AS "createdAt",
+           coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags) ORDER BY b.id)
+                       FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
+           coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
+      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+      LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
+     WHERE ${where.join(" AND ")}
+     ORDER BY ${order}t.slug, nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
+  return { total, page, pages, size, rows };
+}
+
+export const haplos = Router();
+haplos.use("/phylo", requireUser);
+
+/** GET /api/phylo/haplotypes?tree&haplo&kids&origin&min&person&place&lot&src&project&tag&q&sort&dir&page&size */
+haplos.get("/phylo/haplotypes", tx(async (db, req) => {
+  const { ids } = await editable(db, req.user);
+  const ref = await reference(db);
+  const r = await list(db, ids, req.query);
+  for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
+  const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
+  return { ...r, used, modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
+}));
+
+/** GET /api/phylo/haplotypes/meta — trees, import batches, origins, projects, tags and places used (for the filters) */
+haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
+  const { ids, trees } = await editable(db, req.user);
+  const batches = (await db.query(`
+    SELECT b.id, t.slug AS tree, coalesce(b.title, b.file_name) AS title, b.file_name AS "fileName", b.origin, b.project, b.tags, b.note,
+           b.rows, b.created, b.updated, b.created_by AS "by", b.created_at AS "at", b.updated_by AS "editedBy", b.updated_at AS "editedAt",
+           (SELECT count(*)::int FROM phylo.sample_batch sb WHERE sb.batch_id = b.id) AS kits
+      FROM phylo.str_batch b JOIN phylo.tree t ON t.id = b.tree_id WHERE b.tree_id = ANY($1::int[]) ORDER BY b.id DESC LIMIT 500`, [ids])).rows;
+  const tags = (await db.query(`
+    SELECT g AS tag, count(DISTINCT sid)::int AS n FROM (
+      SELECT s.id AS sid, unnest(s.tags) AS g FROM phylo.sample s WHERE s.tree_id = ANY($1::int[])
+      UNION ALL SELECT sb.sample_id, unnest(b.tags) FROM phylo.str_batch b JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE b.tree_id = ANY($1::int[])) x
+     GROUP BY g ORDER BY lower(g)`, [ids])).rows;
+  const places = (await db.query(`
+    SELECT lp.id, coalesce(lp.name_lat, lp.name_ar) AS name, lp.name_ar AS "nameAr", count(*)::int AS n
+      FROM phylo.sample s JOIN lib.place lp ON lp.id = s.place_id
+     WHERE s.tree_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)
+     GROUP BY lp.id ORDER BY 2`, [ids])).rows;
+  const uniq = k => [...new Map(batches.filter(b => b[k]).map(b => [b[k].toLowerCase(), b[k]])).values()].sort((a, b) => a.localeCompare(b));
+  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), tags, places, admin: isAdmin(req.user) };
+}));
+
+/** GET /api/phylo/haplotypes/branches?tree=slug&q= — branches of a tree by name (start) or by one of their SNPs */
+haplos.get("/phylo/haplotypes/branches", tx(async (db, req) => {
+  const t = (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [String(req.query.tree || "")])).rows[0];
+  if (!t) throw new Bad(404, "Arbre introuvable");
+  await mayEdit(db, req.user, t.id);
+  const q = String(req.query.q || "").trim().slice(0, 60);
+  if (!q) return { branches: [] };
+  const r = await db.query(`
+    SELECT n.id, n.name, NULL AS snp, 0 AS rank FROM phylo.node n WHERE n.tree_id = $1 AND lower(n.name) = lower($2)
+    UNION ALL SELECT n.id, n.name, sn.name, 1 FROM phylo.snp sn JOIN phylo.node n ON n.id = sn.node_id
+     WHERE sn.tree_id = $1 AND (${KEY_SQL("sn.name")} = $3 OR EXISTS (SELECT 1 FROM unnest(sn.aliases) a WHERE ${KEY_SQL("a")} = $3))
+    UNION ALL SELECT n.id, n.name, NULL, 2 FROM phylo.node n WHERE n.tree_id = $1 AND n.name ILIKE $4 AND lower(n.name) <> lower($2)
+    ORDER BY 4, 2 LIMIT 12`, [t.id, q, snpKey(q), `${q.replace(/[\\%_]/g, m => "\\" + m)}%`]);
+  const seen = new Set();
+  return { branches: r.rows.filter(b => !seen.has(b.id) && seen.add(b.id)).map(b => ({ id: b.id, name: b.name, snp: b.snp })) };
+}));
+
+/** PATCH /api/phylo/str-batches/:id { title, origin, project, tags, note } — editors of its tree */
+haplos.patch("/phylo/str-batches/:id", tx(async (db, req) => {
+  const b = (await db.query(`SELECT * FROM phylo.str_batch WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
+  if (!b) throw new Bad(404, "Lot introuvable");
+  await mayEdit(db, req.user, b.tree_id);
+  const x = req.body || {};
+  const v = {
+    title: x.title !== undefined ? String(x.title ?? "").replace(/\s+/g, " ").trim().slice(0, 160) || null : b.title,
+    origin: x.origin !== undefined ? String(x.origin ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || null : b.origin,
+    project: x.project !== undefined ? String(x.project ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null : b.project,
+    tags: x.tags !== undefined ? cleanTags(x.tags) : b.tags,
+    note: x.note !== undefined ? String(x.note ?? "").trim().slice(0, 1000) || null : b.note,
+  };
+  await db.query(`UPDATE phylo.str_batch SET title = $2, origin = $3, project = $4, tags = $5, note = $6, updated_by = $7, updated_at = now() WHERE id = $1`,
+    [b.id, v.title, v.origin, v.project, v.tags, v.note, req.user.email]);
+  await log(db, b.tree_id, null, "str-batch-edit", { batchId: b.id }, req.user.email);
+  return { ok: true, ...v };
+}));
+
+/** PATCH /api/phylo/members/:id/tags { tags } — the kit's own tags (editors of its tree) */
+haplos.patch("/phylo/members/:id/tags", tx(async (db, req) => {
+  const s = (await db.query(`SELECT id, tree_id, node_id, tags FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
+  if (!s) throw new Bad(404, "Membre introuvable");
+  await mayEdit(db, req.user, s.tree_id);
+  const tags = cleanTags(req.body?.tags);
+  await db.query(`UPDATE phylo.sample SET tags = $2, updated_at = now(), updated_by = $3 WHERE id = $1`, [s.id, tags, req.user.email]);
+  await log(db, s.tree_id, s.node_id, "sample-tags", { sampleId: s.id }, req.user.email);
+  return { ok: true, tags };
+}));
+
+/** GET /api/phylo/haplotypes.csv — the table with names, places, persons, lots and values (administrator; logged) */
+haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Export réservé à l’administrateur");
+  const { ids } = await editable(db, req.user);
+  const ref = await reference(db);
+  const { rows } = await list(db, ids, req.query, { all: true });
+  const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
+  const person = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
+  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Origin", "Place", "Country", "Person", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
+  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x),
+    x.lots.map(l => l.title).filter(Boolean).join(" | "), [...new Set(x.lots.map(l => l.origin).filter(Boolean))].join(" | "),
+    [...new Set(x.lots.map(l => l.project).filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
+    Object.keys(x.values).length, panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));
+  const byTree = new Map();
+  for (const x of rows) byTree.set(x.tree, (byTree.get(x.tree) || 0) + 1);
+  for (const [slug, n] of byTree) {
+    const id = (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [slug])).rows[0].id;
+    await log(db, id, null, "str-export-full", { rows: n }, req.user.email);
+  }
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="haplotypes-str.csv"`);
+  res.send("\ufeff" + lines.join("\r\n") + "\r\n");
+  return undefined;
+}));

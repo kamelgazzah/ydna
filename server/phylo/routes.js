@@ -1030,7 +1030,14 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
     await db.query(`UPDATE phylo.node SET notes = $2, updated_at = now(), updated_by = $3 WHERE id = $1`, [n.id, c.before ?? null, email]);
   } else if (e.action === "node-delete") {
     // a branch added by hand comes back with its id, SNPs, ages, notes and countries (a source branch comes back with the next import)
-    if (!c.manual) throw new Bad(400, "Branche de la source : elle revient avec le prochain import YFull");
+    if (!c.manual) {
+      // V0.8.108: a source branch deleted by hand: forgotten, it comes back with the next import (nothing rebuilt here)
+      if (!c.removedKept) throw new Bad(400, "Branche de la source : elle revient avec le prochain import YFull");
+      await db.query(`DELETE FROM phylo.node_removed WHERE tree_id = $1 AND upper(name) = upper($2)`, [tree, c.removedName || c.name]);
+      await markUndone(db, tree, e, email);
+      await log(db, tree, null, "undo", { undoOf: Number(e.id), action: e.action, name: c.name, original: c, comment }, email);
+      return { ok: true, undone: e.action, comesBack: true };
+    }
     if (n) throw new Bad(409, "La branche existe déjà");
     if (await nodeByName(db, tree, c.name)) throw new Bad(409, `Une branche « ${c.name} » existe de nouveau dans l’arbre`);
     const parent = await nodeByName(db, tree, c.parent);
@@ -1110,13 +1117,17 @@ phyloAdmin.delete("/admin/phylo/nodes/:id", tx(async (db, req) => {
   const countries = (await db.query(`SELECT country, source FROM phylo.node_country WHERE node_id = $1 ORDER BY added_at`, [n.id])).rows;
   const starsGone = await dropManualStars(db, n.id, n.parent_id);
   await db.query(`DELETE FROM phylo.node WHERE id = $1`, [n.id]);
+  // V0.8.108: a source branch deleted by hand is remembered: imports and YFull updates no longer bring it back
+  if (!n.manual) await db.query(`INSERT INTO phylo.node_removed (tree_id, name, parent_name, removed_by) VALUES ($1, $2, $3, $4)
+                                 ON CONFLICT (tree_id, name) DO UPDATE SET parent_name = EXCLUDED.parent_name, removed_by = EXCLUDED.removed_by, removed_at = now()`,
+                                [n.tree_id, n.source_name || n.name, parent?.name ?? null, req.user.email]);
   // deleting a paragroup on purpose does not bring it back; otherwise the parent may lose its own manual paragroup
   const ps = n.is_paragroup ? {} : await syncParagroups(db, [n.parent_id], req.user.email);
   const paragroups = { ...ps, removed: [...starsGone, ...(ps.removed || [])] };
   await log(db, n.tree_id, n.id, "node-delete", {
-    name: n.name, parent: parent?.name ?? null, manual: n.manual, snps: snps.map(s => s.name), notes: n.notes,
+    name: n.name, parent: parent?.name ?? null, manual: n.manual, ...(!n.manual ? { removedKept: true, removedName: n.source_name || n.name } : {}), snps: snps.map(s => s.name), notes: n.notes,
     ages: Object.fromEntries(AGES.map(k => [k, n[AGE_COL[k]]])), paragroups, ...(countries.length ? { countries } : {}) }, req.user.email);
-  return { ok: true, parentId: n.parent_id, comesBack: !n.manual };
+  return { ok: true, parentId: n.parent_id, comesBack: false };
 }));
 
 // ---------------------------------------------------------------------------------------------------------------

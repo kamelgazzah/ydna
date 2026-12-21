@@ -3864,4 +3864,11 @@ export default {
   "SNP introuvable sur cette branche": "SNP not found on this branch",
   "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "Choose or type at least one SNP for the new sub-branch",
   "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "Choose or type at least one SNP for the new parent branch",
+  "C’est une branche de la source : elle est mémorisée comme supprimée et ne reviendra pas aux imports YFull (« ↶ Annuler » dans le journal la fait revenir au prochain import).": "This is a source branch: it is remembered as deleted and will not come back with YFull imports (« ↶ Undo » in the journal brings it back at the next import).",
+  "La source contient désormais {{n}} branche(s) ajoutée(s) à la main : elles restent telles quelles (position, SNP, âges ; seuls les âges vides sont remplis).": "The source now has {{n}} branch(es) added by hand: they stay as they are (position, SNPs, ages; only empty ages are filled).",
+  "La source n’a plus {{n}} SNP déplacé(s) à la main : déplacement oublié": "The source no longer has {{n}} SNP(s) moved by hand: move forgotten",
+  "Vos choix l’emportent sur la source pour ces SNP :": "Your choices win over the source for these SNPs:",
+  "YFull place {{snp}} sur {{yfull}}, gardé sur {{kept}} (votre choix)": "YFull puts {{snp}} on {{yfull}}, kept on {{kept}} (your choice)",
+  "supprimée à la main : pas recréée (annulez la suppression dans le journal pour la retrouver)": "deleted by hand: not created again (undo the deletion in the journal to get it back)",
+  "{{n}} branche(s) supprimée(s) à la main ne seront pas recréées": "{{n}} branch(es) deleted by hand will not be created again",
 };

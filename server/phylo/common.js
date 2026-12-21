@@ -51,3 +51,21 @@ export function applyRenames(nodes, map) {
   const to = x => (x != null && map.has(x) && !inFile.has(map.get(x)) ? map.get(x) : x);
   return nodes.map(n => ({ ...n, srcName: n.srcName ?? n.name, name: to(n.name), parent: to(n.parent) }));
 }
+
+// V0.8.108 — source branches deleted by hand (phylo.node_removed): imports and YFull updates do not bring them back.
+// A name that exists again in the tree (added back by hand) is no longer « removed ».
+/** Set of upper-case names of the source branches deleted by hand in a tree */
+export async function removedNames(db, treeId) {
+  const r = await db.query(`SELECT upper(r.name) AS n FROM phylo.node_removed r WHERE r.tree_id = $1
+                              AND NOT EXISTS (SELECT 1 FROM phylo.node x WHERE x.tree_id = r.tree_id AND upper(x.name) = upper(r.name))`, [treeId]);
+  return new Set(r.rows.map(x => x.n));
+}
+/** nodes of a parsed source without the removed branches; their sub-branches hang on the nearest kept ancestor */
+export function pruneRemoved(nodes, removed) {
+  if (!removed?.size) return { nodes, skipped: [] };
+  const byName = new Map(nodes.map(n => [n.name, n]));
+  const out = x => x != null && removed.has(String(x).toUpperCase());
+  const up = x => { while (out(x)) x = byName.get(x)?.parent ?? null; return x; };
+  return { nodes: nodes.filter(n => !out(n.name)).map(n => (out(n.parent) ? { ...n, parent: up(n.parent) } : n)),
+           skipped: nodes.filter(n => out(n.name)).map(n => n.name) };
+}

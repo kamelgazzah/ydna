@@ -247,10 +247,14 @@ function Importer({ onDone }) {
             {preview.absentSamples.length > 0 && <li>{t("Absentes")} : <bdi dir="ltr">{preview.absentSamples.join(", ")}</bdi></li>}
             {(preview.keptManualNodes > 0 || preview.keptMoved > 0 || preview.keptManualSnps > 0) &&
               <li>{t("Conservé : {{n}} branche(s) ajoutée(s) à la main, {{m}} branche(s) déplacée(s) à la main, {{s}} SNP ajouté(s) à la main.", { n: preview.keptManualNodes, m: preview.keptMoved, s: preview.keptManualSnps })}</li>}
-            {(preview.manualNowInSource > 0 || preview.manualSnpsReplaced > 0) &&
-              <li>{t("La source contient désormais {{n}} branche(s) et {{s}} SNP ajoutés à la main : la version de la source les remplace.", { n: preview.manualNowInSource, s: preview.manualSnpsReplaced })}</li>}
+            {preview.manualNowInSource > 0 &&
+              <li>{t("La source contient désormais {{n}} branche(s) ajoutée(s) à la main : elles restent telles quelles (position, SNP, âges ; seuls les âges vides sont remplis).", { n: preview.manualNowInSource })}</li>}
             {preview.keptSnpMoves > 0 && <li>{t("Découpages et insertions conservés : {{n}} SNP restent dans les branches créées à la main.", { n: preview.keptSnpMoves })}</li>}
-            {preview.droppedSnpMoves?.length > 0 && <li className="warn">{t("La source a elle-même déplacé {{n}} SNP pris par un découpage ou une insertion : la source l’emporte", { n: preview.droppedSnpMoves.length })} : <bdi dir="ltr">{preview.droppedSnpMoves.join(", ")}</bdi></li>}
+            {[...(preview.manualSnpsAgainst || []), ...(preview.snpMovesAgainst || [])].length > 0 && <li className="warn">{t("Vos choix l’emportent sur la source pour ces SNP :")}
+              <ul className="plain small" dir="ltr">{[...(preview.manualSnpsAgainst || []), ...(preview.snpMovesAgainst || [])].map(x =>
+                <li key={x.snp}>{t("YFull place {{snp}} sur {{yfull}}, gardé sur {{kept}} (votre choix)", { snp: x.snp, yfull: x.yfull, kept: x.kept })}</li>)}</ul></li>}
+            {preview.removedCount > 0 && <li>{t("{{n}} branche(s) supprimée(s) à la main ne seront pas recréées", { n: preview.removedCount })} : <bdi dir="ltr">{preview.removedSkipped.join(", ")}</bdi></li>}
+            {preview.droppedSnpMoves?.length > 0 && <li className="warn">{t("La source n’a plus {{n}} SNP déplacé(s) à la main : déplacement oublié", { n: preview.droppedSnpMoves.length })} : <bdi dir="ltr">{preview.droppedSnpMoves.join(", ")}</bdi></li>}
           </ul>
           {preview.warningCount > 0 && <div className="warn">{t("{{n}} avertissement(s) :", { n: preview.warningCount })}<ul className="small">{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
         </div>

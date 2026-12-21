@@ -31,6 +31,7 @@ function conflictText(c, t) {
     : t("SNP {{snp}} gardé dans {{node}} (ajout manuel)", { snp: c.snp, node: c.kept });
   if (c.code === "manual-name") return t("YFull a maintenant une branche de ce nom, ajoutée ici à la main : gardée telle quelle");
   if (c.code === "moved-by-hand") return t("déplacée à la main sous {{kept}} (YFull : {{yfull}}) : gardée", { kept: c.kept, yfull: c.yfull });
+  if (c.code === "removed") return t("supprimée à la main : pas recréée (annulez la suppression dans le journal pour la retrouver)");
   if (c.code === "case") return t("même nom qu’une branche existante ({{kept}}) : non ajoutée", { kept: c.kept });
   return t("branche parente {{kept}} absente de l’arbre : non ajoutée", { kept: c.kept });
 }

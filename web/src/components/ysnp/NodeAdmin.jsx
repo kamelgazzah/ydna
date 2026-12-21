@@ -730,7 +730,7 @@ function DeleteForm({ node, onCancel, onDone }) {
   return (
     <form className="confirm-box" onSubmit={del}>
       <p>{t("Supprimer la branche {{name}}, ses SNP et ses notes ?", { name: node.name })}</p>
-      {!node.manual && <p className="warn small">{t("C’est une branche de la source : elle reviendra au prochain import.")}</p>}
+      {!node.manual && <p className="warn small">{t("C’est une branche de la source : elle est mémorisée comme supprimée et ne reviendra pas aux imports YFull (« ↶ Annuler » dans le journal la fait revenir au prochain import).")}</p>}
       <label className="phrase">{t("Pour confirmer, écrivez : {{p}}", { p: NODE_PHRASE })}
         <input value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" spellCheck={false} className={typed && !ok ? "bad" : ""} /></label>
       {error && <p className="error">{error}</p>}
@@ -748,7 +748,8 @@ export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche m
   "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré" };
 /** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
 export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes", "snp-recurrent-remove"];
-export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual);
+// V0.8.108: a deleted source branch too (its undo lets the next import bring it back) — only if remembered (removedKept)
+export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual && !r.changes?.removedKept);
 
 export function summary(h) {
   const c = h.changes || {};

@@ -173,6 +173,16 @@ export async function migratePhylo() {
       UNIQUE (node_id, name)
     );
     CREATE INDEX IF NOT EXISTS phylo_snp_recurrent_tree_idx ON phylo.snp_recurrent (tree_id);
+    -- V0.8.108: source branches deleted by hand: imports and YFull updates no longer bring them back (undo from the
+    -- journal removes the row: the branch comes back with the next import)
+    CREATE TABLE IF NOT EXISTS phylo.node_removed (
+      tree_id     INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      name        TEXT NOT NULL,
+      parent_name TEXT,
+      removed_by  TEXT,
+      removed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tree_id, name)
+    );
   `);
   // V0.8.98: splits and insertions undone before this version (« Annuler ce découpage / cette insertion ») are marked
   // undone, so that they do not block the undo of older changes. Idempotent (only rows not marked yet).

@@ -3864,4 +3864,11 @@ export default {
   "SNP introuvable sur cette branche": "لم يُعثر على الطفرة في هذا الفرع",
   "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "اختر أو اكتب طفرة واحدة على الأقل للفرع الفرعي الجديد",
   "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "اختر أو اكتب طفرة واحدة على الأقل للفرع الأب الجديد",
+  "C’est une branche de la source : elle est mémorisée comme supprimée et ne reviendra pas aux imports YFull (« ↶ Annuler » dans le journal la fait revenir au prochain import).": "هذا فرع من المصدر: يُحفَظ كفرع محذوف ولن يعود مع استيرادات YFull (« ↶ إلغاء » في السجل يعيده عند الاستيراد التالي).",
+  "La source contient désormais {{n}} branche(s) ajoutée(s) à la main : elles restent telles quelles (position, SNP, âges ; seuls les âges vides sont remplis).": "يحتوي المصدر الآن على {{n}} فرع مضاف يدويًا: تبقى كما هي (الموضع والطفرات والأعمار؛ تُملأ الأعمار الفارغة فقط).",
+  "La source n’a plus {{n}} SNP déplacé(s) à la main : déplacement oublié": "لم يعد المصدر يحتوي على {{n}} طفرة نُقلت يدويًا: يُنسى النقل",
+  "Vos choix l’emportent sur la source pour ces SNP :": "اختياراتك لها الأولوية على المصدر لهذه الطفرات:",
+  "YFull place {{snp}} sur {{yfull}}, gardé sur {{kept}} (votre choix)": "يضع YFull الطفرة {{snp}} في {{yfull}}، وتبقى في {{kept}} (اختيارك)",
+  "supprimée à la main : pas recréée (annulez la suppression dans le journal pour la retrouver)": "حُذف يدويًا: لا يُعاد إنشاؤه (ألغِ الحذف في السجل لاستعادته)",
+  "{{n}} branche(s) supprimée(s) à la main ne seront pas recréées": "{{n}} فرع حُذف يدويًا لن يُعاد إنشاؤه",
 };

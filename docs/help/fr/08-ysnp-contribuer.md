@@ -35,7 +35,7 @@ Avant l’ajout, chaque SNP est cherché dans tout l’arbre (nom et alias, maju
 4. vérifiez les **âges** proposés (voir ci-dessous) ;
 5. écrivez un **commentaire** obligatoire (pourquoi, quelle source), vérifiez le récapitulatif, puis **Créer**.
 
-Le découpage est inscrit, daté et signé, dans l’**Historique** des deux branches. Il est conservé lors des imports YFull ; si YFull déplace lui-même un de ces SNP, la version YFull l’emporte. Sur la branche créée, **Annuler ce découpage** (avec commentaire) remet SNP et sous-branches à leur place et supprime la branche.
+Le découpage est inscrit, daté et signé, dans l’**Historique** des deux branches. Il est conservé lors des imports YFull, même si YFull place ensuite un de ces SNP ailleurs : votre choix l’emporte (V0.8.108). Sur la branche créée, **Annuler ce découpage** (avec commentaire) remet SNP et sous-branches à leur place et supprime la branche.
 
 ## Insérer une branche parente (entre une branche et sa parente)
 Exemple : J-B1 est sous J-B0 ; vous voulez une nouvelle branche entre les deux, qui prend certains SNP de J-B1. Sur la fiche de J-B1, **⤒ Insérer une branche parente** (branche qui n’est ni la racine ni un paragroupe, avec au moins 2 SNP), en 5 étapes :
@@ -57,7 +57,7 @@ L’insertion est inscrite, datée et signée, dans l’**Historique** de la nou
 **Ajouter des notes** / **Modifier les notes** sur la fiche : sources, remarques, histoire de la branche.
 
 ## Ce qui reste à l’administrateur
-La **suppression** d’une branche, l’import YFull, la suppression d’un arbre et la gestion des accès. Lors d’un réimport YFull, vos ajouts sont gardés ; si YFull publie ensuite une branche ou un SNP du même nom, la version YFull les remplace.
+La **suppression** d’une branche, l’import YFull, la suppression d’un arbre et la gestion des accès. Lors d’un réimport YFull, vos changements l’emportent toujours (V0.8.108) : un SNP ajouté ou déplacé à la main reste où vous l’avez mis, même si YFull le publie ailleurs ; une branche créée à la main que YFull publie ensuite garde sa position, ses SNP et ses âges (seuls les âges vides sont remplis) ; une branche de YFull supprimée à la main est mémorisée et n’est plus recréée (ni par l’import, ni par « Mettre à jour depuis YFull »), ses nouvelles sous-branches éventuelles se rattachent à la branche au-dessus. **↶ Annuler** la suppression dans le journal la fait revenir au prochain import.
 
 ## Pays d’une branche
 Sur la fiche, bloc **Pays** → **+ Pays** : tapez les premières lettres (accents et majuscules ignorés, code ISO accepté), ↑ ↓ puis Entrée ; le champ reste ouvert pour en ajouter plusieurs, un pays déjà attribué est grisé avec ✓. **Source publiée** (facultatif) : article, projet, site, inscrite avec chaque pays ajouté. ✕ retire un pays. Chaque ajout ou retrait est dans l’**Historique**. N’indiquez que des pays tirés de sources publiées, jamais un pays connu par un seul testeur identifiable. Les pays d’une branche sont conservés lors des imports YFull ; annuler un découpage ou une insertion les reporte sur la branche parente.

@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.108] — 2026-12-21
+
+### Modifié
+- **Y-SNP — vos changements l’emportent toujours sur YFull** (import complet et « Mettre à jour depuis YFull ») :
+  - un SNP ajouté à la main reste sur sa branche même si YFull le publie ailleurs (le SNP de YFull du même nom ou alias n’est plus inséré) ;
+  - un SNP déplacé à la main (découpage, insertion, « Déplacer ici ») reste sur la branche choisie même si YFull le déplace ; `phylo.snp_move.from_node` suit YFull ; le relevé disparaît seulement si YFull le place lui-même au même endroit ou ne l’a plus ;
+  - une branche créée à la main que YFull publie ensuite garde `manual`, sa branche parente, ses SNP et ses âges (seuls les âges vides sont remplis) ;
+  - l’aperçu de l’import liste chaque cas : « YFull place X sur B, gardé sur A (votre choix) ».
+
+### Ajouté
+- **Branches de YFull supprimées à la main mémorisées** : table additive `phylo.node_removed` ; l’import ne les recrée pas (leurs éventuelles nouvelles sous-branches se rattachent à la branche gardée au-dessus), la mise à jour YFull ne les propose plus (conflit « supprimée à la main ») ; **↶ Annuler** la suppression dans le journal les oublie : elles reviennent au prochain import.
+- La mise à jour YFull reconnaît aussi un SNP par ses alias.
+
 ## [0.8.107] — 2026-12-21
 
 ### Ajouté

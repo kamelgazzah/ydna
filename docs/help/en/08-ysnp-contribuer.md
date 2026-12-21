@@ -35,7 +35,7 @@ Before adding, each SNP is looked for in the whole tree (name and aliases; case,
 4. check the proposed **ages** (see below);
 5. write a required **comment** (why, which source), check the summary, then **Create**.
 
-The split is recorded, dated and signed, in the **History** of both branches. YFull imports keep it; if YFull itself moves one of these SNPs, the YFull version wins. On the new branch, **Undo this split** (with a comment) puts the SNPs and sub-branches back and deletes the branch.
+The split is recorded, dated and signed, in the **History** of both branches. YFull imports keep it, even when YFull later puts one of these SNPs elsewhere: your choice wins (V0.8.108). On the new branch, **Undo this split** (with a comment) puts the SNPs and sub-branches back and deletes the branch.
 
 ## Insert a parent branch (between a branch and its parent)
 Example: J-B1 is under J-B0; you want a new branch between them that takes some of J-B1's SNPs. On the card of J-B1, **⤒ Insert a parent branch** (a branch that is neither the root nor a paragroup, with at least 2 SNPs), in 5 steps:
@@ -57,7 +57,7 @@ The insertion is recorded, dated and signed, in the **History** of the new branc
 **Add notes** / **Edit notes** on the card: sources, remarks, history of the branch.
 
 ## What stays with the administrator
-**Deleting** a branch, the YFull import, deleting a tree and managing access. At a YFull re-import your additions are kept; if YFull later publishes a branch or a SNP with the same name, the YFull version replaces them.
+**Deleting** a branch, the YFull import, deleting a tree and managing access. At a YFull re-import your changes always win (V0.8.108): a SNP added or moved by hand stays where you put it, even when YFull publishes it elsewhere; a branch made by hand that YFull later publishes keeps its position, SNPs and ages (only empty ages are filled); a YFull branch deleted by hand is remembered and no longer created again (neither by the import nor by « Update from YFull »), and its possible new sub-branches hang on the branch above. **↶ Undo** the deletion in the journal to get it back at the next import.
 
 ## Countries of a branch
 On the card, **Country** block → **+ Country**: type the first letters (accents and case ignored, ISO code accepted), ↑ ↓ then Enter; the field stays open to add several, a country already assigned is greyed with ✓. **Published source** (optional): article, project, website, recorded with each country added. ✕ removes a country. Each addition or removal is in the **History**. Enter only countries taken from published sources, never a country known from a single identifiable tester. The countries of a branch are kept by YFull imports; undoing a split or an insertion moves them to the parent branch.

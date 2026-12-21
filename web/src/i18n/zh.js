@@ -1144,4 +1144,11 @@ export default {
   "SNP introuvable sur cette branche": "此分支上未找到该 SNP",
   "Choisissez ou tapez au moins un SNP pour la nouvelle sous-branche": "请为新子分支选择或输入至少一个 SNP",
   "Choisissez ou tapez au moins un SNP pour la nouvelle branche parente": "请为新父分支选择或输入至少一个 SNP",
+  "C’est une branche de la source : elle est mémorisée comme supprimée et ne reviendra pas aux imports YFull (« ↶ Annuler » dans le journal la fait revenir au prochain import).": "这是来源分支：将被记为已删除，YFull 导入时不会再出现（在日志中「↶ 撤销」可让它在下次导入时恢复）。",
+  "La source contient désormais {{n}} branche(s) ajoutée(s) à la main : elles restent telles quelles (position, SNP, âges ; seuls les âges vides sont remplis).": "来源现在包含 {{n}} 个手动添加的分支：保持不变（位置、SNP、年代；只填补空缺的年代）。",
+  "La source n’a plus {{n}} SNP déplacé(s) à la main : déplacement oublié": "来源中已没有 {{n}} 个手动移动的 SNP：移动记录被忽略",
+  "Vos choix l’emportent sur la source pour ces SNP :": "对于这些 SNP，以您的选择为准：",
+  "YFull place {{snp}} sur {{yfull}}, gardé sur {{kept}} (votre choix)": "YFull 将 {{snp}} 放在 {{yfull}}，保留在 {{kept}}（您的选择）",
+  "supprimée à la main : pas recréée (annulez la suppression dans le journal pour la retrouver)": "已手动删除：不会重新创建（在日志中撤销删除即可恢复）",
+  "{{n}} branche(s) supprimée(s) à la main ne seront pas recréées": "{{n}} 个手动删除的分支不会被重新创建",
 };

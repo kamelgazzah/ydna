@@ -1,5 +1,6 @@
 import { yfullUrl } from "./importer.js";
-import { sourceRenames, applyRenames } from "./common.js";
+import { sourceRenames, applyRenames, removedNames, pruneRemoved } from "./common.js";
+const snpKey = v => String(v ?? "").toUpperCase().replace(/[\s-]/g, "");   // V0.8.108 (same as routes.js)
 
 // V0.6.21 — controlled update of an existing Y-SNP tree from YFull (whole tree, or one branch and what is under it).
 // diffUpdate() lists the changes the current YFull version brings, each with a stable id; the admin ticks some, then
@@ -20,12 +21,16 @@ async function loadTree(db, treeId) {
            n.formed, n.formed_low, n.formed_high, n.tmrca, n.tmrca_low, n.tmrca_high
       FROM phylo.node n LEFT JOIN phylo.node p ON p.id = n.parent_id WHERE n.tree_id = $1`, [treeId])).rows;
   const snps = (await db.query(`
-    SELECT s.id, s.name, s.manual, n.name AS node,
+    SELECT s.id, s.name, s.aliases, s.manual, n.name AS node,
            EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name) AS moved
       FROM phylo.snp s JOIN phylo.node n ON n.id = s.node_id WHERE s.tree_id = $1`, [treeId])).rows;
   return { byName: new Map(nodes.map(n => [n.name, n])), byUpper: new Map(nodes.map(n => [n.name.toUpperCase(), n])),
-           snps: new Map(snps.map(s => [s.name, s])), nodes };
+           snps: new Map(snps.map(s => [s.name, s])), nodes,
+           // V0.8.108: a SNP is also found by an alias (case, spaces and hyphens ignored)
+           byKey: new Map(snps.flatMap(s => [s.name, ...(s.aliases || [])].map(k => [snpKey(k), s]))) };
 }
+
+const snpOf = (cur, s) => cur.snps.get(s.name) || [s.name, ...(s.aliases || [])].map(k => cur.byKey.get(snpKey(k))).find(Boolean);
 
 /** DB branches at and under `root` (by the current parent links, manual moves included) */
 function subtree(cur, rootName) {
@@ -41,6 +46,10 @@ export async function diffUpdate(db, tree, parsed, scope) {
   const cur = await loadTree(db, tree.id);
   parsed = { ...parsed, nodes: applyRenames(parsed.nodes, await sourceRenames(db, tree.id)) };   // V0.8.98
   const changes = [], conflicts = [], newNames = new Set();
+  // V0.8.108: branches deleted by hand are never proposed again; their sub-branches hang on the nearest kept ancestor
+  const pr = pruneRemoved(parsed.nodes, await removedNames(db, tree.id));
+  parsed = { ...parsed, nodes: pr.nodes };
+  for (const name of pr.skipped) conflicts.push({ node: name, code: "removed" });
   const why = s => (s.moved ? "split" : "manual");
   for (const n of parsed.nodes) {
     const e = cur.byName.get(n.name);
@@ -51,7 +60,7 @@ export async function diffUpdate(db, tree, parsed, scope) {
       if (n.parent && !cur.byName.has(n.parent) && !newNames.has(n.parent)) { conflicts.push({ node: n.name, code: "no-parent", kept: n.parent }); continue; }
       const fresh = [], takes = [], kept = [];
       for (const s of n.snps) {
-        const x = cur.snps.get(s.name);
+        const x = snpOf(cur, s);
         if (!x) fresh.push(s);
         else if (x.manual || x.moved) kept.push({ snp: s.name, node: x.node, why: why(x) });
         else takes.push({ snp: s.name, from: x.node });
@@ -74,7 +83,7 @@ export async function diffUpdate(db, tree, parsed, scope) {
                        requires: newNames.has(n.parent) ? `add-node:${n.parent}` : null, ticked: false });
     }
     for (const s of n.snps) {
-      const x = cur.snps.get(s.name);
+      const x = snpOf(cur, s);
       if (!x) changes.push({ id: `add-snp:${s.name}`, kind: "add-snp", node: n.name, snp: s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name, ticked: true });
       else if (x.node !== n.name) {
         if (x.manual || x.moved) conflicts.push({ node: n.name, code: "snp-kept", snp: s.name, kept: x.node, why: why(x) });

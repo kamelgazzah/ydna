@@ -2267,3 +2267,19 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-exact { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .5rem 0; }
 .pop-exact-sure { color: var(--teal-2); font-weight: 600; }
 .pop-idlinks-sample { flex-basis: 100%; }
+
+/* V0.8.96 — database badge at the top of Administration, tree JSON backups and restores */
+.admin-pills { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.db-badge { border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: inherit; border-radius: 999px; padding: .35rem .9rem; font-size: .85rem; cursor: pointer; }
+.db-badge.good { border-color: #0aac23; }
+.db-badge.warning { border-color: #d28e05; }
+.db-badge.critical { border-color: #eb6263; }
+.bk-cell { display: flex; flex-direction: column; gap: .2rem; margin-top: .4rem; align-items: flex-start; }
+.bk-cell .btn { padding: .15rem .6rem; }
+.bk-file { display: inline-block; cursor: pointer; }
+.bk-preview { border-top: 1px solid rgba(255, 255, 255, .12); margin-top: .8rem; padding-top: .6rem; }
+.bk-preview h3 { margin: .6rem 0 .3rem; font-size: 1rem; }
+.bk-solutions { border: 1px solid rgba(255, 255, 255, .15); border-radius: 8px; padding: .5rem .8rem; margin: .6rem 0; }
+.bk-sol { display: block; margin: .3rem 0; }
+.bk-sure { display: block; margin: .4rem 0; }
+.bk-list { margin-top: .8rem; }

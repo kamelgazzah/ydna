@@ -33,3 +33,8 @@ At the bottom of the tab: choose the tree and type **exactly** the name of its r
 
 ## Persons attached to branches
 Attaching persons to a branch means recording **genetic data** (GDPR art. 9): a member is private by default and becomes visible only with the date of his consent (see the help « members attached to branches »).
+
+## JSON backup and restore
+Each tree shows where it is read from (**Read from: database**) and the date of its **last JSON backup**. **💾 Download as JSON** saves the structure of the tree: branches, SNPs, dates, notes, manual additions, countries, sources and aliases. **Never** samples, kits, STR values or members (genetic data).
+
+**Restore from a JSON file** shows a preview and the **overlap** with the existing trees, from the branch names: if the root of the file is already a branch of a tree (same file or a part of that tree), nothing needs restoring and the tree opens; if the file holds a smaller tree, it can be restored as a new tree, then the smaller one deleted (Danger zone) once its samples are moved. Creating a second tree with branches already stored needs a confirmation box. A free branch id is kept, otherwise a new number is given. The restore can be **undone** as long as no branch was changed and no sample or member was added.

@@ -6,6 +6,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { resetModules } from "../../lib/modules.js";
 import { PHYLO_ROLES } from "./PhyloRoles.jsx";
+import { BackupCell, RestoreCard, useBackupStatus } from "./TreeBackup.jsx";
 import YfullUpdate from "../ysnp/YfullUpdate.jsx";
 import { isFullYTree, extractSubtree } from "../../../../server/phylo/yfull-extract.js";
 
@@ -23,6 +24,7 @@ export default function PhyloAdmin() {
   const reload = () => Promise.all([api("/api/admin/phylo/overview"), api("/api/admin/users")])
     .then(([o, u]) => { setOv(o); setUsers(u.users); }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { reload(); }, []);
+  const [bk, reloadBk] = useBackupStatus();     // V0.8.96: source and last JSON backup of each tree
 
   return (
     <div className="stack">
@@ -42,7 +44,8 @@ export default function PhyloAdmin() {
                 <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
                   {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
                   <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button>
-                  {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(x.slug)}?journal=1`}>🕘 {t("Journal")}</Link></td>
+                  {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(x.slug)}?journal=1`}>🕘 {t("Journal")}</Link>
+                  <BackupCell kind="phylo" id={x.id} slug={x.slug} status={bk} onSaved={reloadBk} /></td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -52,6 +55,7 @@ export default function PhyloAdmin() {
         {para && <ParagroupFix key={para.id} tree={para} onClose={() => setPara(null)} onDone={text => { setMsg({ type: "ok", text }); setPara(null); reload(); }} />}
       </div>
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
+      <RestoreCard kind="phylo" onDone={() => { resetModules(); reload(); reloadBk(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
       {ov?.batches?.length > 0 && (
         <div className="card">

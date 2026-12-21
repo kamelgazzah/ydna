@@ -7,6 +7,7 @@ import UsersAdmin from "../components/admin/UsersAdmin.jsx";
 import TreeAdmin from "../components/admin/TreeAdmin.jsx";
 import PhyloAdmin from "../components/admin/PhyloAdmin.jsx";
 import SystemAdmin from "../components/admin/SystemAdmin.jsx";
+import { DbBadge } from "../components/admin/TreeBackup.jsx";
 import SignupsAdmin from "../components/admin/SignupsAdmin.jsx";
 import { api } from "../lib/api.js";
 import SharesAdmin from "../components/admin/SharesAdmin.jsx";
@@ -55,7 +56,10 @@ export default function Admin() {
           <p className="kicker">{t("Administration")}</p>
           <h1>{t("Pilotage de la plateforme")}</h1>
         </div>
-        <span className="version-pill" dir="ltr">YDNA {APP_VERSION}</span>
+        <div className="admin-pills">
+          <DbBadge onOpen={() => choose("system")} />
+          <span className="version-pill" dir="ltr">YDNA {APP_VERSION}</span>
+        </div>
       </div>
 
       {mailOff && tab !== "email" && (

@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.96] — 2026-12-21
+
+### Ajouté
+- **Sauvegarde JSON d’un arbre** (Administration › Arbres et › Phylogénie) : devant chaque arbre, source de lecture (base de données), date de la dernière sauvegarde JSON et bouton « Télécharger en JSON ». Arbre généalogique : personnes, parents, mariages, conjoints d’autres arbres, anciens noms (avertissement : personnes réelles). Arbre Y-SNP : branches, SNP, pays, sources, alias ; jamais d’échantillons, kits, STR ni membres. Chaque téléchargement est noté (table `backup_export`).
+- **Restauration depuis un fichier JSON** : aperçu (personnes déjà présentes reprises telles quelles, id libres gardés, id pris renumérotés, liens de parenté hors fichier signalés), **contrôle de redondance** avec les arbres existants (identique, partie, parent, en partie commun ; doublons probables sous un autre id) et solution toujours proposée : ne rien restaurer et ouvrir l’arbre, compléter un arbre existant avec les personnes qui lui manquent, ou nouvel arbre (confirmation obligatoire s’il y a des données communes). Restauration en un lot annulable tant que rien n’a changé (table `backup_restore`).
+- **Badge de la base en haut de l’Administration** : hébergeur, espace utilisé, limite et espace libre (couleur de la jauge), lien vers « Base de données et application ».
+
 ## [0.8.95] — 2026-12-21
 
 ### Modifié

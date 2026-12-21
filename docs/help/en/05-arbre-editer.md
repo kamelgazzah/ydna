@@ -69,3 +69,12 @@ The same family name can be carried by unrelated families, in two different town
 
 ## Trees log: recent changes, who and when
 To see who changed the family tree and when, or the recent changes of the families: the **🕘 Log** button (tree toolbar, admin only) gathers the changes of every family, newest first: date, author, action, person (first name and father) and detail (before → after). Filters on one row: period (30 days by default, 7 days, 12 months, all or dates), author, type (additions, edits, deletions, marriages, parents, imports), family and a search on a name in Arabic or Latin script; **Load more** shows the next 50, **Export CSV** saves the filtered list. A click on a person closes the log and opens their card (in their family if needed); a deleted person is struck through, their name stays readable.
+
+## JSON backup and restore (administration)
+In **Administration → Trees**, each tree shows where it is read from (**Read from: database**) and the date of its **last JSON backup**. **💾 Download as JSON** saves the tree on your computer: persons, parents, marriages, spouses from other trees and former names of the tree; no accounts, access, history or proposals. This file holds real persons, living ones included: keep it in a safe place and do not publish it.
+
+**Restore from a JSON file** first shows a preview: number of persons, those already stored (reused as they are, never changed), those created again with their id (empty database: links and addresses stay valid) and those given a new id. The preview also looks for **overlap** with the existing trees and always offers a solution:
+- the file is **the same** as a tree or **a part** of it: nothing to restore, the tree opens;
+- the file **holds all** of a smaller tree: **complete** that tree with the persons it lacks;
+- partly shared: complete the closest tree, or restore as a new tree.
+Creating a second tree with persons already stored needs a confirmation box. Probable duplicates under another id (same first name, father's first name and family name) are reported. Each restore can be **undone** as long as nothing was changed since.

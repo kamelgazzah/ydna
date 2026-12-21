@@ -7,6 +7,7 @@ import { moveTreeState } from "../../lib/viewstate.js";
 import OutsidePersons from "./OutsidePersons.jsx";
 import LibPick from "./LibPick.jsx";
 import { famLabel } from "../../lib/treeLabel.js";
+import { BackupCell, RestoreCard, useBackupStatus } from "./TreeBackup.jsx";
 
 const fmt = d => (d ? new Date(d).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
@@ -19,14 +20,16 @@ export default function TreeAdmin() {
   const reload = () => Promise.all([api("/api/admin/tree/overview"), api("/api/admin/users")])
     .then(([o, u]) => { setOv(o); setUsers(u.users); }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { reload(); }, []);
+  const [bk, reloadBk] = useBackupStatus();     // V0.8.96: source and last JSON backup of each tree
 
   return (
     <div className="stack">
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}{msg.slug && <> <Link to={`/tree?f=${msg.slug}`}>{t("Ouvrir l’arbre")}</Link></>}</div>}
-      <Families ov={ov} onChange={reload} setMsg={setMsg} onDeleted={() => { reload(); setOutsideN(n => n + 1); }} />
+      <Families ov={ov} bk={bk} onBackup={reloadBk} onChange={reload} setMsg={setMsg} onDeleted={() => { reload(); setOutsideN(n => n + 1); }} />
       <OutsidePersons key={outsideN} onChanged={reload} />
       <p className="muted small">{t("Pour ajouter, modifier, déplacer ou supprimer une personne : ouvrez l’arbre, sélectionnez la personne et utilisez les boutons de sa fiche.")}</p>
       <Importer onDone={text => { setMsg({ type: "ok", text }); reload(); }} />
+      <RestoreCard kind="family" onDone={() => { reload(); reloadBk(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />
       {ov?.batches?.length > 0 && (
         <div className="card">
@@ -41,7 +44,7 @@ export default function TreeAdmin() {
   );
 }
 
-function Families({ ov, onChange, setMsg, onDeleted }) {
+function Families({ ov, bk, onBackup, onChange, setMsg, onDeleted }) {
   const { t } = useTranslation();
   // V0.8.28: each tree is the tree of a family name (Arabic and Latin): editable, used to match the persons of that name.
   // V0.8.30: its identifier (the ?f= of the address) too — the former one keeps working; and a tree can be deleted
@@ -148,7 +151,8 @@ function Families({ ov, onChange, setMsg, onDeleted }) {
               <td>{f.tribeId ? <Link to={`/library?id=${f.tribeId}#tribes`}><bdi>{f.tribeLat || f.tribeAr}</bdi></Link> : <span className="muted">—</span>}</td>
               <td className="num">{f.persons}</td><td className="num">{f.masked}</td><td className="num">{f.autoLatin}</td><td className="num">{f.loose ? <span className="warn-num">{f.loose}</span> : 0}</td>
               <td className="fam-actions"><Link to={`/tree?f=${f.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
-                <button type="button" className="link-btn danger small" onClick={() => askDelete(f)}>{t("Supprimer")}</button></td>
+                <button type="button" className="link-btn danger small" onClick={() => askDelete(f)}>{t("Supprimer")}</button>
+                <BackupCell kind="family" id={f.id} slug={f.slug} status={bk} onSaved={onBackup} /></td>
             </tr>
           ))}</tbody>
         </table></div>

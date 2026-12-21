@@ -132,6 +132,13 @@ async function renderFigures() {
   }
 }
 
+// V0.8.96 — light summary for the badge at the top of Administration: host, size, limit
+system.get("/admin/system/usage", async (_req, res) => {
+  const provider = dbProvider();
+  const bytes = Number((await pool.query(`SELECT pg_database_size(current_database())::bigint AS b`)).rows[0].b);
+  res.json({ provider, bytes, limitBytes: dbLimitBytes(provider) });
+});
+
 system.get("/admin/system", async (_req, res) => {
   const [db, tables, neon, render] = await Promise.all([
     pool.query(`SELECT pg_database_size(current_database())::bigint AS bytes, current_database() AS name,

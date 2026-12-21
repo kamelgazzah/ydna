@@ -69,3 +69,12 @@ Un même nom de famille peut être porté par des familles sans parenté, dans d
 
 ## Journal des arbres : dernières modifications, qui et quand
 Pour savoir qui a modifié l’arbre généalogique et quand, ou voir les dernières modifications des familles : le bouton **🕘 Journal** (barre de l’arbre, administrateur seulement) réunit les modifications de toutes les familles, les plus récentes en premier : date, auteur, action, personne (prénom et père) et détail (avant → après). Filtres sur une ligne : période (30 jours par défaut, 7 jours, 12 mois, tout ou dates), auteur, type (ajouts, modifications, suppressions, mariages, parents, imports), famille et recherche d’un nom en arabe ou en latin ; **Charger plus** affiche les 50 suivantes, **Exporter CSV** enregistre la liste filtrée. Un clic sur une personne ferme le journal et ouvre sa fiche (dans sa famille si besoin) ; une personne supprimée est barrée, son nom reste lisible.
+
+## Sauvegarde JSON et restauration (administration)
+Dans **Administration → Arbres**, chaque arbre indique d’où il est lu (**Lecture : base de données**) et la date de sa **dernière sauvegarde JSON**. **💾 Télécharger en JSON** enregistre l’arbre sur votre ordinateur : personnes, parents, mariages, conjoints venus d’autres arbres et anciens noms de l’arbre ; ni comptes, ni accès, ni historique, ni propositions. Ce fichier contient des personnes réelles, dont des vivants : gardez-le en lieu sûr et ne le publiez pas.
+
+**Restaurer depuis un fichier JSON** montre d’abord un aperçu : nombre de personnes, celles déjà présentes (reprises telles quelles, jamais modifiées), celles recréées avec leur id (cas d’une base vide : liens et adresses restent valables) et celles qui reçoivent un nouvel id. L’aperçu cherche aussi la **redondance** avec les arbres existants et propose toujours une solution :
+- le fichier est **identique** à un arbre ou en est **une partie** : rien à restaurer, l’arbre s’ouvre ;
+- le fichier **contient tout** un arbre plus petit : **compléter** cet arbre avec les personnes qui lui manquent ;
+- en partie commun : compléter l’arbre le plus proche, ou restaurer comme nouvel arbre.
+Créer un second arbre avec des personnes déjà présentes demande une case de confirmation. Les doublons probables sous un autre id (même prénom, prénom du père et nom) sont signalés. Chaque restauration peut être **annulée** tant que rien n’a été modifié depuis.

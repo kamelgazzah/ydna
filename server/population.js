@@ -331,19 +331,71 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   return { sql: conds.length ? `WHERE ${conds.join(" AND ")}` : "", args };
 }
 
-router.get("/admin/pop/summary", async (req, res) => {
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.102 — searches of the list that can be stopped: when the browser gives a search up (new filter, « Annuler »,
+// page left), the connection closes and the queries still running in PostgreSQL are cancelled (pg_cancel_backend),
+// so that the 9.6 M rows are not read for nothing. A search longer than SEARCH_TIMEOUT_MS stops with a clear message.
+// A connection whose query was cancelled is never given back to the pool (a late cancel could hit another query).
+// ---------------------------------------------------------------------------------------------------------------
+const SEARCH_TIMEOUT_MS = Number(process.env.POP_SEARCH_TIMEOUT_MS) || 60_000;   // env: tests only
+const TIMEOUT_MSG = "Recherche trop longue (plus d’une minute) : précisez un filtre puis réessayez.";
+function stoppable(res) {
+  const running = new Set();
+  let gone = false;
+  res.on("close", () => {
+    if (res.writableFinished) return;
+    gone = true;
+    for (const pid of running) pool.query("SELECT pg_cancel_backend($1)", [pid]).catch(() => {});
+  });
+  const q = async (sql, args) => {
+    if (gone) throw Object.assign(new Error("search given up"), { gone: true });
+    const c = await pool.connect();
+    running.add(c.processID);
+    let bad = false;
+    try {
+      await c.query(`SET statement_timeout = ${SEARCH_TIMEOUT_MS}`);
+      return await c.query(sql, args);
+    } catch (e) { bad = true; throw e; }
+    finally {
+      running.delete(c.processID);
+      if (gone || bad) c.release(true);
+      else { try { await c.query("RESET statement_timeout"); c.release(); } catch { c.release(true); } }
+    }
+  };
+  return { q, get gone() { return gone; } };
+}
+/** runs a search route: nothing is sent when the browser has given up; a timeout gives a clear 503 */
+const search = fn => async (req, res) => {
+  const st = stoppable(res);
+  try { await fn(req, res, st.q); }
+  catch (e) {
+    if (st.gone || e.gone) return;
+    if (e.code === "57014") return res.status(503).json({ error: TIMEOUT_MSG, timeout: true });
+    throw e;
+  }
+};
+
+router.get("/admin/pop/summary", search(async (req, res, q) => {
   const w = where(req.query);
+  // V0.8.102: lite=1 → only what depends on the filters (the places, imports and size do not: the screen keeps them)
+  if (req.query.lite === "1") {
+    const [total, families] = await Promise.all([
+      q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
+      q(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
+    ]);
+    return res.json({ ...total.rows[0], families: families.rows, lite: true });
+  }
   const [total, places, families, batches, size] = await Promise.all([
-    pool.query(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
-    pool.query(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
-    pool.query(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
-    pool.query(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
+    q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
+    q(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
+    q(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
+    q(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
       added, updated, rejected, kept FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
-    pool.query(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),
+    q(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),
   ]);
   res.json({ ...total.rows[0], all: places.rows.reduce((s, r) => s + r.n, 0), places: places.rows, families: families.rows,
     batches: batches.rows, bytes: Number(size.rows[0].bytes) });
-});
+}));
 
 const COLS = `src_id AS "srcId", full_name AS "fullName", first_name AS "first", father, grandfather, family, wilaya,
   delegation, imada, gender, to_char(death_date, 'YYYY-MM-DD') AS "deathDate", edited_at AS "editedAt", lat_edited AS "latEdited",
@@ -377,26 +429,34 @@ async function occurrences(srcIds) {
       AND o.father_key = p.father_key)::int AS n FROM pop.person p WHERE p.src_id = ANY($1::bigint[]) AND p.first_key <> '' AND p.father_key <> '' AND p.family_key <> ''`, [srcIds]);
   return new Map(r.rows.map(x => [String(x.id), x.n]));
 }
-router.get("/admin/pop/persons", async (req, res) => {
+/** V0.8.102 — the total of the list for these filters, asked apart from the rows (the rows show first) */
+router.get("/admin/pop/persons/count", search(async (req, res, q) => {
+  const w = where(req.query);
+  res.json({ total: (await q(`SELECT count(*)::int n FROM pop.person ${w.sql}`, w.args)).rows[0].n });
+}));
+
+router.get("/admin/pop/persons", search(async (req, res, q) => {
   const w = where(req.query);
   const size = 50, page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
   const order = orderBy(req.query);
   const tree = TREE_LEVELS.includes(req.query.tree) ? req.query.tree : "";
   if (tree) {
     // the family trees are looked up for every person of the filters, then the page is cut
-    const all = (await pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order}`, w.args)).rows;
+    const all = (await q(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order}`, w.args)).rows;
     const st = await treeStatus(all);
     const keep = all.map((p, i) => ({ ...p, tree: st[i] })).filter(p => p.tree.level === tree);
     const cut = keep.slice((page - 1) * size, page * size), occ = await occurrences(cut.map(p => p.srcId));
     return res.json({ persons: cut.map(p => withScripts({ ...p, occ: occ.get(String(p.srcId)) ?? null })), total: keep.length, page, size });
   }
+  // V0.8.102: count=0 → the rows only (the screen asks the total apart, or keeps it when only the page or the sort changed)
+  const noCount = req.query.count === "0";
   const [rows, n] = await Promise.all([
-    pool.query(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`, w.args),
-    pool.query(`SELECT count(*)::int n FROM pop.person ${w.sql}`, w.args),
+    q(`SELECT ${COLS} FROM pop.person ${w.sql} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`, w.args),
+    noCount ? null : q(`SELECT count(*)::int n FROM pop.person ${w.sql}`, w.args),
   ]);
   const [st, occ] = await Promise.all([treeStatus(rows.rows), occurrences(rows.rows.map(p => p.srcId))]);
-  res.json({ persons: rows.rows.map((p, i) => withScripts({ ...p, tree: st[i], occ: occ.get(String(p.srcId)) ?? null })), total: n.rows[0].n, page, size });
-});
+  res.json({ persons: rows.rows.map((p, i) => withScripts({ ...p, tree: st[i], occ: occ.get(String(p.srcId)) ?? null })), total: n ? n.rows[0].n : null, page, size });
+}));
 
 // script of the name cells: Arabic, Latin, mixed, empty (by column), and the Latin already written
 router.get("/admin/pop/scripts", async (_req, res) => {
@@ -1373,10 +1433,10 @@ const unlinked = async q => {
     ORDER BY first_key, src_id LIMIT ${LINK_SCAN + 1}`, w.args)).rows;
 };
 /** In the tree / not in the tree for the filters; links to validate when a family name is chosen */
-router.get("/admin/pop/tree-counts", async (req, res) => {
+router.get("/admin/pop/tree-counts", search(async (req, res, q) => {
   const { inTree, page, sort, dir, tree, ...f } = req.query;   // eslint-disable-line no-unused-vars
   const w = where(f);
-  const n = (await pool.query(`SELECT count(*)::int AS total, count(tree_person_id)::int AS "inTree" FROM pop.person ${w.sql}`, w.args)).rows[0];
+  const n = (await q(`SELECT count(*)::int AS total, count(tree_person_id)::int AS "inTree" FROM pop.person ${w.sql}`, w.args)).rows[0];
   let toLink = null;
   if (f.family) {
     const rows = await unlinked(req.query);
@@ -1387,8 +1447,9 @@ router.get("/admin/pop/tree-counts", async (req, res) => {
       for (const x of items) toLink[x.group]++;
     }
   }
+  if (res.writableEnded || res.destroyed) return;
   res.json({ ...n, notIn: n.total - n.inTree, toLink });
-});
+}));
 /** The links to validate for the filters (a family name is required) */
 router.get("/admin/pop/links", async (req, res) => {
   if (!req.query.family) return res.status(400).json({ error: "Choisissez d’abord un nom de famille" });

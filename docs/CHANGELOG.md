@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.102] — 2026-12-21
+
+### Ajouté
+- **Population → Personnes — recherche manuelle par défaut** : changer un filtre ne lance plus la recherche ; une ligne « Filtres modifiés, pas encore appliqués » propose **Appliquer** (ou Entrée dans un champ ou une liste) et **Annuler les modifications**, et rappelle quels résultats sont affichés. S’appliquent tout de suite : page, tri, clic sur une valeur du tableau, un nom des plus fréquents ou une imada, « Effacer les filtres », une vue enregistrée. Case **⚡ Recherche automatique** (retenue dans le navigateur) pour l’ancien fonctionnement.
+- **État de la recherche toujours affiché** : saisie, recherche en cours (filtres nommés, durée, « Annuler »), lignes affichées et total en calcul, « n résultat(s) pour … en x s », aucun résultat (« Effacer les filtres »), annulée (résultats affichés nommés, « Relancer »), erreur (« Réessayer »). Pendant une recherche, les résultats précédents restent visibles, grisés, inactifs et étiquetés « Résultats précédents » ; compteur du titre « … » ; animation dans la case de recherche ; Échap vide la case.
+
+### Modifié
+- **Recherches plus sûres et plus légères** : une nouvelle recherche annule la précédente, une réponse en retard n’est jamais affichée ; une recherche abandonnée (nouvelle recherche, « Annuler », page quittée) est arrêtée dans PostgreSQL (`pg_cancel_backend`) ; limite d’une minute avec message clair (`POP_SEARCH_TIMEOUT_MS` pour les tests). Les lignes s’affichent d’abord et le total suit (`/api/admin/pop/persons/count`, `count=0`) ; changer de page ou de tri ne recompte pas le total ; la répartition par lieu, les imports et la taille ne sont redemandés qu’au chargement et après une modification (`summary?lite=1`) ; les 10 dernières recherches sont gardées en mémoire (« résultat gardé en mémoire, d’il y a … », « ↻ Actualiser »), vidée à chaque modification des données. Le compteur « dans l’arbre » suit les mêmes règles.
+
 ## [0.8.101] — 2026-12-21
 
 ### Ajouté

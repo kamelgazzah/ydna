@@ -8,6 +8,7 @@ import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, T
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 import { Places, SynthExport } from "./PopSynth.jsx";
 import ViewBar from "./ViewBar.jsx";
+import SearchStatus from "./SearchStatus.jsx";
 import { ExactBar, ExactCell, ExactPick, IdLinks } from "./ExactCheck.jsx";
 import SynthData, { PerimeterPick, perimLabel, useLots, usePlaces } from "./PopSynthData.jsx";
 
@@ -1543,7 +1544,12 @@ function TreeCounts({ filters, stamp, onFilter, onLinks }) {
   const { t } = useTranslation();
   const [c, setC] = useState(null);
   const qs = new URLSearchParams(Object.entries(filters).filter(([k, v]) => v && !["page", "sort", "dir", "inTree", "tree"].includes(k))).toString();
-  useEffect(() => { setC(null); api(`/api/admin/pop/tree-counts?${qs}`).then(setC).catch(() => setC(null)); }, [qs, stamp]);
+  useEffect(() => {   // V0.8.102: a count given up is stopped (browser and database), a late one never shown
+    setC(null);
+    const c = new AbortController();
+    api(`/api/admin/pop/tree-counts?${qs}`, { signal: c.signal }).then(d => { if (!c.signal.aborted) setC(d); }).catch(() => { if (!c.signal.aborted) setC(null); });
+    return () => c.abort();
+  }, [qs, stamp]);
   if (!c) return null;
   const tl = c.toLink;
   const nLink = tl && !tl.tooMany ? tl.sure + tl.probable + tl.decide : 0;
@@ -1862,6 +1868,28 @@ function Fold({ title, extra, open: initial = false, className = "", children })
   );
 }
 
+// V0.8.102 — the filters of the list in words, to name what a search is about (« ahmed » · Nom de famille = X …)
+function describeFilters(x, firstLabel, t) {
+  const parts = [];
+  if (x.q) parts.push(`« ${x.q} »`);
+  if (x.family) parts.push(`${t("Nom de famille")} = ${x.family}`);
+  if (x.familyHas) parts.push(`${t("nom de famille contenant")} « ${x.familyHas} »`);
+  if (x.clan) parts.push(`${t("Grande famille")} = ${x.clan}`);
+  if (x.firstKey) parts.push(`${t("Prénom")} = ${firstLabel || x.firstKey}`);
+  if (x.father) parts.push(`${t("Père")} = ${x.father}`);
+  if (x.grandfather) parts.push(`${t("Grand-père")} = ${x.grandfather}`);
+  if (x.imada) parts.push(`${t("Imada")} = ${x.imada}`);
+  if (x.homonym) parts.push(t("Homonymes de la ligne {{id}}", { id: x.homonym }));
+  const others = ["scope", "clanVs", "gender", "inTree", "script", "tree", "named"].filter(k => x[k]).length;
+  if (others) parts.push(t("+ {{n}} autre(s) filtre(s)", { n: others }));
+  return parts.join(" · ");
+}
+const FILTER_KEYS = ["q", "imada", "scope", "family", "familyHas", "familyWord", "clan", "clanVs", "father", "grandfather", "inTree", "firstKey", "gender", "script", "tree", "named", "homonym"];
+const filtersKey = x => JSON.stringify(FILTER_KEYS.map(k => x?.[k] || ""));
+const searchKey = x => JSON.stringify([filtersKey(x), x?.page || 1, x?.sort || "", x?.dir || ""]);
+const NAV_KEYS = ["page", "sort", "dir"];
+const CACHE_SIZE = 10;
+
 export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
@@ -1878,8 +1906,11 @@ export default function PopulationAdmin() {
     try { saved = JSON.parse(localStorage.getItem("pop.filters") ?? "{}") || {}; } catch { saved = {}; }
     const kept = Object.fromEntries(Object.keys(EMPTY).filter(k => typeof saved[k] === "string").map(k => [k, saved[k]]));
     return { ...EMPTY, ...kept, sort, dir, page: Number(saved.page) > 0 ? Number(saved.page) : 1 }; });
-  useEffect(() => { localStorage.setItem("pop.sort", `${f.sort}:${f.dir}`); }, [f.sort, f.dir]);
-  useEffect(() => { const { sort, dir, ...keep } = f; localStorage.setItem("pop.filters", JSON.stringify(keep)); }, [f]);
+  // V0.8.102 — f: the filters as edited on screen; applied: the filters of the search (results shown). In manual mode
+  // (default) a change waits for « Appliquer » (or Enter); page, sort and clicks on a value of the table apply at once.
+  const [applied, setApplied] = useState(f);
+  useEffect(() => { localStorage.setItem("pop.sort", `${applied.sort}:${applied.dir}`); }, [applied.sort, applied.dir]);
+  useEffect(() => { const { sort, dir, ...keep } = applied; localStorage.setItem("pop.filters", JSON.stringify(keep)); }, [applied]);
   // 1st click A → Z, 2nd Z → A, 3rd back to the order of the source (the id column only switches its direction)
   const sortBy = k => set(f.sort !== k ? { sort: k, dir: "asc" } : f.dir === "asc" ? { dir: "desc" } : k === "id" ? { dir: "asc" } : { sort: "id", dir: "asc" });
   const Th = ({ k, children }) => {
@@ -1918,25 +1949,122 @@ export default function PopulationAdmin() {
   const cols = 11 + (showId ? 1 : 0) + (showDeath ? 1 : 0) + (showTree ? 1 : 0) + (exact?.items ? 1 : 0);
 
   const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
+  // V0.8.102 — one search at a time: a new one stops the previous (browser and database); a late answer is never shown;
+  // the list remembers the filters it was made for (list.f), so that the screen can tell results from a search in progress.
+  // Less work for the database: the rows come first and the total apart; a change of page or sort keeps the total; the
+  // places of the summary are asked once (lite=1 after); the last 10 searches stay in memory (emptied by any change of
+  // the data: stamp), « ↻ Actualiser » asks again.
+  const [auto, setAuto] = useState(() => localStorage.getItem("pop.autoSearch") === "1");
+  const toggleAuto = on => { setAuto(on); localStorage.setItem("pop.autoSearch", on ? "1" : "0"); };
+  const [run, setRun] = useState({ phase: "loading", start: performance.now(), f });
+  const [retry, setRetry] = useState(0);
+  const ctl = useRef(null), cache = useRef(new Map()), fresh = useRef(false);
+  const listRef = useRef(null), sumRef = useRef(null), sumStamp = useRef(-1);
+  listRef.current = list; sumRef.current = sum;
+  useEffect(() => { cache.current.clear(); }, [stamp]);
   useEffect(() => {
-    const { page, sort, dir, tree, ...filters } = f;
-    api(`/api/admin/pop/summary?${query(filters)}`).then(setSum).catch(e => setError(e.message));
-    api(`/api/admin/pop/persons?${query(f)}`).then(d => { setList(d); setError(""); }).catch(e => setError(e.message));
-  }, [f, stamp]);
+    ctl.current?.abort();
+    const c = new AbortController(); ctl.current = c;
+    const start = performance.now(), mine = applied, key = query(mine);
+    const { page, sort, dir, tree, ...filters } = mine;
+    const hit = !fresh.current && cache.current.get(key);
+    fresh.current = false;
+    if (hit) {
+      setList(hit.list); if (hit.sum) setSum(x => ({ ...(x || {}), ...hit.sum })); setError("");
+      setRun({ phase: hit.list.total ? "done" : "empty", f: mine, total: hit.list.total, ms: hit.ms, at: hit.at, cached: true });
+      return;
+    }
+    setRun({ phase: "loading", start, f: mine });
+    const gaveUp = e => e?.name === "AbortError" || c.signal.aborted;
+    const fail = e => { if (!gaveUp(e)) setRun({ phase: "error", f: mine, message: e.message, timeout: !!e.data?.timeout }); };
+    const prev = listRef.current;
+    const sameFilters = !!prev?.f && prev.total != null && filtersKey(prev.f) === filtersKey(mine);
+    let sumPart = null;
+    const lite = !!sumRef.current?.places && sumStamp.current === stamp;
+    const sumP = sameFilters ? Promise.resolve() : api(`/api/admin/pop/summary?${query({ ...filters, ...(lite ? { lite: 1 } : {}) })}`, { signal: c.signal })
+      .then(d => { if (c.signal.aborted) return; sumPart = d; if (!d.lite) sumStamp.current = stamp; setSum(x => ({ ...(x || {}), ...d })); })
+      .catch(e => { if (!gaveUp(e)) setError(e.message); });
+    let rows = null, total = sameFilters ? prev.total : null;
+    const finish = () => {
+      if (c.signal.aborted || !rows || total == null) return;
+      const l = { ...rows, total, f: mine }, ms = performance.now() - start;
+      setList(l); setError("");
+      setRun({ phase: total ? "done" : "empty", f: mine, total, ms });
+      sumP.then(() => {
+        cache.current.delete(key); cache.current.set(key, { list: l, sum: sumPart, ms, at: Date.now() });
+        while (cache.current.size > CACHE_SIZE) cache.current.delete(cache.current.keys().next().value);
+      });
+    };
+    if (tree) {   // the level in the trees needs every row of the filters: one request
+      api(`/api/admin/pop/persons?${query(mine)}`, { signal: c.signal }).then(d => { rows = d; total = d.total; finish(); }).catch(fail);
+    } else {
+      api(`/api/admin/pop/persons?${query({ ...mine, count: 0 })}`, { signal: c.signal }).then(d => {
+        if (c.signal.aborted) return;
+        rows = d;
+        if (total == null) { setList({ ...d, total: null, f: mine }); setRun({ phase: "counting", f: mine, start }); }
+        finish();
+      }).catch(fail);
+      if (total == null) api(`/api/admin/pop/persons/count?${query(filters)}`, { signal: c.signal }).then(d => { total = d.total; finish(); }).catch(fail);
+    }
+    return () => c.abort();
+  }, [applied, stamp, retry]);
+  const cancelSearch = () => { ctl.current?.abort(); setRun(r => ({ phase: "canceled", f: r.f })); };
+  const refresh = () => { fresh.current = true; setRetry(x => x + 1); };
   useEffect(() => { const id = setTimeout(() => setF(x => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(id); }, [q]);   // same q on return: page kept
-  // V0.8.73: family name containing a word, applied after a short pause
+  // V0.8.73: family name containing a word (taken after a short pause)
   const [has, setHas] = useState(f.familyHas);
   useEffect(() => { const id = setTimeout(() => setF(x => (x.familyHas === has.trim() ? x : { ...x, familyHas: has.trim(), page: 1 })), 350); return () => clearTimeout(id); }, [has]);
-  const set = o => setF(x => ({ ...x, ...o, page: o.page || 1 }));
-  const { page: _p0, sort: _s0, dir: _d0, ...filterOnly } = f;
-  const filterKey = JSON.stringify(filterOnly);
+  const draft = { ...f, q, familyHas: has.trim() };
+  // automatic mode: the search follows the filters (the text fields after their pause)
+  useEffect(() => { if (auto) setApplied(a => (searchKey(a) === searchKey(f) ? a : f)); }, [f, auto]);
+  /** applies the filters on screen (Enter, « Appliquer »); the same filters again: the page is kept */
+  const apply = () => {
+    const same = filtersKey(draft) === filtersKey(applied);
+    const out = { ...draft, page: same ? applied.page : 1, sort: applied.sort, dir: applied.dir };
+    setF(out); setApplied(out);
+  };
+  const discard = () => { setF(applied); setQ(applied.q || ""); setHas(applied.familyHas || ""); };
+  const searchNow = apply;
+  /** a change of filter: waits for « Appliquer » (manual mode) unless `now` (a click on a value, a clear choice);
+   *  page and sort always apply at once (they change only the order or the slice of the same results) */
+  const set = (o, now = false) => {
+    if (Object.keys(o).every(k => NAV_KEYS.includes(k))) {
+      const page = o.page || 1;
+      setF(x => ({ ...x, ...o, page })); setApplied(a => ({ ...a, ...o, page }));
+      return;
+    }
+    if (now) {
+      const out = { ...draft, ...o, page: 1, sort: applied.sort, dir: applied.dir };
+      setF(out); setApplied(out);
+      if ("q" in o) setQ(o.q || "");
+      if ("familyHas" in o) setHas(o.familyHas || "");
+      return;
+    }
+    setF(x => ({ ...x, ...o, page: 1 }));
+  };
+  const clearAll = () => { setQ(""); setHas(""); const out = { ...EMPTY, sort: applied.sort, dir: applied.dir, page: 1 }; setF(out); setApplied(out); };
+  const filterKey = filtersKey(applied);
+  // V0.8.102 — what the screen shows: typing (not searched yet), a search running, results named by their filters
+  const typing = auto && (q !== f.q || has.trim() !== (f.familyHas || ""));
+  const pending = !auto && filtersKey(draft) !== filtersKey(applied);
+  const stale = !!list && (typing || run.phase === "loading" || (!!list.f && searchKey(list.f) !== searchKey(applied)));
+  const say = x => describeFilters(x || {}, firstLabel, t);
+  const status = typing ? { phase: "typing" }
+    : pending ? { phase: "pending", label: say(draft), shownLabel: list?.f ? say(list.f) : null, total: list?.f && searchKey(list.f) === searchKey(applied) ? list.total : null }
+    : run.phase === "canceled" ? { ...run, label: say(run.f), shownLabel: list?.f ? say(list.f) : null }
+    : { ...run, label: say(run.f) };
+  const searchKeys = e => {
+    if (e.key === "Enter") { e.preventDefault(); searchNow(); }   // the field's own value is taken (draft), no pause
+    if (e.key === "Escape" && e.currentTarget.value) { e.preventDefault(); (e.currentTarget.dataset.field === "has" ? setHas : setQ)(""); }
+  };
+  const busy = typing || run.phase === "loading";
   useEffect(() => { setExact(null); setExactPick(null); }, [filterKey]);
   // V0.8.91: a saved view of the list: filters, sort, columns shown (not the page)
   const { page: _page, ...fNoPage } = f;
   const listView = { f: fNoPage, firstLabel, showId, showDeath, showTree };
   const applyListView = v => {
     const nf = { ...EMPTY, sort: "id", dir: "asc", ...(v.f || {}), page: 1 };
-    setF(nf); setQ(nf.q || ""); setHas(nf.familyHas || "");
+    setF(nf); setApplied(nf); setQ(nf.q || ""); setHas(nf.familyHas || "");
     setFirstLabel(v.firstLabel || ""); localStorage.setItem("pop.firstLabel", v.firstLabel || "");
     toggleId(v.showId !== false); toggleTree(!!v.showTree); setShowDeath(!!v.showDeath); localStorage.setItem("pop.showDeath", v.showDeath ? "1" : "0");
   };
@@ -1950,8 +2078,9 @@ export default function PopulationAdmin() {
     try { await api("/api/admin/pop?confirm=1", { method: "DELETE" }); setStamp(s => s + 1); } catch (e) { setError(e.message); }
   };
 
-  const pages = list ? Math.max(1, Math.ceil(list.total / list.size)) : 1;
-  const filtered = f.q || f.imada || f.scope || f.firstKey || f.family || f.familyHas || f.clan || f.clanVs || f.father || f.grandfather || f.inTree || f.gender || f.script || f.tree;
+  // while the total is being counted, « Suivant » stays possible when the page is full
+  const pages = !list ? 1 : list.total == null ? (list.persons.length === list.size ? applied.page + 1 : applied.page) : Math.max(1, Math.ceil(list.total / list.size));
+  const filtered = filtersKey(draft) !== filtersKey(EMPTY) || filtersKey(applied) !== filtersKey(EMPTY);
   const journal = sum?.batches?.length > 0 && (
     <details className="pop-batches">
       <summary>{t("Journal des imports")}</summary>
@@ -1983,9 +2112,9 @@ export default function PopulationAdmin() {
                 <thead><tr><th>{t("Wilaya")}</th><th>{t("Délégation")}</th><th>{t("Imada")}</th><th className="num">{t("Personnes")}</th></tr></thead>
                 <tbody>
                   {sum.places.map(p => (
-                    <tr key={`${p.delegation}|${p.imada}`} className={f.imada === p.imada ? "active" : ""}>
+                    <tr key={`${p.delegation}|${p.imada}`} className={applied.imada === p.imada ? "active" : ""}>
                       <td>{p.wilaya || "—"}</td><td>{p.delegation || "—"}</td>
-                      <td><button className="link-btn" onClick={() => set({ imada: f.imada === p.imada ? "" : p.imada || "" })}>{p.imada || "—"}</button></td>
+                      <td><button className="link-btn" onClick={() => set({ imada: applied.imada === p.imada ? "" : p.imada || "" }, true)}>{p.imada || "—"}</button></td>
                       <td className="num">{num(p.n)}</td>
                     </tr>
                   ))}
@@ -1996,8 +2125,8 @@ export default function PopulationAdmin() {
               <h3>{t("Noms de famille les plus fréquents")} {filtered && <small className="muted">({t("selon les filtres")})</small>}</h3>
               <div className="pop-families">
                 {sum.families.map(x => (
-                  <button key={x.family || "-"} className={f.family === x.family ? "chip on" : "chip"} disabled={!x.family}
-                          onClick={() => set({ family: f.family === x.family ? "" : x.family })}>
+                  <button key={x.family || "-"} className={applied.family === x.family ? "chip on" : "chip"} disabled={!x.family}
+                          onClick={() => set({ family: applied.family === x.family ? "" : x.family }, true)}>
                     {x.family || t("(sans nom)")} <b>{num(x.n)}</b>
                   </button>
                 ))}
@@ -2014,7 +2143,7 @@ export default function PopulationAdmin() {
 
       {sum?.all > 0 && (
         <Fold className="pop-clans" title={t("Grandes familles")}>
-          <Clans stamp={stamp} onChanged={() => setStamp(s => s + 1)} onFilter={clan => set({ clan })} />
+          <Clans stamp={stamp} onChanged={() => setStamp(s => s + 1)} onFilter={clan => set({ clan }, true)} />
         </Fold>
       )}
 
@@ -2056,14 +2185,18 @@ export default function PopulationAdmin() {
         <Fold className="pop-gender" title={t("Sexe d’après le prénom")}>
           <GenderRules stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
           <MissingFirst stamp={stamp} onChanged={() => setStamp(s => s + 1)}
-            onShow={(firstKey, label) => { setFirstLabel(label || firstKey); localStorage.setItem("pop.firstLabel", label || firstKey); set({ firstKey, gender: "none" }); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />
+            onShow={(firstKey, label) => { setFirstLabel(label || firstKey); localStorage.setItem("pop.firstLabel", label || firstKey); set({ firstKey, gender: "none" }, true); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />
         </Fold>
       )}
 
-      <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small>{t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
+      <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small aria-busy={stale}>{stale || list.total == null ? "…" : t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
         <ViewBar zone="list" current={listView} onApply={applyListView} />
-        <div className="pop-filters">
-          <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} />
+        <div className="pop-filters" onKeyDown={e => { if (e.key === "Enter" && e.target.tagName === "SELECT") { e.preventDefault(); apply(); } }}>
+          <span className={busy ? "pop-search busy" : "pop-search"}>
+            <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} onKeyDown={searchKeys}
+                   enterKeyHint="search" aria-describedby="pop-search-status" title={t("Entrée : chercher tout de suite · Échap : vider")} />
+            {busy && <span className="ss-spin" aria-hidden="true" />}
+          </span>
           <ImadaPick value={f.imada} places={sum?.places} onPick={imada => set({ imada })} />
           <select value={f.scope} onChange={e => set({ scope: e.target.value })} aria-label={t("Périmètre")}>
             <option value="">{t("Périmètre : tout")}</option><option value="city">{t("Ville de Msaken (périmètre)")}</option><option value="out">{t("Hors périmètre")}</option>
@@ -2074,7 +2207,7 @@ export default function PopulationAdmin() {
           <FamilyPick of="first" value={f.firstKey} shown={firstLabel} filters={f} onPick={(firstKey, label = "") => { set({ firstKey }); setFirstLabel(label); localStorage.setItem("pop.firstLabel", label); }} />
           <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
           <span className="pop-has">
-            <input className="search" dir="auto" value={has} maxLength={60} onChange={e => setHas(e.target.value)}
+            <input className="search" dir="auto" value={has} maxLength={60} onChange={e => setHas(e.target.value)} onKeyDown={searchKeys} data-field="has"
               placeholder={t("Nom de famille contenant…")} aria-label={t("Nom de famille contenant…")} />
             <label className="small" title={t("« علي » trouve « بن علي » mais pas « العليمي »")}>
               <input type="checkbox" checked={f.familyWord === "1"} onChange={e => set({ familyWord: e.target.checked ? "1" : "" })} /> {t("mot entier")}</label>
@@ -2099,26 +2232,32 @@ export default function PopulationAdmin() {
           <label className="pop-showid small"><input type="checkbox" checked={showId} onChange={e => toggleId(e.target.checked)} /> {t("Afficher l’id")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showDeath} onChange={e => toggleDeath(e.target.checked)} /> {t("Afficher le décès")}</label>
           <label className="pop-showid small"><input type="checkbox" checked={showTree} onChange={e => toggleTree(e.target.checked)} /> {t("Afficher l’arbre")}</label>
-          {filtered && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(""); setHas(""); setF({ ...EMPTY, sort: f.sort, dir: f.dir, page: 1 }); }}>{t("Effacer les filtres")}</button>}
+          {filtered && <button className="btn btn-ghost btn-sm" onClick={clearAll}>{t("Effacer les filtres")}</button>}
+          <label className="pop-showid small pop-auto" title={t("Activée : chaque changement de filtre lance la recherche. Désactivée : les changements attendent « Appliquer » (ou Entrée).")}>
+            <input type="checkbox" checked={auto} onChange={e => toggleAuto(e.target.checked)} /> ⚡ {t("Recherche automatique")}</label>
         </div>
-        {f.father && !f.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}
-          {f.familyHas && <> {t("Le filtre « contenant » ne suffit pas : choisissez le nom exact (un clic sur un nom des plus fréquents).")}</>}</p>}
-        {f.father && f.family && !sib && list?.total > 0 && (
+        <div id="pop-search-status"><SearchStatus s={status} onCancel={cancelSearch} onRetry={() => setRetry(x => x + 1)}
+          onClear={clearAll} onApply={apply} onDiscard={discard} onRefresh={refresh} /></div>
+        {applied.father && !applied.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}
+          {applied.familyHas && <> {t("Le filtre « contenant » ne suffit pas : choisissez le nom exact (un clic sur un nom des plus fréquents).")}</>}</p>}
+        {applied.father && applied.family && !sib && list?.total > 0 && (
           <div className="actions"><button className="btn btn-gold btn-sm" onClick={() => setSib(true)}>{t("Ces personnes descendent du même père…")}</button></div>
         )}
-        {f.father && f.family && sib && <SameFather filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
-        {f.homonym && <p className="small"><span className="chip on">{t("Homonymes de la ligne {{id}}", { id: f.homonym })} <button type="button" className="link-btn" aria-label={t("Retirer")} onClick={() => set({ homonym: "" })}>✕</button></span></p>}
+        {applied.father && applied.family && sib && <SameFather filters={applied} onDone={() => setStamp(x => x + 1)} onClose={() => setSib(false)} />}
+        {applied.homonym && <p className="small"><span className="chip on">{t("Homonymes de la ligne {{id}}", { id: applied.homonym })} <button type="button" className="link-btn" aria-label={t("Retirer")} onClick={() => set({ homonym: "" }, true)}>✕</button></span></p>}
         <IdLinks onLinked={() => setStamp(x => x + 1)} />
-        <ExactBar filters={f} total={list?.total} result={exact} onResult={setExact} onLinked={() => setStamp(x => x + 1)} />
+        <ExactBar filters={applied} total={list?.total} result={exact} onResult={setExact} onLinked={() => setStamp(x => x + 1)} />
         {exactPick && <ExactPick srcId={exactPick} onDone={() => { setStamp(x => x + 1); setExact(null); }} onClose={() => setExactPick(null)} />}
-        <TreeCounts filters={f} stamp={stamp} onFilter={inTree => set({ inTree })} onLinks={() => { setLinkOne(null); setAddOne(null); setLinks(true); }} />
-        {links && f.family && <LinkPanel filters={f} onDone={() => setStamp(x => x + 1)} onClose={() => setLinks(false)} />}
+        <TreeCounts filters={applied} stamp={stamp} onFilter={inTree => set({ inTree }, true)} onLinks={() => { setLinkOne(null); setAddOne(null); setLinks(true); }} />
+        {links && applied.family && <LinkPanel filters={applied} onDone={() => setStamp(x => x + 1)} onClose={() => setLinks(false)} />}
         {linkOne && <LinkOne srcId={linkOne} onDone={() => setStamp(x => x + 1)} onClose={() => setLinkOne(null)} />}
         {addOne && <AddOne key={addOne.srcId} p={addOne} onDone={() => setStamp(x => x + 1)} onClose={() => setAddOne(null)} />}
 
         {list && (
-          <>
-            <div className="pop-table-wrap">
+          <div className={stale ? "pop-results pop-stale" : "pop-results"} aria-busy={stale}>
+            {stale && <div className="pop-stale-bar" aria-hidden="true"><span className={run.phase === "loading" && !typing ? "run" : ""} /></div>}
+            {stale && <span className="pop-stale-tag">{t("Résultats précédents")}{list.f && say(list.f) ? <> : <bdi dir="auto">{say(list.f)}</bdi></> : null}</span>}
+            <div className="pop-table-wrap" inert={stale}>
               <table className="table small pop-table">
                 <thead><tr>{showId && <Th k="id">id</Th>}<Th k="fullName">{t("Nom complet")}</Th><Th k="first">{t("Prénom")}</Th><Th k="father">{t("Père")}</Th>
                   <Th k="grandfather">{t("Grand-père")}</Th><Th k="family">{t("Nom de famille")}</Th><Th k="clan">{t("Grande famille")}</Th><Th k="imada">{t("Imada")}</Th>
@@ -2131,15 +2270,15 @@ export default function PopulationAdmin() {
                     <tr className={p.editedAt ? "edited" : ""}>
                       {showId && <td className="num muted">{p.srcId}</td>}<td dir="auto">{p.fullName}</td><NameCell p={p} k="first" /><NameCell p={p} k="father" />
                       <NameCell p={p} k="grandfather" />
-                      <td dir="auto" className={TO_AR.has(p.scripts?.family) ? "to-ar" : ""}><button className="link-btn" onClick={() => set({ family: p.family || "" })} disabled={!p.family}>{p.family}</button>
+                      <td dir="auto" className={TO_AR.has(p.scripts?.family) ? "to-ar" : ""}><button className="link-btn" onClick={() => set({ family: p.family || "" }, true)} disabled={!p.family}>{p.family}</button>
                         {p.familyLat && <div className="pop-lat" dir="ltr">{p.familyLat}</div>}</td>
                       <td dir="auto" className={[TO_AR.has(p.scripts?.clan) ? "to-ar" : "", p.clan && p.clan === p.family ? "pop-clan-same" : "pop-clan"].join(" ")}
                           title={p.clan && p.clan === p.family ? t("Même nom que la famille (à préciser)") : undefined}>
-                        <button className="link-btn" onClick={() => set({ clan: p.clan || "" })} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
+                        <button className="link-btn" onClick={() => set({ clan: p.clan || "" }, true)} disabled={!p.clan}>{p.clan}</button>{p.clanEdited && <span className="muted" title={t("Grande famille réglée à la main")}> ✎</span>}
                         {p.clanLat && <div className="pop-lat" dir="ltr">{p.clanLat}</div>}</td>
                       <td dir="auto">{p.imada}</td><td>{p.gender || ""}</td>{showDeath && <td>{p.deathDate || ""}</td>}{showTree && <td><TreeCell s={p.treePersonId ? { level: "found", slug: p.treeSlug || "", tree: p.treeName || p.treeSlug || "", personId: p.treePersonId } : p.tree} /></td>}
                       <td className="num">{p.occ == null ? <span className="muted">·</span> : p.occ > 1
-                        ? <button type="button" className="link-btn" title={t("Voir les homonymes")} onClick={() => set({ homonym: String(p.srcId) })}>{num(p.occ)}</button> : num(p.occ)}</td>
+                        ? <button type="button" className="link-btn" title={t("Voir les homonymes")} onClick={() => set({ homonym: String(p.srcId) }, true)}>{num(p.occ)}</button> : num(p.occ)}</td>
                       {exact?.items && <ExactCell x={exactBy.get(String(p.srcId))} onPick={() => setExactPick(p.srcId)} />}
                       <td>{p.treePersonId ? <><Link className="pop-intree" to={`/tree?f=${encodeURIComponent(p.treeSlug || "")}&p=${p.treePersonId}`}>✔ {t("oui")}{p.treeName && <> · <bdi dir="auto">{p.treeName}</bdi></>}</Link>
                         {p.linkMade && <> <button type="button" className="link-btn danger small" title={t("Retirer le lien (l’arbre n’est pas touché)")} onClick={() => unlink(p)}>{t("Délier")}</button></>}</>
@@ -2171,11 +2310,11 @@ export default function PopulationAdmin() {
               </table>
             </div>
             <nav className="pager" aria-label={t("Pages")}>
-              <button className="btn btn-ghost btn-sm" disabled={f.page <= 1} onClick={() => set({ page: f.page - 1 })}>‹ {t("Précédent")}</button>
-              <span className="small">{t("Page {{p}} sur {{n}}", { p: num(f.page), n: num(pages) })}</span>
-              <button className="btn btn-ghost btn-sm" disabled={f.page >= pages} onClick={() => set({ page: f.page + 1 })}>{t("Suivant")} ›</button>
+              <button className="btn btn-ghost btn-sm" disabled={stale || applied.page <= 1} onClick={() => set({ page: applied.page - 1 })}>‹ {t("Précédent")}</button>
+              <span className="small">{list.total == null ? t("Page {{p}}", { p: num(applied.page) }) : t("Page {{p}} sur {{n}}", { p: num(applied.page), n: num(pages) })}</span>
+              <button className="btn btn-ghost btn-sm" disabled={stale || applied.page >= pages} onClick={() => set({ page: applied.page + 1 })}>{t("Suivant")} ›</button>
             </nav>
-          </>
+          </div>
         )}
 
       </Fold>

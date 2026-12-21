@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.109**
+**Version actuelle : V0.8.110**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -173,6 +173,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.107 | Y-SNP : sous-branche ou branche parente avec son propre SNP nouveau (tapé, vérifié dans l’arbre, déplacer ou récurrent), boutons sur toute branche | ✅ | Fait le 2026-12-21 | V0.8.106 |
 | V0.8.108 | Y-SNP : à chaque import YFull, les changements faits à la main l’emportent (SNP ajoutés / déplacés, branches créées, branches supprimées mémorisées) | ✅ | Fait le 2026-12-21 | V0.8.107 |
 | V0.8.109 | Haplotypes STR : menu et page de tous les arbres (liens branche, carte, personne ; filtres, tri, CSV ; modification sur la ligne), lots d’import avec titre, origine, projet et étiquettes, lignes sans haplotype ignorées à l’import (seuil 12 modifiable) | ✅ | Fait le 2026-12-22 | V0.8.108 |
+| V0.8.110 | Haplotypes STR : bouton « ⇪ Importer des STR » sur la page 🧬 STR (choix de l’arbre, lignes inconnues « à classer ») | ✅ | Fait le 2026-12-22 | V0.8.109 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

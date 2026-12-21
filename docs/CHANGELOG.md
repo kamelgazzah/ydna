@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.110] — 2026-12-21
+
+### Ajouté
+- **Page « 🧬 STR » : bouton « ⇪ Importer des STR »** (administrateur et contributeurs) : choix de l’arbre Y-SNP quand il y en a plusieurs, puis le formulaire d’import habituel (colonnes, seuil des lignes sans haplotype, lot d’import) ; les lignes sans haplogroupe reconnu sont mises « à classer » ; « Classer maintenant » affiche les kits à classer de cet arbre dans le tableau.
+- Import STR : le seuil des lignes sans haplotype tient sur une ligne dans le formulaire.
+
 ## [0.8.109] — 2026-12-21
 
 ### Ajouté

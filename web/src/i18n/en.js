@@ -3921,4 +3921,6 @@ export default {
   "Étiquettes d’un kit": "Tags of a kit",
   "étiquettes séparées par des virgules": "tags separated by commas",
   "Saisie manuelle": "Manual entry",
+  "Arbre Y-SNP de l’import": "Y-SNP tree of the import",
+  "Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »": "CSV or TSV file or pasted text; lines without a haplogroup known in the tree are put “to classify”",
 };

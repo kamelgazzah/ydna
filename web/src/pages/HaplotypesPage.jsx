@@ -12,7 +12,8 @@ import { api } from "../lib/api.js";
 import { locale } from "../i18n/index.js";
 import { HelpLink } from "../components/help/Help.jsx";
 import { memberName } from "../components/ysnp/Members.jsx";
-import { diffOf, cls, sign, BatchLists } from "../components/ysnp/Str.jsx";
+import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
+import { buildTree } from "./Ysnp.jsx";
 import { Person } from "../components/ysnp/Haplotypes.jsx";
 import { LinkSearch } from "../components/library/Stories.jsx";
 
@@ -43,6 +44,23 @@ export default function HaplotypesPage() {
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
   const [lots, setLots] = useState(false);
+  // V0.8.109b: « ⇪ Importer des STR » from this page, into the chosen tree (lines without a known haplogroup: « à classer »)
+  const [impSlug, setImpSlug] = useState("");
+  const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
+  const [impBusy, setImpBusy] = useState(false);
+  const openImport = async () => {
+    const slug = impSlug || f.tree || meta?.trees[0]?.slug;
+    if (!slug) return;
+    setImpBusy(true); setError("");
+    try { const r = await api(`/api/phylo/trees/${encodeURIComponent(slug)}`); setImp({ slug, tree: buildTree(r.nodes, r.tree.root) }); }
+    catch (e) { setError(e.message); }
+    setImpBusy(false);
+  };
+  // « Classer maintenant » after an import: here, the kits « à classer » of that tree
+  useEffect(() => {
+    const o = () => { if (imp) { setImp(null); set({ tree: imp.slug, origin: "unassigned" }); } };
+    window.addEventListener("ysnp:classify", o); return () => window.removeEventListener("ysnp:classify", o);
+  });
   const num = x => Number(x || 0).toLocaleString(locale());
   const set = next => {
     const p = new URLSearchParams(params);
@@ -118,12 +136,19 @@ export default function HaplotypesPage() {
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
       </div>
       <div className="hpg-tools">
+        {meta?.trees.length > 0 && <span className="hpg-imp">
+          {meta.trees.length > 1 && <select value={impSlug || f.tree || meta.trees[0].slug} onChange={e => setImpSlug(e.target.value)} aria-label={t("Arbre Y-SNP de l’import")}>
+            {meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
+          <button type="button" className="btn btn-primary btn-sm" disabled={impBusy} onClick={openImport}
+            title={t("Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »")}>⇪ {t("Importer des STR")}</button>
+        </span>}
         <button type="button" className={lots ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={lots} onClick={() => setLots(v => !v)}>
           📦 {t("Lots d’import")}{meta && ` (${num(meta.batches.length)})`}</button>
         <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
         {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
+      {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
       {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
       {error && <p className="error">{t(error)}</p>}
       {pager}

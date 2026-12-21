@@ -3921,4 +3921,6 @@ export default {
   "Étiquettes d’un kit": "وسوم عدّة",
   "étiquettes séparées par des virgules": "وسوم مفصولة بفواصل",
   "Saisie manuelle": "إدخال يدوي",
+  "Arbre Y-SNP de l’import": "شجرة Y-SNP للاستيراد",
+  "Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »": "ملف CSV أو TSV أو نص ملصوق؛ توضع الأسطر التي ليس لها مجموعة فردانية معروفة في الشجرة «للتصنيف»",
 };

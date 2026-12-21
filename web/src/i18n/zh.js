@@ -1205,4 +1205,6 @@ export default {
   "Tous les arbres": "所有树",
   "Arbre Y-SNP": "Y-SNP 树",
   "Importé le": "导入日期",
+  "Arbre Y-SNP de l’import": "导入所用的 Y-SNP 树",
+  "Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »": "CSV、TSV 文件或粘贴的文本；在树中没有可识别单倍群的行会被标为「待分类」",
 };

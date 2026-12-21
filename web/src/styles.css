@@ -2414,3 +2414,7 @@ span.ph-badge.ph-rec { cursor: default; }
 .str-min input { width: 4.5rem; margin: 0 .25rem; }
 .str-lot { margin-top: .5rem; }
 .str-prev-table tr.act-skipped { opacity: .55; }
+.hpg-imp { display: inline-flex; gap: .35rem; align-items: center; }
+.hpg-imp select { max-width: 12rem; }
+.form label.str-min { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.form label.str-min input { width: 4.5rem; margin: 0; }

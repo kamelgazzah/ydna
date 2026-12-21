@@ -37,12 +37,18 @@ import { population, migratePopulation } from "./population.js";
 import { popSynth, migrateSynth } from "./popsynth.js";
 import { popViews, migratePopViews } from "./popviews.js";
 import { backup, migrateBackup } from "./backup.js";
+import { rescue, degradedGate, healthPayload, startDatabase, dbState } from "./rescue.js";
 
 checkConfig();
 
 const app = express();
 app.set("trust proxy", 1);           // HTTPS detection behind Render; the visitor IP comes from client-ip.js
 app.disable("x-powered-by");
+
+// V0.8.97 rescue mode: without database, /api/* answers 503 (health, config and the rescue sign-in stay open)
+app.get("/api/health", (_req, res) => res.json(healthPayload()));
+app.use("/api", rescue);
+app.use(degradedGate);
 
 // Better Auth must be mounted BEFORE express.json()
 app.all("/api/auth/{*any}", toNodeHandler(auth));
@@ -83,8 +89,7 @@ app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0
 app.post("/api/admin/pop/charts", requireAdmin, chartBody);
 app.post("/api/admin/pop/charts/:id", requireAdmin, chartBody);
 app.use(express.json({ limit: "10kb" }));
-app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
-app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION }));
+app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION, db: dbState.status }));
 app.use("/api", visits);
 app.use("/api", social);                                       // V0.8.19 public: comments and reactions of the public site
 app.use("/api", charts);                                       // V0.8.74 public: /api/charts/:id, /api/charts/:id/image
@@ -128,7 +133,8 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
 // browser then reloads the new version (web/src/lib/staleReload.js) instead of failing on HTML read as JavaScript
 app.use("/assets", (_req, res) => res.status(404).type("text/plain").send("not found"));
 // V0.8.45: the page carries the preview tags of social networks (server/og.js; a public shared link is described)
-app.get("/{*any}", (req, res, next) => servePage(req, res, path.join(dist, "index.html")).catch(next));
+app.get("/{*any}", (req, res, next) => dbState.status === "up" ? servePage(req, res, path.join(dist, "index.html")).catch(next)
+  : res.sendFile(path.join(dist, "index.html")));   // V0.8.97 without database: the plain page (no preview tags read from it)
 
 // Errors: never leak internals
 app.use((err, req, res, _next) => {
@@ -139,33 +145,41 @@ app.use((err, req, res, _next) => {
   res.status(status).json({ error: status === 500 ? "server error" : "bad request" });
 });
 
-await migrateAuth();
-await migrateApp();
-await migrateSettings();
-await migrateTree();
-await runSeeds();                     // one-time data imports (guarded: never inserted twice)
-await migrateSignup();
-await migratePhylo();
-await migrateShares();
-await migrateViews();
-await migrateProposals();
-await migrateSite();
-await migrateLibrary();
-await migrateStories();
-await migrateArticles();
-await migrateMembers();
-await migrateStr();
-await migratePopulation();
-await migrateSynth();
-await migratePopViews();
-await migrateBackup();
-await purgeRejected().catch(console.error);
-setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
-await purgeOldVisits();
-setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
-await purgeOldShareViews().catch(console.error);                // V0.6.14: consultation log of shared links, same retention
-setInterval(() => purgeOldShareViews().catch(console.error), 24 * 3600 * 1000);
-await purgeInquiries().catch(console.error);                     // V0.8.37: visitors' addresses erased after 12 months
-setInterval(() => purgeInquiries().catch(console.error), 24 * 3600 * 1000);
+// V0.8.97: the migrations run when the database answers (at start, else at a later try); the purges start once ready
+async function migrations() {
+  await migrateAuth();
+  await migrateApp();
+  await migrateSettings();
+  await migrateTree();
+  await runSeeds();                     // one-time data imports (guarded: never inserted twice)
+  await migrateSignup();
+  await migratePhylo();
+  await migrateShares();
+  await migrateViews();
+  await migrateProposals();
+  await migrateSite();
+  await migrateLibrary();
+  await migrateStories();
+  await migrateArticles();
+  await migrateMembers();
+  await migrateStr();
+  await migratePopulation();
+  await migrateSynth();
+  await migratePopViews();
+  await migrateBackup();
+}
+let purgesStarted = false;
+async function purges() {
+  if (purgesStarted) return; purgesStarted = true;
+  await purgeRejected().catch(console.error);
+  setInterval(() => purgeRejected().catch(console.error), 24 * 3600 * 1000);
+  await purgeOldVisits();
+  setInterval(() => purgeOldVisits().catch(console.error), 24 * 3600 * 1000);
+  await purgeOldShareViews().catch(console.error);                // V0.6.14: consultation log of shared links, same retention
+  setInterval(() => purgeOldShareViews().catch(console.error), 24 * 3600 * 1000);
+  await purgeInquiries().catch(console.error);                     // V0.8.37: visitors' addresses erased after 12 months
+  setInterval(() => purgeInquiries().catch(console.error), 24 * 3600 * 1000);
+}
 
-app.listen(config.port, () => console.log(`ydna V${VERSION} listening on :${config.port}`));
+const dbOk = await startDatabase(migrations, () => purges().catch(console.error));
+app.listen(config.port, () => console.log(`ydna V${VERSION} listening on :${config.port}${dbOk ? "" : " — MODE SECOURS : base de données indisponible"}`));

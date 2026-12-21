@@ -24,6 +24,7 @@ import Library from "./pages/Library.jsx";
 import StoryPage from "./components/library/Stories.jsx";
 import SharedView from "./pages/SharedView.jsx";
 import ChartPage from "./pages/ChartPage.jsx";
+import Rescue, { RescueBanner } from "./pages/Rescue.jsx";
 import { useModules, phyloHome } from "./lib/modules.js";
 import { HelpProvider } from "./components/help/Help.jsx";
 import { isSharedView, setOverlay } from "./lib/viewstate.js";
@@ -145,10 +146,12 @@ export default function App() {
     <HelpProvider>
       <TrackScreens />
       <Header />
+      <RescueBanner />
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/rescue" element={<Rescue />} />{/* V0.8.97 rescue sign-in while the database is down */}
           <Route path="/set-password" element={<SetPassword />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/signup" element={<Signup />} />

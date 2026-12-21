@@ -2283,3 +2283,10 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .bk-sol { display: block; margin: .3rem 0; }
 .bk-sure { display: block; margin: .4rem 0; }
 .bk-list { margin-top: .8rem; }
+
+/* V0.8.97 — rescue mode */
+.rescue-banner { background: #5a1d1d; color: #fff; padding: .55rem 1rem; text-align: center; font-size: .92rem; }
+.rescue-banner a { color: #ffd2a6; text-decoration: underline; margin-inline-start: .4rem; }
+.rescue-page .form label { display: block; margin: .5rem 0; }
+.rescue-page .form input { display: block; width: 100%; max-width: 26rem; margin-top: .2rem; }
+.rescue-page code { word-break: break-word; }

@@ -8,7 +8,10 @@ export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
   ssl: needsSsl ? { rejectUnauthorized: true } : undefined,
   max: 5,
+  connectionTimeoutMillis: 15000,   // V0.8.97: a database that does not answer fails within 15 s (rescue mode) instead of hanging
 });
+// V0.8.97: an idle connection dropped by the host must not stop the server (pg emits « error » on the pool)
+pool.on("error", e => console.error(`[db] connexion perdue : ${e.code || ""} ${String(e.message || "").slice(0, 200)}`));
 
 // App tables (Better Auth creates its own tables: user, session, account, verification)
 export async function migrateApp() {

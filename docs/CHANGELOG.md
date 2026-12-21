@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.97] — 2026-12-21
+
+### Ajouté
+- **Mode secours** : le serveur démarre même si la base de données ne répond pas (délai de connexion de 15 s) et retente chaque minute ; dès qu’elle répond, migrations puis retour au mode normal sans redémarrage. En fonctionnement, la base est testée chaque minute (mode secours après 3 échecs, retour automatique). Pendant la panne : `/api/health` répond 200 avec `db: "down"`, les autres appels 503 « Base de données indisponible », les pages se chargent avec un bandeau rouge.
+- **Connexion de secours** (`/rescue`) : identifiants `RESCUE_ADMIN_EMAIL` et `RESCUE_ADMIN_PASSWORD_HASH` (empreinte scrypt faite par `npm run rescue:hash`), acceptés seulement pendant la panne ; 5 essais par quart d’heure et par IP ; cookie signé de 2 h ; journalisée. Page d’état : hébergeur, depuis quand, dernière erreur (sans adresse ni mot de passe), essais, prochain essai, « Réessayer maintenant ».
+- Une connexion perdue par l’hébergeur n’arrête plus le serveur.
+
 ## [0.8.96] — 2026-12-21
 
 ### Ajouté

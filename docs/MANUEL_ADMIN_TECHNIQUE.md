@@ -72,7 +72,11 @@ Fiche d'identité détaillée (identifiants, variables) : [`docs/claude/INFRA.md
 |---|---|---|
 | `NODE_VERSION` | `22` | |
 | `NODE_ENV` | `production` | |
-| `DATABASE_URL` | 🔒 chaîne Neon *pooled* | Neon → **Connect** |
+| `DATABASE_URL` | 🔒 adresse PostgreSQL | Depuis le 2026-12-21 : base Layerbase (Neon mis en pause, quota de transfert dépassé). L'ancienne adresse Neon est gardée en archive dans `NEON_DATABASE_URL_ARCHIVE` (non lue par l'application) |
+| `DB_STORAGE_LIMIT_MB` | facultatif (`5000`) | Limite de stockage de l'offre de l'hébergeur, en Mo : jauge et badge de l'Administration (V0.8.95) |
+| `RESCUE_ADMIN_EMAIL` | facultatif | Connexion de secours (V0.8.97) : e-mail accepté sur `/rescue`, seulement quand la base ne répond pas |
+| `RESCUE_ADMIN_PASSWORD_HASH` | 🔒 facultatif | Empreinte scrypt du mot de passe de secours, produite sur votre PC par `npm run rescue:hash` (le mot de passe n'est jamais stocké) |
+| `DB_RETRY_MS` | **tests seulement** | Délai entre deux essais de connexion à la base en mode secours (60 000 par défaut, 5 000 au moins) |
 | `BETTER_AUTH_SECRET` | 🔒 générée par Render | **Ne pas changer** : déconnecte tout le monde et rend illisibles les paramètres Gmail chiffrés (sauf si `SETTINGS_ENCRYPTION_KEY` est défini) : il faudrait alors ressaisir le secret client et reconnecter Gmail |
 | `BETTER_AUTH_URL` | `https://ydna.onrender.com` | Adresse publique exacte du service ; sert aussi à construire les liens envoyés par e-mail et l'URI de redirection Gmail |
 | `ALLOWED_EMAILS` | `kamelgazzah@gmail.com` | Adresses autorisées à s'inscrire directement (initialisation du compte admin via `/login?signup=1`). Les autres comptes sont créés par l'admin |
@@ -100,16 +104,25 @@ Modifier une variable : **Environment** → éditer → **Save** (choisir *Save,
 |---|---|---|
 | Le site met 30–50 s à répondre | — | Normal en offre gratuite : le service s'endort après ~15 min sans trafic |
 | « Deploy failed » | Events → le déploiement → journaux de build | Erreur `npm ci` / `vite build` ; reproduire en local avec `npm ci && npm run build` |
-| Le service redémarre en boucle | Logs | Variable manquante (`Missing environment variables…`), base injoignable (`ECONNREFUSED`, `password authentication failed`) |
+| Le service redémarre en boucle | Logs | Variable manquante (`Missing environment variables…`). Depuis la V0.8.97, une base injoignable ne fait plus redémarrer le service : il passe en mode secours (voir §1.7) |
+| Bandeau « Base de données indisponible » | `/api/health` (`db: down`), page `/rescue`, Logs (`[db]`) | Quota ou pause de l'hébergeur, adresse changée ; voir §1.7 |
 | Erreurs 500 | Logs (le serveur journalise les erreurs 500, jamais les secrets) | Rechercher la pile d'appel |
 | E-mail de test en échec | Administration → E-mail (message affiché) ; Logs | Voir §4.2 « Diagnostic des erreurs Gmail » |
 | Les visites ne s'enregistrent plus | Logs ; DevTools du site statique | `CORS_ORIGINS`, URL `API_ENDPOINT` dans `dna/js/track.js`, service endormi (premier envoi perdu possible) |
 
 Commandes de contrôle rapide (depuis n'importe quel PC) :
 ```bash
-curl https://ydna.onrender.com/api/health      # {"ok":true,"version":"…"}
+curl https://ydna.onrender.com/api/health      # {"ok":true,"version":"…","db":"up"}  (db: up | starting | down)
 curl https://ydna.onrender.com/api/config      # {"google":false,"version":"…"}
 ```
+
+### 1.7 Mode secours : base de données indisponible (V0.8.97)
+- **Démarrage** : si la base ne répond pas (délai de 15 s par connexion), le serveur démarre quand même en mode secours et retente toutes les minutes ; dès qu'elle répond, les migrations s'exécutent et le mode normal revient, sans redémarrage.
+- **En fonctionnement** : la base est testée chaque minute ; après 3 échecs de suite, mode secours, puis retour automatique.
+- **Pendant le mode secours** : `/api/health` répond 200 avec `db: "down"` (Render ne relance pas le service) ; les autres appels `/api/*` répondent 503 « Base de données indisponible » ; les pages se chargent avec un bandeau rouge et un lien « Connexion de secours ».
+- **Connexion de secours** `/rescue` : e-mail `RESCUE_ADMIN_EMAIL` et mot de passe vérifié contre `RESCUE_ADMIN_PASSWORD_HASH` ; refusée quand la base fonctionne ; 5 essais par quart d'heure et par IP ; cookie signé `ydna_rescue` (HttpOnly, SameSite=Strict, Secure en HTTPS) de 2 h ; chaque connexion, refusée ou ouverte, est journalisée (`[rescue]`). La page montre l'hébergeur, depuis quand la base manque, la dernière erreur (sans adresse, hôte ni mot de passe), le nombre d'essais et le prochain ; boutons **Réessayer maintenant** et **Se déconnecter**.
+- **Mettre en place** : sur votre PC, `npm run rescue:hash` (mot de passe de 12 caractères au moins, tapé deux fois sans s'afficher) → copier l'empreinte dans Render (`RESCUE_ADMIN_PASSWORD_HASH`) et ajouter `RESCUE_ADMIN_EMAIL`. Changer de mot de passe = refaire une empreinte.
+- **Code** : `server/rescue.js` (état, essais, garde 503, connexion), `web/src/pages/Rescue.jsx` (bandeau et page), `scripts/rescue-hash.mjs`.
 
 ### 1.6 Offre gratuite : limites et passage au payant
 - Mise en veille après inactivité, quota mensuel d'heures d'instance, pas d'accès *Shell*, ports SMTP sortants bloqués (d'où l'envoi par l'API Gmail en HTTPS).

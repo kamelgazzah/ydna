@@ -112,6 +112,8 @@ In **Wider family statistics**, **Source: Individual data | Synthesis** chooses 
 
 The zones **Wider family statistics**, **Persons** and **Family names of the synthesis** have a **Views** bar, shared by all the administrators. **💾 Save the view…** keeps the settings only (chart with its introduction, source and perimeter; or filters, sort and columns of the list; never the data), with a name (80 characters) and, if ticked, a pinned chip (★). **📂 Views** lists the views of the zone with a search: apply, pin, **🔗** copy the direct link, **✎** rename, **🗑** delete. After a change, « • changed » appears: **Update** or **Save as…**. The link `/admin?vue=<name>#population` opens the Population page, unfolds the right zone and applies the view. 100 views at most per zone.
 
+**Leaving a view, « Free view »**: the chip of the view in use is ticked (« ✓ ★ … »); clicking it again unticks it (or « ✕ Leave the view » in « 📂 Views ») and gives **your previous filters** back. Outside any view, the **Free view** chip is ticked: these are your own filters, kept in this browser and never shared; **↺ Default filters** clears them and restores the original sort. Leaving a view does not change it nor remove it from the favourites.
+
 ## Occurrences and exact matches with the trees
 
 The box **First name, father, family name known** keeps the lines that have these three names. The column **Occurrences** gives, for each line of the page, the number of lines of the **whole population** with the same first name, father and family name (ways of writing a letter set aside); a click on a number above 1 shows these homonyms (chip « Homonyms of line … », ✕ to remove it).

@@ -221,7 +221,7 @@ function SynthNames({ lots, stamp, onChanged }) {
     <section className="pop-synth-names">
       <h3>{t("Noms de famille de la synthèse")}</h3>
       <ViewBar zone="synth" current={{ lot: f.lot || 0, level: f.level, values: f.values || [], q: f.q, sort: f.sort, size: f.size, changed: !!f.changed }}
-               onApply={v => setF(p => ({ ...p, ...v, page: 1 }))} />
+               onApply={v => setF(p => ({ ...p, ...v, page: 1 }))} defaults={{ level: "all", values: [], q: "", sort: "n", size: 50, changed: false }} />
       <div className="pop-filters">
         <label className="small">{t("Lot")}
           <select value={lot} onChange={e => set({ lot: Number(e.target.value), values: [] })}>{lots.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>

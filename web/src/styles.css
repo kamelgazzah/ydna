@@ -2309,3 +2309,5 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .site-stories-note { border: 1px solid rgba(255,255,255,.15); border-radius: 10px; padding: .8rem 1rem; margin: .8rem 0; }
 .site-stories-note ol { margin: .4rem 0 .6rem; padding-inline-start: 1.3rem; }
 .site-stories-note p { margin: .3rem 0; }
+/* V0.8.101 leave a view */
+.view-pop .view-leave { display: block; margin: 0 0 .5rem; }

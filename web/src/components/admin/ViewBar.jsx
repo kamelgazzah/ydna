@@ -6,10 +6,13 @@ import { api } from "../../lib/api.js";
 // synthesis), shared by all the administrators: pinned ones as chips, the others in « 📂 Vues » (search), « 💾 Enregistrer
 // la vue… »; once a view is applied, a change shows « • modifiée » with « Mettre à jour » and « Enregistrer sous… ».
 // Direct link: /admin?vue=<slug>#population (applied by the bar of its zone, which unfolds its section).
+// V0.8.101 — « Vue libre »: outside any view, the filters of the user (not saved for the others) are kept in the browser
+// (pop.free.<zone>); clicking the ticked chip of the view in use (or « Sortir de la vue ») leaves it and gives these
+// filters back; « ↺ Filtres par défaut » (free view only) applies `defaults` (settings given to onApply; {} by default).
 const stable = v => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x));
 export const viewLink = slug => `${location.origin}/admin?vue=${encodeURIComponent(slug)}#population`;
 
-export default function ViewBar({ zone, current, onApply }) {
+export default function ViewBar({ zone, current, onApply, defaults = {} }) {
   const { t } = useTranslation();
   const [views, setViews] = useState(null);
   const [active, setActive] = useState(() => Number(localStorage.getItem(`pop.view.${zone}`)) || 0);
@@ -25,7 +28,17 @@ export default function ViewBar({ zone, current, onApply }) {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
-  const apply = v => { onApply(v.settings); setActive(v.id); setMsg(null); if (menu.current) menu.current.open = false; };
+  const freeKey = `pop.free.${zone}`;
+  // outside any view, the current filters are the « Vue libre » (kept to come back to them when leaving a view)
+  useEffect(() => { if (!active) localStorage.setItem(freeKey, stable(current)); }, [active, freeKey, stable(current)]);
+  const closeMenu = () => { if (menu.current) menu.current.open = false; };
+  const apply = v => { onApply(v.settings); setActive(v.id); setMsg(null); closeMenu(); };
+  const leave = () => {
+    let free = null;
+    try { free = JSON.parse(localStorage.getItem(freeKey) || "null"); } catch { free = null; }
+    onApply(free || defaults); setActive(0); setMsg(null); closeMenu();
+  };
+  const reset = () => { onApply(defaults); setMsg(null); };
   // a direct link: the view of this zone is applied, its section unfolded and shown
   useEffect(() => {
     if (!views) return;
@@ -41,11 +54,14 @@ export default function ViewBar({ zone, current, onApply }) {
     }, 50);
   }, [views]);
   const view = views?.find(v => v.id === active);
+  useEffect(() => { if (views && active && !view) setActive(0); }, [views, active, view]);   // a view deleted meanwhile
   const dirty = !!view && stable(current) !== stable(view.settings);
   const act = (p, after) => p.then(x => { setMsg(null); after?.(x); return load(); }).catch(e => setMsg({ error: e.message }));
   const save = () => {
     const body = { zone, name: saving.name, settings: current, pinned: saving.pinned };
-    act(api("/api/admin/pop/views", { method: "POST", body }), v => { setActive(v.id); setSaving(null); setMsg({ ok: t("Vue « {{n}} » enregistrée.", { n: v.name }) }); });
+    // the list is reloaded BEFORE the new view becomes the active one (else it would look deleted and be left)
+    api("/api/admin/pop/views", { method: "POST", body }).then(async v => { await load(); setActive(v.id); setSaving(null); setMsg({ ok: t("Vue « {{n}} » enregistrée.", { n: v.name }) }); })
+      .catch(e => setMsg({ error: e.message }));
   };
   const update = () => act(api(`/api/admin/pop/views/${view.id}`, { method: "PATCH", body: { settings: current } }), () => setMsg({ ok: t("Vue « {{n}} » mise à jour.", { n: view.name }) }));
   const rename = v => { const n = prompt(t("Nouveau nom de la vue"), v.name); if (n?.trim() && n.trim() !== v.name) act(api(`/api/admin/pop/views/${v.id}`, { method: "PATCH", body: { name: n } })); };
@@ -57,10 +73,14 @@ export default function ViewBar({ zone, current, onApply }) {
   const shown = (views || []).filter(v => !q || v.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="view-bar" ref={bar}>
-      {pinned.map(v => <button key={v.id} type="button" className={v.id === active ? "chip on" : "chip"} onClick={() => apply(v)} title={t("Appliquer la vue")}>★ {v.name}</button>)}
+      <button type="button" className={!view ? "chip on" : "chip"} aria-pressed={!view} onClick={() => view && leave()}
+              title={view ? t("Sortir de la vue et retrouver vos filtres d’avant") : t("Vos filtres, non enregistrés")}>{!view && "✓ "}{t("Vue libre")}</button>
+      {pinned.map(v => <button key={v.id} type="button" className={v.id === active ? "chip on" : "chip"} aria-pressed={v.id === active}
+                               onClick={() => (v.id === active ? leave() : apply(v))} title={v.id === active ? t("Décocher : sortir de la vue") : t("Appliquer la vue")}>{v.id === active && "✓ "}★ {v.name}</button>)}
       <details className="view-menu" ref={menu}>
         <summary className="chip">📂 {t("Vues ({{n}})", { n: views?.length ?? 0 })}</summary>
         <div className="view-pop">
+          {view && <button type="button" className="link-btn small view-leave" onClick={leave}>✕ {t("Sortir de la vue « {{n}} »", { n: view.name })}</button>}
           <input type="search" placeholder={t("Chercher une vue")} value={q} onChange={e => setQ(e.target.value)} />
           {!shown.length && <p className="small muted">{views?.length ? t("Aucune vue ne correspond.") : t("Aucune vue enregistrée.")}</p>}
           <ul>{shown.map(v => (
@@ -78,6 +98,7 @@ export default function ViewBar({ zone, current, onApply }) {
       </details>
       {view && <span className="small view-current">{t("Vue : {{n}}", { n: view.name })}{dirty && <b className="view-dirty"> • {t("modifiée")}</b>}</span>}
       {view && dirty && <button type="button" className="btn btn-ghost btn-sm" onClick={update}>{t("Mettre à jour")}</button>}
+      {!view && <button type="button" className="btn btn-ghost btn-sm" onClick={reset} title={t("Vider tous les filtres et remettre le tri d’origine")}>↺ {t("Filtres par défaut")}</button>}
       {!saving && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSaving({ name: "", pinned: true })}>💾 {view && dirty ? t("Enregistrer sous…") : t("Enregistrer la vue…")}</button>}
       {saving && (
         <span className="view-save">

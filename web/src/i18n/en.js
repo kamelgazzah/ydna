@@ -3765,4 +3765,11 @@ export default {
   "Ici : « 1. Aperçu de la publication », puis « 2. Publier ».": "Here: « 1. Preview the publication », then « 2. Publish ».",
   "{{n}} récit(s) marqué(s) pour le site public, sur {{p}} récit(s) publié(s) dans SmartDNA.": "{{n}} story(ies) marked for the public site, out of {{p}} published in SmartDNA.",
   "Ouvrir Bibliothèque → Récits": "Open Library → Stories",
+  "Sortir de la vue et retrouver vos filtres d’avant": "Leave the view and get your previous filters back",
+  "Vos filtres, non enregistrés": "Your filters, not saved",
+  "Vue libre": "Free view",
+  "Décocher : sortir de la vue": "Untick: leave the view",
+  "Sortir de la vue « {{n}} »": "Leave the view « {{n}} »",
+  "Vider tous les filtres et remettre le tri d’origine": "Clear every filter and restore the original sort",
+  "Filtres par défaut": "Default filters",
 };

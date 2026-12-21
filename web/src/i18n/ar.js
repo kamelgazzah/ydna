@@ -3765,4 +3765,11 @@ export default {
   "Ici : « 1. Aperçu de la publication », puis « 2. Publier ».": "هنا: « 1. معاينة النشر »، ثم « 2. نشر ».",
   "{{n}} récit(s) marqué(s) pour le site public, sur {{p}} récit(s) publié(s) dans SmartDNA.": "{{n}} رواية محددة للموقع العام، من أصل {{p}} رواية منشورة في SmartDNA.",
   "Ouvrir Bibliothèque → Récits": "فتح المكتبة ← الروايات",
+  "Sortir de la vue et retrouver vos filtres d’avant": "الخروج من العرض واستعادة مرشّحاتك السابقة",
+  "Vos filtres, non enregistrés": "مرشّحاتك، غير محفوظة",
+  "Vue libre": "عرض حرّ",
+  "Décocher : sortir de la vue": "إلغاء التحديد: الخروج من العرض",
+  "Sortir de la vue « {{n}} »": "الخروج من العرض « {{n}} »",
+  "Vider tous les filtres et remettre le tri d’origine": "مسح كل المرشّحات وإعادة الترتيب الأصلي",
+  "Filtres par défaut": "المرشّحات الافتراضية",
 };

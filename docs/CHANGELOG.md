@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.101] — 2026-12-21
+
+### Ajouté
+- **Population — sortir d’une vue et « Vue libre »** (Statistiques, Personnes, Noms de la synthèse) : l’étiquette de la vue en cours est cochée (« ✓ ★ … ») ; un nouveau clic la décoche, comme « ✕ Sortir de la vue » dans « 📂 Vues », et rend les filtres d’avant la vue. Hors de toute vue, l’étiquette « Vue libre » est cochée : les filtres de l’administrateur, gardés dans son navigateur (`pop.free.<zone>`), jamais partagés ; « ↺ Filtres par défaut » les vide et remet le tri d’origine. Sortir d’une vue ne la modifie pas et ne la retire pas des favorites. Aide « Population » complétée (3 langues).
+
+### Corrigé
+- Une vue juste enregistrée devient la vue en cours une fois la liste des vues rechargée.
+
 ## [0.8.100] — 2026-12-21
 
 ### Corrigé

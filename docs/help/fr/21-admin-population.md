@@ -112,6 +112,8 @@ Dans **Statistiques des grandes familles**, **Source : Données individuelles | 
 
 Les zones **Statistiques des grandes familles**, **Personnes** et **Noms de famille de la synthèse** ont une barre **Vues**, commune à tous les administrateurs. **💾 Enregistrer la vue…** garde les réglages seulement (graphique avec son introduction, source et périmètre ; ou filtres, tri et colonnes de la liste ; jamais les données), avec un nom (80 caractères) et, si coché, une puce épinglée (★). **📂 Vues** liste les vues de la zone avec une recherche : appliquer, épingler, **🔗** copier le lien direct, **✎** renommer, **🗑** supprimer. Après un changement, « • modifiée » apparaît : **Mettre à jour** ou **Enregistrer sous…**. Le lien `/admin?vue=<nom>#population` ouvre la page Population, déplie la bonne zone et applique la vue. 100 vues au plus par zone.
 
+**Sortir d’une vue, « Vue libre »** : l’étiquette de la vue en cours est cochée (« ✓ ★ … ») ; un nouveau clic la décoche (ou « ✕ Sortir de la vue » dans « 📂 Vues ») et rend **vos filtres d’avant**. Hors de toute vue, l’étiquette **Vue libre** est cochée : ce sont vos filtres à vous, gardés dans ce navigateur et jamais partagés ; **↺ Filtres par défaut** les vide et remet le tri d’origine. Sortir d’une vue ne la modifie pas et ne la retire pas des favorites.
+
 ## Occurrences et correspondances exactes avec les arbres
 
 La case **Prénom, père et nom renseignés** garde les lignes qui ont ces trois noms. La colonne **Occurrences** donne, pour chaque ligne de la page, le nombre de lignes de **toute la population** qui ont les mêmes prénom, père et nom de famille (écritures d’une même lettre confondues) ; un clic sur un nombre supérieur à 1 affiche ces homonymes (puce « Homonymes de la ligne … », ✕ pour l’enlever).

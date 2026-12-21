@@ -3759,4 +3759,10 @@ export default {
   "500 SNP au plus à la fois": "500 SNPs at most at a time",
   "SNP à déplacer introuvable dans cet arbre": "SNP to move not found in this tree",
   "↶ Annuler": "↶ Undo",
+  "Cette page ne reçoit pas de fiches : elle montre les récits de la Bibliothèque.": "This page takes no fiches: it shows the stories of the Library.",
+  "Écrivez ou ouvrez le récit dans Bibliothèque → Récits, puis publiez-le.": "Write or open the story in Library → Stories, then publish it.",
+  "Sous le récit publié, cochez « 🌐 Montrer ce récit sur le site public (page « Récits ») ».": "Under the published story, tick « 🌐 Show this story on the public site (« Stories » page) ».",
+  "Ici : « 1. Aperçu de la publication », puis « 2. Publier ».": "Here: « 1. Preview the publication », then « 2. Publish ».",
+  "{{n}} récit(s) marqué(s) pour le site public, sur {{p}} récit(s) publié(s) dans SmartDNA.": "{{n}} story(ies) marked for the public site, out of {{p}} published in SmartDNA.",
+  "Ouvrir Bibliothèque → Récits": "Open Library → Stories",
 };

@@ -3759,4 +3759,10 @@ export default {
   "500 SNP au plus à la fois": "500 SNP كحد أقصى في المرة الواحدة",
   "SNP à déplacer introuvable dans cet arbre": "SNP المراد نقله غير موجود في هذه الشجرة",
   "↶ Annuler": "↶ إلغاء",
+  "Cette page ne reçoit pas de fiches : elle montre les récits de la Bibliothèque.": "هذه الصفحة لا تستقبل بطاقات: إنها تعرض روايات المكتبة.",
+  "Écrivez ou ouvrez le récit dans Bibliothèque → Récits, puis publiez-le.": "اكتب الرواية أو افتحها في المكتبة ← الروايات، ثم انشرها.",
+  "Sous le récit publié, cochez « 🌐 Montrer ce récit sur le site public (page « Récits ») ».": "تحت الرواية المنشورة، حدّد « 🌐 عرض هذه الرواية على الموقع العام (صفحة «روايات») ».",
+  "Ici : « 1. Aperçu de la publication », puis « 2. Publier ».": "هنا: « 1. معاينة النشر »، ثم « 2. نشر ».",
+  "{{n}} récit(s) marqué(s) pour le site public, sur {{p}} récit(s) publié(s) dans SmartDNA.": "{{n}} رواية محددة للموقع العام، من أصل {{p}} رواية منشورة في SmartDNA.",
+  "Ouvrir Bibliothèque → Récits": "فتح المكتبة ← الروايات",
 };

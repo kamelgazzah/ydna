@@ -11,6 +11,8 @@ questions: How do I add a link to the public site? | How do I publish the change
 ## Add an entry
 Administration → **Public site** → **+ Add an entry**: choose the **section**, paste the **address** (SmartDNA tells you if it is already in the site), write the **title in French** (required). Other languages are optional (**Other languages**): a language left empty shows the French text. **Language of the linked content** gives the language of the target page (EN, AR…). For an article card (section « My articles »), also add the tag and the summary and choose an icon. The date added is today: the entry appears in **What's new** on the site for 60 days.
 
+**« Stories » page**: it takes no entries (no section, no « + Add an entry » button). It shows the stories of the **Library**: write or open the story in Library → Stories, publish it, tick under the story « 🌐 Show this story on the public site (« Stories » page) », then **1. Preview the publication** and **2. Publish**. The « Stories » tab tells how many stories are marked for the public site and opens Library → Stories.
+
 ## Edit, move, hide, archive
 **Edit** opens the entry; changing its **section** moves it. The **status** is changed directly in the list: **Published** (visible on the site), **Hidden** (kept but invisible), **Archived** (removed, kept for the history). Nothing is deleted. **History** shows each change, its date and its author. The search and the filters (section, status) help to find an entry.
 

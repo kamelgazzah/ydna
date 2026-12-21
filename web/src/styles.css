@@ -2304,3 +2304,8 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .rescue-page .form label { display: block; margin: .5rem 0; }
 .rescue-page .form input { display: block; width: 100%; max-width: 26rem; margin-top: .2rem; }
 .rescue-page code { word-break: break-word; }
+
+/* V0.8.100 Site public: the page « Stories » takes the Library stories, not fiches */
+.site-stories-note { border: 1px solid rgba(255,255,255,.15); border-radius: 10px; padding: .8rem 1rem; margin: .8rem 0; }
+.site-stories-note ol { margin: .4rem 0 .6rem; padding-inline-start: 1.3rem; }
+.site-stories-note p { margin: .3rem 0; }

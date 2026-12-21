@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.100] — 2026-12-21
+
+### Corrigé
+- **Administration → Site public, page « Récits »** : la liste « Rubrique » de « + Ajouter une fiche » était vide, car cette page ne reçoit pas de fiches. Le bouton et les filtres n’y sont plus montrés ; à la place, un encadré explique comment y mettre un récit (Bibliothèque → Récits, publier, cocher « 🌐 Montrer ce récit sur le site public », puis Aperçu et Publier), indique combien de récits sont marqués pour le site public sur combien de publiés, et ouvre Bibliothèque → Récits. Aide « Site public » complétée (3 langues).
+
 ## [0.8.99] — 2026-12-21
 
 ### Ajouté

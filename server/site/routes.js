@@ -159,7 +159,9 @@ siteAdmin.get("/admin/site", tx(async db => {
   const model = await buildModel(db, true);
   const last = (await db.query(`SELECT id, at, user_email AS "by", target, commit_sha AS "commit", summary FROM site.publish ORDER BY id DESC LIMIT 1`)).rows[0] || null;
   const lastChange = (await db.query(`SELECT max(at) AS at FROM site.change_log WHERE action <> 'publish'`)).rows[0].at;
-  return { model, empty: model.pages.length === 0, target: targetInfo(), lastPublish: last, unpublished: Boolean(lastChange && (!last || lastChange > last.at)) };
+  // V0.8.100 the page « Stories » shows the Library stories marked for the public site (no fiche): counts for the screen
+  const st = (await db.query(`SELECT count(*) FILTER (WHERE public)::int AS public, count(*)::int AS published FROM lib.story WHERE status = 'published'`)).rows[0];
+  return { model, empty: model.pages.length === 0, target: targetInfo(), lastPublish: last, unpublished: Boolean(lastChange && (!last || lastChange > last.at)), stories: st };
 }));
 
 /** pages of content/site.json (dna repository) that are not in the database yet */

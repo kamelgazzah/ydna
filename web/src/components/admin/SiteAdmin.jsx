@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { HelpLink } from "../help/Help.jsx";
@@ -104,7 +105,7 @@ export default function SiteAdmin() {
         </div>
       ) : <>
         <div className="actions site-actions">
-          <button className="btn btn-primary btn-sm" onClick={() => setEdit({ blockId: (blocks.find(b => b.type !== "articles") || blocks[0])?.dbId })} disabled={!!edit}>+ {t("Ajouter une fiche")}</button>
+          {blocks.length > 0 && <button className="btn btn-primary btn-sm" onClick={() => setEdit({ blockId: (blocks.find(b => b.type !== "articles") || blocks[0])?.dbId })} disabled={!!edit}>+ {t("Ajouter une fiche")}</button>}
           <button className="btn btn-ghost btn-sm" onClick={checkLinks} disabled={!!busy}>{busy === "check" ? t("Vérification…") : t("Vérifier les liens")}</button>
           <button className="btn btn-ghost btn-sm" onClick={preview} disabled={!!busy || !tg.ready}>{busy === "preview" ? "…" : t("1. Aperçu de la publication")}</button>
           <button className="btn btn-ghost btn-sm" onClick={lookNew} disabled={!!busy}>{busy === "new" ? "…" : t("Nouvelles pages du dépôt ?")}</button>
@@ -153,9 +154,22 @@ export default function SiteAdmin() {
           </div>
         )}
 
+        {page?.layout === "stories" && (
+          <div className="site-stories-note" role="note">
+            <p><strong>{t("Cette page ne reçoit pas de fiches : elle montre les récits de la Bibliothèque.")}</strong></p>
+            <ol className="small">
+              <li>{t("Écrivez ou ouvrez le récit dans Bibliothèque → Récits, puis publiez-le.")}</li>
+              <li>{t("Sous le récit publié, cochez « 🌐 Montrer ce récit sur le site public (page « Récits ») ».")}</li>
+              <li>{t("Ici : « 1. Aperçu de la publication », puis « 2. Publier ».")}</li>
+            </ol>
+            <p className="small">{t("{{n}} récit(s) marqué(s) pour le site public, sur {{p}} récit(s) publié(s) dans SmartDNA.", { n: data.stories?.public ?? 0, p: data.stories?.published ?? 0 })}</p>
+            <Link className="btn btn-ghost btn-sm" to="/library#stories">{t("Ouvrir Bibliothèque → Récits")}</Link>
+          </div>
+        )}
+
         {edit && <ItemForm key={edit.item?.dbId || "new"} blocks={blocks} start={edit} onClose={() => setEdit(null)} onSaved={text => { setEdit(null); setMsg(text); load(); }} />}
 
-        <div className="shares-filters">
+        {blocks.length > 0 && <div className="shares-filters">
           <input className="search" placeholder={t("Rechercher (titre, adresse, résumé)…")} value={query} onChange={e => setQuery(e.target.value)} aria-label={t("Rechercher")} />
           <select value={section} onChange={e => setSection(e.target.value)} aria-label={t("Rubrique")}>
             <option value="">{t("Toutes les rubriques")}</option>
@@ -169,9 +183,9 @@ export default function SiteAdmin() {
             <option value="check">{t("Liens à vérifier")}</option>
             <option value="all">{t("Toutes")}</option>
           </select>
-        </div>
+        </div>}
 
-        {rows.length === 0 && <p className="muted">{t("Aucune fiche ne correspond.")}</p>}
+        {blocks.length > 0 && rows.length === 0 && <p className="muted">{t("Aucune fiche ne correspond.")}</p>}
         {rows.map(({ b, items }) => (
           <section key={b.dbId} className="site-block">
             <h3>{txt(b.title)} <small className="muted">{items.length}</small></h3>

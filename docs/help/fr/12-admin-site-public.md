@@ -11,6 +11,8 @@ questions: Comment ajouter un lien sur le site public ? | Comment publier les ch
 ## Ajouter une fiche
 Administration → **Site public** → **+ Ajouter une fiche** : choisissez la **rubrique**, collez l’**adresse** (SmartDNA signale si elle est déjà dans le site), écrivez le **titre en français** (obligatoire). Les autres langues sont facultatives (**Autres langues**) : une langue non remplie affiche le texte français. **Langue du contenu lié** indique la langue de la page visée (EN, AR…). Pour une carte d’article (rubrique « Mes articles »), ajoutez aussi l’étiquette, le résumé et choisissez une icône. La date d’ajout est celle du jour : la fiche apparaît dans **Nouveautés** sur le site pendant 60 jours.
 
+**Page « Récits »** : elle ne reçoit pas de fiches (pas de rubrique, pas de bouton « + Ajouter une fiche »). Elle montre les récits de la **Bibliothèque** : écrivez ou ouvrez le récit dans Bibliothèque → Récits, publiez-le, cochez sous le récit « 🌐 Montrer ce récit sur le site public (page « Récits ») », puis **1. Aperçu de la publication** et **2. Publier**. L’onglet « Récits » indique combien de récits sont marqués pour le site public et ouvre Bibliothèque → Récits.
+
 ## Modifier, déplacer, masquer, archiver
 **Modifier** ouvre la fiche ; changer la **rubrique** la déplace. L’**état** se change directement dans la liste : **Publiée** (visible sur le site), **Masquée** (gardée mais invisible), **Archivée** (retirée, conservée pour l’historique). Rien n’est supprimé. **Historique** montre chaque changement, sa date et son auteur. La recherche et les filtres (rubrique, état) aident à retrouver une fiche.
 

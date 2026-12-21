@@ -8,6 +8,8 @@ import { flagUrl } from "./Flags.jsx";
 import { HelpLink } from "../help/Help.jsx";
 import { LinkSearch } from "../library/Stories.jsx";
 import { StrGrid } from "./Str.jsx";
+import { BranchHint } from "./BranchResults.jsx";
+import { resolveBranch } from "../../lib/snpFind.js";
 
 // V0.8.6 — members attached to a branch (table phylo.sample). GENETIC DATA (GDPR art. 9): « private » by default
 // (admin and contributors of the tree), « members » / « public » need a dated consent. Editors (admin, contributors)
@@ -109,7 +111,7 @@ function MemberForm({ m, node, tree, admin, onCancel, onDone }) {
   const names = useMemo(() => [...tree.byId.values()].map(n => n.name).sort(), [tree]);
   const save = async e => {
     e.preventDefault(); setError(""); setBusy(true);
-    const target = [...tree.byId.values()].find(n => n.name.toLowerCase() === branch.trim().toLowerCase());
+    const target = resolveBranch(tree, branch)?.n;   // V0.8.106: a branch name or a SNP
     if (!target) { setError(t("Branche introuvable dans cet arbre")); setBusy(false); return; }
     const body = { nameLat: v.nameLat, nameAr: v.nameAr, kit: v.kit, country: v.country, region: v.region, place: v.placeId ? "" : v.place, tribe: v.tribeId ? "" : v.tribe,
       placeId: v.placeId, tribeId: v.tribeId, evidence: v.evidence, lab: v.lab, test: v.test, source: v.source, visibility: v.visibility, consentAt: v.consentAt || null,
@@ -139,7 +141,7 @@ function MemberForm({ m, node, tree, admin, onCancel, onDone }) {
       </div>}
       <div className="ph-m-grid">
         <label>{t("Code du kit (facultatif)")}<input value={v.kit} maxLength={40} onChange={e => set("kit", e.target.value)} dir="ltr" /></label>
-        <label>{t("Branche")}<input value={branch} onChange={e => setBranch(e.target.value)} list="ph-branches" dir="ltr" /></label>
+        <label>{t("Branche")}<input value={branch} onChange={e => setBranch(e.target.value)} list="ph-branches" dir="ltr" placeholder={t("Branche ou SNP…")} /><BranchHint tree={tree} text={branch} /></label>
         <datalist id="ph-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
       </div>
       <div className="ph-m-grid">

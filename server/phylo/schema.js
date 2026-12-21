@@ -160,6 +160,19 @@ export async function migratePhylo() {
     -- V0.8.98: name of a source branch renamed by hand (insertion of a parent branch): imports and YFull updates
     -- still find it under its source name. NULL = not renamed (or a branch added by hand).
     ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS source_name TEXT;
+    -- V0.8.106: recurrent SNP (the same mutation appeared twice, in different lineages): a SNP of phylo.snp, kept on
+    -- its branch, also recorded here on another branch, by hand. Imports never touch this table.
+    CREATE TABLE IF NOT EXISTS phylo.snp_recurrent (
+      id         SERIAL PRIMARY KEY,
+      tree_id    INT NOT NULL REFERENCES phylo.tree(id) ON DELETE CASCADE,
+      node_id    INT NOT NULL REFERENCES phylo.node(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL,
+      aliases    TEXT[] NOT NULL DEFAULT '{}',
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (node_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS phylo_snp_recurrent_tree_idx ON phylo.snp_recurrent (tree_id);
   `);
   // V0.8.98: splits and insertions undone before this version (« Annuler ce découpage / cette insertion ») are marked
   // undone, so that they do not block the undo of older changes. Idempotent (only rows not marked yet).

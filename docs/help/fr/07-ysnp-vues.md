@@ -27,6 +27,8 @@ Une ligne par branche sur un axe en années (av. J.-C. / apr. J.-C.) : trait de 
 ## Rechercher une branche ou un SNP
 Tapez au moins deux caractères (ex. L192, FGC30642) : les résultats indiquent par quel SNP la branche a été trouvée. Un clic ouvre les branches jusqu’à elle, la sélectionne et centre les vues.
 
+Vous pouvez chercher un SNP seul, même s’il ne donne pas son nom à une branche : le résultat montre « SNP FGC30642 → J-L192 », la branche qui le porte. Le nom ou un alias suffit ; majuscules, espaces et tirets sont ignorés (FGC-30642 = fgc30642) ; le préfixe d’une branche peut être omis (L192 trouve J-L192). Les correspondances exactes viennent en premier ; **Entrée** ouvre le premier résultat. Un SNP récurrent apparaît une fois par branche qui le porte (↻ récurrent). Si rien ne correspond, le message le dit : aucune branche ni aucun SNP de cet arbre ne porte ce nom. La même recherche vaut pour la carte, le champ « Branche » des haplotypes STR, d’un membre et d’une personne placée sur la carte : on peut y taper un SNP, la branche retenue s’affiche dessous.
+
 ## La fiche d’une branche
 Chemin depuis la racine (chaque étape est cliquable), âges, SNP (« Afficher les … SNP » s’ils sont nombreux), sous-branches, liens vers la branche sur YFull et vers son histoire sur **FTDNA Discover** (la page s’ouvre chez FamilyTreeDNA ; l’administrateur peut corriger le nom FTDNA ou masquer ce lien avec **Modifier**), notes. Sur téléphone, elle s’ouvre en panneau en bas de l’écran.
 

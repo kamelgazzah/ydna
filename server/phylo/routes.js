@@ -101,6 +101,8 @@ export async function phyloPayload(tree, user) {
            coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
                                                        'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
                        FROM phylo.snp s WHERE s.node_id = n.id), '[]') AS snps,
+           coalesce((SELECT json_agg(json_build_object('id', x.id, 'name', x.name, 'aliases', x.aliases) ORDER BY x.id)
+                       FROM phylo.snp_recurrent x WHERE x.node_id = n.id), '[]') AS recurrent,
            coalesce((SELECT json_agg(json_build_object('source', x.source, 'name', x.ext_name, 'url', x.url, 'version', x.version)) FROM phylo.node_source x WHERE x.node_id = n.id), '[]') AS sources,
            coalesce((SELECT json_agg(json_build_object('code', c.country, 'source', c.source) ORDER BY c.added_at, c.country)
                        FROM phylo.node_country c WHERE c.node_id = n.id), '[]') AS countries
@@ -255,12 +257,24 @@ const cleanName = v => {
 
 
 
-/** SNP names already used in the tree (a SNP belongs to one branch only) */
+// V0.8.106: a SNP is the same whatever the case, spaces and hyphens (FGC-30642 = fgc30642); its name or any alias
+export const snpKey = v => String(v ?? "").toUpperCase().replace(/[\s-]/g, "");
+const KEY_SQL = x => `regexp_replace(upper(${x}), '[[:space:]-]', '', 'g')`;
+const keysOf = s => [s.name, ...(s.aliases || [])].map(snpKey);
+/** SNPs of the tree (phylo.snp) whose name or one alias has one of these keys */
+async function snpHits(db, treeId, keys) {
+  if (!keys.length) return [];
+  return (await db.query(`SELECT s.id, s.name, s.aliases, s.manual, s.node_id, n.name AS node FROM phylo.snp s JOIN phylo.node n ON n.id = s.node_id
+     WHERE s.tree_id = $1 AND (${KEY_SQL("s.name")} = ANY($2::text[]) OR EXISTS (SELECT 1 FROM unnest(s.aliases) a WHERE ${KEY_SQL("a")} = ANY($2::text[])))`,
+    [treeId, keys])).rows;
+}
+const hitOf = (hits, s) => { const ks = keysOf(s); return hits.find(h => keysOf(h).some(k => ks.includes(k))) || null; };
+
+/** SNP names already used in the tree (a SNP belongs to one branch only; name or alias, V0.8.106) */
 async function snpClash(db, treeId, snps) {
   if (!snps.length) return;
-  const r = await db.query(`SELECT s.name, n.name AS node FROM phylo.snp s JOIN phylo.node n ON n.id = s.node_id
-                             WHERE s.tree_id = $1 AND upper(s.name) = ANY($2::text[])`, [treeId, snps.map(s => s.name.toUpperCase())]);
-  if (r.rowCount) throw new Bad(409, `SNP déjà présent dans l’arbre : ${r.rows.map(x => `${x.name} (${x.node})`).join(", ")}`);
+  const r = await snpHits(db, treeId, snps.flatMap(keysOf));
+  if (r.length) throw new Bad(409, `SNP déjà présent dans l’arbre : ${r.map(x => `${x.name} (${x.node})`).join(", ")}`);
 }
 
 async function nameClash(db, treeId, name, exceptId = 0) {
@@ -388,16 +402,50 @@ phylo.patch("/phylo/nodes/:id", tx(async (db, req) => {
   return { ok: true };
 }));
 
-/** POST /api/admin/phylo/nodes/:id/snps — add SNPs by hand ("A/alias, B") */
+/** POST /api/admin/phylo/nodes/:id/snps — add SNPs by hand ("A/alias, B").
+ *  V0.8.106: each SNP is looked for in the whole tree first (name or alias). Already on this branch: left out (said
+ *  in the answer). On another branch: added only with a choice per SNP, choices { <key>: "move" | "recurrent" }
+ *  (key = snpKey of the typed name): moved here (as « Comparer avec une liste ») or recorded as recurrent on this
+ *  branch too (phylo.snp_recurrent). Without a choice: 409, nothing written. */
 phylo.post("/phylo/nodes/:id/snps", tx(async (db, req, res) => {
   const n = await getNode(db, req.params.id);
   await mayEdit(db, req.user, n.tree_id);
   const snps = parseSnps(req.body?.snps);
   if (!snps.length) throw new Bad(400, "Aucun SNP indiqué");
-  await snpClash(db, n.tree_id, snps);
-  await insertSnps(db, n.tree_id, n.id, snps);
-  await log(db, n.tree_id, n.id, "snp-add", { name: n.name, snps: snps.map(s => s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name) }, req.user.email);
+  const hits = await snpHits(db, n.tree_id, snps.flatMap(keysOf));
+  const recHere = (await db.query(`SELECT name, aliases FROM phylo.snp_recurrent WHERE node_id = $1`, [n.id])).rows;
+  const choices = req.body?.choices && typeof req.body.choices === "object" ? req.body.choices : {};
+  const here = [], away = [], fresh = [];
+  for (const s of snps) {
+    const h = hitOf(hits, s);
+    if ((h && h.node_id === n.id) || hitOf(recHere, s)) here.push(h?.name || s.name);
+    else if (h) away.push({ s, h, choice: choices[snpKey(s.name)] });
+    else fresh.push(s);
+  }
+  const undecided = away.filter(a => a.choice !== "move" && a.choice !== "recurrent");
+  if (undecided.length) throw new Bad(409, `SNP déjà sur une autre branche (choisir : déplacer ici ou récurrent) : ${undecided.map(a => `${a.h.name} (${a.h.node})`).join(", ")}`);
+  if (!away.length && !fresh.length) throw new Bad(409, `Déjà sur ${n.name} : ${here.join(", ")}`);
+  if (away.length) {
+    if (n.is_paragroup) throw new Bad(400, "Un paragroupe n’a pas de SNP propre");
+    const comment = req.body?.comment ? cleanComment(req.body.comment) : "Ajout de SNP déjà présents sur une autre branche (choix confirmé)";
+    const out = await applySnpSync(db, n, { add: fresh, moveIds: [...new Set(away.filter(a => a.choice === "move").map(a => a.h.id))], removeIds: [],
+                                            recurrent: away.filter(a => a.choice === "recurrent").map(a => a.h), comment }, req.user.email);
+    res.status(201);
+    return { ...out, here };
+  }
+  await insertSnps(db, n.tree_id, n.id, fresh);
+  await log(db, n.tree_id, n.id, "snp-add", { name: n.name, snps: fresh.map(s => s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name) }, req.user.email);
   res.status(201);
+  return { ok: true, added: fresh.length, here };
+}));
+
+/** DELETE /api/phylo/recurrent/:id — V0.8.106: the SNP is no longer marked recurrent on this branch */
+phylo.delete("/phylo/recurrent/:id", tx(async (db, req) => {
+  const s = (await db.query(`SELECT r.*, n.name AS node FROM phylo.snp_recurrent r JOIN phylo.node n ON n.id = r.node_id WHERE r.id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!s) throw new Bad(404, "SNP récurrent introuvable");
+  await mayEdit(db, req.user, s.tree_id);
+  await db.query(`DELETE FROM phylo.snp_recurrent WHERE id = $1`, [s.id]);
+  await log(db, s.tree_id, s.node_id, "snp-recurrent-remove", { name: s.node, snp: s.name, aliases: s.aliases }, req.user.email);
   return { ok: true };
 }));
 
@@ -428,7 +476,13 @@ phylo.post("/phylo/nodes/:id/snp-sync", tx(async (db, req) => {
   if (n.is_paragroup) throw new Bad(400, "Un paragroupe n’a pas de SNP propre");
   const comment = cleanComment(b.comment);
   const add = parseSnps(b.add, 500), moveIds = ids(b.moveIds), removeIds = ids(b.removeIds);
-  if (!add.length && !moveIds.length && !removeIds.length) throw new Bad(400, "Aucun changement choisi");
+  return applySnpSync(db, n, { add, moveIds, removeIds, comment }, req.user.email);
+}));
+
+/** V0.8.106: the body of « snp-sync », shared with the add of SNPs found on another branch; recurrent = SNPs of
+ *  other branches (rows of phylo.snp) also recorded on this one */
+async function applySnpSync(db, n, { add, moveIds, removeIds, recurrent = [], comment }, email) {
+  if (!add.length && !moveIds.length && !removeIds.length && !recurrent.length) throw new Bad(400, "Aucun changement choisi");
   if (moveIds.length > 500 || removeIds.length > 500) throw new Bad(400, "500 SNP au plus à la fois");
 
   const rem = (await db.query(`SELECT * FROM phylo.snp WHERE id = ANY($1::int[]) AND node_id = $2 FOR UPDATE`, [removeIds, n.id])).rows;
@@ -456,19 +510,26 @@ phylo.post("/phylo/nodes/:id/snp-sync", tx(async (db, req) => {
       const from = prev?.from_node ?? s.node;
       if (from === n.name) await db.query(`DELETE FROM phylo.snp_move WHERE tree_id = $1 AND snp_name = $2`, [n.tree_id, s.name]);   // back on its source branch
       else await db.query(`INSERT INTO phylo.snp_move (tree_id, snp_name, from_node, node_id, created_by) VALUES ($1, $2, $3, $4, $5)
-                           ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [n.tree_id, s.name, from, n.id, req.user.email]);
+                           ON CONFLICT (tree_id, snp_name) DO UPDATE SET node_id = EXCLUDED.node_id`, [n.tree_id, s.name, from, n.id, email]);
     }
     moved.push({ snp: s.name, aliases: s.aliases, manual: s.manual, fromId: s.node_id, from: s.node, prevMove: prev });
   }
   await snpClash(db, n.tree_id, add);
   await insertSnps(db, n.tree_id, n.id, add);
-  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = ANY($1::int[])`, [[n.id, ...fromIds], req.user.email]);
+  const rec = [];
+  for (const h of recurrent) {
+    if (h.node_id === n.id) throw new Bad(400, `Le SNP ${h.name} est déjà sur ${n.name}`);
+    const r = await db.query(`INSERT INTO phylo.snp_recurrent (tree_id, node_id, name, aliases, created_by) VALUES ($1, $2, $3, $4, $5)
+                              ON CONFLICT (node_id, name) DO NOTHING`, [n.tree_id, n.id, h.name, h.aliases || [], email]);
+    if (r.rowCount) rec.push({ snp: h.name, aliases: h.aliases || [], on: h.node });
+  }
+  await db.query(`UPDATE phylo.node SET updated_at = now(), updated_by = $2 WHERE id = ANY($1::int[])`, [[n.id, ...fromIds], email]);
   const changes = { name: n.name, added: add.map(s => s.aliases.length ? [s.name, ...s.aliases].join("/") : s.name),
-                    moved, removed: rem.map(s => ({ snp: s.name, aliases: s.aliases })), comment };
-  await log(db, n.tree_id, n.id, "snp-sync", { ...changes, role: "target" }, req.user.email);
-  for (const f of fromIds) await log(db, n.tree_id, f, "snp-sync", { ...changes, role: "from" }, req.user.email);
-  return { ok: true, added: add.length, moved: moved.length, removed: rem.length };
-}));
+                    moved, removed: rem.map(s => ({ snp: s.name, aliases: s.aliases })), ...(rec.length ? { recurrent: rec } : {}), comment };
+  await log(db, n.tree_id, n.id, "snp-sync", { ...changes, role: "target" }, email);
+  for (const f of fromIds) await log(db, n.tree_id, f, "snp-sync", { ...changes, role: "from" }, email);
+  return { ok: true, added: add.length, moved: moved.length, removed: rem.length, recurrent: rec.length };
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.6.19 — split a branch: a new sub-branch N directly under P takes some of P's SNPs (at least one; P keeps at
@@ -747,9 +808,9 @@ async function uninsert(db, n, comment, email, undoOf = null) {
 // (undone_at) and the undo is logged (action 'undo', or node-unsplit / node-uninsert, with undoOf).
 // ---------------------------------------------------------------------------------------------------------------
 export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert",
-                         "country-add", "country-remove", "notes"];
+                         "country-add", "country-remove", "notes", "snp-recurrent-remove"];
 const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée", "node-move": "branche déplacée", "node-delete": "branche supprimée",
-  "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "node-split": "découpage", "node-insert": "insertion de branche parente",
+  "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
   "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR" };
 
@@ -862,6 +923,7 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
       if (!f) throw new Bad(409, `La branche ${m.from} n’existe plus`);
     }
     if (r.length) await db.query(`DELETE FROM phylo.snp WHERE id = ANY($1::int[])`, [r.map(x => x.id)]);
+    if (c.recurrent?.length) await db.query(`DELETE FROM phylo.snp_recurrent WHERE node_id = $1 AND name = ANY($2::text[])`, [n.id, c.recurrent.map(x => x.snp)]);
     for (const m of moved) {
       const u = await db.query(`UPDATE phylo.snp SET node_id = $3 WHERE tree_id = $1 AND name = $2 AND node_id = $4`, [tree, m.snp, m.fromId, n.id]);
       if (!u.rowCount) throw new Bad(409, `Le SNP ${m.snp} n’est plus sur ${n.name}`);
@@ -873,6 +935,14 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
     const back = (c.removed || []).map(x => ({ name: x.snp, aliases: x.aliases || [] }));
     await snpClash(db, tree, back);
     await insertSnps(db, tree, n.id, back);
+  } else if (e.action === "snp-recurrent-remove") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const h = (await snpHits(db, tree, keysOf({ name: c.snp, aliases: c.aliases || [] })))[0];
+    if (!h) throw new Bad(409, `Le SNP ${c.snp} n’est plus dans l’arbre`);
+    if (h.node_id === n.id) throw new Bad(409, `Le SNP ${c.snp} est maintenant sur ${n.name}`);
+    await db.query(`INSERT INTO phylo.snp_recurrent (tree_id, node_id, name, aliases, created_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (node_id, name) DO NOTHING`,
+                   [tree, n.id, c.snp, c.aliases || [], email]);
   } else if (e.action === "snp-remove") {
     if (!n) throw gone();
     await check([n.id], [n.name]);

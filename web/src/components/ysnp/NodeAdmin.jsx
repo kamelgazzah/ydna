@@ -5,6 +5,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { countryName } from "../../lib/countries.js";
 import YfullUpdate from "./YfullUpdate.jsx";
+import { snpKey, snpOwners } from "../../lib/snpFind.js";
 
 // V0.6.9 — manual editing of a Y-SNP tree by the admin (V0.6.10: also by a contributor of the tree; deleting a branch stays admin only), in the card of a branch: sub-branch, edit, move, delete
 // (typed confirmation, checked by the server), SNPs added by hand, history; persons attached to the branch (genetic
@@ -675,9 +676,9 @@ function DeleteForm({ node, onCancel, onDone }) {
 export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche modifiée", "node-move": "Branche déplacée", "node-delete": "Branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", notes: "Notes", "sample-add": "Personne rattachée", "sample-edit": "Personne rattachée modifiée",
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
-  "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste" };
+  "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré" };
 /** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
-export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes"];
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes", "snp-recurrent-remove"];
 export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual);
 
 export function summary(h) {
@@ -709,9 +710,10 @@ function summaryOf(h, c) {
   if (h.action === "node-delete") return [c.parent && `↳ ${c.parent}`, c.snps?.length && c.snps.join(", ")].filter(Boolean).join(" · ");
   if (h.action === "snp-add") return (c.snps || []).join(", ");
   if (h.action === "snp-remove") return c.snp;
+  if (h.action === "snp-recurrent-remove") return `↻ ${c.snp}`;
   if (h.action === "snp-sync")
     return [c.added?.length && `+ ${c.added.join(", ")}`, c.moved?.length && c.moved.map(m => `${m.snp} : ${m.from} → ${c.name}`).join(", "),
-            c.removed?.length && `− ${c.removed.map(x => x.snp).join(", ")}`].filter(Boolean).join(" · ");
+            c.removed?.length && `− ${c.removed.map(x => x.snp).join(", ")}`, c.recurrent?.length && `↻ ${c.recurrent.map(x => `${x.snp} (${x.on})`).join(", ")}`].filter(Boolean).join(" · ");
   if (h.action === "node-edit" || h.action === "node-move")
     return Object.keys(c.after || {}).map(k => `${k}: ${c.before?.[k] ?? "—"} → ${c.after[k] ?? "—"}`).join(" · ");
   return "";
@@ -738,26 +740,102 @@ function History({ node }) {
 }
 
 /** Admin: add SNPs by hand to a branch */
-export function SnpAdd({ node, onReload }) {
+// V0.8.106 — add SNPs by hand, checked first against the whole tree (name or alias; case, spaces, hyphens ignored):
+// new → added; already on this branch → left out; on another branch → added only after a choice per SNP:
+// « Déplacer ici » (it leaves the other branch, as « Comparer avec une liste ») or « Récurrent » (the same mutation
+// in another lineage: kept on the other branch and shown here too). Undone from the journal.
+export function SnpAdd({ node, tree, onReload }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [plan, setPlan] = useState(null);        // [{ tok, names, status: "new" | "here" | "away", owner }]
+  const [choices, setChoices] = useState({});
+  const [comment, setComment] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { setOpen(false); setText(""); setError(""); }, [node.id]);
-  const add = async e => {
-    e.preventDefault(); setError("");
-    try { await api(`/api/phylo/nodes/${node.id}/snps`, { method: "POST", body: { snps: text } }); setOpen(false); setText(""); onReload(node.id); }
-    catch (err) { setError(err.message); }
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reset = () => { setText(""); setPlan(null); setChoices({}); setComment(""); setError(""); };
+  useEffect(() => { setOpen(false); reset(); setDone(""); }, [node.id]);
+
+  const check = () => {
+    const items = [], invalid = [], seen = new Set();
+    for (const tok of String(text).split(/[\s,;]+/).filter(Boolean)) {
+      const names = tok.split("/").map(x => x.trim()).filter(Boolean);
+      if (!names.length || !names.every(x => SNP_RE.test(x))) { invalid.push(tok); continue; }
+      if (seen.has(snpKey(names[0]))) continue;
+      seen.add(snpKey(names[0]));
+      const owners = tree ? snpOwners(tree, names) : [];
+      const main = owners.find(o => !o.recurrent) || null;
+      const here = (main && main.n.id === node.id) || owners.some(o => o.recurrent && o.n.id === node.id);
+      items.push({ tok: names.join("/"), names, status: here ? "here" : main ? "away" : "new", owner: main, also: owners.filter(o => o.recurrent && o.n.id !== node.id) });
+    }
+    return { items, invalid };
   };
-  if (!open) return <button className="link-btn" onClick={() => setOpen(true)}>{t("+ Ajouter des SNP")}</button>;
+  const send = async (items, ch) => {
+    setBusy(true); setError("");
+    try {
+      const body = { snps: items.filter(i => i.status !== "here").map(i => i.tok).join(", "),
+                     choices: Object.fromEntries(items.filter(i => i.status === "away").map(i => [snpKey(i.names[0]), ch[i.tok]])) };
+      if (comment.trim()) body.comment = comment.trim();
+      const r = await api(`/api/phylo/nodes/${node.id}/snps`, { method: "POST", body });
+      const parts = [r.added && t("{{n}} ajouté(s)", { n: r.added }), r.moved && t("{{n}} déplacé(s) ici", { n: r.moved }),
+                     r.recurrent && t("{{n}} récurrent(s)", { n: r.recurrent }), r.here?.length && t("{{n}} déjà sur cette branche", { n: r.here.length })].filter(Boolean);
+      setDone(parts.join(" · ")); setOpen(false); reset(); onReload(node.id);
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  const submit = e => {
+    e.preventDefault(); setError(""); setDone("");
+    if (plan) return send(plan, choices);
+    const { items, invalid } = check();
+    if (invalid.length) return setError(t("SNP invalide : {{list}}", { list: invalid.join(", ") }));
+    if (!items.length) return;
+    if (items.every(i => i.status === "here")) return setError(t("Déjà sur {{name}} : {{list}}", { name: node.name, list: items.map(i => i.tok).join(", ") }));
+    if (items.every(i => i.status === "new")) return send(items, {});
+    setPlan(items);
+  };
+  const away = plan ? plan.filter(i => i.status === "away") : [];
+  const ready = plan && away.every(i => choices[i.tok]) && plan.some(i => i.status !== "here");
+
+  if (!open) return <>{done && <p className="ok small">{done}</p>}<button className="link-btn ph-snp-add" onClick={() => { setOpen(true); setDone(""); }}>{t("+ Ajouter des SNP")}</button></>;
   return (
-    <form className="ph-edit form" onSubmit={add}>
-      <label>{t("SNP (séparés par des virgules ; alias après /)")}<input dir="ltr" autoFocus value={text} onChange={e => setText(e.target.value)} placeholder="FT123456/Y98765, FT123457" /></label>
+    <form className="ph-edit form" onSubmit={submit}>
+      <label>{t("SNP (séparés par des virgules ; alias après /)")}<input dir="ltr" autoFocus value={text} readOnly={!!plan} onChange={e => setText(e.target.value)} placeholder="FT123456/Y98765, FT123457" /></label>
+      {plan && <>
+        <p className="small">{t("Vérification dans tout l’arbre (nom et alias) :")}</p>
+        <ul className="ph-snp-check">{plan.map(i => (
+          <li key={i.tok} className={`ph-snp-${i.status}`}>
+            <bdi dir="ltr"><b>{i.tok}</b></bdi>{" "}
+            {i.status === "new" && <span className="ok small">{t("nouveau : sera ajouté")}</span>}
+            {i.status === "here" && <span className="muted small">{t("déjà sur cette branche : ignoré")}</span>}
+            {i.status === "away" && <>
+              <span className="warn-text small">{t("déjà sur la branche {{name}}", { name: i.owner.n.name })}{i.owner.snp.name.toUpperCase() !== i.names[0].toUpperCase() && <> ({t("sous le nom")} <bdi dir="ltr">{i.owner.snp.name}</bdi>)</>}</span>
+              <span className="ph-snp-choice">
+                <label className="check small"><input type="radio" name={`c-${i.tok}`} checked={choices[i.tok] === "move"} onChange={() => setChoices(c => ({ ...c, [i.tok]: "move" }))} />
+                  {t("Déplacer ici")} <span className="muted">({t("il quitte {{name}}", { name: i.owner.n.name })})</span></label>
+                <label className="check small"><input type="radio" name={`c-${i.tok}`} checked={choices[i.tok] === "recurrent"} onChange={() => setChoices(c => ({ ...c, [i.tok]: "recurrent" }))} />
+                  ↻ {t("Récurrent")} <span className="muted">({t("reste sur {{name}} et s’ajoute ici : même mutation apparue dans une autre lignée", { name: i.owner.n.name })})</span></label>
+              </span>
+            </>}
+            {i.also.length > 0 && <span className="muted small"> · ↻ {t("déjà récurrent sur {{list}}", { list: i.also.map(o => o.n.name).join(", ") })}</span>}
+          </li>))}</ul>
+        {away.length > 0 && <label className="small">{t("Commentaire (facultatif : source, raison)")}<input value={comment} maxLength={2000} onChange={e => setComment(e.target.value)} /></label>}
+      </>}
       {error && <p className="error">{error}</p>}
-      <div className="actions"><button className="btn btn-primary btn-sm" disabled={!text.trim()}>{t("Ajouter")}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>{t("Annuler")}</button></div>
+      <div className="actions">
+        <button className="btn btn-primary btn-sm" disabled={busy || !text.trim() || (plan && !ready)}>{plan ? t("Confirmer l’ajout") : t("Ajouter")}</button>
+        {plan && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPlan(null); setChoices({}); }}>{t("Modifier la liste")}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOpen(false); reset(); }}>{t("Annuler")}</button></div>
+      {plan && away.length > 0 && !ready && <p className="muted small">{t("Choisissez « Déplacer ici » ou « Récurrent » pour chaque SNP déjà présent ailleurs.")}</p>}
     </form>
   );
+}
+
+/** V0.8.106: the SNP is no longer marked recurrent on this branch (it stays on its own branch) */
+export async function removeRecurrent(snp, t, onReload, nodeId) {
+  if (!confirm(t("Retirer le SNP récurrent {{name}} de cette branche ? (il reste sur sa branche d’origine)", { name: snp.name }))) return;
+  try { await api(`/api/phylo/recurrent/${snp.id}`, { method: "DELETE" }); onReload(nodeId); }
+  catch (e) { alert(e.message); }
 }
 
 export async function removeSnp(snp, t, onReload, nodeId) {

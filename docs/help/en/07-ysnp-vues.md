@@ -27,6 +27,8 @@ One line per branch on an axis in years (BC / AD): a line from formation to the 
 ## Search a branch or a SNP
 Type at least two characters (e.g. L192, FGC30642): results say through which SNP the branch was found. A click opens the branches down to it, selects it and centres the views.
 
+You can search for a SNP on its own, even when it does not give its name to a branch: the result shows « SNP FGC30642 → J-L192 », the branch that carries it. The name or an alias is enough; case, spaces and hyphens are ignored (FGC-30642 = fgc30642); the prefix of a branch may be left out (L192 finds J-L192). Exact matches come first; **Enter** opens the first result. A recurrent SNP appears once per branch that carries it (↻ recurrent). When nothing matches, the message says so: no branch and no SNP of this tree has this name. The same search works on the map, in the « Branch » field of STR haplotypes, of a member and of a person placed on the map: you may type a SNP there, the branch found is shown below.
+
 ## A branch's card
 Path from the root (each step can be clicked), ages, SNPs (« Show the … SNPs » when there are many), sub-branches, links to the branch on YFull and to its story on **FTDNA Discover** (the page opens at FamilyTreeDNA; the administrator can correct the FTDNA name or hide this link with **Edit**), notes. On a phone it opens as a panel at the bottom of the screen.
 

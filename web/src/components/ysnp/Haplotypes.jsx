@@ -12,6 +12,8 @@ import { locale } from "../../i18n/index.js";
 import { HelpLink } from "../help/Help.jsx";
 import { memberName } from "./Members.jsx";
 import { diffOf, cls, sign } from "./Str.jsx";
+import { BranchHint } from "./BranchResults.jsx";
+import { resolveBranch } from "../../lib/snpFind.js";
 
 const ORIGINS = [
   ["", "Toutes"], // i18n
@@ -33,7 +35,8 @@ export default function Haplotypes({ slug, tree, onClose }) {
   const [error, setError] = useState("");
   const [n, setN] = useState(0);                     // reload
   const names = useMemo(() => [...tree.byId.values()].map(x => x.name).sort(), [tree]);
-  const nodeId = useMemo(() => { const b = f.branch.trim().toLowerCase(); return b ? [...tree.byId.values()].find(x => x.name.toLowerCase() === b)?.id ?? -1 : 0; }, [f.branch, tree]);
+  // V0.8.106: a branch name or a SNP (its branch)
+  const nodeId = useMemo(() => (f.branch.trim() ? resolveBranch(tree, f.branch)?.n.id ?? -1 : 0), [f.branch, tree]);
   const query = () => {
     const q = new URLSearchParams();
     if (f.origin) q.set("origin", f.origin);
@@ -76,7 +79,8 @@ export default function Haplotypes({ slug, tree, onClose }) {
             {t(l)}{c && <small> {num(countOf(o))}</small>}</button>)}
         </div>
         <div className="jr-filters hp-filters">
-          <input className="str-branch" list="hp-branches" dir="ltr" value={f.branch} onChange={e => set("branch", e.target.value)} placeholder={t("Branche…")} aria-label={t("Branche")} />
+          <input className="str-branch" list="hp-branches" dir="ltr" value={f.branch} onChange={e => set("branch", e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche")} />
+          <BranchHint tree={tree} text={f.branch} />
           <label className="check small"><input type="checkbox" checked={f.kids} onChange={e => set("kids", e.target.checked)} /> {t("Inclure les sous-branches")}</label>
           <select value={f.min} onChange={e => set("min", Number(e.target.value))} aria-label={t("Nombre minimum de marqueurs")}>
             {MINS.map(m => <option key={m} value={m}>{m ? t("{{n}} marqueurs ou plus", { n: m }) : t("Tous les kits")}</option>)}

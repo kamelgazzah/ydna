@@ -8,6 +8,8 @@ import { loadJson, saveJson } from "../../lib/viewstate.js";
 import { countryName } from "../../lib/countries.js";
 import { memberName, membersUnder } from "./Members.jsx";
 import { HelpLink } from "../help/Help.jsx";
+import { BranchHint } from "./BranchResults.jsx";
+import { resolveBranch } from "../../lib/snpFind.js";
 
 // V0.8.9 — map of a Y-SNP tree (lot Y4): members of the selected branch (and its sub-branches) at their town — the
 // exact point for the administrator only — and the places of the published stories. The server only sends the
@@ -290,7 +292,7 @@ function SpotPanel({ spot, mode, admin, tree, focus, slug, onCancel, onDone }) {
       const at = { placeId: place?.id ?? null, ...(place ? { place: "", country: place.country } : {}), ...where };
       if (mode.kind === "add") {
         const name = branch.trim();
-        const nodeId = name ? [...tree.byId.values()].find(n => n.name.toLowerCase() === name.toLowerCase())?.id : null;
+        const nodeId = name ? resolveBranch(tree, name)?.n.id : null;   // V0.8.106: a branch name or a SNP
         if (name && !nodeId) throw new Error(t("Branche introuvable dans cet arbre"));
         const body = { ...v, ...at, nodeId };
         await api(`/api/phylo/trees/${encodeURIComponent(slug)}/members`, { method: "POST", body });
@@ -325,7 +327,7 @@ function SpotPanel({ spot, mode, admin, tree, focus, slug, onCancel, onDone }) {
           </div>
           <div className="ph-m-grid">
             <label>{t("Tribu")}<input value={v.tribe} maxLength={120} onChange={e => set("tribe", e.target.value)} dir="auto" /></label>
-            <label>{t("Branche")}<input value={branch} onChange={e => setBranch(e.target.value)} list="ph-spot-branches" dir="ltr" placeholder={t("À classer")} /></label>
+            <label>{t("Branche")}<input value={branch} onChange={e => setBranch(e.target.value)} list="ph-spot-branches" dir="ltr" placeholder={t("À classer")} /><BranchHint tree={tree} text={branch} /></label>
             <datalist id="ph-spot-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
           </div>
           <p className="muted small">🔒 {t("La personne est créée privée ; complétez sa fiche (consentement, visibilité, STR) depuis la branche.")}</p>

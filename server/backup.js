@@ -360,13 +360,15 @@ export async function phyloFile(db, id) {
   const sources = (await db.query(`SELECT s.node_id, s.source, s.ext_name, s.url, s.version, s.retrieved_at FROM phylo.node_source s
                                      JOIN phylo.node n ON n.id = s.node_id WHERE n.tree_id = $1 ORDER BY s.node_id, s.source`, [t.id])).rows;
   const aliases = (await db.query(`SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1 ORDER BY alias`, [t.id])).rows;
+  // V0.8.106: recurrent SNPs (also on another branch, by hand)
+  const recurrent = (await db.query(`SELECT node_id, name, aliases FROM phylo.snp_recurrent WHERE tree_id = $1 ORDER BY id`, [t.id])).rows;
   return {
     ...head(PHYLO_FORMAT, "phylo"),
     note: "Arbre Y-SNP SmartDNA : structure seulement (branches, SNP, pays, sources). Aucun échantillon, kit, valeur STR ni membre.",
     tree: { slug: t.slug, root_name: t.root_name, upstream: t.upstream, title: t.title, source: t.source, source_version: t.source_version,
       license: t.license, license_url: t.license_url, source_url: t.source_url, repo_url: t.repo_url, imported_at: t.imported_at },
-    counts: { nodes: nodes.length, snps: snps.length, countries: countries.length, sources: sources.length, aliases: aliases.length },
-    nodes, snps, countries, sources, aliases,
+    counts: { nodes: nodes.length, snps: snps.length, countries: countries.length, sources: sources.length, aliases: aliases.length, recurrent: recurrent.length },
+    nodes, snps, countries, sources, aliases, recurrent,
   };
 }
 
@@ -471,6 +473,11 @@ async function restorePhylo(db, f, { slug, force }, user, fileName) {
   const aliases = (f.aliases || []).map(a => ({ a: clean(a.alias, 200), n: nodeOf(a.node_id) })).filter(a => a.a && a.n);
   if (aliases.length) await db.query(`INSERT INTO phylo.haplo_alias (tree_id, alias, node_id, created_by)
       SELECT $2, a, n, $3 FROM jsonb_to_recordset($1) AS x(a text, n int) ON CONFLICT DO NOTHING`, [JSON.stringify(aliases), t.id, user.email]);
+  const recurrent = (f.recurrent || []).map(s => ({ n: nodeOf(s.node_id), name: clean(s.name, 200), a: Array.isArray(s.aliases) ? s.aliases.map(x => String(x).slice(0, 200)).slice(0, 200) : [] }))
+    .filter(s => s.n && s.name);
+  if (recurrent.length) await db.query(`INSERT INTO phylo.snp_recurrent (tree_id, node_id, name, aliases, created_by)
+      SELECT $2, n, name, ARRAY(SELECT jsonb_array_elements_text(a)), $3 FROM jsonb_to_recordset($1) AS x(n int, name text, a jsonb)
+      ON CONFLICT (node_id, name) DO NOTHING`, [JSON.stringify(recurrent), t.id, user.email]);
   const out = { ...stats, nodesCreated: rows.length, snpsCreated: snps.length };
   const r = (await db.query(`INSERT INTO backup_restore (kind, target_id, slug, name, file_name, exported_at, stats, ids, created_by)
       VALUES ('phylo', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,

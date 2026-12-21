@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.106] — 2026-12-21
+
+### Ajouté
+- **Y-SNP — recherche d’un SNP seul, sur tous les écrans** : un SNP (nom ou alias) mène à la branche qui le porte, affichée « SNP FGC30642 → J-L192 », même s’il ne nomme aucune branche ; majuscules, espaces et tirets ignorés (FGC-30642 = fgc30642), préfixe de branche facultatif (L192 → J-L192) ; correspondances exactes d’abord, **Entrée** ouvre le premier résultat, « … et n autres » au-delà de 30, message clair si rien ne correspond. Même recherche (web/src/lib/snpFind.js) dans l’arbre, la carte des membres, et les champs « Branche » des haplotypes STR, d’un membre et d’une personne placée sur la carte (la branche retenue s’affiche dessous).
+- **Y-SNP — ajout de SNP vérifié avant l’écriture** : chaque SNP est cherché dans tout l’arbre (nom et alias) ; nouveau → ajouté, déjà sur la branche → ignoré, déjà sur une autre branche → choix obligatoire par SNP : **Déplacer ici** (comme « Comparer avec une liste », la branche quittée garde au moins un SNP) ou **↻ Récurrent** (même mutation dans une autre lignée : le SNP reste sur sa branche et s’ajoute ici). Le serveur refuse sans choix (409, rien n’est écrit). Journal (« SNP mis en accord avec une liste ») et **↶ Annuler**.
+- **SNP récurrents** : table `phylo.snp_recurrent` (ajout seulement, jamais touchée par les imports) ; bloc « ↻ SNP récurrents » sur la fiche (lien vers la branche d’origine, ✕ pour retirer, annulable : « SNP récurrent retiré ») ; « ↻ aussi sur … » sur la branche d’origine ; compris dans la sauvegarde JSON d’un arbre Y-SNP.
+
+### Modifié
+- Un SNP déjà connu de l’arbre sous un **alias** est maintenant reconnu à l’ajout d’une branche ou de SNP (avant : nom seul).
+
 ## [0.8.105] — 2026-12-21
 
 ### Ajouté

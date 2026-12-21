@@ -9,6 +9,8 @@ import { api } from "../lib/api.js";
 import { useModules } from "../lib/modules.js";
 import { snapshot } from "../lib/viewstate.js";
 import { buildTree } from "./Ysnp.jsx";
+import { BranchResults } from "../components/ysnp/BranchResults.jsx";
+import { findBranches } from "../lib/snpFind.js";
 import ShareButton from "../components/ShareDialog.jsx";
 import { HelpLink } from "../components/help/Help.jsx";
 
@@ -50,17 +52,7 @@ function MapOf({ slug }) {
     if (!kids) p.set("sous", "0");
     setParams(p, { replace: false }); setQuery("");
   };
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!tree || q.length < 2) return [];
-    const out = [];
-    for (const n of tree.byId.values()) {
-      if (n.name.toLowerCase().includes(q)) out.push({ n, via: null });
-      else { const s = n.snps.find(x => x.name.toLowerCase() === q || (x.aliases || []).some(a => a.toLowerCase() === q)); if (s) out.push({ n, via: s.name }); }
-      if (out.length >= 12) break;
-    }
-    return out;
-  }, [tree, query]);
+  const found = useMemo(() => findBranches(tree, query, 12), [tree, query]);   // V0.8.106 lib/snpFind.js
   if (error) return <section className="container page"><p className="error">{error}</p></section>;
   if (!tree) return <div className="center muted">{t("Chargement…")}</div>;
   // the shared link opens the map view of the Y-SNP page on this branch, with this display
@@ -82,10 +74,9 @@ function MapOf({ slug }) {
       <div className="tree-toolbar card map-pickbar">
         <div className="tree-search">
           <input className="search" dir="ltr" value={query} onChange={e => setQuery(e.target.value)}
-                 placeholder={t("Haplogroupe : branche ou SNP (ex. J-L192, FGC30642)…")} aria-label={t("Choisir l’haplogroupe")} />
-          {results.length > 0 && <ul className="tree-results">{results.map(({ n, via }) => (
-            <li key={n.id}><button onClick={() => go(n)}><bdi dir="ltr">{n.name}</bdi>{via && <span className="muted small"> · SNP <bdi dir="ltr">{via}</bdi></span>}</button></li>))}</ul>}
-          {query.trim().length >= 2 && !results.length && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
+                 placeholder={t("Haplogroupe : branche ou SNP (ex. J-L192, FGC30642)…")} aria-label={t("Choisir l’haplogroupe")}
+                 onKeyDown={e => { if (e.key === "Enter" && found.results.length) { e.preventDefault(); go(found.results[0].n); } }} />
+          <BranchResults query={query} found={found} onPick={n => go(n)} />
         </div>
         <label className="check small"><input type="checkbox" checked={withKids} onChange={e => go(focus, e.target.checked)} /> {t("Inclure les sous-branches")}</label>
         {focus !== tree.root && <button type="button" className="btn btn-ghost btn-sm" onClick={() => go(tree.root)}>⤒ {t("Racine")}</button>}

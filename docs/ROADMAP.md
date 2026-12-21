@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.105**
+**Version actuelle : V0.8.106**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -169,6 +169,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.103 | Population : écritures d’un même nom réunies dans les filtres, suggestions de noms rapides (noms comptés) et annulables, connexions réservées ; Base de données : % par table et par schéma | ✅ | Fait le 2026-12-21 | V0.8.102 |
 | V0.8.104 | Population : commentaire d’un import (affiché en tête, journal, modifiable), script d’export « Msaken + noms typiques » (seuil 20, concentration 10 %), total et résumé redemandés après un import | ✅ | Fait le 2026-12-21 | V0.8.103 |
 | V0.8.105 | Population : imadas de la ville de Msaken intégrées (sans fichier ni personnes), ajout d’une imada sans population, périmètre exporté / importé en TSV | ✅ | Fait le 2026-12-21 | V0.8.104 |
+| V0.8.106 | Y-SNP : recherche d’un SNP seul sur tous les écrans (« SNP → branche »), ajout de SNP vérifié dans tout l’arbre avec choix « Déplacer ici » ou « Récurrent », SNP récurrents | ✅ | Fait le 2026-12-21 | V0.8.105 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

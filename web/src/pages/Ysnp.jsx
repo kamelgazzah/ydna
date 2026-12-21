@@ -17,7 +17,9 @@ import PhyloTimeline from "../components/ysnp/PhyloTimeline.jsx";
 const PhyloMap = lazy(() => import("../components/ysnp/PhyloMap.jsx"));   // V0.8.9: MapLibre loaded with the map only
 import { PhyloElbow, PhyloRadial, PhyloLadder } from "../components/ysnp/PhyloViews.jsx";
 import PhyloFan from "../components/ysnp/PhyloFan.jsx";
-import { NodeAdminActions, SnpAdd, removeSnp } from "../components/ysnp/NodeAdmin.jsx";
+import { BranchResults } from "../components/ysnp/BranchResults.jsx";
+import { findBranches, snpKey, snpOwners } from "../lib/snpFind.js";
+import { NodeAdminActions, SnpAdd, removeSnp, removeRecurrent } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
 import Classify from "../components/ysnp/Classify.jsx";
@@ -227,19 +229,7 @@ function PhyloTreePage({ slug, shared = null }) {
   const liveState = () => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); return { store: snapshot([], ysnpKeys(slug)) }; };
   const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
   const tv = useMemo(() => (tree ? scoped(tree, data.nodes, scope) : null), [tree, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!tree || q.length < 2) return [];
-    const out = [];
-    for (const n of tree.byId.values()) {
-      if (n.name.toLowerCase().includes(q)) { out.push({ n, via: null }); continue; }
-      if (n.sourceName?.toLowerCase().includes(q)) { out.push({ n, via: null, was: n.sourceName }); continue; }   // V0.8.98 former name
-      const s = n.snps.find(x => x.name.toLowerCase().includes(q) || x.aliases.some(a => a.toLowerCase().includes(q)));
-      if (s) out.push({ n, via: [s.name, ...s.aliases].join(" / ") });
-      if (out.length >= 30) break;
-    }
-    return out;
-  }, [tree, query]);
+  const found = useMemo(() => findBranches(tree, query), [tree, query]);   // V0.8.106 lib/snpFind.js
   const flags = useFlagsValue(tree, showFlags, country);
 
   if (error) return <section className="container page"><p className="kicker">{t("Phylogénie Y-SNP")}</p><p className="error">{error}</p></section>;
@@ -341,18 +331,9 @@ function PhyloTreePage({ slug, shared = null }) {
       <div className="tree-toolbar card">
         <div className="tree-search">
           <input className="search" dir="ltr" placeholder={t("Rechercher une branche ou un SNP (ex. L192, FGC30642)…")} value={query}
-                 onChange={e => setQuery(e.target.value)} aria-label={t("Rechercher une branche ou un SNP")} />
-          {results.length > 0 && (
-            <ul className="tree-results">
-              {results.map(({ n, via, was }) => (
-                <li key={n.id}><button onClick={() => focus(n.id)}>
-                  <bdi dir="ltr">{n.name}</bdi>{via && <span className="muted small"> · SNP <bdi dir="ltr">{via}</bdi></span>}
-                  {was && <span className="muted small"> · {t("anciennement")} <bdi dir="ltr">{was}</bdi></span>}
-                </button></li>
-              ))}
-            </ul>
-          )}
-          {query.trim().length >= 2 && results.length === 0 && <p className="muted small ph-noresult">{t("Aucun résultat.")}</p>}
+                 onChange={e => setQuery(e.target.value)} aria-label={t("Rechercher une branche ou un SNP")}
+                 onKeyDown={e => { if (e.key === "Enter" && found.results.length) { e.preventDefault(); focus(found.results[0].n.id); } }} />
+          <BranchResults query={query} found={found} onPick={n => focus(n.id)} />
         </div>
         <div className="actions">
           {data.canEdit && !shared && data.unassigned > 0 && <button className="btn btn-ghost btn-sm cls-btn" onClick={() => setClassify(true)}
@@ -484,6 +465,12 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
   const { t } = useTranslation();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
+  // V0.8.106: SNPs of this branch also recorded as recurrent on other branches (name → those branches)
+  const alsoOn = useMemo(() => {
+    const m = new Map();
+    for (const x of tree.byId.values()) for (const r of x.recurrent || []) { const k = snpKey(r.name); m.set(k, [...(m.get(k) || []), x]); }
+    return m;
+  }, [tree]);
   const path = [];
   for (let p = node; p; p = tree.byId.get(p.parentId)) path.unshift(p);
   const parent = tree.byId.get(node.parentId);
@@ -517,11 +504,22 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
         <>
           <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
             {canEdit && s.moved && <span className="ph-badge" title={t("SNP de la source déplacé par un découpage ou une insertion (conservé lors des imports)")}>{t("découpage")}</span>}
-            {canEdit && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}</li>)}</ul>
+            {canEdit && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}
+            {(alsoOn.get(snpKey(s.name)) || []).map(x => <button key={x.id} type="button" className="ph-badge ph-rec link-btn" onClick={() => focus(x.id)} title={t("Mutation apparue aussi dans une autre lignée")}>↻ {t("aussi sur")} {x.name}</button>)}</li>)}</ul>
           {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
         </>
       )}
-      {canEdit && <SnpAdd node={node} onReload={onReload} />}
+      {(node.recurrent || []).length > 0 && <>
+        <h4 className="ph-rec-title">↻ {t("SNP récurrents")} <small className="muted">{node.recurrent.length}</small></h4>
+        <p className="muted small">{t("Même mutation apparue aussi dans une autre lignée : le SNP appartient à une autre branche et est aussi présent ici.")}</p>
+        <ul className="ph-snps" dir="ltr">{node.recurrent.map(s => {
+          const home = snpOwners(tree, [s.name]).find(o => !o.recurrent);
+          return <li key={s.id}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
+            {home && <button type="button" className="ph-badge ph-rec link-btn" onClick={() => focus(home.n.id)}>↻ {home.n.name}</button>}
+            {canEdit && <button className="link-btn danger ph-snp-x" onClick={() => removeRecurrent(s, t, onReload, node.id)} aria-label={t("Retirer le SNP récurrent {{name}} de cette branche ? (il reste sur sa branche d’origine)", { name: s.name })}>✕</button>}</li>;
+        })}</ul>
+      </>}
+      {canEdit && <SnpAdd node={node} tree={tree} onReload={onReload} />}
 
       {node.children.length > 0 && <>
         <h3>{t("Sous-branches")} <small className="muted">{node.children.length}</small></h3>

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.95] — 2026-12-21
+
+### Modifié
+- **Administration › Base de données et application** : l’hébergeur est reconnu d’après l’adresse de la base (Neon, Layerbase, local, sinon « PostgreSQL hébergé »), seul le nom d’hôte est lu ; limite de stockage réglable pour tout hébergeur par `DB_STORAGE_LIMIT_MB` (sans limite : taille seule, sans jauge ; sur Neon, `NEON_STORAGE_LIMIT_MB` ou 512 Mo) ; « Chiffres officiels Neon » affichés seulement quand la base est sur Neon ; tables de tous les schémas de l’application (public, tree, phylo, site, lib, pop…) avec la liste des schémas ; tables de plus de 200 000 lignes comptées par estimation (≈) et laissées hors de l’export.
+
 ## [0.8.94] — 2026-12-18
 
 ### Ajouté

@@ -25,35 +25,45 @@ export default function SystemAdmin() {
   const fmtDate = d => (d ? new Date(d).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : "—");
   const dur = s => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     return d ? t("{{d}} j {{h}} h", { d, h }) : h ? t("{{h}} h {{m}} min", { h, m }) : t("{{m}} min", { m }); };
-  const used = info.db.bytes / info.db.limitBytes;
-  const level = used >= 0.9 ? "critical" : used >= 0.7 ? "warning" : "good";
+  // V0.8.95: provider from the database address; no gauge when the storage limit is unknown (DB_STORAGE_LIMIT_MB unset)
+  const limit = info.db.limitBytes;
+  const used = limit ? info.db.bytes / limit : null;
+  const level = used == null ? null : used >= 0.9 ? "critical" : used >= 0.7 ? "warning" : "good";
   const levelText = { good: t("Marge confortable"), warning: t("À surveiller"), critical: t("Presque plein") }[level];
+  const provName = { neon: "Neon", layerbase: "Layerbase", local: t("PostgreSQL local"), hosted: t("PostgreSQL hébergé") }[info.db.provider] || info.db.provider;
   const totalRows = info.tables.reduce((s, x) => s + x.rows, 0);
+  const approx = info.tables.some(x => x.approx);
 
   return (
     <div className="sys">
       <div className="sys-grid">
         <div className="card">
-          <h2>{t("Base de données")} <span className="muted small">· {info.db.provider === "Neon" ? "Neon" : t("PostgreSQL local")}</span></h2>
-          <div className="gauge" role="meter" aria-valuemin={0} aria-valuemax={info.db.limitBytes} aria-valuenow={info.db.bytes}
-               aria-label={t("Espace utilisé")}>
-            <div className={`gauge-fill ${level}`} style={{ width: `${Math.min(100, Math.max(1, used * 100))}%` }} />
-          </div>
-          <p className="sys-big"><bdi dir="ltr"><b>{fmtBytes(info.db.bytes)}</b> <span className="muted">/ {fmtBytes(info.db.limitBytes)} · {(used * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %</span></bdi></p>
-          <p className={`status-line ${level}`}><span aria-hidden="true">{level === "good" ? "✓" : level === "warning" ? "!" : "✕"}</span> {levelText} —{" "}
-            {t("{{free}} disponibles sur l’offre gratuite Neon (limite {{limit}} par projet).", { free: fmtBytes(Math.max(0, info.db.limitBytes - info.db.bytes)), limit: fmtBytes(info.db.limitBytes) })}</p>
+          <h2>{t("Base de données")} <span className="muted small">· {provName}</span></h2>
+          {limit ? <>
+            <div className="gauge" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={info.db.bytes}
+                 aria-label={t("Espace utilisé")}>
+              <div className={`gauge-fill ${level}`} style={{ width: `${Math.min(100, Math.max(1, used * 100))}%` }} />
+            </div>
+            <p className="sys-big"><bdi dir="ltr"><b>{fmtBytes(info.db.bytes)}</b> <span className="muted">/ {fmtBytes(limit)} · {(used * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %</span></bdi></p>
+            <p className={`status-line ${level}`}><span aria-hidden="true">{level === "good" ? "✓" : level === "warning" ? "!" : "✕"}</span> {levelText} —{" "}
+              {t("{{free}} disponibles (limite {{limit}}, {{provider}}).", { free: fmtBytes(Math.max(0, limit - info.db.bytes)), limit: fmtBytes(limit), provider: provName })}</p>
+          </> : <>
+            <p className="sys-big"><bdi dir="ltr"><b>{fmtBytes(info.db.bytes)}</b></bdi></p>
+            <p className="muted small">{t("Limite de stockage non renseignée : ajouter DB_STORAGE_LIMIT_MB (en Mo, selon l’offre de l’hébergeur) dans les variables de Render pour afficher la jauge.")}</p>
+          </>}
           <dl className="kv">
             <dt>{t("Base")}</dt><dd dir="ltr">{info.db.name} · PostgreSQL {info.db.postgres}</dd>
-            <dt>{t("Tables")}</dt><dd>{info.tables.length} · {t("{{n}} lignes", { n: totalRows.toLocaleString(locale()) })}</dd>
+            <dt>{t("Tables")}</dt><dd>{info.tables.length} · {t("{{n}} lignes", { n: (approx ? "≈ " : "") + totalRows.toLocaleString(locale()) })}</dd>
+            {info.db.schemas?.length > 0 && <><dt>{t("Schémas")}</dt><dd dir="ltr">{info.db.schemas.join(", ")}</dd></>}
           </dl>
-          <Official title={t("Chiffres officiels Neon")} data={info.neon} hint={t("Ajouter NEON_API_KEY et NEON_PROJECT_ID dans les variables de Render pour les afficher.")}>
+          {info.db.provider === "neon" && <Official title={t("Chiffres officiels Neon")} data={info.neon} hint={t("Ajouter NEON_API_KEY et NEON_PROJECT_ID dans les variables de Render pour les afficher.")}>
             {n => (<>
               <dt>{t("Stockage facturé")}</dt><dd>{fmtBytes(n.storageBytes)}</dd>
               <dt>{t("Calcul ce mois-ci")}</dt><dd>{n.computeSeconds != null ? dur(n.computeSeconds) : "—"}</dd>
               <dt>{t("Transfert de données")}</dt><dd>{fmtBytes(n.transferBytes)}</dd>
               <dt>{t("Période")}</dt><dd>{fmtDate(n.periodStart)} → {fmtDate(n.periodEnd)}</dd>
             </>)}
-          </Official>
+          </Official>}
         </div>
 
         <div className="card">
@@ -107,7 +117,8 @@ export default function SystemAdmin() {
           <h2>{t("Tables")}</h2>
           <a className="btn btn-primary btn-sm" href="/api/admin/system/export" download>{t("Exporter toutes les tables (ZIP)")}</a>
         </div>
-        <p className="muted small">{t("Lecture seule. Les colonnes secrètes (mots de passe, jetons, secrets) sont masquées ●●● à l’écran et dans l’export. Le ZIP contient un fichier CSV par table (séparateur « ; », s’ouvre dans Excel) et un fichier JSON. Ce n’est pas une sauvegarde restaurable : voir pg_dump dans le manuel technique.")}</p>
+        <p className="muted small">{t("Lecture seule. Les colonnes secrètes (mots de passe, jetons, secrets) sont masquées ●●● à l’écran et dans l’export. Le ZIP contient un fichier CSV par table (séparateur « ; », s’ouvre dans Excel) et un fichier JSON. Ce n’est pas une sauvegarde restaurable : voir pg_dump dans le manuel technique.")}{" "}
+          {t("Les tables de plus de 200 000 lignes sont comptées par estimation (≈) et laissées hors de l’export.")}</p>
         <div className="table-scroll">
           <table className="table sys-tables">
             <thead><tr><th>{t("Table")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Taille")}</th></tr></thead>
@@ -115,7 +126,7 @@ export default function SystemAdmin() {
               {info.tables.map(x => (
                 <tr key={x.id} className={table === x.id ? "sel" : ""}>
                   <td><button className="link-btn" onClick={() => setTable(table === x.id ? null : x.id)} dir="ltr"><span className="muted">{x.schema}.</span>{x.name}</button></td>
-                  <td className="num">{x.rows.toLocaleString(locale())}</td>
+                  <td className="num" title={x.approx ? t("Estimation (table trop grande pour un comptage exact)") : undefined}>{x.approx ? "≈ " : ""}{x.rows.toLocaleString(locale())}</td>
                   <td className="num">{fmtBytes(x.bytes)}</td>
                 </tr>
               ))}
@@ -166,7 +177,8 @@ function TableData({ id, onClose }) {
       <div className="sys-head">
         <h2 dir="ltr">{id}</h2>
         <div className="actions">
-          <a className="btn btn-ghost btn-sm" href={`/api/admin/system/export?table=${encodeURIComponent(id)}&format=csv`} download>{t("Exporter cette table (CSV)")}</a>
+          {d?.table.approx ? <span className="muted small">{t("Table trop grande pour l’export : utiliser pg_dump.")}</span>
+            : <a className="btn btn-ghost btn-sm" href={`/api/admin/system/export?table=${encodeURIComponent(id)}&format=csv`} download>{t("Exporter cette table (CSV)")}</a>}
           <button className="btn btn-ghost btn-sm" onClick={onClose}>{t("Fermer")}</button>
         </div>
       </div>

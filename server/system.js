@@ -10,14 +10,32 @@ import { lastSeedRun, SEED_LIST } from "./tree/seeds/index.js";
 
 export const system = Router();
 
-const SCHEMAS = ["public", "tree"];
+// V0.8.95: every schema of the application (public, tree, phylo, site, pop…), system schemas excluded
+const SYSTEM_SCHEMA = "n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\\_%'";
+// Above this estimate a table is not counted exactly (count(*) would be slow) nor exported (too big for a ZIP in memory)
+const BIG_ROWS = 200000;
 const MASK = "●●●";
 // Column names holding secrets (Better Auth: password hash, session / OAuth tokens), whole tables of one-time tokens,
 // and JSON keys holding secrets inside app_settings (encrypted Gmail client secret / refresh token).
 const SECRET_COL = /password|token|secret/i;
 const SECRET_TABLE_COLS = { "public.verification": ["identifier", "value"] };
 const SECRET_JSON_KEY = /secret|token|password/i;
-const NEON_FREE_MB = Number(process.env.NEON_STORAGE_LIMIT_MB) || 512;   // Neon free plan: 0.5 GB per project
+const NEON_FREE_MB = 512;   // Neon free plan: 0.5 GB per project
+
+/** V0.8.95 — provider of the database, from the HOST of DATABASE_URL only (user name and password are never read). */
+export function dbProvider(url = process.env.DATABASE_URL || "") {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* not a URL */ }
+  if (/(^|\.)neon\.tech$/.test(host)) return "neon";
+  if (/layerbase/.test(host)) return "layerbase";
+  if (!host || /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\]|host\.docker\.internal)$/.test(host)) return "local";
+  return "hosted";
+}
+/** Storage limit in bytes: DB_STORAGE_LIMIT_MB (any provider), else NEON_STORAGE_LIMIT_MB or 512 MB on Neon, else unknown (null). */
+export function dbLimitBytes(provider, env = process.env) {
+  const mb = Number(env.DB_STORAGE_LIMIT_MB) || (provider === "neon" ? Number(env.NEON_STORAGE_LIMIT_MB) || NEON_FREE_MB : 0);
+  return mb > 0 ? mb * 1024 * 1024 : null;
+}
 
 const quote = id => `"${String(id).replace(/"/g, '""')}"`;
 
@@ -27,12 +45,14 @@ async function listTables() {
     SELECT n.nspname AS schema, c.relname AS name, pg_total_relation_size(c.oid)::bigint AS bytes,
            c.reltuples::bigint AS estimate
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY($1)
-     ORDER BY n.nspname, c.relname`, [SCHEMAS]);
+     WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND ${SYSTEM_SCHEMA}
+     ORDER BY n.nspname, c.relname`);
   const out = [];
   for (const t of r.rows) {
-    const rows = (await pool.query(`SELECT count(*)::bigint AS n FROM ${quote(t.schema)}.${quote(t.name)}`)).rows[0].n;
-    out.push({ schema: t.schema, name: t.name, id: `${t.schema}.${t.name}`, rows: Number(rows), bytes: Number(t.bytes) });
+    const big = Number(t.estimate) > BIG_ROWS;
+    const rows = big ? Number(t.estimate)
+      : Number((await pool.query(`SELECT count(*)::bigint AS n FROM ${quote(t.schema)}.${quote(t.name)}`)).rows[0].n);
+    out.push({ schema: t.schema, name: t.name, id: `${t.schema}.${t.name}`, rows, approx: big, bytes: Number(t.bytes) });
   }
   return out;
 }
@@ -76,6 +96,7 @@ async function readTable(t, { offset = 0, limit = null } = {}) {
 
 // ---- Optional official figures (keys in the Render environment, never sent to the browser) ----
 async function neonFigures() {
+  if (dbProvider() !== "neon") return { configured: false, notNeon: true };   // V0.8.95: old Neon keys left in Render are ignored
   const key = process.env.NEON_API_KEY, project = process.env.NEON_PROJECT_ID;
   if (!key || !project) return { configured: false };
   try {
@@ -126,9 +147,10 @@ system.get("/admin/system", async (_req, res) => {
       status: applied.has(s.id) ? "applied" : last?.status || "pending", reason: last?.reason || last?.error || null };
   });
   const d = db.rows[0], mem = process.memoryUsage();
-  const onNeon = /neon\.tech/.test(process.env.DATABASE_URL || "");
+  const provider = dbProvider();
   res.json({
-    db: { name: d.name, postgres: d.pg, bytes: Number(d.bytes), limitBytes: NEON_FREE_MB * 1024 * 1024, provider: onNeon ? "Neon" : "PostgreSQL local" },
+    db: { name: d.name, postgres: d.pg, bytes: Number(d.bytes), limitBytes: dbLimitBytes(provider), provider,
+      schemas: [...new Set(tables.map(x => x.schema))] },
     tables,
     app: {
       version: VERSION, node: process.version, uptimeSeconds: Math.round(process.uptime()), startedAt: new Date(Date.now() - process.uptime() * 1000),
@@ -194,7 +216,10 @@ function zip(files) {
 system.get("/admin/system/export", async (req, res, next) => {
   try {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    const tables = req.query.table ? [await findTable(String(req.query.table))] : await listTables();
+    const one = req.query.table ? await findTable(String(req.query.table)) : null;
+    if (one?.approx) return res.status(413).json({ error: "Table trop grande pour l’export : utiliser pg_dump." });
+    const all = one ? [one] : await listTables();
+    const tables = all.filter(t => !t.approx), skipped = all.filter(t => t.approx);   // V0.8.95: big tables left out
     const data = [];
     for (const t of tables) data.push({ t, ...(await readTable(t)) });
     if (req.query.table && req.query.format === "csv") {
@@ -208,6 +233,7 @@ system.get("/admin/system/export", async (req, res, next) => {
       tables: Object.fromEntries(data.map(d => [d.t.id, d.rows])) }, null, 1) });
     files.push({ name: "LISEZMOI.txt", content: `Export YDNA V${VERSION} du ${new Date().toISOString()}\r\n`
       + `Un fichier CSV par table (séparateur « ; », UTF-8), plus all-tables.json.\r\n`
+      + (skipped.length ? `Tables trop grandes, non exportées (utiliser pg_dump) : ${skipped.map(t => t.id).join(", ")}.\r\n` : "")
       + `Les colonnes secrètes (mots de passe, jetons, secrets) sont masquées : ${MASK}.\r\n`
       + `Ce n'est pas une sauvegarde restaurable : pour une sauvegarde complète, utiliser pg_dump (voir le manuel technique).\r\n` });
     res.setHeader("Content-Type", "application/zip");

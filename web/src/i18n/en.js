@@ -3619,4 +3619,11 @@ export default {
   "Recherche…": "Searching…",
   "{{n}} paire(s) de même id": "{{n}} pair(s) with the same id",
   "écartées : prénom différent {{a}}, nom différent {{b}}, déjà liées {{c}}": "set aside: other first name {{a}}, other family name {{b}}, already linked {{c}}",
+  "PostgreSQL hébergé": "Hosted PostgreSQL",
+  "{{free}} disponibles (limite {{limit}}, {{provider}}).": "{{free}} available (limit {{limit}}, {{provider}}).",
+  "Limite de stockage non renseignée : ajouter DB_STORAGE_LIMIT_MB (en Mo, selon l’offre de l’hébergeur) dans les variables de Render pour afficher la jauge.": "Storage limit not set: add DB_STORAGE_LIMIT_MB (in MB, according to the host's plan) to the Render variables to show the gauge.",
+  "Schémas": "Schemas",
+  "Estimation (table trop grande pour un comptage exact)": "Estimate (table too large for an exact count)",
+  "Table trop grande pour l’export : utiliser pg_dump.": "Table too large to export: use pg_dump.",
+  "Les tables de plus de 200 000 lignes sont comptées par estimation (≈) et laissées hors de l’export.": "Tables of more than 200,000 rows are counted by estimate (≈) and left out of the export.",
 };

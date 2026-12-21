@@ -3619,4 +3619,11 @@ export default {
   "Recherche…": "جارٍ البحث…",
   "{{n}} paire(s) de même id": "{{n}} زوج بنفس المعرّف",
   "écartées : prénom différent {{a}}, nom différent {{b}}, déjà liées {{c}}": "مستبعدة: اسم مختلف {{a}}، لقب مختلف {{b}}، مربوطة مسبقًا {{c}}",
+  "PostgreSQL hébergé": "PostgreSQL مستضاف",
+  "{{free}} disponibles (limite {{limit}}, {{provider}}).": "{{free}} متاحة (الحد {{limit}}، {{provider}}).",
+  "Limite de stockage non renseignée : ajouter DB_STORAGE_LIMIT_MB (en Mo, selon l’offre de l’hébergeur) dans les variables de Render pour afficher la jauge.": "حد التخزين غير محدد: أضف DB_STORAGE_LIMIT_MB (بالميغابايت، حسب عرض المستضيف) إلى متغيرات Render لإظهار المقياس.",
+  "Schémas": "المخططات",
+  "Estimation (table trop grande pour un comptage exact)": "تقدير (الجدول كبير جدًا لعدّ دقيق)",
+  "Table trop grande pour l’export : utiliser pg_dump.": "الجدول كبير جدًا للتصدير: استخدم pg_dump.",
+  "Les tables de plus de 200 000 lignes sont comptées par estimation (≈) et laissées hors de l’export.": "الجداول التي تتجاوز 200000 سطر تُعدّ بالتقدير (≈) وتُستثنى من التصدير.",
 };

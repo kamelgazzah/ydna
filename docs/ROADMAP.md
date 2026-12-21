@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.94**
+**Version actuelle : V0.8.95**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -158,6 +158,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.92 | Boutons lisibles (synthèse, lieux) | ✅ | Fait le 2026-12-18 : « Comparer les seuils » et « Renommer / Fusionner » en vert, texte blanc | V0.8.91 |
 | V0.8.93 | Occurrences et liens exacts population ↔ arbres | ✅ | Fait le 2026-12-18 : colonne Occurrences (index), filtre homonymes, vérification à la demande (200 lignes au plus), sûrs liés en un lot annulable, choix manuel des autres | V0.8.92 |
 | V0.8.94 | Liens population ↔ arbres par id | ✅ | Fait le 2026-12-18 : même id d’origine + même prénom + même nom, les deux libres, lot annulable | V0.8.93 |
+| V0.8.95 | Panneau base de données multi-hébergeur | ✅ | Fait le 2026-12-21 : base passée de Neon (en pause, quota de transfert) à Layerbase ; hébergeur reconnu, limite DB_STORAGE_LIMIT_MB, tous les schémas | V0.8.94 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |
 | V0.8.15 | Module Y-SNP — prédiction de la branche SNP à partir des STR | ⬜ | **Algorithme à discuter avant de coder.** Piste recommandée : classement **bayésien hiérarchique** branche par branche (type Nevgen ; marqueurs manquants ignorés, probabilité par branche), a priori tirés de l’arbre (mutations STR simulées le long des branches d’après leurs âges et les taux publiés), contrôle par plus proches voisins parmi les membres testés, **abstention** si la confiance est faible, **SNP conseillé à tester** ; évaluation par validation croisée par profondeur. Entraînement sur données simulées jusqu’à la V0.11 ; aucune base publique récupérée (pas de scraping FTDNA / YFull) | V0.8.9 |

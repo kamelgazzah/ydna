@@ -43,6 +43,7 @@ const quote = id => `"${String(id).replace(/"/g, '""')}"`;
 async function listTables() {
   const r = await pool.query(`
     SELECT n.nspname AS schema, c.relname AS name, pg_total_relation_size(c.oid)::bigint AS bytes,
+           pg_relation_size(c.oid)::bigint AS data, pg_indexes_size(c.oid)::bigint AS index,
            c.reltuples::bigint AS estimate
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND ${SYSTEM_SCHEMA}
@@ -52,7 +53,10 @@ async function listTables() {
     const big = Number(t.estimate) > BIG_ROWS;
     const rows = big ? Number(t.estimate)
       : Number((await pool.query(`SELECT count(*)::bigint AS n FROM ${quote(t.schema)}.${quote(t.name)}`)).rows[0].n);
-    out.push({ schema: t.schema, name: t.name, id: `${t.schema}.${t.name}`, rows, approx: big, bytes: Number(t.bytes) });
+    // V0.8.103: the size split into rows (data), indexes, and the rest (long texts stored apart, free-space maps)
+    const bytes = Number(t.bytes), data = Number(t.data), index = Number(t.index);
+    out.push({ schema: t.schema, name: t.name, id: `${t.schema}.${t.name}`, rows, approx: big, bytes,
+      dataBytes: data, indexBytes: index, otherBytes: Math.max(0, bytes - data - index) });
   }
   return out;
 }

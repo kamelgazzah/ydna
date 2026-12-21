@@ -17,6 +17,7 @@ export default function SystemAdmin() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState("");
   const [table, setTable] = useState(null);      // selected table id
+  const [sort, setSort] = useState({ by: "bytes", dir: "desc" });   // V0.8.103: tables sorted by size, biggest first
   const load = () => { setError(""); api("/api/admin/system").then(setInfo).catch(e => setError(e.message)); };
   useEffect(load, []);
 
@@ -33,6 +34,31 @@ export default function SystemAdmin() {
   const provName = { neon: "Neon", layerbase: "Layerbase", local: t("PostgreSQL local"), hosted: t("PostgreSQL hébergé") }[info.db.provider] || info.db.provider;
   const totalRows = info.tables.reduce((s, x) => s + x.rows, 0);
   const approx = info.tables.some(x => x.approx);
+  // V0.8.103: share of each table (and of each schema) in the space taken by all the tables
+  const tablesBytes = info.tables.reduce((s, x) => s + x.bytes, 0);
+  const share = b => (tablesBytes ? b / tablesBytes : 0);
+  const pct = r => (r <= 0 ? "0 %" : r < 0.001 ? "< 0,1 %".replace(",", (0.1).toLocaleString(locale()).slice(1, 2))
+    : `${(r * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %`);
+  const schemas = [...info.tables.reduce((m, x) => {
+    const g = m.get(x.schema) || { schema: x.schema, tables: 0, bytes: 0 };
+    g.tables++; g.bytes += x.bytes; return m.set(x.schema, g);
+  }, new Map()).values()].sort((a, b) => b.bytes - a.bytes);
+  const KEYS = { name: x => x.id, rows: x => x.rows, bytes: x => x.bytes, share: x => x.bytes };
+  const sorted = [...info.tables].sort((a, b) => {
+    const ka = KEYS[sort.by](a), kb = KEYS[sort.by](b);
+    const c = typeof ka === "string" ? ka.localeCompare(kb) : ka - kb;
+    return (sort.dir === "asc" ? c : -c) || a.id.localeCompare(b.id);
+  });
+  const sortBy = by => setSort(s => s.by === by ? { by, dir: s.dir === "asc" ? "desc" : "asc" } : { by, dir: by === "name" ? "asc" : "desc" });
+  const Th = ({ by, num, children }) => (
+    <th className={num ? "num" : undefined} aria-sort={sort.by === by ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className="th-sort" onClick={() => sortBy(by)}>{children}
+        <span aria-hidden="true" className="th-arrow">{sort.by === by ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</span></button>
+    </th>
+  );
+  const Bar = ({ r }) => <span className="sys-bar" aria-hidden="true"><span style={{ width: `${Math.max(r > 0 ? 1 : 0, Math.min(100, r * 100))}%` }} /></span>;
+  const split = x => t("Données : {{data}} · Index : {{index}} · Autres (textes longs, cartes d’espace) : {{other}}",
+    { data: fmtBytes(x.dataBytes), index: fmtBytes(x.indexBytes), other: fmtBytes(x.otherBytes) });
 
   return (
     <div className="sys">
@@ -119,15 +145,34 @@ export default function SystemAdmin() {
         </div>
         <p className="muted small">{t("Lecture seule. Les colonnes secrètes (mots de passe, jetons, secrets) sont masquées ●●● à l’écran et dans l’export. Le ZIP contient un fichier CSV par table (séparateur « ; », s’ouvre dans Excel) et un fichier JSON. Ce n’est pas une sauvegarde restaurable : voir pg_dump dans le manuel technique.")}{" "}
           {t("Les tables de plus de 200 000 lignes sont comptées par estimation (≈) et laissées hors de l’export.")}</p>
+        <p className="muted small">{t("Taille sur le disque de chaque table, index compris, et sa part dans l’ensemble des tables ({{total}}). La différence avec la taille de la base ({{db}}) correspond aux tables internes de PostgreSQL. Une place libérée (lignes supprimées) n’est rendue qu’après le nettoyage automatique de PostgreSQL.", { total: fmtBytes(tablesBytes), db: fmtBytes(info.db.bytes) })}</p>
+        <h3 className="sys-sub">{t("Par schéma")}</h3>
+        <div className="table-scroll">
+          <table className="table sys-tables sys-schemas">
+            <thead><tr><th>{t("Schéma")}</th><th className="num">{t("Tables")}</th><th className="num">{t("Taille")}</th><th className="num">{t("% du total")}</th></tr></thead>
+            <tbody>
+              {schemas.map(g => (
+                <tr key={g.schema}>
+                  <td dir="ltr">{g.schema}</td>
+                  <td className="num">{g.tables.toLocaleString(locale())}</td>
+                  <td className="num">{fmtBytes(g.bytes)}</td>
+                  <td className="num sys-share"><Bar r={share(g.bytes)} /> <bdi dir="ltr">{pct(share(g.bytes))}</bdi></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3 className="sys-sub">{t("Par table")}</h3>
         <div className="table-scroll">
           <table className="table sys-tables">
-            <thead><tr><th>{t("Table")}</th><th className="num">{t("Lignes")}</th><th className="num">{t("Taille")}</th></tr></thead>
+            <thead><tr><Th by="name">{t("Table")}</Th><Th by="rows" num>{t("Lignes")}</Th><Th by="bytes" num>{t("Taille")}</Th><Th by="share" num>{t("% du total")}</Th></tr></thead>
             <tbody>
-              {info.tables.map(x => (
+              {sorted.map(x => (
                 <tr key={x.id} className={table === x.id ? "sel" : ""}>
                   <td><button className="link-btn" onClick={() => setTable(table === x.id ? null : x.id)} dir="ltr"><span className="muted">{x.schema}.</span>{x.name}</button></td>
                   <td className="num" title={x.approx ? t("Estimation (table trop grande pour un comptage exact)") : undefined}>{x.approx ? "≈ " : ""}{x.rows.toLocaleString(locale())}</td>
-                  <td className="num">{fmtBytes(x.bytes)}</td>
+                  <td className="num" title={x.dataBytes != null ? split(x) : undefined}>{fmtBytes(x.bytes)}</td>
+                  <td className="num sys-share"><Bar r={share(x.bytes)} /> <bdi dir="ltr">{pct(share(x.bytes))}</bdi></td>
                 </tr>
               ))}
             </tbody>

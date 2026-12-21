@@ -9,6 +9,7 @@ import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 import { Places, SynthExport } from "./PopSynth.jsx";
 import ViewBar from "./ViewBar.jsx";
 import SearchStatus from "./SearchStatus.jsx";
+import { fold, sameName } from "../../lib/fold.js";
 import { ExactBar, ExactCell, ExactPick, IdLinks } from "./ExactCheck.jsx";
 import SynthData, { PerimeterPick, perimLabel, useLots, usePlaces } from "./PopSynthData.jsx";
 
@@ -93,7 +94,28 @@ function Import({ onDone }) {
   );
 }
 
-/** Family name picker: most frequent names first, narrowed at each letter typed (the server folds the ways of writing) */
+/** Family name picker: most frequent names first, narrowed at each letter typed (the server folds the ways of writing).
+ *  V0.8.103: one request at a time (a new letter cancels the previous one, in the page and in the database), from 2 letters,
+ *  300 ms after the last one; answers kept a few minutes; a complete list is narrowed in the page when the typing goes on;
+ *  the state shown in the list (searching, n names, too long + retry, counts being updated). */
+const PICK_FILTERS = ["delegation", "imada", "firstKey", "family", "clan", "familyHas", "familyWord", "father", "grandfather",
+  "scope", "named", "homonym", "inTree", "clanVs", "gender", "script", "q"];
+const PICK_OWN = { first: PICK_FILTERS[2] };   // the filter of the picker itself (first name: firstKey), left out
+const PICK_TTL = 3 * 60_000, PICK_MAX = 100, PICK_DELAY = 300;
+const pickCache = new Map();   // base|prefix → { at, data }
+const pickGet = key => { const x = pickCache.get(key); return x && Date.now() - x.at < PICK_TTL ? x.data : null; };
+const pickPut = (key, data) => { pickCache.delete(key); pickCache.set(key, { at: Date.now(), data }); if (pickCache.size > PICK_MAX) pickCache.delete(pickCache.keys().next().value); };
+function pickNarrow(base, k) {
+  // a complete answer for a shorter typing of the same filters: narrowed here (names beginning with it first, then the others)
+  for (let n = k.length - 1; n >= 2; n--) {
+    const d = pickGet(`${base}|${k.slice(0, n)}`);
+    if (!d || !d.complete) continue;
+    const keep = d.families.filter(x => (x.key || "").includes(k));
+    const starts = keep.filter(x => x.key.startsWith(k)), inside = keep.filter(x => !x.key.startsWith(k));
+    return { ...d, families: [...starts, ...inside], local: true };
+  }
+  return null;
+}
 function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
   const { t } = useTranslation();
   const label = { family: [t("Nom de famille…"), t("Nom de famille")], clan: [t("Grande famille…"), t("Grande famille")],
@@ -102,42 +124,72 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [active, setActive] = useState(0);
+  const [st, setSt] = useState({ phase: "idle" });   // idle | short | loading | done | error
+  const [retry, setRetry] = useState(0);
   const box = useRef(null);
+  const base = useMemo(() => new URLSearchParams([["of", of], ...PICK_FILTERS.filter(k => k !== (PICK_OWN[of] || of) && filters[k])
+    .map(k => [k, String(filters[k])])]).toString(), [of, ...PICK_FILTERS.map(k => filters[k])]);
+  let k = fold(text.trim());
+  if (of === "first") k = k.replace(/\s+/g, ""); else k = k.replace(/\s+/g, " ");
   useEffect(() => {
     if (!open) return;
+    if (k.length === 1) { setSt({ phase: "short" }); return; }
+    const key = `${base}|${k}`;
+    const show = d => { setItems(d.families); setActive(0); setSt({ phase: "done", complete: d.complete, stale: d.stale }); };
+    const hit = pickGet(key) || pickNarrow(base, k);
+    if (hit) { show(hit); return; }
+    setSt(s => ({ ...s, phase: "loading" }));
+    const ctl = new AbortController();
     const id = setTimeout(() => {
-      const qs = new URLSearchParams(Object.entries({ ...filters, prefix: text, of }).filter(([, v]) => v)).toString();
-      api(`/api/admin/pop/families?${qs}`).then(d => { setItems(d.families); setActive(0); }).catch(() => setItems([]));
-    }, 150);
-    return () => clearTimeout(id);
-  }, [open, text, filters.imada, filters.scope, filters.gender, filters.q, filters.family, filters.familyHas, filters.familyWord, filters.clan, filters.father, filters.grandfather, filters.firstKey]);
+      api(`/api/admin/pop/families?${base}&prefix=${encodeURIComponent(text.trim())}`, { signal: ctl.signal })
+        .then(d => { pickPut(key, d); show(d); })
+        .catch(e => { if (e.name !== "AbortError" && !ctl.signal.aborted) setSt({ phase: "error", error: e.message }); });
+    }, k ? PICK_DELAY : 0);
+    return () => { clearTimeout(id); ctl.abort(); };
+  }, [open, k, base, retry]);
   useEffect(() => {
     const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", out);
     return () => document.removeEventListener("mousedown", out);
   }, []);
   const pick = x => { if (of === "first") onPick(x.key || "", x.family || ""); else onPick(x.family || ""); setText(""); setOpen(false); };   // first name: its folded key
+  const list = st.phase === "short" ? [] : items;
   const key = e => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, items.length - 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, list.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
-    else if (e.key === "Enter" && open && items[active]) { e.preventDefault(); pick(items[active]); }
+    else if (e.key === "Enter" && open && st.phase === "done" && list[active]) { e.preventDefault(); pick(list[active]); }
     else if (e.key === "Escape") setOpen(false);
   };
   if (value) return <button type="button" className="chip on pop-fam-chosen" onClick={() => onPick("")} title={t("Retirer le filtre")}>{of !== "family" && <small>{label[1]} : </small>}<span dir="auto">{shown || value}</span> ✕</button>;
+  const loading = st.phase === "loading";
   return (
     <div className="pop-fam" ref={box}>
-      <input className="search" dir="auto" value={text} placeholder={label[0]} aria-label={label[1]}
-             role="combobox" aria-expanded={open} aria-autocomplete="list"
+      <input className={loading && open ? "search pop-fam-busy" : "search"} dir="auto" value={text} placeholder={label[0]} aria-label={label[1]}
+             role="combobox" aria-expanded={open} aria-autocomplete="list" aria-busy={loading}
              onFocus={() => setOpen(true)} onChange={e => { setText(e.target.value); setOpen(true); }} onKeyDown={key} />
       {open && (
-        <ul className="pop-fam-list" role="listbox">
-          {items.map((x, i) => (
+        <ul className={loading ? "pop-fam-list pop-fam-loading" : "pop-fam-list"} role="listbox" aria-busy={loading}>
+          {st.phase === "short" && <li className="muted pop-fam-note">{t("Tapez au moins 2 lettres.")}</li>}
+          {loading && <li className="muted pop-fam-note" role="status"><span className="ss-spin" aria-hidden="true" /> {t("Recherche des noms…")}</li>}
+          {st.phase === "error" && (
+            <li className="pop-fam-note pop-fam-err" role="alert">
+              <span>{st.error}</span>
+              <button type="button" className="btn btn-ghost btn-sm" onMouseDown={e => { e.preventDefault(); setRetry(r => r + 1); }}>{t("Réessayer")}</button>
+            </li>
+          )}
+          {st.phase !== "error" && list.map((x, i) => (
             <li key={x.key ?? (x.family || "-")} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
-                onMouseEnter={() => setActive(i)} onMouseDown={e => { e.preventDefault(); pick(x); }}>
+                onMouseEnter={() => setActive(i)} onMouseDown={e => { e.preventDefault(); if (!loading) pick(x); }}>
               <span dir="auto">{x.family || t("(sans nom)")}</span><b>{num(x.n)}</b>
             </li>
           ))}
-          {!items.length && <li className="muted">{t("Aucun nom.")}</li>}
+          {st.phase === "done" && !list.length && <li className="muted">{t("Aucun nom.")}</li>}
+          {st.phase === "done" && list.length > 0 && (
+            <li className="muted pop-fam-foot" aria-live="polite">
+              {st.complete ? t("{{n}} nom(s)", { n: num(list.length) }) : t("{{n}} noms les plus fréquents : tapez la suite pour préciser", { n: num(list.length) })}
+              {st.stale && <> · {t("comptes en cours de mise à jour")}</>}
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -2125,8 +2177,8 @@ export default function PopulationAdmin() {
               <h3>{t("Noms de famille les plus fréquents")} {filtered && <small className="muted">({t("selon les filtres")})</small>}</h3>
               <div className="pop-families">
                 {sum.families.map(x => (
-                  <button key={x.family || "-"} className={applied.family === x.family ? "chip on" : "chip"} disabled={!x.family}
-                          onClick={() => set({ family: applied.family === x.family ? "" : x.family }, true)}>
+                  <button key={x.family || "-"} className={sameName(applied.family, x.family) ? "chip on" : "chip"} disabled={!x.family}
+                          onClick={() => set({ family: sameName(applied.family, x.family) ? "" : x.family }, true)}>
                     {x.family || t("(sans nom)")} <b>{num(x.n)}</b>
                   </button>
                 ))}

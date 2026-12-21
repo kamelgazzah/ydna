@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.103] — 2026-12-21
+
+### Ajouté
+- **Administration → Base de données — part de chaque table** : colonne **% du total** (part dans l’ensemble des tables) avec une barre, tri par clic sur Table, Lignes, Taille ou % (taille décroissante par défaut), détail au survol de la taille (données / index / autres : textes longs, cartes d’espace), tableau **Par schéma** (tables, taille, %) et explication de l’écart avec la taille de la base (tables internes de PostgreSQL).
+
+### Modifié
+- **Population — les écritures d’un même nom ne font plus de différence dans les filtres** : choisir « القزاح » trouve aussi « القزّاح », et l’inverse (chadda et voyelles brèves, ا / أ / إ / آ, ة / ه, ى / ي) ; filtres **Nom de famille** et **Grande famille** sur la clé du nom (index `pop_person_name3`, nouvel index `pop_person_clan_key`) ; dans leurs suggestions et dans la barre des noms les plus fréquents, les écritures d’un nom sont réunies (la plus fréquente, avec le total).
+- **Population — suggestions de noms rapides** (nom de famille, grande famille, père, grand-père, prénom) : sans autre filtre, elles viennent de `pop.name_count`, les noms déjà comptés (quelques centaines de milliers de lignes au lieu de 9,6 M personnes : 6 à 90 ms au lieu de plus d’une seconde) ; un déclencheur par instruction sur `pop.person` (séquence `pop.name_gen`) signale tout changement de nom, et le comptage est refait en arrière-plan sur une connexion à part, au plus une fois par minute et seulement quand une suggestion est demandée (« comptes en cours de mise à jour » pendant ce temps) ; avec d’autres filtres, les personnes filtrées sont comptées dans une recherche qui s’arrête (navigateur parti, 15 s au plus).
+- **Sélecteurs de noms** : suggestions à partir de 2 lettres, 300 ms après la dernière ; une nouvelle lettre annule la demande précédente, dans la page et dans PostgreSQL ; réponses gardées 3 minutes ; une liste complète se resserre dans la page sans nouvelle demande ; état affiché dans la liste (« Recherche des noms… », nombre de noms ou « noms les plus fréquents : tapez la suite pour préciser », message et **Réessayer** au-delà de 15 s).
+
+### Corrigé
+- **Population sur une grande base** : les suggestions de noms, lancées à chaque lettre et jamais arrêtées, occupaient les 5 connexions de l’application ; la session et les autres pages attendaient (« timeout exceeded when trying to connect ») et la liste ne s’affichait pas. Les recherches de population ont désormais leurs propres connexions (`DB_SEARCH_POOL_MAX`, 3 par défaut).
+
 ## [0.8.102] — 2026-12-21
 
 ### Ajouté

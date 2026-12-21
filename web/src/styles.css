@@ -500,6 +500,13 @@ body.no-scroll { overflow: hidden; }
 .sys-seeds .error { margin-top: .2rem; }
 .sys-head .actions { margin: 0; }
 .sys-big { margin: .5rem 0 .3rem; font-size: 1.25rem; }
+/* V0.8.103: share of each table / schema in the space of all the tables */
+.sys-sub { font-size: 1rem; margin: .9rem 0 .3rem; }
+.sys-share { white-space: nowrap; }
+.sys-bar { display: inline-block; vertical-align: middle; width: 5rem; height: .45rem; border-radius: 4px; background: var(--line); overflow: hidden; margin-inline-end: .35rem; }
+.sys-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--teal); }
+.th-sort { all: unset; cursor: pointer; font-weight: inherit; }
+.th-sort:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 3px; }
 .gauge { height: 12px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
 .gauge-fill { height: 100%; border-radius: 999px 4px 4px 999px; }
 .gauge-fill.good { background: #0aac23; } .gauge-fill.warning { background: #d28e05; } .gauge-fill.critical { background: #eb6263; }
@@ -2069,6 +2076,12 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pop-fam-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem .8rem; cursor: pointer; font-size: .9rem; }
 .pop-fam-list li.on { background: rgba(243, 208, 138, .12); color: var(--gold); }
 .pop-fam-list li b { color: var(--muted); font-weight: 600; }
+/* V0.8.103: state of the name suggestions */
+.pop-fam-list li.pop-fam-note, .pop-fam-list li.pop-fam-foot { cursor: default; justify-content: flex-start; align-items: center; gap: .45rem; font-size: .82rem; }
+.pop-fam-list li.pop-fam-foot { border-top: 1px solid var(--line); margin-top: .2rem; padding-top: .45rem; }
+.pop-fam-list li.pop-fam-err { color: var(--danger); flex-wrap: wrap; justify-content: space-between; }
+.pop-fam-loading li[role="option"] { opacity: .45; cursor: progress; }
+
 .pop-table tr.edited td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .pop-edit td { white-space: normal; background: rgba(0, 0, 0, .18); }
 .pop-edit-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem .8rem; padding: .4rem 0; }

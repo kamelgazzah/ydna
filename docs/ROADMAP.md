@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.102**
+**Version actuelle : V0.8.103**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -166,6 +166,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.100 | Site public : page « Récits » sans fiches expliquée (récits de la Bibliothèque) | ✅ | Fait le 2026-12-21 : bouton « Ajouter une fiche » masqué, encadré + compteur + lien Bibliothèque → Récits | V0.8.99 |
 | V0.8.101 | Population : sortir d’une vue (décocher), « Vue libre » avec les filtres d’avant, filtres par défaut | ✅ | Fait le 2026-12-21 | V0.8.100 |
 | V0.8.102 | Population : recherche manuelle (Appliquer) ou automatique, état de la recherche, annulation jusqu’à la base, mémoire des recherches | ✅ | Fait le 2026-12-21 | V0.8.101 |
+| V0.8.103 | Population : écritures d’un même nom réunies dans les filtres, suggestions de noms rapides (noms comptés) et annulables, connexions réservées ; Base de données : % par table et par schéma | ✅ | Fait le 2026-12-21 | V0.8.102 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

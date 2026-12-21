@@ -1,5 +1,5 @@
 import express from "express";
-import { pool } from "./db.js";
+import { pool, searchPool, ownClient } from "./db.js";
 import { requireAdmin } from "./roles.js";
 import { NAME_FIELDS, LATIN_SQL, script, transliterateAll, toArabicList, treeStatus, linkCandidates, searchTreePersons, arKey, latinOf, noAl, latNoEl, isFamily, forgetTrees, nearKey, softAr, softLat, treeKey, latKey, similarTrees } from "./popnames.js";
 import { latinKey, transliterate, cleanArabic } from "./tree/translit.js";
@@ -159,7 +159,9 @@ export async function migratePopulation() {
   await ensureLinkIndex();
   // V0.8.93: occurrences of a same first name + father + family name (homonyms), counted for the lines of a page
   await pool.query(`CREATE INDEX IF NOT EXISTS pop_person_name3 ON pop.person (family_key, first_key, father_key)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS pop_person_clan_key ON pop.person (clan_key)`);   // V0.8.103: wider family by key
   await seedCityScope();
+  await migrateNameCounts();   // V0.8.103: names already counted for the suggestions
 }
 /** V0.8.66: the 10 imadas of the city of Msaken, taken once from the lines of the file population_msaken.tsv (exported with
  *  imada IN msaken_city); kept only if they are exactly 10 imadas of the delegation of Msaken */
@@ -297,8 +299,10 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
   if (q.delegation) add(`delegation = $?`, String(q.delegation));
   if (q.imada) add(`imada = $?`, String(q.imada));
   if (first && q.firstKey) add(`first_key = $?`, String(q.firstKey));
-  if (family && q.family) add(`family = $?`, String(q.family));
-  if (clan && q.clan) add(`clan = $?`, String(q.clan));
+  // V0.8.103: a family name (or a wider family) chosen finds all its writings: shadda and short vowels, forms of alif,
+  // ة / ه, ى / ي set aside (« القزّاح » = « القزاح »); key indexed (pop_person_name3, pop_person_clan_key)
+  if (family && q.family) add(`family_key = $?`, fold(String(q.family)));
+  if (clan && q.clan) add(`clan_key = $?`, fold(String(q.clan)));
   // V0.8.73: family name containing a word, in Arabic or in Latin, the ways of writing a letter, case and accents ignored;
   // « whole word »: the word between spaces, hyphens or apostrophes (« علي » finds « بن علي », not « العليمي »)
   // V0.8.80: « عبد » glued to the next word on both sides (« عبد الرحمان » finds « عبدالرحمان » and the reverse)
@@ -339,7 +343,10 @@ function where(q, { family = true, clan = true, father = true, grandfather = tru
 // ---------------------------------------------------------------------------------------------------------------
 const SEARCH_TIMEOUT_MS = Number(process.env.POP_SEARCH_TIMEOUT_MS) || 60_000;   // env: tests only
 const TIMEOUT_MSG = "Recherche trop longue (plus d’une minute) : précisez un filtre puis réessayez.";
-function stoppable(res) {
+// V0.8.103: name suggestions stop sooner (the typing goes on meanwhile)
+const SUGGEST_TIMEOUT_MS = Number(process.env.POP_SUGGEST_TIMEOUT_MS) || 15_000;   // env: tests only
+const SUGGEST_TIMEOUT_MSG = "Suggestions trop longues : tapez quelques lettres de plus ou précisez un filtre.";
+function stoppable(res, timeout = SEARCH_TIMEOUT_MS) {
   const running = new Set();
   let gone = false;
   res.on("close", () => {
@@ -349,11 +356,13 @@ function stoppable(res) {
   });
   const q = async (sql, args) => {
     if (gone) throw Object.assign(new Error("search given up"), { gone: true });
-    const c = await pool.connect();
+    // V0.8.103: a pool of its own; a search given up while it waited for a connection gives it back at once
+    const c = await searchPool.connect();
+    if (gone) { c.release(); throw Object.assign(new Error("search given up"), { gone: true }); }
     running.add(c.processID);
     let bad = false;
     try {
-      await c.query(`SET statement_timeout = ${SEARCH_TIMEOUT_MS}`);
+      await c.query(`SET statement_timeout = ${Number(timeout)}`);
       return await c.query(sql, args);
     } catch (e) { bad = true; throw e; }
     finally {
@@ -365,12 +374,12 @@ function stoppable(res) {
   return { q, get gone() { return gone; } };
 }
 /** runs a search route: nothing is sent when the browser has given up; a timeout gives a clear 503 */
-const search = fn => async (req, res) => {
-  const st = stoppable(res);
+const search = (fn, { timeout = SEARCH_TIMEOUT_MS, message = TIMEOUT_MSG } = {}) => async (req, res) => {
+  const st = stoppable(res, timeout);
   try { await fn(req, res, st.q); }
   catch (e) {
     if (st.gone || e.gone) return;
-    if (e.code === "57014") return res.status(503).json({ error: TIMEOUT_MSG, timeout: true });
+    if (e.code === "57014") return res.status(503).json({ error: message, timeout: true });
     throw e;
   }
 };
@@ -381,14 +390,14 @@ router.get("/admin/pop/summary", search(async (req, res, q) => {
   if (req.query.lite === "1") {
     const [total, families] = await Promise.all([
       q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
-      q(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
+      q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
     ]);
     return res.json({ ...total.rows[0], families: families.rows, lite: true });
   }
   const [total, places, families, batches, size] = await Promise.all([
     q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
     q(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
-    q(`SELECT family, count(*)::int n FROM pop.person ${w.sql} GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, w.args),
+    q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
     q(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
       added, updated, rejected, kept FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
     q(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),
@@ -508,46 +517,119 @@ router.post("/admin/pop/to-arabic/all", async (req, res) => {
 
 // family names for the picker: most frequent first, narrowed letter by letter (names starting with the letters typed
 // first, then names containing them, e.g. after « ال »); the other filters (imada, sex, search) apply
-router.get("/admin/pop/families", async (req, res) => {
-  if (req.query.of === "first") return firstNames(req, res);
-  const of = ["clan", "father", "grandfather"].includes(req.query.of) ? req.query.of : "family";
-  const w = where(req.query, { [of]: false });
-  const k = fold(String(req.query.prefix || "").trim().slice(0, 60));
-  const args = [...w.args];
-  let match = "", rank = "0";
-  if (k) {
-    args.push(`${like(k)}%`, `%${like(k)}%`);
-    const a = args.length - 1, b = args.length;
-    match = `${w.sql ? " AND" : " WHERE"} ${of}_key LIKE $${b}`;
-    rank = `CASE WHEN ${of}_key LIKE $${a} THEN 0 ELSE 1 END`;
-  }
-  // V0.8.66: the writings of one father / grandfather grouped (shown with the most frequent one)
-  const grouped = of === "father" || of === "grandfather";
-  const r = await pool.query(grouped
-    ? `SELECT mode() WITHIN GROUP (ORDER BY ${of}) AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
-      GROUP BY ${of}_key ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`
-    : `SELECT ${of} AS family, count(*)::int n, min(${rank}) AS r FROM pop.person ${w.sql}${match}
-      GROUP BY 1 ORDER BY r, n DESC, 1 NULLS LAST LIMIT 30`, args);
-  res.json({ families: r.rows.map(({ family, n }) => ({ family, n })) });
-});
-
-/** V0.8.64: first names matching the typing, the ways of writing one name grouped (shown with its most frequent writing);
- *  names starting with the typing first, then those containing it; the other filters applied */
-async function firstNames(req, res) {
-  const w = where(req.query, { first: false });
-  const k = fold(String(req.query.prefix || "").trim().slice(0, 60)).replace(/\s+/g, "");
-  const args = [...w.args];
-  let match = "", rank = "0";
-  if (k) {
-    args.push(`${like(k)}%`, `%${like(k)}%`);
-    const a = args.length - 1, b = args.length;
-    match = `${w.sql ? " AND" : " WHERE"} first_key LIKE $${b}`;
-    rank = `CASE WHEN first_key LIKE $${a} THEN 0 ELSE 1 END`;
-  }
-  const r = await pool.query(`SELECT first_key AS key, mode() WITHIN GROUP (ORDER BY first_name) AS family, count(*)::int n, min(${rank}) AS r
-    FROM pop.person ${w.sql}${match} GROUP BY 1 ORDER BY r, n DESC, 2 NULLS LAST LIMIT 30`, args);
-  res.json({ families: r.rows.map(({ key, family, n }) => ({ key, family, n })) });
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.103 — name suggestions (family name, wider family, father, grandfather, first name). Without any other filter
+// they are read from pop.name_count, the names already counted (a few hundred thousand rows instead of 9.6 M persons).
+// A statement trigger on pop.person moves the sequence pop.name_gen at each change of a name (import, cleanup,
+// correction, erase); the counts are then counted again in the background, on a connection of their own, at most once a
+// minute and only when a suggestion is asked. Meanwhile the previous counts are served (« stale »). With other filters,
+// or before the first counting, the persons are read directly, in a search that stops (browser gone, 15 s at most).
+// ---------------------------------------------------------------------------------------------------------------
+export const NAME_KINDS = {
+  family: { key: "family_key", name: "mode() WITHIN GROUP (ORDER BY family)", group: "family_key" },   // the writings of one name together
+  clan: { key: "clan_key", name: "mode() WITHIN GROUP (ORDER BY clan)", group: "clan_key" },
+  father: { key: "father_key", name: "mode() WITHIN GROUP (ORDER BY father)", group: "father_key" },
+  grandfather: { key: "grandfather_key", name: "mode() WITHIN GROUP (ORDER BY grandfather)", group: "grandfather_key" },
+  first: { key: "first_key", name: "mode() WITHIN GROUP (ORDER BY first_name)", group: "first_key" },
+};
+export async function migrateNameCounts() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pop.name_count (
+      kind TEXT NOT NULL,
+      key  TEXT NOT NULL,
+      name TEXT,
+      n    INT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pop_name_count_top ON pop.name_count (kind, n DESC);
+    CREATE TABLE IF NOT EXISTS pop.name_count_state (
+      id         INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      built_gen  BIGINT,
+      built_at   TIMESTAMPTZ,
+      ms         INT
+    );
+    CREATE SEQUENCE IF NOT EXISTS pop.name_gen;
+    CREATE OR REPLACE FUNCTION pop.name_touch() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM nextval('pop.name_gen'); RETURN NULL; END $$;
+  `);
+  const has = (await pool.query(`SELECT 1 FROM pg_trigger WHERE tgname = 'pop_person_name_touch' AND tgrelid = 'pop.person'::regclass`)).rowCount;
+  if (!has) await pool.query(`CREATE TRIGGER pop_person_name_touch
+    AFTER INSERT OR DELETE OR TRUNCATE OR UPDATE OF family, clan, father, grandfather, first_name ON pop.person
+    FOR EACH STATEMENT EXECUTE FUNCTION pop.name_touch()`);
 }
+const REBUILD_EVERY_MS = Number(process.env.POP_NAMES_REBUILD_MS) || 60_000;   // env: tests only
+const names = { running: null, lastStart: 0 };
+const genNow = async () => Number((await pool.query(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS g FROM pop.name_gen`)).rows[0].g);
+/** the state of the counts: built (a first counting done), stale (a name changed since), running */
+export async function nameCountState() {
+  const st = (await pool.query(`SELECT built_gen, built_at, ms FROM pop.name_count_state WHERE id = 1`)).rows[0];
+  const gen = await genNow();
+  return { built: st?.built_gen != null, stale: st?.built_gen == null || Number(st.built_gen) !== gen,
+    builtAt: st?.built_at || null, ms: st?.ms ?? null, running: Boolean(names.running) };
+}
+/** counts the names again (one transaction: the suggestions keep the previous counts until it ends) */
+export function rebuildNameCounts({ force = false } = {}) {
+  if (names.running) return names.running;
+  if (!force && Date.now() - names.lastStart < REBUILD_EVERY_MS) return null;
+  names.lastStart = Date.now();
+  names.running = (async () => {
+    const c = await ownClient();
+    const t0 = Date.now();
+    try {
+      const gen = Number((await c.query(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS g FROM pop.name_gen`)).rows[0].g);
+      await c.query("BEGIN");
+      await c.query("DELETE FROM pop.name_count");
+      for (const [kind, k] of Object.entries(NAME_KINDS))
+        await c.query(`INSERT INTO pop.name_count (kind, key, name, n)
+          SELECT $1, ${k.key}, ${k.name}, count(*)::int FROM pop.person GROUP BY ${k.group}`, [kind]);
+      await c.query(`INSERT INTO pop.name_count_state (id, built_gen, built_at, ms) VALUES (1, $1, now(), $2)
+        ON CONFLICT (id) DO UPDATE SET built_gen = $1, built_at = now(), ms = $2`, [gen, Date.now() - t0]);
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      console.error(`[pop] comptage des noms : ${String(e.message || e).slice(0, 200)}`);
+    } finally {
+      await c.end().catch(() => {});
+      names.running = null;
+    }
+  })();
+  return names.running;
+}
+
+router.get("/admin/pop/families", search(async (req, res, q) => {
+  const of = ["clan", "father", "grandfather", "first"].includes(req.query.of) ? req.query.of : "family";
+  const w = where(req.query, { [of]: false });
+  let k = fold(String(req.query.prefix || "").trim().slice(0, 60));
+  if (of === "first") k = k.replace(/\s+/g, "");
+  const LIMIT = 30;
+  // no other filter: the names already counted
+  if (!w.sql) {
+    const st = await nameCountState();
+    if (st.stale) rebuildNameCounts();
+    if (st.built) {
+      const args = [of];
+      let match = "", rank = "";
+      if (k) { args.push(`${like(k)}%`, `%${like(k)}%`); match = " AND key LIKE $3"; rank = "CASE WHEN key LIKE $2 THEN 0 ELSE 1 END, "; }
+      const r = await q(`SELECT key, name AS family, n FROM pop.name_count WHERE kind = $1${match}
+        ORDER BY ${rank}n DESC, name NULLS LAST LIMIT ${LIMIT + 1}`, args);
+      return res.json({ families: r.rows.slice(0, LIMIT), complete: r.rows.length <= LIMIT, source: "counts",
+        stale: st.stale, countedAt: st.builtAt });
+    }
+  }
+  // other filters (or no counting yet): the persons read directly
+  const K = NAME_KINDS[of];
+  const args = [...w.args];
+  let match = "", rank = "0";
+  if (k) {
+    args.push(`${like(k)}%`, `%${like(k)}%`);
+    const a = args.length - 1, b = args.length;
+    match = `${w.sql ? " AND" : " WHERE"} ${K.key} LIKE $${b}`;
+    rank = `CASE WHEN ${K.key} LIKE $${a} THEN 0 ELSE 1 END`;
+  }
+  // the writings of one name grouped, shown with the most frequent one (V0.8.64 / V0.8.66; family name and wider family V0.8.103)
+  const r = await q(`SELECT ${K.key} AS key, ${K.name} AS family, count(*)::int n, min(${rank}) AS r
+    FROM pop.person ${w.sql}${match} GROUP BY ${K.group} ORDER BY r, n DESC, 2 NULLS LAST LIMIT ${LIMIT + 1}`, args);
+  res.json({ families: r.rows.slice(0, LIMIT).map(({ key, family, n }) => ({ key, family, n })), complete: r.rows.length <= LIMIT, source: "live" });
+}, { timeout: SUGGEST_TIMEOUT_MS, message: SUGGEST_TIMEOUT_MSG }));
 
 // a person corrected by hand: kept as it is when the same file is imported again
 const EDIT = { fullName: ["full_name", 400], first: ["first_name", 200], father: ["father", 200], grandfather: ["grandfather", 200],

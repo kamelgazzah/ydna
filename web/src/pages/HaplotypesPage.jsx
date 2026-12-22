@@ -18,6 +18,7 @@ import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
 const NO_TREE = "_none";                               // V0.8.115 the « tree » of the kits kept without Y-SNP tree
 import { LinkSearch } from "../components/library/Stories.jsx";
 import ArticlePick, { citation } from "../components/ysnp/ArticlePick.jsx";
+import BatchKits from "../components/ysnp/BatchKits.jsx";
 
 const ORIGINS = [
   ["", "Toutes"], // i18n
@@ -54,6 +55,8 @@ export default function HaplotypesPage() {
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
   const [lots, setLots] = useState(Boolean(ui0.lots));
+  const [lotEdit, setLotEdit] = useState(null);                         // V0.8.117 the batch whose form is open (from a kit's chip or the filter)
+  useEffect(() => { const h = e => { setLots(true); setLotEdit(e.detail); }; window.addEventListener("hpg-open-lot", h); return () => window.removeEventListener("hpg-open-lot", h); }, []);
   const [mkOpen, setMkOpen] = useState(Boolean(ui0.mk));   // V0.8.113 marker values
   const [mkTab, setMkTab] = useState(ui0.tab === "cond" ? "cond" : "hap");          // « hap » typed haplotype | « cond » conditions
   const [cols, setCols] = useState(Boolean(ui0.cols));            // V0.8.113 the « Colonnes » chooser
@@ -154,6 +157,7 @@ export default function HaplotypesPage() {
           <option value="">{t("Tous les lots d’import")}</option>
           {meta?.batches.map(b => <option key={b.id} value={b.id}>{b.title || t("Lot n° {{n}}", { n: b.id })} ({num(b.kits)})</option>)}
         </select>}
+        {f.lot && <button type="button" className="link-btn" title={t("Modifier les informations de ce lot")} aria-label={t("Modifier les informations de ce lot")} onClick={() => { setLots(true); setLotEdit(Number(f.lot)); }}>✎</button>}
         {meta?.origins.length > 0 && (show("lots") || f.src) && <select value={f.src} onChange={e => set({ src: e.target.value })} aria-label={t("Origine des données")}>
           <option value="">{t("Toutes les origines")}</option>{meta.origins.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>}
         {meta?.projects.length > 0 && (show("lots") || f.project) && <select value={f.project} onChange={e => set({ project: e.target.value })} aria-label={t("Projet")}>
@@ -202,7 +206,7 @@ export default function HaplotypesPage() {
           : <Markers value={f.mk} names={d?.markerNames || d?.used || []} total={d?.total} onApply={mk => set({ mk })} />}
       </div>}
       {posOpen && meta && <Positions trees={meta.trees} current={f.tree} onChanged={() => setN(k => k + 1)} />}
-      {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
+      {lots && meta && <Lots meta={meta} openId={lotEdit} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
       {d && <p className="hpg-count" aria-live="polite">
         {filtered ? t("{{n}} haplotype(s) correspondent aux filtres, sur {{t}}", { n: num(d.total), t: num(d.kits) }) : t("{{n}} haplotype(s)", { n: num(d.total) })}
         {d.total > 0 && <span className="muted"> · {t("affichés : {{a}}–{{b}}", { a: num((d.page - 1) * d.size + 1), b: num(Math.min(d.total, d.page * d.size)) })}</span>}</p>}
@@ -385,7 +389,8 @@ function Tags({ x, all, onChanged }) {
   };
   return (
     <span>
-      {x.lots.map(l => <span key={l.id} className="hpg-lot" title={[l.origin, l.project].filter(Boolean).join(" · ")}>{l.articleId ? "📄" : "📦"} <bdi dir="auto">{l.title || t("Lot n° {{n}}", { n: l.id })}</bdi></span>)}
+      {x.lots.map(l => <button type="button" key={l.id} className="hpg-lot link-btn" title={[l.origin, l.project, t("Modifier les informations de ce lot")].filter(Boolean).join(" · ")}
+        onClick={() => window.dispatchEvent(new CustomEvent("hpg-open-lot", { detail: l.id }))}>{l.articleId ? "📄" : "📦"} <bdi dir="auto">{l.title || t("Lot n° {{n}}", { n: l.id })}</bdi></button>)}
       {fromLots.map(g => <span key={`l${g}`} className="hpg-tag" title={t("Étiquette du lot d’import")}><bdi dir="auto">{g}</bdi></span>)}
       {own.map(g => <span key={`o${g}`} className="hpg-tag own" title={t("Étiquette de ce kit")}><bdi dir="auto">{g}</bdi></span>)}
       {!open && <button type="button" className="link-btn hpg-edit" onClick={() => { setV(own.join(", ")); setOpen(true); }} aria-label={t("Étiquettes de ce kit")} title={t("Étiquettes de ce kit")}>✎</button>}
@@ -400,13 +405,18 @@ function Tags({ x, all, onChanged }) {
 }
 
 /** The import batches: title, origin, project, tags, note (editable), kits, date and author; « Filtrer » shows its kits */
-function Lots({ meta, onFilter, onChanged }) {
+function Lots({ meta, openId, onFilter, onChanged }) {
   const { t } = useTranslation();
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState("");
   const loc = locale();
   const tags = useMemo(() => meta.tags.map(g => g.tag), [meta]);
   const art = b => (b.articleId ? (meta.articles || []).find(a => a.id === b.articleId) || null : null);
+  const editOf = b => ({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "", article: art(b) });
+  useEffect(() => {                                                    // V0.8.117 opened from a kit's chip or from the filter
+    const b = openId && meta.batches.find(x => x.id === Number(openId));
+    if (b) { setEdit(editOf(b)); setTimeout(() => document.getElementById(`hpg-lot-${b.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
+  }, [openId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setError("");
     try { await api(`/api/phylo/str-batches/${edit.id}`, { method: "PATCH", body: { title: edit.title, origin: edit.origin, project: edit.project, tags: edit.tags, note: edit.note,
@@ -420,7 +430,7 @@ function Lots({ meta, onFilter, onChanged }) {
       <table className="hpg-lot-table">
         <thead><tr><th>{t("Titre")}</th><th>{t("Origine des données")}</th><th>{t("Projet")}</th><th>{t("Étiquettes")}</th><th>{t("Kits")}</th><th>{t("Importé le")}</th><th /></tr></thead>
         <tbody>{meta.batches.map(b => edit?.id === b.id ? (
-          <tr key={b.id} className="hpg-lot-edit"><td colSpan={7}>
+          <tr key={b.id} id={`hpg-lot-${b.id}`} className="hpg-lot-edit"><td colSpan={7}>
             <div className="hpg-lot-form">
               <label>{t("Titre")}<input value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} dir="auto" /></label>
               <label>{t("Origine des données")}<input list="hpg-origins" value={edit.origin} onChange={e => setEdit({ ...edit, origin: e.target.value })} dir="auto" /></label>
@@ -432,10 +442,11 @@ function Lots({ meta, onFilter, onChanged }) {
             {meta.admin && <div className="small"><strong>📄 {t("Article scientifique d’origine (facultatif)")}</strong>
               <ArticlePick value={edit.article} onChange={a => setEdit(o => ({ ...o, article: a }))} /></div>}
             {b.markers?.length > 0 && <p className="muted small">{t("Marqueurs de la première ligne ({{n}}) : {{m}}", { n: b.markers.length, m: b.markers.join(", ") })}</p>}
-            <p className="muted small">{t("Fichier : {{f}}", { f: b.fileName || "—" })}</p>
+            <p className="muted small">{t("Fichier : {{f}}", { f: b.fileName || "—" })} · {t("{{n}} kit(s)", { n: b.kits })} · {new Date(b.at).toLocaleDateString(loc)} · <bdi>{b.by}</bdi></p>
             <button type="button" className="btn btn-primary btn-sm" onClick={save}>{t("Enregistrer")}</button>{" "}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Fermer")}</button>
             {error && <p className="error small">{t(error)}</p>}
+            <BatchKits batch={b} onChanged={onChanged} />
           </td></tr>
         ) : (
           <tr key={b.id}>
@@ -448,7 +459,7 @@ function Lots({ meta, onFilter, onChanged }) {
             <td className="small">{new Date(b.at).toLocaleDateString(loc)} · <bdi>{b.by}</bdi></td>
             <td className="nowrap">
               <button type="button" className="link-btn" onClick={() => onFilter(b.id)}>{t("Voir ses kits")}</button>{" · "}
-              <button type="button" className="link-btn" onClick={() => setEdit({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "", article: art(b) })}>✎ {t("Modifier")}</button>
+              <button type="button" className="link-btn" onClick={() => setEdit(editOf(b))}>✎ {t("Modifier")}</button>
             </td>
           </tr>))}</tbody>
       </table>

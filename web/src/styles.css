@@ -2520,3 +2520,12 @@ span.ph-badge.ph-rec { cursor: default; }
 .art-doi input { flex: 1; }
 .art-form { padding: .5rem .7rem; border: 1px dashed var(--line); border-radius: 10px; }
 .hpg-art { display: block; margin-top: .15rem; }
+/* V0.8.117 information of the kits of an import batch */
+.bk-box { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .4rem .8rem; }
+.bk-grid label { display: flex; flex-direction: column; gap: .15rem; }
+.bk-field { display: flex; gap: .3rem; }
+.bk-field input { flex: 1; min-width: 0; }
+.bk-prev { margin-top: .5rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px; }
+.bk-edits ul { margin: .3rem 0; padding-inline-start: 1.1rem; }
+button.hpg-lot { font: inherit; }

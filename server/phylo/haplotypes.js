@@ -2,7 +2,8 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
-import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle } from "./str.js";
+import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle, kitPrefixOf, matchLib } from "./str.js";
+import { countryCode } from "./countries.js";
 import { ensurePositions, formsOf, suggestTrees } from "./position.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -412,8 +413,143 @@ haplos.patch("/phylo/str-batches/:id", tx(async (db, req) => {
   }
   await db.query(`UPDATE phylo.str_batch SET title = $2, origin = $3, project = $4, tags = $5, note = $6, article_id = $8, updated_by = $7, updated_at = now() WHERE id = $1`,
     [b.id, v.title, v.origin, v.project, v.tags, v.note, req.user.email, v.articleId]);
-  await log(db, b.tree_id, null, "str-batch-edit", { batchId: b.id }, req.user.email);
+  const was = { title: b.title, origin: b.origin, project: b.project, tags: b.tags, note: b.note, articleId: b.article_id };
+  await log(db, b.tree_id, null, "str-batch-edit", { batchId: b.id, before: Object.fromEntries(Object.entries(was).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(v[k]))) }, req.user.email);
   return { ok: true, ...v };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.117 — information of the kits of an import batch (never their STR values nor their haplogroups): laboratory,
+// country, region, city, tribe (fill the empty ones by default, or replace), visibility, and the prefix of the sample
+// codes (the codes that carry the old prefix are renamed). Preview first; each change is logged with the values before
+// and can be undone (latest first).
+// ---------------------------------------------------------------------------------------------------------------
+const KIT_COLS = ["kit", "lab", "country", "region", "place", "place_id", "tribe", "tribe_id", "visibility"];
+async function batchFor(db, user, id, lock = true) {
+  const b = (await db.query(`SELECT * FROM phylo.str_batch WHERE id = $1 ${lock ? "FOR UPDATE" : ""}`, [Number(id) || 0])).rows[0];
+  if (!b) throw new Bad(404, "Lot introuvable");
+  if (b.tree_id == null) { if (!isAdmin(user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur"); }
+  else await mayEdit(db, user, b.tree_id);
+  return b;
+}
+const emptyOf = { lab: k => !k.lab, country: k => !k.country, region: k => !k.region, place: k => !k.place_id && !k.place, tribe: k => !k.tribe_id && !k.tribe };
+const swapPrefix = (kit, from, to) => {
+  if (!kit) return null;
+  if (from && kit.startsWith(from)) return to + kit.slice(from.length);
+  if (!from && to && !kitKey(kit).startsWith(kitKey(to))) return to + kit;
+  return null;
+};
+
+/** POST /api/phylo/str-batches/:id/kits { fields: { lab|country|region|place|tribe: { value, mode: "empty"|"replace" }, visibility },
+ *  prefix, apply } — without apply: what would change; with apply: done, logged (batch-kits-edit) */
+haplos.post("/phylo/str-batches/:id/kits", tx(async (db, req) => {
+  const b = await batchFor(db, req.user, req.params.id);
+  const body = req.body || {}, F = body.fields && typeof body.fields === "object" ? body.fields : {};
+  const kits = (await db.query(`SELECT s.id, s.tree_id, ${KIT_COLS.map(c => `s.${c}`).join(", ")}, s.consent_at FROM phylo.sample s JOIN phylo.sample_batch sb ON sb.sample_id = s.id
+                                 WHERE sb.batch_id = $1 ORDER BY s.id FOR UPDATE OF s`, [b.id])).rows;
+  // the new values, as at import: country code, city and tribe of the Library when the name is found (else kept as text)
+  const want = {};
+  for (const f of ["lab", "country", "region", "place", "tribe"]) {
+    const x = F[f];
+    if (!x || typeof x !== "object" || x.value === undefined) continue;
+    const mode = x.mode === "replace" ? "replace" : "empty";
+    const v = String(x.value ?? "").replace(/\s+/g, " ").trim().slice(0, f === "lab" ? 40 : 120);
+    if (!v && mode === "empty") continue;
+    const set = {};
+    if (f === "country") { if (v && !countryCode(v)) throw new Bad(400, "Pays non reconnu"); set.country = v ? countryCode(v) : null; }
+    else if (f === "place" || f === "tribe") {
+      const cc = want.country?.set.country || null;
+      const m = v ? await matchLib(db, f, v, f === "place" ? cc : null) : null;
+      set[`${f}_id`] = m ? m.id : null; set[f] = m ? null : v || null;
+      want[f] = { mode, set, label: m ? m.name : v, lib: Boolean(m) };
+      continue;
+    } else set[f] = v || null;
+    want[f] = { mode, set, label: v };
+  }
+  const vis = ["private", "members"].includes(F.visibility) ? F.visibility : null;
+  const prefix = body.prefix !== undefined ? kitPrefixOf(body.prefix) : b.kit_prefix;
+  const renaming = body.prefix !== undefined && prefix !== b.kit_prefix && prefix;
+  // per kit: the columns that change
+  const plan = [], noConsent = [], conflicts = [];
+  const counts = Object.fromEntries([...Object.keys(want), ...(vis ? ["visibility"] : [])].map(k => [k, 0]));
+  const taken = new Set();
+  if (renaming) {
+    const news = kits.map(k => swapPrefix(k.kit, b.kit_prefix, prefix)).filter(Boolean).map(kitKey);
+    const ids = kits.map(k => k.id);
+    for (const r of (await db.query(`SELECT kit FROM phylo.sample WHERE tree_id IS NOT DISTINCT FROM $1 AND NOT (id = ANY($2::int[])) AND ${"lower(regexp_replace(kit, '[\\s._\\-/]', '', 'g'))"} = ANY($3::text[])`,
+                                    [b.tree_id, ids, news])).rows) taken.add(kitKey(r.kit));
+  }
+  for (const k of kits) {
+    const set = {};
+    for (const [f, w] of Object.entries(want)) {
+      if (w.mode === "empty" && !emptyOf[f](k)) continue;
+      const diff = Object.entries(w.set).some(([c, v]) => String(k[c] ?? "") !== String(v ?? ""));
+      if (diff) { Object.assign(set, w.set); counts[f]++; }
+    }
+    if (vis && k.visibility !== vis) {
+      if (vis === "members" && !k.consent_at) noConsent.push(k.kit || `#${k.id}`);
+      else { set.visibility = vis; counts.visibility++; }
+    }
+    if (renaming) {
+      const nk = swapPrefix(k.kit, b.kit_prefix, prefix);
+      if (nk && nk !== k.kit) { if (taken.has(kitKey(nk))) conflicts.push({ from: k.kit, to: nk }); else set.kit = nk; }
+    }
+    if (Object.keys(set).length) plan.push({ k, set });
+  }
+  const summary = { batch: b.id, kits: kits.length, changed: plan.length, counts, renamed: plan.filter(p => p.set.kit).length, conflicts: conflicts.slice(0, 50),
+                    noConsent: noConsent.length, noConsentKits: noConsent.slice(0, 20), prefix: { from: b.kit_prefix, to: prefix },
+                    lib: Object.fromEntries(Object.entries(want).filter(([f]) => f === "place" || f === "tribe").map(([f, w]) => [f, w.lib])), samples: plan.slice(0, 8).map(p => ({ kit: p.k.kit, set: p.set })) };
+  if (!body.apply) return summary;
+  if (!plan.length && !renaming) throw new Bad(400, "Rien à modifier");
+  const before = [];
+  for (const { k, set } of plan) {
+    const cols = Object.keys(set);
+    before.push({ id: k.id, ...Object.fromEntries(cols.map(c => [c, k[c] ?? null])) });
+    await db.query(`UPDATE phylo.sample SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${cols.length + 2} WHERE id = $1`,
+                   [k.id, ...cols.map(c => set[c]), req.user.email]);
+  }
+  if (renaming) await db.query(`UPDATE phylo.str_batch SET kit_prefix = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [b.id, prefix, req.user.email]);
+  const e = (await db.query(`INSERT INTO phylo.change_log (tree_id, node_id, action, changes, user_email) VALUES ($1, NULL, 'batch-kits-edit', $2, $3) RETURNING id`,
+    [b.tree_id, { batchId: b.id, counts, renamed: summary.renamed, prefix: renaming ? { from: b.kit_prefix, to: prefix } : undefined,
+                  fields: Object.fromEntries(Object.entries(want).map(([f, w]) => [f, { value: w.label, mode: w.mode }])), visibility: vis || undefined, before }, req.user.email])).rows[0];
+  return { ...summary, ok: true, logId: e.id };
+}));
+
+/** GET /api/phylo/str-batches/:id/edits — the changes made to the kits of a batch (latest first) */
+haplos.get("/phylo/str-batches/:id/edits", tx(async (db, req) => {
+  const b = await batchFor(db, req.user, req.params.id, false);
+  const r = await db.query(`SELECT id, at, user_email AS "by", undone_at AS "undoneAt", undone_by AS "undoneBy", changes - 'before' AS changes, jsonb_array_length(coalesce(changes->'before', '[]')) AS kits
+                              FROM phylo.change_log WHERE action = 'batch-kits-edit' AND (changes->>'batchId')::int = $1 ORDER BY id DESC LIMIT 50`, [b.id]);
+  return { edits: r.rows };
+}));
+
+/** POST /api/phylo/str-batches/edits/:logId/undo — puts back the values before (latest change of the batch first) */
+haplos.post("/phylo/str-batches/edits/:logId/undo", tx(async (db, req) => {
+  const e = (await db.query(`SELECT * FROM phylo.change_log WHERE id = $1 AND action = 'batch-kits-edit' FOR UPDATE`, [Number(req.params.logId) || 0])).rows[0];
+  if (!e) throw new Bad(404, "Modification introuvable");
+  if (e.undone_at) throw new Bad(409, "Cette modification est déjà annulée");
+  const b = await batchFor(db, req.user, e.changes.batchId);
+  const later = (await db.query(`SELECT 1 FROM phylo.change_log WHERE action = 'batch-kits-edit' AND (changes->>'batchId')::int = $1 AND id > $2 AND undone_at IS NULL`, [b.id, e.id])).rowCount;
+  if (later) throw new Bad(409, "Annulez d’abord la modification plus récente de ce lot");
+  const before = e.changes.before || [];
+  const back = before.filter(x => x.kit).map(x => kitKey(x.kit));
+  if (back.length) {
+    const clash = (await db.query(`SELECT kit FROM phylo.sample WHERE tree_id IS NOT DISTINCT FROM $1 AND NOT (id = ANY($2::int[])) AND lower(regexp_replace(kit, '[\\s._\\-/]', '', 'g')) = ANY($3::text[]) LIMIT 5`,
+                                   [b.tree_id, before.map(x => x.id), back])).rows;
+    if (clash.length) throw new Bad(409, "Un ancien code de kit est repris par un autre kit : annulation impossible", { kits: clash.map(r => r.kit) });
+  }
+  let n = 0;
+  for (const x of before) {
+    const cols = Object.keys(x).filter(c => KIT_COLS.includes(c));
+    if (!cols.length) continue;
+    const r = await db.query(`UPDATE phylo.sample SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")}, updated_at = now(), updated_by = $${cols.length + 2} WHERE id = $1`,
+                             [x.id, ...cols.map(c => x[c]), req.user.email]);
+    n += r.rowCount;
+  }
+  if (e.changes.prefix) await db.query(`UPDATE phylo.str_batch SET kit_prefix = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [b.id, e.changes.prefix.from ?? null, req.user.email]);
+  await db.query(`UPDATE phylo.change_log SET undone_at = now(), undone_by = $2 WHERE id = $1`, [e.id, req.user.email]);
+  await log(db, b.tree_id, null, "batch-kits-undo", { batchId: b.id, undoOf: Number(e.id), kits: n }, req.user.email);
+  return { ok: true, kits: n };
 }));
 
 /** V0.8.112 POST /api/phylo/members/:id/kin { personId } — a person of the same paternal line (administrator, as for the tested person) */

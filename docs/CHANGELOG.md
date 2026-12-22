@@ -14,6 +14,8 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 - Marqueurs propres à l’article : ceux de la première ligne sont gardés sur le lot (`phylo.str_batch.markers`) ; écritures des articles reconnues (« DYS385a/b », « YCAII a/b », « DYF387S1a/b », « GATA H4.1 ») ; marqueurs DYS518, DYS627 et DYF387S1 (kits Yfiler Plus, PowerPlex Y23) ; bouton « Créer tous les marqueurs inconnus ».
 - Seuil « toutes les valeurs des marqueurs de la première ligne » (coché d’office pour un article) ; préfixe des codes d’échantillon (« Auteur2025- » proposé) pour ne pas confondre deux articles, une ligne sans code prend le préfixe et son numéro.
 - Page STR : filtre « Article » et « Panel complet de l’article » ; icône 📄 sur les kits venus d’un article. Prédiction STR : nombre d’haplotypes venus d’articles dans chaque version.
+- Fiche d’un lot d’import : ouverte d’un clic sur l’étiquette du lot d’un kit ou par ✎ à côté du filtre « Lot d’import » ; fichier, nombre de kits, date et auteur affichés ; anciennes valeurs notées au journal.
+- Informations des kits d’un lot (jamais leurs valeurs STR ni leurs haplogroupes) : laboratoire, pays, région, ville, tribu (« vides seulement » par défaut, ou « remplacer »), visibilité (membres seulement avec date de consentement), préfixe des codes d’échantillon (codes renommés, codes déjà pris laissés) ; aperçu avant d’appliquer ; journal `batch-kits-edit` avec les valeurs d’avant et ↶ Annuler (la plus récente d’abord).
 
 ## [0.8.116] — 2026-12-22
 

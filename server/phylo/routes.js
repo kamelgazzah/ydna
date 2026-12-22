@@ -885,7 +885,7 @@ const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée"
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
   "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR",
-  "sample-tags": "étiquettes d’un kit", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé" };
+  "sample-tags": "étiquettes d’un kit", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "informations des kits d’un lot modifiées", "batch-kits-undo": "modification des kits d’un lot annulée" };
 
 /** marks the operation of the row `op` undone (all its rows) */
 async function markUndone(db, treeId, op, email) {
@@ -900,7 +900,7 @@ async function laterOn(db, treeId, afterId, ids, names) {
   return (await db.query(`
     SELECT c.id, c.action, c.at, coalesce(x.name, c.changes->>'name') AS name FROM phylo.change_log c LEFT JOIN phylo.node x ON x.id = c.node_id
      WHERE c.tree_id = $1 AND c.id > $2 AND c.undone_at IS NULL AND NOT (coalesce(c.changes, '{}'::jsonb) ? 'undoOf')
-       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete')
+       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete', 'batch-kits-edit', 'batch-kits-undo')
        AND (c.node_id = ANY($3::int[]) OR c.changes->>'parent' = ANY($4::text[]) OR c.changes->>'child' = ANY($4::text[])
             OR c.changes->'before'->>'parent' = ANY($4::text[]) OR c.changes->'after'->>'parent' = ANY($4::text[]))
      ORDER BY c.id LIMIT 1`, [treeId, afterId, ids.filter(x => x != null), names.filter(Boolean)])).rows[0];

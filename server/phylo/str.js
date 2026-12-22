@@ -273,7 +273,7 @@ export async function suggestBranch(db, treeId, haplo) {
 }
 
 /** A place or a tribe of the Library whose name (or a variant) is exactly this text, whatever accents and case; only when unique */
-async function matchLib(db, table, text, country) {
+export async function matchLib(db, table, text, country) {
   const glued = wordsOf(text).join("");
   if (!glued) return null;
   const r = await db.query(`SELECT id, name_lat, name_ar, variants ${table === "place" ? ", country" : ""} FROM lib.${table}

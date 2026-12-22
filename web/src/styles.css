@@ -2556,6 +2556,11 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-br-eval { opacity: .7; }
 .hpg-br-eval:hover { opacity: 1; }
 .hpg-after { display: inline-flex; gap: .3rem; align-items: center; }
+/* V0.8.124 projects in the synthesis by branch */
+.hpg-br-proj { font-size: .82rem; max-width: 420px; }
+.hpg-br-pj { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; margin: .1rem .25rem .1rem 0; white-space: nowrap; }
+.hpg-br-abs .link-btn { font-weight: 600; }
+.hpg-absent-chip { display: inline-flex; gap: .3rem; align-items: center; border: 1px solid var(--teal); border-radius: 999px; padding: .1rem .6rem; }
 .pred-out { margin-top: .5rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); }
 /* V0.8.117 scientific article of an STR batch */
 .art-pick { display: grid; gap: .4rem; margin: .3rem 0 .5rem; }

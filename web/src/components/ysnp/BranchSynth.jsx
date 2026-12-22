@@ -6,11 +6,24 @@ import { locale } from "../../i18n/index.js";
 // V0.8.122 — « 🌳 Synthèse par branche » of the STR page: the kits of the current filters counted on the branches of a Y-SNP
 // tree (root first, then level 1, level 2…), folded level by level. Counts from GET /api/phylo/haplotypes/by-branch (one
 // grouped query on the server); unfolding, the minimum and the search happen in the browser without asking the server again.
-const LS = { fold: "hpg.fold.branches", on: "hpg.branchOn", min: "hpg.branchMin" };
+// V0.8.124 « Projets » column (kits per project of import, shown on demand) and reference project (kits of the branch found
+// in other projects but not in it; a click lists them in the table: filter « absent »)
+const LS = { fold: "hpg.fold.branches", on: "hpg.branchOn", min: "hpg.branchMin", proj: "hpg.branchProj", pref: "hpg.branchPref" };
+
+/** the projects of a branch: the 3 biggest, then « +n » to see them all */
+function ProjCell({ list, t, num }) {
+  const [all, setAll] = useState(false);
+  const xs = all ? list : list.slice(0, 3);
+  return (
+    <td className="hpg-br-proj">
+      {xs.map(([k, n]) => <span key={k || "-"} className="hpg-br-pj"><bdi>{k || t("sans projet")}</bdi> : {num(n)}</span>)}
+      {list.length > 3 && <button type="button" className="link-btn small" onClick={() => setAll(v => !v)}>{all ? "−" : `+${list.length - 3}`}</button>}
+    </td>);
+}
 const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-export default function BranchSynth({ qs, onPick, onEvaluate }) {
+export default function BranchSynth({ qs, onPick, onEvaluate, onAbsent }) {
   const { t } = useTranslation();
   const [shown, setShownRaw] = useState(() => get(LS.fold, "1") !== "0");
   const setShown = v => { setShownRaw(v); put(LS.fold, v ? "1" : "0"); };
@@ -18,6 +31,10 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
   const setOn = v => { setOnRaw(v); put(LS.on, v); };
   const [min, setMinRaw] = useState(() => Number(get(LS.min, "1")) || 1);
   const setMin = v => { setMinRaw(v); put(LS.min, String(v)); };
+  const [proj, setProjRaw] = useState(() => get(LS.proj, "0") === "1");
+  const setProj = v => { setProjRaw(v); put(LS.proj, v ? "1" : "0"); };
+  const [pref, setPrefRaw] = useState(() => get(LS.pref, ""));
+  const setPref = v => { setPrefRaw(v); put(LS.pref, v); };
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -32,11 +49,11 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
     if (!shown) return;
     let live = true;
     setLoading(true);
-    api(`/api/phylo/haplotypes/by-branch?${qs}${on ? `&on=${encodeURIComponent(on)}` : ""}`)
+    api(`/api/phylo/haplotypes/by-branch?${qs}${on ? `&on=${encodeURIComponent(on)}` : ""}&projects=1${pref ? `&pref=${encodeURIComponent(pref)}` : ""}`)
       .then(r => { if (live) { setD(r); setError(""); setLoading(false); } })
       .catch(e => { if (live) { setError(e.message); setLoading(false); } });
     return () => { live = false; };
-  }, [qs, on, shown]);
+  }, [qs, on, shown, pref]);
 
   // the tree of the branches kept (at least « min » kits), children in the order of the tree
   const T = useMemo(() => {
@@ -66,10 +83,13 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
   };
   const csv = () => {
     const cell = v => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-    const lines = [[t("Branche"), t("Niveau"), t("Branche parente"), t("Kits"), t("Non affinés"), t("% du parent"), t("Testés SNP")].map(cell).join(",")];
+    const pl = l => (l || []).map(([k, n]) => `${k || t("sans projet")}: ${n}`).join("; ");
+    const lines = [[t("Branche"), t("Niveau"), t("Branche parente"), t("Kits"), t("Non affinés"), t("% du parent"), t("Testés SNP"),
+      ...(proj ? [t("Projets")] : []), ...(d.refProject ? [t("Absents de {{p}}", { p: d.refProject }), t("Projets des absents")] : [])].map(cell).join(",")];
     for (const n of d.nodes) {
       const p = d.nodes.find(x => x.id === n.parent);
-      lines.push([n.name, n.depth, p?.name || "", n.total, n.here, p ? Math.round((n.total / p.total) * 1000) / 10 : 100, n.snp].map(cell).join(","));
+      lines.push([n.name, n.depth, p?.name || "", n.total, n.here, p ? Math.round((n.total / p.total) * 1000) / 10 : 100, n.snp,
+        ...(proj ? [pl(n.projects)] : []), ...(d.refProject ? [n.absent || 0, pl(n.absentBy)] : [])].map(cell).join(","));
     }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
@@ -97,8 +117,17 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
           <form onSubmit={search} className="hpg-br-search"><input value={q} onChange={e => setQ(e.target.value)} dir="ltr" placeholder={t("Branche…")} aria-label={t("Chercher une branche")} />
             <button type="submit" className="btn btn-ghost btn-sm">{t("Chercher")}</button>
             {hits && <small className="muted"> {t("{{n}} branche(s) trouvée(s)", { n: num(hits.size) })}</small>}</form>
+          <button type="button" className={proj ? "btn btn-ghost btn-sm active hpg-br-projbtn" : "btn btn-ghost btn-sm hpg-br-projbtn"} aria-pressed={proj} onClick={() => setProj(!proj)}
+            title={t("Afficher ou masquer le nombre de kits de chaque projet d’import, par branche")}>🏷 {t("Projets")}</button>
+          {(d?.projects?.length > 0 || pref) && <label>{t("Projet de référence")} <select className="hpg-br-pref" value={pref} onChange={e => setPref(e.target.value)}
+            title={t("Pour chaque branche : les kits trouvés dans d’autres projets mais absents de ce projet")}>
+            <option value="">—</option>
+            {pref && !d?.projects?.some(([k]) => k === pref) && <option value={pref}>{pref}</option>}
+            {(d?.projects || []).map(([k, n]) => <option key={k} value={k}>{k} ({num(n)})</option>)}</select></label>}
           {d?.nodes?.length > 0 && <button type="button" className="btn btn-ghost btn-sm hpg-br-csv" onClick={csv}>⤓ {t("Exporter (CSV)")}</button>}
         </div>
+        {proj && <p className="muted small">{t("Projet = le champ « Projet » du lot d’import, sinon le titre du lot. Un kit présent dans plusieurs projets compte dans chacun : la somme des projets peut dépasser le nombre de kits.")}</p>}
+        {d?.refProject && <p className="muted small">{t("Colonne « Absents de {{p}} » : kits de la branche trouvés dans au moins un autre projet mais pas dans {{p}} (les kits sans projet ne comptent pas). Cliquez le nombre pour les voir dans le tableau.", { p: d.refProject })}</p>}
         {error && <p className="error small">{t(error)}</p>}
         {!d ? <p className="muted small">{t("Chargement…")}</p> : <>
           {(o.upstream || o.unknown || o.none || o.other) > 0 && <p className="small muted hpg-br-out">{t("Hors de l’arbre {{r}} :", { r: d.tree?.name })}{" "}
@@ -110,7 +139,9 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
             <div className={loading ? "table-scroll is-loading" : "table-scroll"}>
               <table className="hpg-lot-table hpg-br-table">
                 <thead><tr><th>{t("Branche")}</th><th>{t("Niveau")}</th><th>{t("Kits")}</th><th title={t("Kits dont l’haplogroupe s’arrête à cette branche (pas plus précis)")}>{t("Non affinés")}</th>
-                  <th>{t("% du parent")}</th><th>{t("Testés SNP")}</th>{onEvaluate && <th aria-label={t("Évaluer")} />}</tr></thead>
+                  <th>{t("% du parent")}</th><th>{t("Testés SNP")}</th>{proj && <th>{t("Projets")}</th>}
+                  {d.refProject && <th className="hpg-br-abs-h"><bdi>{t("Absents de {{p}}", { p: d.refProject })}</bdi></th>}
+                  {onEvaluate && <th aria-label={t("Évaluer")} />}</tr></thead>
                 <tbody>{rows.map(n => {
                   const p = T.by.get(n.parent), has = (T.kids.get(n.id) || []).length > 0;
                   return (
@@ -125,6 +156,10 @@ export default function BranchSynth({ qs, onPick, onEvaluate }) {
                       <td className="num">{n.here ? num(n.here) : ""}</td>
                       <td className="num">{p ? pct(n.total / p.total) : ""}</td>
                       <td className="num">{n.snp ? num(n.snp) : ""}</td>
+                      {proj && <ProjCell list={n.projects || []} t={t} num={num} />}
+                      {d.refProject && <td className="num hpg-br-abs">{n.absent ? <button type="button" className="link-btn"
+                        title={`${t("Voir ces kits dans le tableau")} — ${(n.absentBy || []).map(([k, c]) => `${k} : ${num(c)}`).join(" · ")}`}
+                        onClick={() => onAbsent?.(n.name, d.refProject)}>{num(n.absent)}</button> : ""}</td>}
                       {onEvaluate && <td><button type="button" className="link-btn hpg-br-eval" title={t("Évaluer un prédicteur sur les kits de cette branche")} aria-label={t("Évaluer un prédicteur sur les kits de cette branche")} onClick={() => onEvaluate(n.name)}>🧪</button></td>}
                     </tr>);
                 })}</tbody>

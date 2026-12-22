@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.124] — 2026-12-22
+
+### Ajouté
+- Page 🧬 STR, **🌳 Synthèse par branche** : bouton **🏷 Projets** (affiché ou masqué, retenu) : par branche, nombre de kits de chaque projet d’import (champ « Projet » du lot, sinon titre du lot ; « sans projet ») ; un kit de plusieurs projets compte dans chacun, un même code de kit (sans casse, espaces, points, tirets) compte une fois par projet. **Projet de référence** : colonne **Absents de …** (kits de la branche présents dans au moins un autre projet mais pas dans celui-ci, projets en info-bulle) ; un clic filtre le tableau sur ces kits (nouveau filtre `absent`, pastille retirable). Export CSV de la synthèse avec ces colonnes. `GET /api/phylo/haplotypes/by-branch?projects=1&pref=…` (même requête groupée, CTE des projets par code de kit ; ~280 ms sur 9 073 kits locaux).
+
 ## [0.8.123] — 2026-12-22
 
 ### Ajouté

@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.123] — 2026-12-22
+
+### Ajouté
+- **🧪 Évaluer un prédicteur sur des haplotypes choisis** (administrateurs) : sur la page 🧬 STR, bouton **🧪 Évaluer un prédicteur sur ces n kits** (kits des filtres de la page) et 🧪 sur chaque ligne de la synthèse par branche ; fenêtre : version (en service par défaut, brouillon, aiguillage ; zone seule ou derrière l’aiguillage en service), titre, « seulement les kits importés après la construction de cette version », échantillon au hasard reproductible (graine), avertissement « x % déjà importés quand la version a été construite ». Calcul à part (worker) avec barre de progression, une évaluation à la fois. Comparaison avec l’haplogroupe enregistré (position du kit, comme l’apprentissage) : exact 1, plus fin compatible 1, moins précis = niveau prédit ÷ niveau enregistré, indéterminé 0,2, faux 0, non comparable hors note ; **note /10**, bonne lignée, erreurs, indéterminés, note des kits testés SNP, note des kits nouveaux, fidélité des pourcentages annoncés, note par branche (niveau 3). Tables `phylo.predict_eval` et `phylo.predict_eval_kit` ; Administration → Prédiction STR → **🧪 Évaluations** : liste, détail, kits (filtre par résultat, 100 par page), comparaison de deux évaluations, CSV, suppression (journal `predict-eval`, `predict-eval-delete`). Routes `/api/phylo/predict/evals*`.
+- Page STR : filtre **Importés après le …** (date d’import des kits).
+
 ## [0.8.122] — 2026-12-22
 
 ### Ajouté

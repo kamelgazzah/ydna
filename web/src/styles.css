@@ -2526,6 +2526,34 @@ span.ph-badge.ph-rec { cursor: default; }
 .pred-try { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .8rem; }
 .pred-try textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
 .pred-row { display: flex; gap: .5rem; margin-bottom: .4rem; flex-wrap: wrap; }
+/* V0.8.123 — evaluation of a predictor (STR page dialog, Administration → Prédiction STR → Évaluations) */
+.pev-dialog { width: min(620px, calc(100vw - 1.6rem)); }
+.pev-form { display: grid; gap: .55rem; margin: .6rem 0; }
+.pev-form label:not(.check) { display: grid; gap: .2rem; }
+.pev-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+.pev-row label { flex: 1; min-width: 140px; }
+.pev-count p { margin: .2rem 0; }
+.pev-note { font-size: 2rem; margin: .4rem 0; }
+.pev-note b { color: var(--teal-2); }
+.pred-evals { margin-top: 1.4rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+.pev-kpi { list-style: none; padding: 0; margin: .4rem 0 .6rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.pev-kpi li { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .7rem; display: grid; min-width: 110px; }
+.pev-kpi li b { font-size: 1.3rem; }
+.pev-kpi li span { font-size: .8rem; color: var(--muted); }
+.pev-good b, td.pev-good { color: #4ade80; }
+.pev-mid b, td.pev-mid { color: #fbbf24; }
+.pev-bad b, td.pev-bad { color: #f87171; }
+.pev-chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; margin: .1rem .2rem 0 0; font-size: .78rem; }
+.pev-r { display: inline-block; border-radius: 6px; padding: 0 .4rem; font-size: .82rem; border: 1px solid var(--line); }
+.pev-r-exact, .pev-r-finer { border-color: rgba(74, 222, 128, .5); }
+.pev-r-coarser { border-color: rgba(251, 191, 36, .5); }
+.pev-r-wrong { border-color: rgba(248, 113, 113, .6); }
+.pev-r-undet, .pev-r-na { opacity: .75; }
+.pev-detail { padding: .4rem 0; }
+.pev-detail h4 { margin: .8rem 0 .3rem; }
+.hpg-br-eval { opacity: .7; }
+.hpg-br-eval:hover { opacity: 1; }
+.hpg-after { display: inline-flex; gap: .3rem; align-items: center; }
 .pred-out { margin-top: .5rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); }
 /* V0.8.117 scientific article of an STR batch */
 .art-pick { display: grid; gap: .4rem; margin: .3rem 0 .5rem; }

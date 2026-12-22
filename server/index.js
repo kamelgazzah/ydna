@@ -1,4 +1,5 @@
 import { migratePredict, predictAdmin } from "./phylo/predict.js";
+import { migratePredictEval, predictEval } from "./phylo/predictEval.js";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,6 +126,7 @@ app.use("/api", stories);                                       // V0.8.3 /api/s
 app.use("/api", articles);                                      // V0.8.5 /api/library/articles, /api/library/branches
 app.use("/api", library);                                       // V0.8.2 /api/library/*
 app.use("/api", positions);
+app.use("/api", predictEval);                                   // V0.8.123 /api/phylo/predict/evals* (administrators)
 app.use("/api", predictAdmin);                                  // V0.8.116 /api/phylo/predict (administrators)                                     // V0.8.113 /api/phylo/haplotypes/positions, trees/:slug/ancestors
 app.use("/api", haplos);                                        // V0.8.109 /api/phylo/haplotypes*, str-batches/:id, members/:id/tags
 app.use("/api", str);                                           // V0.8.7 /api/phylo/str/*, members/:id/str, nodes/:id/str
@@ -172,6 +174,7 @@ async function migrations() {
   await migrateHaplos();
   await migratePositions();
   await migratePredict();
+  await migratePredictEval();
   await migratePopulation();
   await migrateSynth();
   await migratePopViews();

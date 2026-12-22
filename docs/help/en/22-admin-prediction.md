@@ -72,3 +72,20 @@ Always classic statistical methods, each measured by cross-validation before bei
 9. **SNP-tested kits**: linking the kits placed by a SNP test (few today) gives the only certain branches.
 
 The router between zones (V0.8.119) is already in place.
+
+## Evaluate a predictor on chosen haplotypes
+
+From the **🧬 STR** page, filter the kits as usual (branch clicked in the **🌳 Synthesis by branch**, project, batch, article, **SNP test**, tag, search, **Imported after …**), then **🧪 Evaluate a predictor on these n kits**; the 🧪 button of a synthesis row takes the kits of that branch. Choose the **version** (the one in service by default, or a draft, or the router), a title, if needed **only the kits imported after the version was built** (kits the model has never seen) and a **random sample** (the same seed gives the same sample again). A warning gives the share of kits already there when the version was built: their score is too flattering.
+
+The computation runs apart, with a progress bar. Each kit is predicted then compared with its **recorded haplogroup** (branch where it is placed, else written haplogroup and its position):
+
+| Result | Points |
+|---|---|
+| Exact (same branch) | 1 |
+| Finer and compatible (kit only « at least X ») | 1 |
+| Less precise, on the right lineage | predicted level ÷ recorded level |
+| Undetermined, too few markers | 0.2 |
+| Wrong (other lineage, wrong zone, zone / outside wrong) | 0 |
+| Recorded haplogroup unknown | not comparable, outside the score |
+
+**Score out of 10** = 10 × mean of the points. The evaluation is saved with its date, author, version and filters. The **🧪 Evaluations** block (at the bottom of this page) lists them; **Detail**: right lineage, errors, undetermined, score of the SNP-tested kits, score of the new kits, faithfulness of the announced percentages, score per branch, list of the kits (filter by result, wrong ones first); **CSV**; tick two evaluations to **compare** them (common kits better, worse, the same). Administrators only; nothing is published.

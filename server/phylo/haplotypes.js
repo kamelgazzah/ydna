@@ -108,7 +108,7 @@ export function markerConds(mk, ref) {
   return out;
 }
 
-async function list(db, ids, q, { all = false, ref = null, branchOn = null } = {}) {
+async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsOnly = false } = {}) {
   const args = [ids], where = ["coalesce(s.tree_id, 0) = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "", hapJoin = "", hapSel = "";
@@ -198,6 +198,8 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null } = {
   if (q.src) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.origin) = lower(${arg(String(q.src))}))`);
   if (q.project) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${arg(String(q.project))}))`);
   if (q.tag) where.push(TAG_OF("s", arg(String(q.tag))));
+  // V0.8.123 kits imported on or after a date (to evaluate a predictor on kits its version never saw)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.after || ""))) where.push(`s.created_at >= ${arg(String(q.after))}::date`);
   // V0.8.117 kits of the batches of a scientific article; « artfull »: with every marker of the first line of their batch
   if (Number(q.article)) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND b.article_id = ${arg(Number(q.article))}${
     q.artfull ? " AND b.markers IS NOT NULL AND NOT EXISTS (SELECT 1 FROM unnest(b.markers) mk WHERE NOT EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id AND v.marker = mk))" : ""})`);
@@ -229,6 +231,7 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null } = {
   if (pc) where.push(pc);
   const from = FROM(where);
   if (branchOn) return branchStats(db, sub, from, args, branchOn);      // V0.8.122 synthesis by branch, same filters
+  if (idsOnly) return (await db.query(`${sub}SELECT s.id, s.created_at AS at ${from} ORDER BY s.id`, args)).rows;   // V0.8.123
   const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
   const pages = Math.max(1, Math.ceil(total / size));
@@ -325,6 +328,12 @@ async function branchStats(db, sub, from, args, tree) {
   }
   const off = outside.upstream + outside.unknown + outside.none + outside.other;
   return { tree: { slug: tree.slug, name: tree.root_name }, total, placed: total - off, outside, nodes: out, ms: Date.now() - t0 };
+}
+
+/** V0.8.123 — the kits (id, import date) the filters of the STR page select, for the evaluation of a predictor */
+export async function selectKits(db, user, q) {
+  const { ids } = await editable(db, user);
+  return list(db, ids, q || {}, { ref: await reference(db), idsOnly: true });
 }
 
 export const haplos = Router();

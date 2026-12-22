@@ -72,3 +72,20 @@ Toujours des méthodes statistiques classiques, chacune mesurée par la validati
 9. **Kits testés SNP** : relier les kits placés par un test SNP (aujourd’hui peu nombreux) donne les seules branches certaines.
 
 L’aiguillage entre les zones (V0.8.119) est déjà en place.
+
+## Évaluer un prédicteur sur des haplotypes choisis
+
+Depuis la page **🧬 STR**, filtrez les kits comme d’habitude (branche cliquée dans la **🌳 Synthèse par branche**, projet, lot, article, **Test SNP**, étiquette, recherche, **Importés après le …**), puis **🧪 Évaluer un prédicteur sur ces n kits** ; le bouton 🧪 d’une ligne de la synthèse prend les kits de cette branche. Choisissez la **version** (celle en service par défaut, ou un brouillon, ou l’aiguillage), un titre, au besoin **seulement les kits importés après la construction de la version** (des kits que le modèle n’a jamais vus) et un **échantillon au hasard** (la même graine redonne le même échantillon). Un avertissement indique la part des kits déjà présents quand la version a été construite : leur note est trop flatteuse.
+
+Le calcul se fait à part, avec une barre de progression. Chaque kit est prédit puis comparé avec son **haplogroupe enregistré** (branche où il est placé, sinon haplogroupe écrit et sa position) :
+
+| Résultat | Points |
+|---|---|
+| Exact (même branche) | 1 |
+| Plus fin et compatible (kit seulement « au moins X ») | 1 |
+| Moins précis, sur la bonne lignée | niveau prédit ÷ niveau enregistré |
+| Indéterminé, trop peu de marqueurs | 0,2 |
+| Faux (autre lignée, mauvaise zone, zone / hors zone faux) | 0 |
+| Haplogroupe enregistré inconnu | non comparable, hors note |
+
+**Note sur 10** = 10 × moyenne des points. L’évaluation est enregistrée avec sa date, son auteur, la version et les filtres. Le bloc **🧪 Évaluations** (en bas de cette page) donne la liste ; **Détail** : bonne lignée, erreurs, indéterminés, note des kits testés SNP, note des kits nouveaux, fidélité des pourcentages annoncés, note par branche, liste des kits (filtre par résultat, les faux d’abord) ; **CSV** ; cochez deux évaluations pour les **comparer** (kits communs mieux, moins bien, pareil). Réservé aux administrateurs ; rien n’est publié.

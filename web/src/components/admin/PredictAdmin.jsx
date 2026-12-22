@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { predict, routedPredict, ROUTER } from "../../../../shared/predict.js";
 import PredictResult from "../predict/PredictResult.jsx";
+import PredictEvals from "./PredictEvals.jsx";
 import { HelpLink, useHelp } from "../help/Help.jsx";
 
 // V0.8.116 — Administration → Prédiction STR: versions of the model that predicts the haplogroup from Y-STR values
@@ -418,6 +419,7 @@ export default function PredictAdmin() {
       <p className="small"><a href="/api/phylo/predict/predict.js" download>{t("Télécharger la fonction de prédiction (predict.js)")}</a> <span className="muted">— {t("sans dépendance ; avec un fichier de modèle, elle prédit dans n’importe quelle page, sans base de données.")}</span></p>
       {versions.length > 0 && <TryBox versions={versions} />}
       {versions.length > 0 && <SitePublish data={data} reload={load} />}
+      {versions.length > 0 && <PredictEvals />}
     </div>
   );
 }

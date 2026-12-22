@@ -10,7 +10,7 @@ const LS = { fold: "hpg.fold.branches", on: "hpg.branchOn", min: "hpg.branchMin"
 const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-export default function BranchSynth({ qs, onPick }) {
+export default function BranchSynth({ qs, onPick, onEvaluate }) {
   const { t } = useTranslation();
   const [shown, setShownRaw] = useState(() => get(LS.fold, "1") !== "0");
   const setShown = v => { setShownRaw(v); put(LS.fold, v ? "1" : "0"); };
@@ -110,7 +110,7 @@ export default function BranchSynth({ qs, onPick }) {
             <div className={loading ? "table-scroll is-loading" : "table-scroll"}>
               <table className="hpg-lot-table hpg-br-table">
                 <thead><tr><th>{t("Branche")}</th><th>{t("Niveau")}</th><th>{t("Kits")}</th><th title={t("Kits dont l’haplogroupe s’arrête à cette branche (pas plus précis)")}>{t("Non affinés")}</th>
-                  <th>{t("% du parent")}</th><th>{t("Testés SNP")}</th></tr></thead>
+                  <th>{t("% du parent")}</th><th>{t("Testés SNP")}</th>{onEvaluate && <th aria-label={t("Évaluer")} />}</tr></thead>
                 <tbody>{rows.map(n => {
                   const p = T.by.get(n.parent), has = (T.kids.get(n.id) || []).length > 0;
                   return (
@@ -125,6 +125,7 @@ export default function BranchSynth({ qs, onPick }) {
                       <td className="num">{n.here ? num(n.here) : ""}</td>
                       <td className="num">{p ? pct(n.total / p.total) : ""}</td>
                       <td className="num">{n.snp ? num(n.snp) : ""}</td>
+                      {onEvaluate && <td><button type="button" className="link-btn hpg-br-eval" title={t("Évaluer un prédicteur sur les kits de cette branche")} aria-label={t("Évaluer un prédicteur sur les kits de cette branche")} onClick={() => onEvaluate(n.name)}>🧪</button></td>}
                     </tr>);
                 })}</tbody>
               </table>

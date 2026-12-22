@@ -14,6 +14,7 @@ import { HelpLink } from "../components/help/Help.jsx";
 import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
 import BranchSynth from "../components/ysnp/BranchSynth.jsx";
+import PredictEval from "../components/ysnp/PredictEval.jsx";
 import { buildTree } from "./Ysnp.jsx";
 import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
 const NO_TREE = "_none";                               // V0.8.115 the « tree » of the kits kept without Y-SNP tree
@@ -32,7 +33,7 @@ const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (ST
 const MINS = [0, 12, 25, 37, 67, 111];
 const COLS = [["origin", "Origine"], ["place", "Lieu"], ["person", "Personne de l’arbre"], ["lots", "Lots et étiquettes"]];   // i18n: the labels exist
 const SIZES = [25, 50, 100, 200];
-const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "q", "sort", "dir", "size", "page"];
+const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "after", "q", "sort", "dir", "size", "page"];
 const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
 
 export default function HaplotypesPage() {
@@ -67,6 +68,7 @@ export default function HaplotypesPage() {
   const [posOpen, setPosOpen] = useState(Boolean(ui0.pos));   // V0.8.113 positions of the written haplogroups
   // V0.8.109b: « ⇪ Importer des STR » from this page, into the chosen tree (lines without a known haplogroup: « à classer »)
   const [impSlug, setImpSlug] = useState("");
+  const [ev, setEv] = useState(null);                // V0.8.123 { branch? } while the « Évaluer un prédicteur » window is open
   const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
   const [impBusy, setImpBusy] = useState(false);
   const openImport = async () => {
@@ -170,6 +172,8 @@ export default function HaplotypesPage() {
           <input type="checkbox" checked={f.artfull === "1"} onChange={e => set({ artfull: e.target.checked ? "1" : "" })} /> {t("Panel complet de l’article")}</label>}
         {meta?.tags.length > 0 && (show("lots") || f.tag) && <select value={f.tag} onChange={e => set({ tag: e.target.value })} aria-label={t("Étiquette")}>
           <option value="">{t("Toutes les étiquettes")}</option>{meta.tags.map(x => <option key={x.tag} value={x.tag}>{x.tag} ({num(x.n)})</option>)}</select>}
+        {(show("lots") || f.after) && <label className="small hpg-after" title={t("Kits importés à partir de cette date (par exemple pour évaluer un prédicteur sur des kits qu’il n’a jamais vus)")}>{t("Importés après le")}
+          <input type="date" value={f.after} onChange={e => set({ after: e.target.value })} /></label>}
         <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
       </div>
@@ -191,6 +195,8 @@ export default function HaplotypesPage() {
         {meta?.trees.length > 0 && <button type="button" className={posOpen ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={posOpen} onClick={() => setPosOpen(v => !v)}
           title={t("Comment les haplogroupes importés sont placés dans l’arbre Y-SNP ; chaîne des ancêtres ; haplogroupes non reconnus")}>📍 {t("Positions des haplogroupes")}</button>}
         <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
+        {d?.admin && d.total > 0 && <button type="button" className="btn btn-ghost btn-sm hpg-eval" onClick={() => setEv({})}
+          title={t("Prédire l’haplogroupe de ces kits avec une version du prédicteur et comparer avec leur haplogroupe enregistré ; l’évaluation est enregistrée avec sa note sur 10")}>🧪 {t("Évaluer un prédicteur sur ces {{n}} kits", { n: num(d.total) })}</button>}
         {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
@@ -212,7 +218,8 @@ export default function HaplotypesPage() {
       {d && <p className="hpg-count" aria-live="polite">
         {filtered ? t("{{n}} haplotype(s) correspondent aux filtres, sur {{t}}", { n: num(d.total), t: num(d.kits) }) : t("{{n}} haplotype(s)", { n: num(d.total) })}
         {d.total > 0 && <span className="muted"> · {t("affichés : {{a}}–{{b}}", { a: num((d.page - 1) * d.size + 1), b: num(Math.min(d.total, d.page * d.size)) })}</span>}</p>}
-      {meta && <BranchSynth qs={qsFilters} onPick={name => { setHaplo(name); set({ haplo: name, kids: "" }); }} />}
+      {meta && <BranchSynth qs={qsFilters} onPick={name => { setHaplo(name); set({ haplo: name, kids: "" }); }} onEvaluate={meta.admin ? name => setEv({ branch: name }) : null} />}
+      {ev && <PredictEval filters={Object.fromEntries(new URLSearchParams(qsFilters))} branch={ev.branch} onClose={() => setEv(null)} />}
       {(d?.projects || meta?.projectStats)?.length > 0 && <Projects rows={d?.projects || meta.projectStats} matches={filtered} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
       {error && <p className="error">{t(error)}</p>}

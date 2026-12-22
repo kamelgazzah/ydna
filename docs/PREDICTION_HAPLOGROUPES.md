@@ -169,3 +169,7 @@ par panel (Y-12 … Y-111) ; deuxième avis par distance génétique ; SNP conse
 - **V0.8.119** ✅ : aiguillage entre les zones, publication sur le site dna, page publique en 5 langues (J2 d’abord, prête pour J1, E, R).
 - **V0.8.120** ✅ : prérequis vérifiés avant chaque construction, contrôles avant mise en service, méthode et mise en ligne pas à pas dans l’aide (rubrique `admin-prediction`), pistes d’amélioration.
 - Plus tard : nom et logo définitifs du prédicteur (« … by SmartDNA »).
+
+## Évaluation sur des haplotypes choisis (V0.8.123)
+
+Depuis la page STR, les kits des filtres (ou d’une branche de la synthèse) sont prédits par une version et comparés avec leur haplogroupe enregistré (`server/phylo/predictEval.js`, barème `server/phylo/evalScore.js`) : exact ou plus fin compatible 1, moins précis = niveau prédit ÷ niveau enregistré, indéterminé 0,2, faux 0, non comparable hors note ; note /10 = 10 × moyenne. Kits « nouveaux » = importés après la construction de la version (seule mesure sans recouvrement avec l’apprentissage) ; échantillon au hasard reproductible (graine). Résultats dans `phylo.predict_eval` / `phylo.predict_eval_kit`, visibles des administrateurs seulement.

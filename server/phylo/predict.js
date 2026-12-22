@@ -41,7 +41,7 @@ export async function migratePredict() {
 
 /** The kits of the STR table with what is known of their place in the zone tree: label (branch, « at least » unless a SNP
  *  test placed it there), or outside the zone (another haplogroup written), else unused. Aggregates leave this module only. */
-export async function trainingSet(db, zoneTree) {
+export async function trainingSet(db, zoneTree, { minValues = 12 } = {}) {   // V0.8.123: minValues 1 for an evaluation
   await ensurePositions(db);
   const nodes = (await db.query(`SELECT id, name, parent_id AS parent FROM phylo.node WHERE tree_id = $1`, [zoneTree.id])).rows;
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -69,7 +69,7 @@ export async function trainingSet(db, zoneTree) {
       LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared AND hr.kind = 'node'
       LEFT JOIN phylo.node hn ON hn.id = hr.node_id LEFT JOIN phylo.node ha ON ha.id = coalesce(hr.anchor_id, hn.anchor_id)
       LEFT JOIN pj ON pj.sample_id = s.id LEFT JOIN phylo.str_batch b0 ON b0.id = s.batch_id
-     WHERE v.n >= 12`)).rows;
+     WHERE v.n >= ${Math.max(1, Math.floor(Number(minValues)) || 12)}`)).rows;
   const memo = new Map();
   const kits = [];
   let conflicts = 0;

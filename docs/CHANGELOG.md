@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.111] — 2026-12-22
+
+### Corrigé
+- **Haplotypes STR — filtre « 111 marqueurs »** : il comptait les marqueurs, or un Y-111 complet a 102 marqueurs pour 111 valeurs (DYS385, DYS459, DYS464, YCAII, CDY, DYS413… ont plusieurs copies) : il ne trouvait donc aucun kit. Il devient « Panel Y-12 … Y-111 complet » (tous les marqueurs du panel présents), sur la page 🧬 STR et dans le panneau de l’arbre ; les liens `min=` restent valables.
+
+### Ajouté
+- **Synthèse par panel** sur la page 🧬 STR : pour les lignes des autres filtres, kits complets par panel (Y-12 … Y-111) et kits dont c’est le plus grand panel complet ; clic pour filtrer ; marqueurs de chaque panel (avec le nombre de copies).
+- **Import STR : « Kits déjà présents dans l’arbre »** : les mettre à jour (compléter / remplacer, comme avant) ou les ignorer (rien n’est changé pour eux, seuls les nouveaux kits sont créés).
+
 ## [0.8.110] — 2026-12-21
 
 ### Ajouté

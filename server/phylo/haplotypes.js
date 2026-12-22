@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
-import { reference, modal, panelOf, esc, csvCell, cleanTags } from "./str.js";
+import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats } from "./str.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
@@ -59,7 +59,7 @@ const SORTS = {
 const TAG_OF = (x, arg) => `(EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE lower(g) = lower(${arg}))
   OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id, unnest(b.tags) g WHERE sb.sample_id = s.id AND lower(g) = lower(${arg})))`;
 
-async function list(db, ids, q, { all = false } = {}) {
+async function list(db, ids, q, { all = false, ref = null } = {}) {
   const args = [ids], where = ["s.tree_id = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "";
@@ -76,8 +76,6 @@ async function list(db, ids, q, { all = false } = {}) {
   }
   if (q.origin === "unassigned") where.push("s.node_id IS NULL");
   else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
-  const min = Math.max(0, Math.min(400, Number(q.min) || 0));
-  if (min) where.push(`(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id) >= ${arg(min)}`);
   if (q.person === "linked") where.push("s.person_id IS NOT NULL");
   else if (q.person === "unlinked") where.push("s.person_id IS NULL");
   if (q.place === "none") where.push("s.place_id IS NULL AND s.place IS NULL");
@@ -98,8 +96,13 @@ async function list(db, ids, q, { all = false } = {}) {
                    AND (b.title ILIKE ${t} OR b.origin ILIKE ${t} OR b.project ILIKE ${t} OR b.file_name ILIKE ${t} OR EXISTS (SELECT 1 FROM unnest(b.tags) g WHERE g ILIKE ${t})))
       OR s.id::text = ${arg(text.replace(/^s/i, ""))})`);
   }
-  const from = `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
-    LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${where.join(" AND ")}`;
+  const FROM = w => `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+    LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
+  // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
+  const panels = all || !ref ? null : await panelStats(db, sub, FROM(where), args, ref);
+  const pc = ref && panelCond(ref, q, arg);
+  if (pc) where.push(pc);
+  const from = FROM(where);
   const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
   const pages = Math.max(1, Math.ceil(total / size));
@@ -120,7 +123,7 @@ async function list(db, ids, q, { all = false } = {}) {
       LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
      WHERE ${where.join(" AND ")}
      ORDER BY ${order}t.slug, nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
-  return { total, page, pages, size, rows };
+  return { total, page, pages, size, rows, panels };
 }
 
 export const haplos = Router();
@@ -130,7 +133,7 @@ haplos.use("/phylo", requireUser);
 haplos.get("/phylo/haplotypes", tx(async (db, req) => {
   const { ids } = await editable(db, req.user);
   const ref = await reference(db);
-  const r = await list(db, ids, req.query);
+  const r = await list(db, ids, req.query, { ref });
   for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
   const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
   return { ...r, used, modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
@@ -210,7 +213,7 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   if (!isAdmin(req.user)) throw new Bad(403, "Export réservé à l’administrateur");
   const { ids } = await editable(db, req.user);
   const ref = await reference(db);
-  const { rows } = await list(db, ids, req.query, { all: true });
+  const { rows } = await list(db, ids, req.query, { all: true, ref });
   const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
   const person = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
   const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Origin", "Place", "Country", "Person", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];

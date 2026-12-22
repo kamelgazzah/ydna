@@ -298,6 +298,12 @@ async function plan(db, tree, ref, body, user) {
     }
     if (!member && body.memberId && parsed.layout === "values")
       member = (await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND id = $2`, [tree.id, Number(body.memberId) || 0])).rows[0];
+    // V0.8.111 « ignorer les kits déjà présents »: a kit already in the tree is left as it is (values, information, batches)
+    if (member && body.existing === "skip") {
+      row.action = "existing"; row.memberId = member.id; row.nodeId = member.node_id;
+      row.name = member.label || member.name_ar || row.name; row.kit = member.kit || row.kit;
+      continue;
+    }
     // information: country code, place and tribe of the Library when the name is found (else kept as text)
     const info = {};
     for (const [k, col] of INFO) if (rec[k]) info[col] = String(rec[k]).replace(/\s+/g, " ").trim().slice(0, 120);
@@ -365,7 +371,7 @@ async function plan(db, tree, ref, body, user) {
   const sum = k => out.filter(r => r.action === k).length;
   const vals = s => out.reduce((a, r) => a + r.values.filter(v => v.status === s).length, 0);
   return { ...parsed, records: undefined, rows: out,
-    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), minValues,
+    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), minValues,
                unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length,
                new: vals("new"), changed: vals("changed"), same: vals("same"), refusedValues: vals("refused") } };
 }
@@ -580,7 +586,7 @@ str.get("/phylo/nodes/:id/str.csv", async (req, res) => {
 // ---------------------------------------------------------------------------------------------------------------
 const ORIGINS = ["snp", "declared", "str", "unassigned"];
 export const esc = x => `%${x.replace(/[\\%_]/g, m => "\\" + m)}%`;
-async function haplotypes(db, tree, q, { all = false } = {}) {
+async function haplotypes(db, tree, q, { all = false, ref } = {}) {
   const args = [tree.id], where = ["s.tree_id = $1", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "";
@@ -592,8 +598,8 @@ async function haplotypes(db, tree, q, { all = false } = {}) {
   }
   if (q.origin === "unassigned") where.push("s.node_id IS NULL");
   else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
-  const min = Math.max(0, Math.min(400, Number(q.min) || 0));
-  if (min) where.push(`(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id) >= ${arg(min)}`);
+  const pc = panelCond(ref, q, arg);
+  if (pc) where.push(pc);
   if (q.person === "linked") where.push("s.person_id IS NOT NULL");
   else if (q.person === "unlinked") where.push("s.person_id IS NULL");
   const text = String(q.q || "").trim().slice(0, 60);
@@ -616,6 +622,28 @@ async function haplotypes(db, tree, q, { all = false } = {}) {
      ORDER BY nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
   return { total, page, pages, size, rows };
 }
+/** V0.8.111 — filter « panel complet »: the kit has every marker of the standard panel (Y-12 … Y-111, cumulated).
+ *  (Before: « at least n markers », but a full Y-111 has 102 markers — multi-copy markers count once — so 111 found nothing.)
+ *  q.panel = "Y-37", or the old q.min = 12 | 25 | 37 | 67 | 111 */
+export const panelOfMin = q => (STANDARD.includes(q.panel) ? q.panel : STANDARD.find(p => p === `Y-${Number(q.min) || 0}`) || null);
+export const panelNames = (ref, panel) => panelMarkers(ref, panel).map(m => m.name);
+export const completeSql = (namesArg, id = "s.id") =>
+  `NOT EXISTS (SELECT 1 FROM unnest(${namesArg}::text[]) mk WHERE NOT EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = ${id} AND v.marker = mk))`;
+export function panelCond(ref, q, arg) {
+  const p = panelOfMin(q);
+  return p ? completeSql(arg(panelNames(ref, p))) : null;
+}
+/** Synthesis: for each standard panel, kits complete for it (cumulated) and kits whose largest complete panel it is */
+export async function panelStats(db, sub, from, args, ref) {
+  const a = [...args];
+  const cols = STANDARD.map(p => { a.push(panelNames(ref, p)); return `count(*) FILTER (WHERE ${completeSql(`$${a.length}`)})::int AS "${p}"`; });
+  const r = (await db.query(`${sub}SELECT count(*)::int AS "all", ${cols.join(", ")} ${from}`, a)).rows[0];
+  return STANDARD.map((p, i) => {
+    const m = panelMarkers(ref, p), own = m.filter(x => x.panel === p);
+    return { panel: p, complete: r[p], largest: r[p] - (STANDARD[i + 1] ? r[STANDARD[i + 1]] : 0), markers: m.length, values: m.reduce((s, x) => s + x.copies, 0),
+             own: own.map(x => ({ name: x.name, copies: x.copies })) };
+  }).concat([{ panel: null, complete: r.all, largest: r.all - r["Y-12"] }]);
+}
 /** The largest standard panel (Y-12 … Y-111) whose markers are all there */
 export function panelOf(ref, values) {
   let best = null;
@@ -627,7 +655,7 @@ export function panelOf(ref, values) {
 str.get("/phylo/trees/:slug/haplotypes", tx(async (db, req) => {
   const tree = await treeFor(db, req.params.slug, req.user);
   const ref = await reference(db);
-  const r = await haplotypes(db, tree, req.query);
+  const r = await haplotypes(db, tree, req.query, { ref });
   for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
   const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
   const counts = (await db.query(`SELECT count(*) FILTER (WHERE node_id IS NOT NULL AND evidence = 'snp')::int AS snp,
@@ -642,7 +670,7 @@ str.get("/phylo/trees/:slug/haplotypes.csv", tx(async (db, req, res) => {
   if (!isAdmin(req.user)) throw new Bad(403, "Export réservé à l’administrateur");
   const tree = await treeFor(db, req.params.slug, req.user);
   const ref = await reference(db);
-  const { rows } = await haplotypes(db, tree, req.query, { all: true });
+  const { rows } = await haplotypes(db, tree, req.query, { all: true, ref });
   const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
   const lines = [["Id", "Haplogroup", "Origin", "Score", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
   for (const x of rows) lines.push([`S${x.id}`, x.branch || "", x.nodeId ? x.evidence : "unassigned", x.assignScore ?? "", Object.keys(x.values).length,
@@ -728,7 +756,7 @@ export const strImportHandler = tx(async (db, req) => {
     }
   }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
-  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, kept: mode === "complete" ? p.summary.changed : 0 };
+  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, kept: mode === "complete" ? p.summary.changed : 0 };
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -108,8 +108,8 @@ export default function HaplotypesPage() {
           <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
         <input className="str-branch" dir="ltr" value={haplo} onChange={e => setHaplo(e.target.value)} placeholder={t("Haplogroupe ou SNP…")} aria-label={t("Haplogroupe ou SNP")} />
         <label className="check small"><input type="checkbox" checked={f.kids !== "0"} onChange={e => set({ kids: e.target.checked ? "" : "0" })} /> {t("Inclure les sous-branches")}</label>
-        <select value={f.min} onChange={e => set({ min: e.target.value === "0" ? "" : e.target.value })} aria-label={t("Nombre minimum de marqueurs")}>
-          {MINS.map(x => <option key={x} value={x || ""}>{x ? t("{{n}} marqueurs ou plus", { n: x }) : t("Tous les kits")}</option>)}
+        <select value={f.min} onChange={e => set({ min: e.target.value === "0" ? "" : e.target.value })} aria-label={t("Panel complet")}>
+          {MINS.map(x => <option key={x} value={x || ""}>{x ? t("Panel Y-{{n}} complet", { n: x }) : t("Tous les kits")}</option>)}
         </select>
         <select value={f.person} onChange={e => set({ person: e.target.value })} aria-label={t("Personne de l’arbre généalogique")}>
           <option value="">{t("Reliés ou non à une personne")}</option>
@@ -150,6 +150,7 @@ export default function HaplotypesPage() {
       </div>
       {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
       {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
+      {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
       {error && <p className="error">{t(error)}</p>}
       {pager}
       {!d ? <p className="muted">{t("Chargement…")}</p> : !d.rows.length ? <p className="muted">{t("Aucun kit ne correspond à ces filtres.")}</p> : (
@@ -334,5 +335,39 @@ function Lots({ meta, onFilter, onChanged }) {
             </td>
           </tr>))}</tbody>
       </table>
+    </section>);
+}
+
+/** V0.8.111 synthesis by panel (rows of the other filters): kits with a complete panel (this one or larger), kits whose
+ *  largest complete panel it is, the markers (and values: multi-copy markers count once per copy) — and the markers it adds */
+function Panels({ panels, current, onPick }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const loc = locale();
+  const n = x => Number(x || 0).toLocaleString(loc);
+  const std = panels.filter(p => p.panel), none = panels.find(p => !p.panel);
+  return (
+    <section className="card hpg-panels">
+      <div className="hpg-panels-head">
+        <strong>{t("Synthèse par panel")}</strong> <small className="muted">{t("{{n}} kit(s) avec ces filtres", { n: n(none?.complete) })}</small>
+        <button type="button" className="link-btn small" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? t("Masquer les marqueurs") : t("Afficher les marqueurs de chaque panel")}</button>
+      </div>
+      <table className="hpg-lot-table hpg-panel-table">
+        <thead><tr><th>{t("Panel")}</th><th title={t("Kits qui ont tous les marqueurs de ce panel (et des panels plus petits)")}>{t("Complet")}</th>
+          <th title={t("Kits dont c’est le plus grand panel complet")}>{t("Plus grand panel complet")}</th><th>{t("Marqueurs")}</th></tr></thead>
+        <tbody>
+          {std.map(p => {
+            const v = p.panel.slice(2);
+            return (<tr key={p.panel} className={current === v ? "active" : undefined}>
+              <td><button type="button" className="link-btn" onClick={() => onPick(current === v ? "" : v)} title={t("Filtrer : panel {{p}} complet", { p: p.panel })}><bdi dir="ltr">{p.panel}</bdi></button></td>
+              <td className="num">{n(p.complete)}</td><td className="num">{n(p.largest)}</td>
+              <td className="small">{t("{{m}} marqueurs, {{v}} valeurs", { m: p.markers, v: p.values })}
+                {open && <div className="hpg-mk" dir="ltr">{p.own.map(m => <span key={m.name} className="hpg-tag">{m.name}{m.copies > 1 && <small> ×{m.copies}</small>}</span>)}</div>}</td>
+            </tr>);
+          })}
+          {none?.largest > 0 && <tr><td className="muted">{t("Moins que Y-12")}</td><td /><td className="num">{n(none.largest)}</td><td /></tr>}
+        </tbody>
+      </table>
+      {open && <p className="muted small">{t("Chaque panel comprend aussi les marqueurs des panels plus petits ; « ×2 » : marqueur à plusieurs copies (DYS385 a/b…), qui compte pour une valeur par copie.")}</p>}
     </section>);
 }

@@ -82,8 +82,8 @@ export default function Haplotypes({ slug, tree, onClose }) {
           <input className="str-branch" list="hp-branches" dir="ltr" value={f.branch} onChange={e => set("branch", e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche")} />
           <BranchHint tree={tree} text={f.branch} />
           <label className="check small"><input type="checkbox" checked={f.kids} onChange={e => set("kids", e.target.checked)} /> {t("Inclure les sous-branches")}</label>
-          <select value={f.min} onChange={e => set("min", Number(e.target.value))} aria-label={t("Nombre minimum de marqueurs")}>
-            {MINS.map(m => <option key={m} value={m}>{m ? t("{{n}} marqueurs ou plus", { n: m }) : t("Tous les kits")}</option>)}
+          <select value={f.min} onChange={e => set("min", Number(e.target.value))} aria-label={t("Panel complet")}>
+            {MINS.map(m => <option key={m} value={m}>{m ? t("Panel Y-{{n}} complet", { n: m }) : t("Tous les kits")}</option>)}
           </select>
           <select value={f.person} onChange={e => set("person", e.target.value)} aria-label={t("Personne de l’arbre généalogique")}>
             <option value="">{t("Reliés ou non à une personne")}</option>

@@ -2418,3 +2418,9 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-imp select { max-width: 12rem; }
 .form label.str-min { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .form label.str-min input { width: 4.5rem; margin: 0; }
+.hpg-panels { margin: .5rem 0 1rem; padding: .6rem .75rem; overflow-x: auto; }
+.hpg-panels-head { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; margin-bottom: .3rem; }
+.hpg-panel-table tr.active td { background: rgba(63, 209, 189, .08); }
+.hpg-panel-table td.num { text-align: end; }
+.hpg-mk { display: flex; flex-wrap: wrap; gap: .1rem; margin-top: .3rem; }
+.hpg-panel-table td:first-child, .hpg-panel-table th { white-space: nowrap; }

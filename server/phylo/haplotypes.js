@@ -4,7 +4,7 @@ import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle, kitPrefixOf, matchLib } from "./str.js";
 import { countryCode } from "./countries.js";
-import { ensurePositions, formsOf, suggestTrees } from "./position.js";
+import { ensurePositions, formsOf, suggestTrees, resolverOf } from "./position.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
@@ -108,7 +108,7 @@ export function markerConds(mk, ref) {
   return out;
 }
 
-async function list(db, ids, q, { all = false, ref = null } = {}) {
+async function list(db, ids, q, { all = false, ref = null, branchOn = null } = {}) {
   const args = [ids], where = ["coalesce(s.tree_id, 0) = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "", hapJoin = "", hapSel = "";
@@ -220,14 +220,15 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
           ELSE CASE WHEN onn.id IS NOT NULL AND (nd.id IS NULL OR onn.pre > nd.pre AND onn.pre <= nd.post) THEN onn.id ELSE nd.id END END AS id,
           coalesce(hr.how = 'host', false) AS host) pid ON true
     LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id IN (nd.id, nda.id) THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind,
-                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact
+                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact, pa.id AS aid
                          FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
     LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
   // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
-  const panels = all || !ref ? null : await panelStats(db, sub, FROM(where), args, ref);
+  const panels = all || !ref || branchOn ? null : await panelStats(db, sub, FROM(where), args, ref);
   const pc = ref && panelCond(ref, q, arg);
   if (pc) where.push(pc);
   const from = FROM(where);
+  if (branchOn) return branchStats(db, sub, from, args, branchOn);      // V0.8.122 synthesis by branch, same filters
   const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
   const pages = Math.max(1, Math.ceil(total / size));
@@ -280,6 +281,52 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
   return { total, page, pages, size, rows, panels, projects, kits };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.122 — synthesis by branch: the kits of the current filters counted on the branches of one Y-SNP tree (J2…). A kit
+// counts at its position (placed branch, else the branch of its written haplogroup: « at least there », never below it),
+// in its own tree or through the anchor of a tree that takes this one for reference (J-SK1382 → J2), and in every
+// ancestor of that branch. Writings without a position are looked up by name or SNP in this tree. One grouped query, sums
+// of subtrees in one pass; only the branches with at least one kit are sent.
+// ---------------------------------------------------------------------------------------------------------------
+async function branchStats(db, sub, from, args, tree) {
+  const t0 = Date.now();
+  const a = [...args, tree.id], D = `$${a.length}`;
+  const rows = (await db.query(`${sub}
+    SELECT CASE WHEN pos.tree_id = ${D} THEN pid.id WHEN pos.atree = ${D} THEN pos.aid END AS node,
+           CASE WHEN pid.id IS NULL THEN nullif(trim(s.haplo_declared), '') END AS declared,
+           (pid.id IS NULL) AS nopos, count(*)::int AS n, count(*) FILTER (WHERE pos.kind = 'snp')::int AS snp
+      ${from} GROUP BY 1, 2, 3`, a)).rows;
+  const nodes = (await db.query(`SELECT id, name, parent_id AS parent FROM phylo.node WHERE tree_id = $1 ORDER BY pre NULLS LAST, id`, [tree.id])).rows;
+  const byId = new Map(nodes.map(x => [x.id, { ...x, here: 0, total: 0, snp: 0, snpHere: 0 }]));
+  const resolver = await resolverOf(db, tree.id, tree.ancestors || []);
+  const outside = { upstream: 0, unknown: 0, none: 0, other: 0 };
+  let total = 0;
+  for (const r of rows) {
+    total += r.n;
+    let id = r.node;
+    if (id == null && r.nopos && r.declared) {
+      const x = resolver.node(r.declared);
+      if (x) id = x.node_id;
+      else if (resolver.chain(r.declared)) { outside.upstream += r.n; continue; }
+    }
+    const b = id != null && byId.get(id);
+    if (b) { b.here += r.n; b.snpHere += r.snp; continue; }
+    outside[!r.nopos ? "other" : r.declared ? "unknown" : "none"] += r.n;
+  }
+  // sums of subtrees: children come after their parent in the pre-order, so one pass from the end
+  const all = [...byId.values()];
+  for (const x of all) { x.total += x.here; x.snp += x.snpHere; }
+  for (let i = all.length - 1; i >= 0; i--) { const x = all[i], p = byId.get(x.parent); if (p) { p.total += x.total; p.snp += x.snp; } }
+  const depth = new Map(), out = [];
+  for (const x of all) {
+    const d = byId.has(x.parent) ? (depth.get(x.parent) ?? 0) + 1 : 0;
+    depth.set(x.id, d);
+    if (x.total > 0) out.push({ id: x.id, name: x.name, parent: byId.has(x.parent) ? x.parent : null, depth: d, total: x.total, here: x.here, snp: x.snp });
+  }
+  const off = outside.upstream + outside.unknown + outside.none + outside.other;
+  return { tree: { slug: tree.slug, name: tree.root_name }, total, placed: total - off, outside, nodes: out, ms: Date.now() - t0 };
+}
+
 export const haplos = Router();
 haplos.use("/phylo", requireUser);
 
@@ -292,6 +339,20 @@ haplos.get("/phylo/haplotypes", tx(async (db, req) => {
   const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
   return { ...r, used, markerNames: ref.markers.filter(m => m.kind !== "computed").map(m => m.name),
     markerList: ref.markers.filter(m => m.kind !== "computed").map(m => ({ name: m.name, panel: m.panel, copies: m.copies })), modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
+}));
+
+/** GET /api/phylo/haplotypes/by-branch?on=<tree slug>&(filters of the list) — V0.8.122 synthesis by branch. The trees offered:
+ *  those the user may edit and their reference trees (J2 for J-SK1382); default: the tree of the filter, else the biggest. */
+haplos.get("/phylo/haplotypes/by-branch", tx(async (db, req) => {
+  const { ids } = await editable(db, req.user);
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t
+                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY 5 DESC, 2`, [ids])).rows;
+  if (!trees.length) return { tree: null, trees: [], total: 0, placed: 0, outside: {}, nodes: [] };
+  const want = String(req.query.on || req.query.tree || "");
+  const tree = trees.find(x => x.slug === want) || trees[0];
+  const ref = await reference(db);
+  const r = await list(db, ids, req.query, { ref, branchOn: tree });
+  return { ...r, trees: trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size })) };
 }));
 
 /** GET /api/phylo/haplotypes/meta — trees, import batches, origins, projects, tags and places used (for the filters) */

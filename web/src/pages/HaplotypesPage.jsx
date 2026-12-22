@@ -13,6 +13,7 @@ import { locale } from "../i18n/index.js";
 import { HelpLink } from "../components/help/Help.jsx";
 import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
+import BranchSynth from "../components/ysnp/BranchSynth.jsx";
 import { buildTree } from "./Ysnp.jsx";
 import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
 const NO_TREE = "_none";                               // V0.8.115 the « tree » of the kits kept without Y-SNP tree
@@ -91,6 +92,7 @@ export default function HaplotypesPage() {
   };
   const query = (extra = {}) => { const q = new URLSearchParams(); for (const k of KEYS) if (f[k]) q.set(k, f[k]); for (const [k, v] of Object.entries(extra)) q.set(k, v); return q; };
   const qs = query().toString();
+  const qsFilters = (() => { const q = query(); for (const k of ["page", "sort", "dir", "size"]) q.delete(k); return q.toString(); })();   // V0.8.122
   useEffect(() => {                                   // V0.8.114 remember the choices (not the page number)
     try { const q = query(); q.delete("page"); localStorage.setItem("hpg.last", q.toString()); } catch { /* private mode */ }
   }, [qs]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -210,6 +212,7 @@ export default function HaplotypesPage() {
       {d && <p className="hpg-count" aria-live="polite">
         {filtered ? t("{{n}} haplotype(s) correspondent aux filtres, sur {{t}}", { n: num(d.total), t: num(d.kits) }) : t("{{n}} haplotype(s)", { n: num(d.total) })}
         {d.total > 0 && <span className="muted"> · {t("affichés : {{a}}–{{b}}", { a: num((d.page - 1) * d.size + 1), b: num(Math.min(d.total, d.page * d.size)) })}</span>}</p>}
+      {meta && <BranchSynth qs={qsFilters} onPick={name => { setHaplo(name); set({ haplo: name, kids: "" }); }} />}
       {(d?.projects || meta?.projectStats)?.length > 0 && <Projects rows={d?.projects || meta.projectStats} matches={filtered} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
       {error && <p className="error">{t(error)}</p>}

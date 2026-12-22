@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.121**
+**Version actuelle : V0.8.122**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -185,6 +185,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.119 | Prédiction de l’haplogroupe (2/2) : aiguillage entre les zones (modèle « quelle zone ? », versionné), publication sur le site dna depuis l’administration (liste des zones, modèles en service, module), page publique en 5 langues calculée dans le navigateur, J2 d’abord, prête pour J1, E, R | ✅ | Fait le 2026-12-22 | V0.8.118 |
 | V0.8.120 | Prédiction STR : prérequis vérifiés avant chaque construction (bloquants et avertissements : haplotypes, familles, plus grande famille, sous-branches, marqueurs communs, hors zone, kits SNP, incohérences), contrôles avant mise en service, méthode affichée pour l’administrateur et dans l’aide, mise en ligne sur le site public pas à pas, pistes d’amélioration (sans IA) | ✅ | Fait le 2026-12-22 | V0.8.119 |
 | V0.8.121 | Page STR : listes « Haplogroupes non reconnus » et « Lots d’import » pliables (repliées par défaut), ⓘ explicatif devant la chaîne des ancêtres | ✅ | Fait le 2026-12-22 | V0.8.120 |
+| V0.8.122 | Page STR : synthèse par branche (nombre de kits avec STR de la racine aux branches fines, dépliable niveau par niveau, filtres de la page, export CSV) | ✅ | Fait le 2026-12-22 | V0.8.121 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

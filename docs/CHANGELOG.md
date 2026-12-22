@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.122] — 2026-12-22
+
+### Ajouté
+- Page 🧬 STR : bloc **🌳 Synthèse par branche** (au-dessus des synthèses par projet et par panel) : nombre de kits avec STR par branche d’un arbre Y-SNP (J2…), de la racine jusqu’aux branches les plus fines, pour les filtres de la page. Colonnes : kits (branche + sous-branches, avec barre), non affinés (haplogroupe qui s’arrête à la branche), % du parent, testés SNP ; ligne « Hors de l’arbre » (au-dessus de la racine, non reconnus, autre arbre, sans haplogroupe). Un kit déclaré « J-L26 » compte dans J-L26 et ses ancêtres, jamais dans ses sous-branches ; les kits d’un arbre qui prend celui-ci pour référence (J-SK1382 → J2) comptent par leur ancre. Dépliage ▸ / ▾ par branche (racine et niveau 1 au départ), « Déplier jusqu’au niveau », « Tout replier », minimum de kits, recherche d’une branche, clic sur un nombre = filtre du tableau, export CSV (une ligne par branche, aucun kit). Route `GET /api/phylo/haplotypes/by-branch?on=<arbre>&…filtres` (une requête groupée ; mesure locale J2 : 9 073 kits, 2 537 branches, ≈ 150 ms).
+
 ## [0.8.121] — 2026-12-22
 
 ### Modifié

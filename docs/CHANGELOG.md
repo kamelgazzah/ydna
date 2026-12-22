@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.116] — 2026-12-22
+
+### Ajouté
+- Prédiction de l’haplogroupe à partir des STR (1/2) : Administration → « Prédiction STR ». Construction d’une version du modèle pour une zone (arbre Y-SNP, ex. YFull J2) à partir des kits de la table STR (branche placée, haplogroupe écrit et sa position, ancre dans l’arbre de référence ; kits hors zone comme exemples « non J2 ») ; branches d’au moins 5 kits ; évaluation par validation croisée par famille (zone / non zone, bonne lignée, précision, indéterminé, justesse des pourcentages, atteinte par branche) ; choix automatique de τ.
+- Versions numérotées par zone (jamais réutilisées), brouillon / en service / archivée, note de version, comparaison avec la version en service, mise en service refusée si moins bonne sauf confirmation, journal (`phylo.predict_model`).
+- Téléchargement du fichier du modèle (`predict-J2-v1.json`, agrégats seulement) et de la fonction `predict.js` sans dépendance (`shared/predict.js`) ; boîte « Essayer » : prédiction dans le navigateur avec le seul fichier du modèle.
+
 ## [0.8.115] — 2026-12-22
 
 ### Ajouté

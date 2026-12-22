@@ -2492,3 +2492,22 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-free { background: #5a4a7a; color: #fff; }
 .hpg-free-panel { margin: .6rem 0; }
 .hpg-free-panel table { max-width: 52rem; }
+
+/* V0.8.116 Administration → Prédiction STR */
+.pred-build { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; margin: .8rem 0; }
+.pred-build label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+.pred-build .pred-note { flex: 1; min-width: 220px; }
+.pred-versions td { vertical-align: top; }
+.pred-actions { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 210px; }
+.pred-st { padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pred-st-published { border-color: var(--teal); color: var(--teal-2); }
+.pred-st-archived { opacity: .7; }
+.pred-kpi { list-style: none; padding: 0; margin: .4rem 0 .8rem; display: grid; gap: .25rem; }
+.pred-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+.pred-cols h4 { margin: .6rem 0 .3rem; }
+.pred-worse { color: var(--danger); }
+.pred-better { color: var(--teal-2); }
+.pred-try { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+.pred-try textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
+.pred-row { display: flex; gap: .5rem; margin-bottom: .4rem; flex-wrap: wrap; }
+.pred-out { margin-top: .5rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); }

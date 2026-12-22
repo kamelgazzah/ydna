@@ -27,6 +27,15 @@ Règles d’étiquetage :
 - un kit dont l’haplogroupe est hors de J2 (autre haplogroupe, ex. E, R1b, J1) sert d’exemple « non J2 » ;
 - un kit incohérent (« ⚠ ») ou sans haplogroupe n’est pas utilisé.
 
+Mise en œuvre (V0.8.116, `server/phylo/predict.js`, `trainingSet`) — kits d’au moins 12 valeurs STR :
+- **branche placée** : la branche du kit dans l’arbre de la zone, ou son ancre dans cet arbre quand le kit est dans un arbre qui le
+  prend pour référence (J-SK1382 → J2) ; exacte seulement si `evidence = 'snp'` (et, par l’ancre, si la branche porte le même nom) ;
+- **haplogroupe écrit** : sa position (`phylo.haplo_resolve`, nœud ou ancre dans l’arbre de la zone), sinon recherche par nom, alias ou
+  SNP dans l’arbre de la zone (kits sans arbre) ;
+- les deux : la plus profonde si l’une est sous l’autre ; sinon le kit est incohérent et écarté ;
+- **non zone** : aucune des deux, et un haplogroupe écrit dont la lettre (ou le chiffre qui suit) diffère de la racine (E-M81, R1b, J1 pour J2) ;
+- **famille** (validation croisée) : nom de famille, sinon dernier mot du nom, sinon projet du lot d’import.
+
 ## Algorithme
 1. **Tables de fréquences.** Pour chaque branche de la zone : fréquence de chaque valeur de chaque marqueur chez les kits de cette branche
    et de ses sous-branches, avec un lissage (une valeur jamais vue n’a pas une probabilité nulle) ; marqueurs à plusieurs copies traités
@@ -43,18 +52,30 @@ Règles d’étiquetage :
 - le modèle publié ne contient que des **agrégats** (fréquences par branche), jamais un kit, un nom ou un haplotype individuel ;
 - une branche n’entre dans la zone de prédiction qu’avec **au moins 5 kits** ; en dessous, elle est fusionnée avec sa branche parente
   (même règle que « moins de 5 → Autres » des statistiques publiques) ;
-- **à trancher avant la V0.8.116** : quels kits peuvent servir à un modèle publié. La ROADMAP prévoyait jusqu’ici un entraînement sur
-  données simulées jusqu’à la V0.11 ; la source des STR importés (projets publics ou non) décide de ce qui est permis.
+- **décidé le 2026-12-22** : les STR importés viennent de projets publics ; tous les kits de la table peuvent servir au modèle publié
+  (agrégats seulement, au moins 5 kits par branche) ; les kits de la table suffisent pour les exemples « non J2 ».
 
 ## Évaluation (à chaque version)
 - **validation croisée par famille / projet** : chaque kit est prédit par un modèle construit sans sa famille ni son projet (sinon les
   haplotypes presque identiques d’une même famille gonflent les scores) ;
 - mesures : précision par niveau (J2, branche intermédiaire, branche fine), taux d’« indéterminé », justesse des pourcentages
   (un « 90 % » doit avoir raison 9 fois sur 10) ;
-- **non-régression** : la nouvelle version est comparée à la version en service ; publication seulement si elle n’est pas moins bonne.
+- **non-régression** : la nouvelle version est comparée à la version en service ; publication seulement si elle n’est pas moins bonne
+  (« bonne lignée » et « zone / non zone » pas plus de 0,5 point en dessous), sauf confirmation de l’administrateur (notée au journal).
+
+Mesures du rapport (V0.8.116) : bonne réponse zone / non zone ; kits de la zone dont la branche prédite est sur leur lignée (« bonne
+lignée » : la branche connue, un ancêtre, ou un descendant quand la branche connue n’est qu’un « au moins ») ; branche hors lignée ;
+prédiction aussi précise que la branche connue ; profondeur moyenne ; indéterminé ; trop peu de marqueurs ; justesse des pourcentages
+par tranche (50–70, 70–90, 90–99, 99–100 %) ; atteinte par branche (≥ 20 kits). Le paramètre τ (tempérance de la vraisemblance, qui
+corrige la dépendance entre marqueurs) est choisi à chaque version parmi 0,05 à 1 par la plus faible erreur logarithmique des étapes.
+
+Première mesure sur les données locales (2026-12-22, arbre YFull J2) : 6 071 haplotypes (5 866 J2, 205 non J2), 730 branches, 102
+marqueurs ; τ = 0,15 ; zone / non zone juste à 99,5 % ; bonne lignée 93,3 % ; non J2 reconnus 85,9 % ; pourcentages annoncés fidèles
+(90–99 % annoncé → 95 % juste) ; fichier de 2,9 Mo ; construction ≈ 35 s.
 
 ## Une version du modèle
-Fichier `predict-<zone>-v<numéro>.json`, par exemple `predict-J2-v1.0.json` :
+Fichier `predict-<zone>-v<numéro>.json`, par exemple `predict-J2-v1.json` (table `phylo.predict_model` ; numéro par zone, jamais
+réutilisé, même après la suppression d’un brouillon) :
 - numéro, date, version de SmartDNA qui l’a construit ;
 - nombre d’haplotypes, de kits testés SNP, de branches, d’haplogroupes « non J2 » ;
 - **zone de prédiction** : liste des branches prédictibles (≥ 5 kits) et leur hiérarchie ;
@@ -62,19 +83,35 @@ Fichier `predict-<zone>-v<numéro>.json`, par exemple `predict-J2-v1.0.json` :
 - tables de fréquences, a priori, seuils ;
 - résultats de l’évaluation.
 
-Fonction exportée (module JavaScript sans dépendance) :
+Champs du fichier (format `smartdna-predict`, `formatVersion` 1) : `zone`, `version`, `date`, `app`, `root`, `markers` (ordre FTDNA),
+`values` (nombre de valeurs distinctes par marqueur, pour le lissage), `params` (`minKits`, `alpha`, `tau`, `minConfidence`,
+`minMarkers`, `snpWeight`, `ood` : seuil « indéterminé »), `stats`, `nodes` (`id`, `name`, `parent`, `n`, `kids`, `rest`), `tables`
+(par branche : `n`, `v` = effectifs de chaque valeur par marqueur, `m` = effectif par marqueur quand il diffère de `n` ; clé `<id>*` =
+« la branche mais aucune de ses sous-branches connues » ; clé `~` = non zone), `evaluation`.
+
+Fonction exportée (`shared/predict.js`, module JavaScript sans dépendance ; téléchargeable dans l’administration) :
 
 ```js
-predict(haplotype, model)   // haplotype : { DYS393: "13", DYS385: "13-17", … }
-// → { inZone, path: [{ branch, p }], best, alternatives, compared, reasons, model: { zone, version, date } }
+import { predict, parseHaplotype } from "./predict.js";
+predict(haplotype, model)   // haplotype : { DYS393: "13", DYS385: "13-17", … }, « DYS393=13, … » ou valeurs dans l’ordre FTDNA
+// → { status: "ok" | "few" | "unknown", inZone, pZone, path: [{ id, name, p, cum }], best: { id, name, cum, rest },
+//     alternatives, reasons: [{ marker, value, weight }], compared, model: { zone, version, date } }
 ```
+
+Lissage : P(valeur | branche) = (effectif + α) / (effectif du marqueur + α × (valeurs distinctes + 1)) ; score d’une branche =
+log a priori ((n + 1) / (total + k)) + τ × log-vraisemblance ; descente tant que la confiance cumulée reste ≥ `minConfidence`.
 
 ## Mise à jour du modèle (SmartDNA → administration)
 1. « Construire une nouvelle version » : calcul à partir des données du moment, évaluation, rapport.
 2. Comparaison avec la version en service.
 3. Publication par l’administrateur : version figée, ajoutée à l’historique ; anciennes versions téléchargeables.
-4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion).
+4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.117.
+
+V0.8.116 : Administration → **Prédiction STR** (administrateurs) ; routes `GET /api/phylo/predict`, `POST /api/phylo/predict/build`
+(`{ tree, minConfidence, note }`), `GET /api/phylo/predict/:id`, `GET /api/phylo/predict/:id/model.json`,
+`POST /api/phylo/predict/:id/publish` (`{ force }`, 409 si moins bonne), `DELETE /api/phylo/predict/:id` (brouillon seulement),
+`GET /api/phylo/predict/predict.js` ; journal `predict-build`, `predict-publish`, `predict-delete`.
 
 ## Étapes
-- **V0.8.116** : construction du modèle, évaluation, versions et historique dans l’administration.
+- **V0.8.116** ✅ : construction du modèle, évaluation, versions et historique dans l’administration.
 - **V0.8.117** : module exportable et page publique sur le site dna (5 langues ; dépôt dna publié avant ydna).

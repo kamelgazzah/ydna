@@ -94,7 +94,7 @@ async function numberTree(db, treeId) {
 }
 
 /** A: what a tree knows to resolve writings: aliases, branch names, SNPs and synonyms (and its chain of ancestors) */
-async function resolverOf(db, treeId, ancestors = []) {
+export async function resolverOf(db, treeId, ancestors = []) {
   const alias = new Map((await db.query(`SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1`, [treeId])).rows.map(r => [r.alias, r.node_id]));
   const byName = new Map((await db.query(`SELECT id, lower(name) AS name FROM phylo.node WHERE tree_id = $1`, [treeId])).rows.map(r => [r.name, r.id]));
   const bySnp = new Map();

@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.115**
+**Version actuelle : V0.8.116**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -179,7 +179,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.113 | Haplotypes STR : position des haplogroupes importés dans l’arbre Y-SNP (intervalles, résolution par écriture, chaîne des ancêtres, compatibles non affinés), filtre par valeurs de marqueurs et haplotype saisi (virgules ou tableau FTDNA, tolérance ± 1 / ± 2, écart), colonnes masquables, nombre de correspondances, synthèse par projet des correspondances, taille max de l’import affichée | ✅ | Fait le 2026-12-22 | V0.8.112 |
 | V0.8.114 | Haplotypes STR : arbre de référence (plus grand arbre Y-SNP contenant la racine, ex. J2) pour placer les haplogroupes absents (sous la racine, au-dessus, autre lignée), filtre par branche de l’arbre de référence, choix retenus de la page STR | ✅ | Fait le 2026-12-22 | V0.8.113 |
 | V0.8.115 | Import STR en 3 types (STR seuls / avec haplogroupe / avec personnes par N° SmartDNA ou nom), kits sans arbre Y-SNP (administrateur) et « Ranger dans un arbre », N° SmartDNA sur la fiche ; correction des positions avec arbre de référence (paragroupes comme J-SK1382*) | ✅ | Fait le 2026-12-22 | V0.8.114 |
-| V0.8.116 | Prédiction de l’haplogroupe à partir des STR (1/2) : construction du modèle (fréquences par branche, descente dans l’arbre J2, « non J2 », abstention), évaluation par famille/projet, versions numérotées et historique dans l’administration ; branche prédictible à partir de 5 kits — méthode : docs/PREDICTION_HAPLOGROUPES.md | ⏳ | | V0.8.115 |
+| V0.8.116 | Prédiction de l’haplogroupe à partir des STR (1/2) : construction du modèle (fréquences par branche, descente dans l’arbre J2, « non J2 », abstention), évaluation par famille/projet, versions numérotées et historique dans l’administration ; branche prédictible à partir de 5 kits — méthode : docs/PREDICTION_HAPLOGROUPES.md | ✅ | Fait le 2026-12-22 | V0.8.115 |
 | V0.8.117 | Prédiction de l’haplogroupe (2/2) : module JavaScript exportable `predict(haplotype, modèle)` et page publique sur le site dna (fichier de modèle, sans base ni connexion, 5 langues) | ⏳ | | V0.8.116 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |

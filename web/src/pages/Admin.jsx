@@ -15,6 +15,7 @@ import ProposalsAdmin from "../components/admin/ProposalsAdmin.jsx";
 import SiteAdmin from "../components/admin/SiteAdmin.jsx";
 import SiteMessages from "../components/admin/SiteMessages.jsx";
 import PopulationAdmin from "../components/admin/PopulationAdmin.jsx";
+import PredictAdmin from "../components/admin/PredictAdmin.jsx";
 
 const TABS = [
   { id: "signups", label: "Demandes d’inscription" },
@@ -22,6 +23,7 @@ const TABS = [
   { id: "trees", label: "Arbres" },
   { id: "phylo", label: "Phylogénie" },
   { id: "population", label: "Population" },
+  { id: "prediction", label: "Prédiction STR" },
   { id: "site", label: "Site public" },
   { id: "messages", label: "Messages du site" },
   { id: "proposals", label: "Propositions" },
@@ -73,7 +75,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "population" ? <PopulationAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "messages" ? <SiteMessages onCount={setMessages} /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "population" ? <PopulationAdmin /> : tab === "prediction" ? <PredictAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "messages" ? <SiteMessages onCount={setMessages} /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

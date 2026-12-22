@@ -150,6 +150,7 @@ export default function HaplotypesPage() {
       </div>
       {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
       {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
+      {meta?.projectStats?.length > 0 && <Projects rows={meta.projectStats} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
       {error && <p className="error">{t(error)}</p>}
       {pager}
@@ -343,15 +344,19 @@ function Lots({ meta, onFilter, onChanged }) {
 function Panels({ panels, current, onPick }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useFold("hpg.fold.panels");
   const loc = locale();
   const n = x => Number(x || 0).toLocaleString(loc);
   const std = panels.filter(p => p.panel), none = panels.find(p => !p.panel);
   return (
     <section className="card hpg-panels">
       <div className="hpg-panels-head">
-        <strong>{t("Synthèse par panel")}</strong> <small className="muted">{t("{{n}} kit(s) avec ces filtres", { n: n(none?.complete) })}</small>
-        <button type="button" className="link-btn small" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? t("Masquer les marqueurs") : t("Afficher les marqueurs de chaque panel")}</button>
+        <button type="button" className="link-btn hpg-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "▾" : "▸"} <strong>{t("Synthèse par panel")}</strong></button>
+        <small className="muted">{t("{{n}} kit(s) avec ces filtres", { n: n(none?.complete) })}</small>
+        {!shown && <small className="muted hpg-fold-sum">{std.map(p => <bdi key={p.panel} dir="ltr">{p.panel} : {n(p.complete)}</bdi>)}</small>}
+        {shown && <button type="button" className="link-btn small" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? t("Masquer les marqueurs") : t("Afficher les marqueurs de chaque panel")}</button>}
       </div>
+      {shown && <>
       <table className="hpg-lot-table hpg-panel-table">
         <thead><tr><th>{t("Panel")}</th><th title={t("Kits qui ont tous les marqueurs de ce panel (et des panels plus petits)")}>{t("Complet")}</th>
           <th title={t("Kits dont c’est le plus grand panel complet")}>{t("Plus grand panel complet")}</th><th>{t("Marqueurs")}</th></tr></thead>
@@ -369,5 +374,40 @@ function Panels({ panels, current, onPick }) {
         </tbody>
       </table>
       {open && <p className="muted small">{t("Chaque panel comprend aussi les marqueurs des panels plus petits ; « ×2 » : marqueur à plusieurs copies (DYS385 a/b…), qui compte pour une valeur par copie.")}</p>}
+      </>}
+    </section>);
+}
+
+/** A section folded or not, remembered in this browser (open by default) */
+function useFold(key) {
+  const [shown, setShownRaw] = useState(() => localStorage.getItem(key) !== "0");
+  const setShown = v => { setShownRaw(v); try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* private mode */ } };
+  return [shown, setShown];
+}
+
+/** V0.8.111 synthesis by project (import batches): distinct kits, batches, origins, first and last import; click = filter */
+function Projects({ rows, current, onPick }) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useFold("hpg.fold.projects");
+  const loc = locale();
+  const n = x => Number(x || 0).toLocaleString(loc);
+  const day = x => (x ? new Date(x).toLocaleDateString(loc) : "");
+  return (
+    <section className="card hpg-panels hpg-projects">
+      <div className="hpg-panels-head">
+        <button type="button" className="link-btn hpg-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "▾" : "▸"} <strong>{t("Synthèse par projet")}</strong></button>
+        <small className="muted">{t("{{n}} projet(s)", { n: rows.filter(r => r.project).length })}</small>
+      </div>
+      {shown && <table className="hpg-lot-table hpg-panel-table">
+        <thead><tr><th>{t("Projet")}</th><th>{t("Kits")}</th><th>{t("Lots d’import")}</th><th>{t("Origine des données")}</th><th>{t("Date d’import")}</th></tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.project || ""} className={r.project && current === r.project ? "active" : undefined}>
+            <td>{r.project ? <button type="button" className="link-btn" onClick={() => onPick(current === r.project ? "" : r.project)} title={t("Filtrer sur ce projet")}><bdi dir="auto">{r.project}</bdi></button>
+              : <span className="muted">{t("Sans projet")}</span>}</td>
+            <td className="num">{n(r.kits)}</td><td className="num">{n(r.lots)}</td>
+            <td className="small">{(r.origins || []).map(o => t(o)).join(", ") || "—"}</td>
+            <td className="small">{day(r.first)}{day(r.last) !== day(r.first) && ` → ${day(r.last)}`}</td>
+          </tr>))}</tbody>
+      </table>}
     </section>);
 }

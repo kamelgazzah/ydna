@@ -3943,4 +3943,13 @@ export default {
   "{{n}} kit(s) avec ces filtres": "{{n}} kit(s) with these filters",
   "{{n}} kit(s) déjà présent(s) ignoré(s)": "{{n}} kit(s) already there skipped",
   "{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).": "{{n}} kit(s) already there left as they were.",
+  "Fichier trop grand (10 Mo au plus)": "File too large (10 MB at most)",
+  "Fichier trop grand (20 000 lignes et 400 colonnes au plus)": "File too large (20,000 rows and 400 columns at most)",
+  "Limites : 20 000 lignes, 400 colonnes et 10 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.": "Limits: 20,000 rows, 400 columns and 10 MB per import. The first row gives the column names (markers, kit, name, first name, tribe, country, town, haplogroup…), all optional except a kit or a name.",
+  "Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.": "Preview of the first {{n}} lines out of {{t}}; the numbers above count every line.",
+  "Date d’import": "Import date",
+  "Filtrer sur ce projet": "Filter on this project",
+  "Sans projet": "No project",
+  "Synthèse par projet": "Summary by project",
+  "{{n}} projet(s)": "{{n}} project(s)",
 };

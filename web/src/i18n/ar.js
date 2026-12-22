@@ -3943,4 +3943,13 @@ export default {
   "{{n}} kit(s) avec ces filtres": "{{n}} عدّة بهذه المرشّحات",
   "{{n}} kit(s) déjà présent(s) ignoré(s)": "تم تجاهل {{n}} عدّة موجودة مسبقًا",
   "{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).": "تُركت {{n}} عدّة موجودة كما هي.",
+  "Fichier trop grand (10 Mo au plus)": "الملف كبير جدًا (10 ميغابايت كحد أقصى)",
+  "Fichier trop grand (20 000 lignes et 400 colonnes au plus)": "الملف كبير جدًا (20000 سطر و400 عمود كحد أقصى)",
+  "Limites : 20 000 lignes, 400 colonnes et 10 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.": "الحدود: 20000 سطر و400 عمود و10 ميغابايت لكل استيراد. يحمل السطر الأول أسماء الأعمدة (الواسمات، العُدّة، الاسم، الاسم الأول، القبيلة، البلد، المدينة، المجموعة الهابلوية…)، وكلها اختيارية ما عدا العُدّة أو الاسم.",
+  "Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.": "معاينة أول {{n}} سطر من أصل {{t}}؛ الأرقام أعلاه تحسب كل الأسطر.",
+  "Date d’import": "تاريخ الاستيراد",
+  "Filtrer sur ce projet": "التصفية على هذا المشروع",
+  "Sans projet": "بدون مشروع",
+  "Synthèse par projet": "ملخّص حسب المشروع",
+  "{{n}} projet(s)": "{{n}} مشروع",
 };

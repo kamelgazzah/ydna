@@ -157,8 +157,14 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
       FROM phylo.sample s JOIN lib.place lp ON lp.id = s.place_id
      WHERE s.tree_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)
      GROUP BY lp.id ORDER BY 2`, [ids])).rows;
+  // V0.8.111 synthesis by project: distinct kits (a kit of several batches of a project counts once), batches, first and last import
+  const projects = (await db.query(`
+    SELECT b.project, count(DISTINCT sb.sample_id)::int AS kits, count(DISTINCT b.id)::int AS lots, min(b.created_at) AS first, max(b.created_at) AS last,
+           array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
+      FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id
+     WHERE b.tree_id = ANY($1::int[]) GROUP BY b.project ORDER BY b.project NULLS LAST`, [ids])).rows;
   const uniq = k => [...new Map(batches.filter(b => b[k]).map(b => [b[k].toLowerCase(), b[k]])).values()].sort((a, b) => a.localeCompare(b));
-  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), tags, places, admin: isAdmin(req.user) };
+  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user) };
 }));
 
 /** GET /api/phylo/haplotypes/branches?tree=slug&q= — branches of a tree by name (start) or by one of their SNPs */

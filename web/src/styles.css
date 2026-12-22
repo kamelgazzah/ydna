@@ -2424,3 +2424,5 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-panel-table td.num { text-align: end; }
 .hpg-mk { display: flex; flex-wrap: wrap; gap: .1rem; margin-top: .3rem; }
 .hpg-panel-table td:first-child, .hpg-panel-table th { white-space: nowrap; }
+.hpg-fold { color: var(--text); } .hpg-fold strong { font-weight: 600; }
+.hpg-fold-sum { display: inline-flex; flex-wrap: wrap; gap: .2rem .8rem; }

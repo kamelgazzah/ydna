@@ -76,9 +76,9 @@ app.patch("/api/stories/:id", requireUser, express.json({ limit: "1mb" }), updat
 app.post("/api/stories/suggest", requireUser, express.json({ limit: "1mb" }), (req, _res, next) => next());
 // V0.8.4 files of a story (original document, images): raw bytes, 5 MB
 app.post("/api/library/files", requireUser, express.raw({ type: () => true, limit: MAX_FILE }), uploadFileHandler);
-// V0.8.7 STR import: a whole file of kits (2 MB), editors of the tree checked inside
-app.post("/api/phylo/trees/:slug/str/preview", requireUser, express.json({ limit: "2mb" }), strPreviewHandler);
-app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit: "2mb" }), strImportHandler);
+// V0.8.7 STR import: a whole file of kits (10 MB since V0.8.111; JSON-escaped: 16 MB), editors of the tree checked inside
+app.post("/api/phylo/trees/:slug/str/preview", requireUser, express.json({ limit: "16mb" }), strPreviewHandler);
+app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit: "16mb" }), strImportHandler);
 // V0.8.56 population list: packets of 2000 rows, admin checked BEFORE the body is read
 app.post("/api/admin/pop/batches/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());
 app.post("/api/admin/pop/synth/lots/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());   // V0.8.90 synthesis: packets of 5000 lines

@@ -1227,4 +1227,13 @@ export default {
   "{{n}} kit(s) avec ces filtres": "符合这些筛选条件的试剂盒：{{n}}",
   "{{n}} kit(s) déjà présent(s) ignoré(s)": "已忽略 {{n}} 个已有试剂盒",
   "{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).": "{{n}} 个已有试剂盒保持不变。",
+  "Fichier trop grand (10 Mo au plus)": "文件过大（最大 10 MB）",
+  "Fichier trop grand (20 000 lignes et 400 colonnes au plus)": "文件过大（最多 20,000 行和 400 列）",
+  "Limites : 20 000 lignes, 400 colonnes et 10 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.": "限制：每次导入最多 20000 行、400 列和 10 MB。第一行为列名（标记、检测套件、姓、名、部落、国家、城市、单倍群…），除检测套件或姓名二者之一外均为可选。",
+  "Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.": "预览前 {{n}} 行（共 {{t}} 行）；上面的数字统计了所有行。",
+  "Date d’import": "导入日期",
+  "Filtrer sur ce projet": "按此项目筛选",
+  "Sans projet": "无项目",
+  "Synthèse par projet": "按项目汇总",
+  "{{n}} projet(s)": "{{n}} 个项目",
 };

@@ -1,8 +1,7 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
-import { Bad, log, tx, getNode, mayEdit, isAdmin } from "./common.js";
-import { insertMember } from "./members.js";
+import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { countryCode } from "./countries.js";
 import { wordsOf } from "../library.js";
 
@@ -169,10 +168,13 @@ function targetOf(ref, header, mapping, remembered) {
   return remembered.get(norm(header)) || autoTarget(ref, header);
 }
 
+// V0.8.111: files up to 10 MB (about 18 000 lines of a Y-111 overview): 20 000 lines; the preview sends the details of
+// the first PREVIEW_ROWS lines only (the summary counts them all); members, values and branches are read in bulk
+export const MAX_LINES = 20000, PREVIEW_ROWS = 500;
 export function parseImport(ref, body, remembered = new Map()) {
   const { rows, delimiter } = splitRows(body.text);
   if (!rows.length) throw new Bad(400, "Rien à importer : collez des valeurs ou choisissez un fichier");
-  if (rows.length > 2001 || rows.some(r => r.length > 400)) throw new Bad(400, "Fichier trop grand (2 000 lignes et 400 colonnes au plus)");
+  if (rows.length > MAX_LINES + 1 || rows.some(r => r.length > 400)) throw new Bad(400, "Fichier trop grand (20 000 lignes et 400 colonnes au plus)");
   const mapping = body.mapping && typeof body.mapping === "object" ? body.mapping : null;
   const countMarkers = cells => cells.filter(h => lookup(ref, h)).length;
   let layout = ["rows", "columns", "values"].includes(body.layout) ? body.layout : null;
@@ -281,6 +283,16 @@ async function plan(db, tree, ref, body, user) {
   const deflt = body.nodeId && body.fallback === "default"
     ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(body.nodeId) || 0, tree.id])).rows[0] : null;
   const seenKits = new Set();
+  // bulk reads (one query each instead of one per line): members of the tree by kit, their values; branches cached by haplogroup
+  const kits = [...new Set(parsed.records.map(r => r.kit && r.kit.toLowerCase()).filter(Boolean))];
+  const byKit = new Map((await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND lower(kit) = ANY($2::text[])`, [tree.id, kits])).rows.map(m => [m.kit.toLowerCase(), m]));
+  const oldOf = new Map();
+  for (const v of (await db.query(`SELECT sample_id, marker, value FROM phylo.str_value WHERE sample_id = ANY($1::int[])`, [[...byKit.values()].map(m => m.id)])).rows) {
+    if (!oldOf.has(v.sample_id)) oldOf.set(v.sample_id, new Map());
+    oldOf.get(v.sample_id).set(v.marker, v.value);
+  }
+  const memo = new Map();
+  const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
   const out = [];
   const cacheLib = new Map();
   const lib = async (table, text, cc) => { const k = `${table}|${cc}|${text}`; if (!cacheLib.has(k)) cacheLib.set(k, await matchLib(db, table, text, cc)); return cacheLib.get(k); };
@@ -294,7 +306,7 @@ async function plan(db, tree, ref, body, user) {
     if (rec.kit) {
       if (seenKits.has(rec.kit.toLowerCase())) { row.action = "refused"; row.reason = "kit en double dans le fichier"; continue; }
       seenKits.add(rec.kit.toLowerCase());
-      member = (await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND lower(kit) = lower($2)`, [tree.id, rec.kit])).rows[0];
+      member = byKit.get(rec.kit.toLowerCase());
     }
     if (!member && body.memberId && parsed.layout === "values")
       member = (await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND id = $2`, [tree.id, Number(body.memberId) || 0])).rows[0];
@@ -313,10 +325,10 @@ async function plan(db, tree, ref, body, user) {
     row.info = info;
     // the branch: chosen in the preview, a remembered alias or a name of the tree, the open branch if asked; else « à classer »
     const chosen = over[rec.line]?.nodeId ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(over[rec.line].nodeId) || 0, tree.id])).rows[0] : null;
-    const fromFile = chosen ? null : await branchOf(db, tree.id, rec.haplogroup);
+    const fromFile = chosen ? null : await once(`b|${rec.haplogroup || ""}`, () => branchOf(db, tree.id, rec.haplogroup));
     if (rec.haplogroup && !fromFile && !chosen) {
       row.warnings.push("haplogroupe inconnu dans cet arbre");
-      const sg = await suggestBranch(db, tree.id, rec.haplogroup);
+      const sg = await once(`s|${rec.haplogroup}`, () => suggestBranch(db, tree.id, rec.haplogroup));
       if (sg) row.suggestion = sg;
     }
     if (member) {
@@ -342,8 +354,8 @@ async function plan(db, tree, ref, body, user) {
       }
       row.create = { kit: rec.kit || null, ...Object.fromEntries(Object.entries(info)) };
     }
-    row.nodeName = row.nodeId ? (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [row.nodeId])).rows[0]?.name : null;
-    const old = member ? new Map((await db.query(`SELECT marker, value FROM phylo.str_value WHERE sample_id = $1`, [member.id])).rows.map(r => [r.marker, r.value])) : new Map();
+    row.nodeName = row.nodeId ? await once(`n|${row.nodeId}`, async () => (await db.query(`SELECT name FROM phylo.node WHERE id = $1`, [row.nodeId])).rows[0]?.name) : null;
+    const old = member ? oldOf.get(member.id) || new Map() : new Map();
     if (member) row.oldValues = Object.fromEntries(old);       // the STR already there, shown next to the file's
     // the cells of one marker are joined (DYS385a + DYS385b, or two « DYS385 » columns)
     const merged = new Map();
@@ -384,16 +396,13 @@ async function treeFor(db, slug, user) {
 }
 
 async function writeValues(db, sampleId, values, mode, email) {
-  let n = 0;
-  for (const v of values) {
-    if (v.status === "new" || (v.status === "changed" && mode === "replace")) {
-      await db.query(`INSERT INTO phylo.str_value (sample_id, marker, value, updated_by) VALUES ($1, $2, $3, $4)
-                      ON CONFLICT (sample_id, marker) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-                     [sampleId, v.marker, v.value, email]);
-      n++;
-    }
-  }
-  return n;
+  const w = values.filter(v => v.status === "new" || (v.status === "changed" && mode === "replace"));
+  if (!w.length) return 0;
+  // V0.8.111: all the values of a kit in one statement
+  await db.query(`INSERT INTO phylo.str_value (sample_id, marker, value, updated_by) SELECT $1, m, v, $4 FROM unnest($2::text[], $3::text[]) AS x(m, v)
+                  ON CONFLICT (sample_id, marker) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+                 [sampleId, w.map(v => v.marker), w.map(v => v.value), email]);
+  return w.length;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -685,7 +694,11 @@ str.get("/phylo/trees/:slug/haplotypes.csv", tx(async (db, req, res) => {
 /** POST /api/phylo/trees/:slug/str/preview — what an import would do, line by line (editors of the tree) */
 export const strPreviewHandler = tx(async (db, req) => {
   const tree = await treeFor(db, req.params.slug, req.user);
-  return plan(db, tree, await reference(db), req.body || {}, req.user);
+  const p = await plan(db, tree, await reference(db), req.body || {}, req.user);
+  // a big file: the details (values) of the first lines only; the summary counts every line
+  p.total = p.rows.length;
+  p.rows = p.rows.slice(0, PREVIEW_ROWS);
+  return p;
 });
 
 /** POST /api/phylo/trees/:slug/str/import — applies it: mode « complete » (keeps the values already there) or « replace » */
@@ -724,19 +737,47 @@ export const strImportHandler = tx(async (db, req) => {
     [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email, info.title, info.origin, info.project, info.tags, info.note])).rows[0].id : null;
   const linkBatch = id => batch && id && db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, batch]);
   let created = 0, updated = 0, values = 0, unassigned = 0, infos = 0;
-  for (const row of p.rows) {
-    if (row.action === "create") {
-      const node = row.nodeId ? await getNode(db, row.nodeId) : { tree_id: tree.id, id: null };
+  // V0.8.111: the new kits are written in bulk (1 000 per statement: members, values, batch links, journal) — a 10 MB file
+  // holds ~18 000 kits, one statement per kit and per value would take minutes against a distant database
+  const news = p.rows.filter(r => r.action === "create");
+  for (let i = 0; i < news.length; i += 1000) {
+    const part = news.slice(i, i + 1000);
+    const ids = (await db.query(`SELECT nextval(pg_get_serial_sequence('phylo.sample', 'id'))::int AS id FROM generate_series(1, $1)`, [part.length])).rows.map(r => r.id);
+    const cut = (v, n) => (v == null ? null : String(v).replace(/\s+/g, " ").trim().slice(0, n) || null);
+    const recs = part.map((row, k) => {
+      const c = row.create;
+      const label = cut(c.label, 120) || ([c.first_name, c.family_name].filter(Boolean).join(" ").slice(0, 120) || null);
       const source = row.branchFrom === "chosen" || row.branchFrom === "default" ? "manual" : row.branchFrom === "none" ? null : row.branchFrom;
-      const id = await insertMember(db, node, { ...toBody(row.create), evidence: "declared", visibility: "private" }, req.user, { batch_id: batch, assign_source: source });
-      row.memberId = id; created++;
-      await linkBatch(id);
-      if (!row.nodeId) unassigned++;
-      values += await writeValues(db, id, row.values, mode, req.user.email);
-      if (row.values.some(v => v.status === "new")) await log(db, tree.id, row.nodeId, "str-import", { sampleId: id }, req.user.email);
-    } else if (row.action === "nothing" && row.memberId) {
-      await linkBatch(row.memberId);
-    } else if (row.action === "update") {
+      row.memberId = ids[k];
+      return { id: ids[k], node_id: row.nodeId || null, kit: cut(c.kit, 40), label, first_name: cut(c.first_name, 80), family_name: cut(c.family_name, 80),
+               haplo_declared: cut(c.haplo_declared, 80), name_ar: cut(c.name_ar, 120), country: /^[A-Z]{2}$/.test(String(c.country || "").toUpperCase()) ? String(c.country).toUpperCase() : null,
+               region: cut(c.region, 120), place: cut(c.place, 120), tribe: cut(c.tribe, 120), place_id: Number(c.place_id) || null, tribe_id: Number(c.tribe_id) || null,
+               lab: cut(c.lab, 40), assign_source: row.nodeId ? source : null };
+    });
+    await db.query(`INSERT INTO phylo.sample (id, tree_id, node_id, kit, label, first_name, family_name, haplo_declared, name_ar, country, region, place, tribe,
+                                              place_id, tribe_id, lab, evidence, visibility, created_by, updated_by, assigned_at, assigned_by, batch_id, assign_source)
+                    SELECT x.id, $1, x.node_id, x.kit, x.label, x.first_name, x.family_name, x.haplo_declared, x.name_ar, x.country, x.region, x.place, x.tribe,
+                           x.place_id, x.tribe_id, x.lab, 'declared', 'private', $2, $2, CASE WHEN x.node_id IS NULL THEN NULL ELSE now() END,
+                           CASE WHEN x.node_id IS NULL THEN NULL ELSE $2 END, $3, x.assign_source
+                      FROM jsonb_to_recordset($4::jsonb) AS x(id int, node_id int, kit text, label text, first_name text, family_name text, haplo_declared text,
+                           name_ar text, country text, region text, place text, tribe text, place_id int, tribe_id int, lab text, assign_source text)`,
+                   [tree.id, req.user.email, batch, JSON.stringify(recs)]);
+    const vs = part.flatMap(row => row.values.filter(v => v.status === "new").map(v => [row.memberId, v.marker, v.value]));
+    if (vs.length) await db.query(`INSERT INTO phylo.str_value (sample_id, marker, value, updated_by) SELECT s, m, v, $4 FROM unnest($1::int[], $2::text[], $3::text[]) AS x(s, m, v)`,
+                                  [vs.map(x => x[0]), vs.map(x => x[1]), vs.map(x => x[2]), req.user.email]);
+    if (batch) await db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) SELECT unnest($1::int[]), $2 ON CONFLICT DO NOTHING`, [ids, batch]);
+    // journal: as before, « sample-add » for each new member, then « str-import » for those with values
+    const withV = part.filter(r => r.values.some(v => v.status === "new"));
+    for (const [action, rows] of [["sample-add", part], ["str-import", withV]])
+      if (rows.length) await db.query(`INSERT INTO phylo.change_log (tree_id, node_id, action, changes, user_email)
+                                       SELECT $1, n, $2, jsonb_build_object('sampleId', s), $5 FROM unnest($3::int[], $4::int[]) AS x(s, n)`,
+                                      [tree.id, action, rows.map(r => r.memberId), rows.map(r => r.nodeId || null), req.user.email]);
+    created += part.length; values += vs.length; unassigned += part.filter(r => !r.nodeId).length;
+  }
+  const same = p.rows.filter(r => r.action === "nothing" && r.memberId).map(r => r.memberId);
+  if (batch && same.length) await db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) SELECT unnest($1::int[]), $2 ON CONFLICT DO NOTHING`, [same, batch]);
+  for (const row of p.rows) {
+    if (row.action === "update") {
       await linkBatch(row.memberId);
       const n = await writeValues(db, row.memberId, row.values, mode, req.user.email);
       let f = 0;

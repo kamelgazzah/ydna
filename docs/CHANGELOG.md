@@ -13,6 +13,8 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 - **Haplotypes STR — filtre « 111 marqueurs »** : il comptait les marqueurs, or un Y-111 complet a 102 marqueurs pour 111 valeurs (DYS385, DYS459, DYS464, YCAII, CDY, DYS413… ont plusieurs copies) : il ne trouvait donc aucun kit. Il devient « Panel Y-12 … Y-111 complet » (tous les marqueurs du panel présents), sur la page 🧬 STR et dans le panneau de l’arbre ; les liens `min=` restent valables.
 
 ### Ajouté
+- **Import STR jusqu’à 10 Mo et 20 000 lignes** (avant : 2 Mo et 2 000 lignes) : l’aperçu détaille les 500 premières lignes et compte toutes les lignes ; lecture groupée des kits existants, de leurs valeurs et des branches ; écriture groupée des nouveaux kits (1 000 par requête : membres, valeurs, lots, journal) — 18 000 kits Y-111 fictifs (7 Mo) : aperçu 3 s, import 55 s au lieu de plus de 5 minutes.
+- **Synthèse par projet** sur la page 🧬 STR : kits (distincts), lots, origines des données et date d’import par projet, « Sans projet », clic pour filtrer ; synthèses par projet et par panel pliables (choix retenu dans le navigateur).
 - **Synthèse par panel** sur la page 🧬 STR : pour les lignes des autres filtres, kits complets par panel (Y-12 … Y-111) et kits dont c’est le plus grand panel complet ; clic pour filtrer ; marqueurs de chaque panel (avec le nombre de copies).
 - **Import STR : « Kits déjà présents dans l’arbre »** : les mettre à jour (compléter / remplacer, comme avant) ou les ignorer (rien n’est changé pour eux, seuls les nouveaux kits sont créés).
 

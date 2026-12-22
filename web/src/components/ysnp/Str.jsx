@@ -321,7 +321,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   };
   const readFile = f => {
     if (!f) return;
-    if (f.size > 2 * 1024 * 1024) { setError(t("Fichier trop grand (2 Mo au plus)")); return; }
+    if (f.size > 10 * 1024 * 1024) { setError(t("Fichier trop grand (10 Mo au plus)")); return; }
     const r = new FileReader();
     r.onload = () => { setText(String(r.result)); setFile(f.name); setPrev(null); };
     r.readAsText(f);
@@ -356,7 +356,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             <label>{t("Disposition")}<select value={layout} onChange={e => setLayout(e.target.value)}>{LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
           </div>
           {file && <p className="small muted">📄 <bdi>{file}</bdi></p>}
-          <p className="muted small">{t("Limites : 2 000 lignes, 400 colonnes et 2 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.")}</p>
+          <p className="muted small">{t("Limites : 20 000 lignes, 400 colonnes et 10 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.")}</p>
           {node && !member && <fieldset className="str-mode">
             <legend className="small">{t("Lignes dont l’haplogroupe est absent ou inconnu dans l’arbre")}</legend>
             <label className="check small"><input type="radio" name="str-fb" checked={fallback === "unassigned"} onChange={() => setFallback("unassigned")} /> {t("Les importer « à classer » (branche choisie ensuite)")}</label>
@@ -426,6 +426,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
               <tbody>{prev.rows.map(r => <PreviewRow key={r.line} r={r} open={open.has(r.line)} onToggle={() => setOpen(o => { const n = new Set(o); n.has(r.line) ? n.delete(r.line) : n.add(r.line); return n; })}
                 byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } }))} />)}</tbody>
             </table>
+            {prev.total > prev.rows.length && <p className="muted small">{t("Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.", { n: prev.rows.length, t: prev.total })}</p>}
             <datalist id="str-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
           </div>
           {existing === "update" && <fieldset className="str-mode">

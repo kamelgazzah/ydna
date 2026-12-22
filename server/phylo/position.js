@@ -199,8 +199,17 @@ async function resolveTree(db, t, onlyNew, cache) {
 /** C: before a search: brings numbers, references, anchors and resolved writings up to date (only when a tree is flagged;
  *  the triggers flag every tree, since a reference tree's change concerns the trees referred to it) */
 export async function ensurePositions(db) {
-  const dirty = (await db.query(`SELECT id FROM phylo.tree WHERE shape_dirty OR keys_dirty ORDER BY id FOR UPDATE`)).rows;
-  if (!dirty.length) return;
+  // V0.8.126 never wait for another transaction (an STR import holds the trees it changes until its end, a long import
+  // would freeze every page that needs positions): a tree to compute locked elsewhere → computed at a later call, the
+  // positions of the last computation are used meanwhile
+  const want = (await db.query(`SELECT count(*)::int AS n FROM phylo.tree WHERE shape_dirty OR keys_dirty`)).rows[0].n;
+  if (!want) return;
+  const dirty = (await db.query(`SELECT id, shape_dirty AS shape FROM phylo.tree WHERE shape_dirty OR keys_dirty ORDER BY id FOR UPDATE SKIP LOCKED`)).rows;
+  if (dirty.length < want) return;
+  if (dirty.some(r => r.shape)) {                                   // the shape touches every tree (hosts, anchors)
+    const all = (await db.query(`SELECT count(*)::int AS n FROM phylo.tree`)).rows[0].n;
+    if ((await db.query(`SELECT id FROM phylo.tree ORDER BY id FOR UPDATE SKIP LOCKED`)).rowCount < all) return;
+  }
   const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, t.host_mode, t.host_id, t.shape_dirty AS shape, t.keys_dirty AS keys,
                                         (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t ORDER BY t.id`)).rows;
   const shape = trees.some(t => t.shape);
@@ -220,7 +229,7 @@ export async function ensurePositions(db) {
   }
   const cache = new Map();
   for (const t of trees) if (shape || t.keys) await resolveTree(db, t, !shape, cache);
-  await db.query(`UPDATE phylo.tree SET shape_dirty = false, keys_dirty = false WHERE shape_dirty OR keys_dirty`);
+  await db.query(`UPDATE phylo.tree SET shape_dirty = false, keys_dirty = false WHERE id = ANY($1::int[])`, [dirty.map(r => r.id)]);
 }
 
 /** V0.8.115 — where writings of an import file would go in a tree, before anything is written (preview): the same order

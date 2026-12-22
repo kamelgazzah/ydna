@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createHash, randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
@@ -13,6 +14,17 @@ import { placeWritings, suggestTrees } from "./position.js";
 // • phylo.str_panel: custom panels (named lists of markers) next to the standard Y-12…Y-111.
 // • phylo.str_mapping: how an unknown column header of an imported file was mapped (remembered for the next file).
 // GENETIC DATA: values follow the visibility of the member (readers: « members »/« public » ones only).
+/** V0.8.126 import batches remember the content (sha256 of the text) and the job that wrote them */
+export async function migrateStrJobs() {
+  await pool.query(`
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS file_hash TEXT;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS job_id    TEXT;
+    CREATE INDEX IF NOT EXISTS phylo_str_batch_fname ON phylo.str_batch (lower(file_name)) WHERE file_name IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS phylo_str_batch_hash  ON phylo.str_batch (file_hash) WHERE file_hash IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS phylo_str_batch_job   ON phylo.str_batch (job_id) WHERE job_id IS NOT NULL;
+  `);
+}
+
 export async function migrateStr() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS phylo.str_marker (
@@ -622,6 +634,29 @@ export const csvCell = v => { const s = String(v ?? ""); return /[",;\n]/.test(s
 export const str = Router();
 str.use("/phylo", requireUser);
 
+/** V0.8.126 GET /api/phylo/str/import-jobs — the user's import jobs, running or ended within the hour */
+str.get("/phylo/str/import-jobs", (req, res) => {
+  purgeJobs();
+  res.json({ jobs: [...JOBS.values()].filter(j => j.userId === req.user.id).map(jobView).sort((a, b) => b.startedAt - a.startedAt) });
+});
+/** GET /api/phylo/str/import-jobs/:id — progress and result; a job no longer in memory is found again by its batch */
+str.get("/phylo/str/import-jobs/:id", async (req, res) => {
+  const j = JOBS.get(String(req.params.id));
+  if (ownJob(j, req.user)) return res.json(jobView(j));
+  const b = (await pool.query(`SELECT b.id, b.created, b.updated, b.unassigned, b.created_at AS at, t.slug FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id
+                                WHERE b.job_id = $1 AND (b.created_by = $2 OR $3)`, [String(req.params.id).slice(0, 60), req.user.email, isAdmin(req.user)])).rows[0];
+  if (b) return res.json({ id: req.params.id, status: "done", recovered: true, slug: b.slug || NO_TREE, phase: "commit", done: 0, total: 0,
+                           result: { ok: true, batch: b.id, created: b.created, updated: b.updated, unassigned: b.unassigned, values: null } });
+  res.status(404).json({ error: "Import interrompu : aucune donnée écrite. Relancez l’import.", lost: true });
+});
+/** POST /api/phylo/str/import-jobs/:id/cancel — stop a running import (rolled back: nothing written) */
+str.post("/phylo/str/import-jobs/:id/cancel", (req, res) => {
+  const j = JOBS.get(String(req.params.id));
+  if (!ownJob(j, req.user)) return res.status(404).json({ error: "Import introuvable" });
+  if (j.status === "running") j.cancel = true;
+  res.json(jobView(j));
+});
+
 /** GET /api/phylo/str/markers — the reference and the panels (signed in) */
 str.get("/phylo/str/markers", async (_req, res) => {
   const ref = await reference();
@@ -864,6 +899,8 @@ str.get("/phylo/trees/:slug/haplotypes.csv", tx(async (db, req, res) => {
 export const strPreviewHandler = tx(async (db, req) => {
   const tree = await treeFor(db, req.params.slug, req.user);
   const p = await plan(db, tree, await reference(db), req.body || {}, req.user);
+  // V0.8.126 the same file (name or content) already imported: shown before the import, confirmed at the click
+  p.sameFile = req.body?.memberId ? [] : await sameFiles(db, req.user, req.body?.fileName, textHash(req.body?.text));
   // a big file: the details (values) of the first lines only; the summary counts every line
   p.total = p.rows.length;
   p.rows = p.rows.slice(0, PREVIEW_ROWS);
@@ -892,12 +929,25 @@ export async function checkArticle(db, user, id) {
 }
 const toBody = info => Object.fromEntries(Object.entries(info).filter(([, v]) => v != null).map(([k, v]) => [BODY_KEY[k] || k, v]));
 
-export const strImportHandler = tx(async (db, req) => {
+/** V0.8.126 — the import itself, in the transaction of its caller; `job` (or null) receives the progress: phase, done / total,
+ *  and its `cancel` flag stops it (the caller rolls back: nothing written) */
+async function importCore(db, req, job = null) {
   const tree = await treeFor(db, req.params.slug, req.user);
   const body = req.body || {};
   const mode = body.mode === "replace" ? "replace" : "complete";
+  const hash = body.memberId ? null : textHash(body.text);
+  if (!job && !body.memberId && body.confirmSame !== true) {
+    const same = await sameFiles(db, req.user, body.fileName, hash);
+    if (same.length) throw new Bad(409, "Ce fichier a déjà été importé", { sameFile: same });
+  }
+  const step = phase => { if (!job) return; if (job.cancel) throw STOPPED; job.phase = phase; job.at = Date.now(); };
+  const tick = (n = 1) => { if (!job) return; job.done += n; job.at = Date.now(); if (job.cancel) throw STOPPED; };
+  step("analyse");
   const ref = await reference(db);
   const p = await plan(db, tree, ref, body, req.user);
+  if (job) job.total = p.rows.filter(r => r.action === "create" || r.action === "update").length
+                     + p.rows.filter(r => r.person?.id).length;
+  step("write");
   // the mapping corrected by hand is remembered for the next files (markers, roles and « ignore »)
   if (body.mapping && typeof body.mapping === "object")
     for (const [h, target] of Object.entries(body.mapping)) {
@@ -911,17 +961,18 @@ export const strImportHandler = tx(async (db, req) => {
   const todo = p.rows.filter(r => r.action === "create" || r.action === "update" || (r.action === "nothing" && r.memberId));
   const info = batchInfo(body.batchInfo, body.fileName);
   await checkArticle(db, req.user, info.articleId);
-  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by, title, origin, project, tags, note, article_id, markers, kit_prefix)
-                                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by, title, origin, project, tags, note, article_id, markers, kit_prefix,
+                                                                       file_hash, job_id)
+                                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
     [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email, info.title, info.origin, info.project, info.tags, info.note,
-     info.articleId, p.headerMarkers.length ? p.headerMarkers : null, p.summary.kitPrefix])).rows[0].id : null;
+     info.articleId, p.headerMarkers.length ? p.headerMarkers : null, p.summary.kitPrefix, hash, job?.id || null])).rows[0].id : null;
   const linkBatch = id => batch && id && db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, batch]);
   let created = 0, updated = 0, values = 0, unassigned = 0, infos = 0;
   // V0.8.111: the new kits are written in bulk (1 000 per statement: members, values, batch links, journal) — a 10 MB file
   // holds ~18 000 kits, one statement per kit and per value would take minutes against a distant database
   const news = p.rows.filter(r => r.action === "create");
-  for (let i = 0; i < news.length; i += 1000) {
-    const part = news.slice(i, i + 1000);
+  for (let i = 0; i < news.length; i += 500) {
+    const part = news.slice(i, i + 500);
     const ids = (await db.query(`SELECT nextval(pg_get_serial_sequence('phylo.sample', 'id'))::int AS id FROM generate_series(1, $1)`, [part.length])).rows.map(r => r.id);
     const cut = (v, n) => (v == null ? null : String(v).replace(/\s+/g, " ").trim().slice(0, n) || null);
     const recs = part.map((row, k) => {
@@ -953,11 +1004,14 @@ export const strImportHandler = tx(async (db, req) => {
                                        SELECT $1, n, $2, jsonb_build_object('sampleId', s), $5 FROM unnest($3::int[], $4::int[]) AS x(s, n)`,
                                       [tree.id, action, rows.map(r => r.memberId), rows.map(r => r.nodeId || null), req.user.email]);
     created += part.length; values += vs.length; unassigned += part.filter(r => !r.nodeId).length;
+    tick(part.length);
   }
+  step("update");
   const same = p.rows.filter(r => r.action === "nothing" && r.memberId).map(r => r.memberId);
   if (batch && same.length) await db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) SELECT unnest($1::int[]), $2 ON CONFLICT DO NOTHING`, [same, batch]);
   for (const row of p.rows) {
     if (row.action === "update") {
+      tick();
       await linkBatch(row.memberId);
       const rmode = row.replace ? "replace" : mode;            // V0.8.112 a kit approved with different values: the file wins
       const n = await writeValues(db, row.memberId, row.values, rmode, req.user.email);
@@ -979,8 +1033,10 @@ export const strImportHandler = tx(async (db, req) => {
   }
   // V0.8.115 « avec personnes »: the tested person (only where the kit has none) or a person of the same paternal line
   let persons = 0;
+  step("persons");
   for (const row of p.rows) {
     const ps = row.person;
+    if (ps?.id) tick();
     if (!ps?.id || !row.memberId || !["create", "update", "nothing"].includes(row.action) || !["sure", "probable", "chosen"].includes(ps.status)) continue;
     if (ps.effect === "set") {
       const r = await db.query(`UPDATE phylo.sample SET person_id = $2, updated_at = now(), updated_by = $3 WHERE id = $1 AND person_id IS NULL`, [row.memberId, ps.id, req.user.email]);
@@ -993,7 +1049,89 @@ export const strImportHandler = tx(async (db, req) => {
   }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
   return { ok: true, mode, batch, created, updated, values, infos, unassigned, persons, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
-});
+}
+
+/** POST /api/phylo/trees/:slug/str/import — at once (as before), or with « async: true » as a followed job (V0.8.126):
+ *  answer 202 { id, … } at once, then GET /api/phylo/str/import-jobs/:id for the progress and the result */
+const importNow = tx((db, req) => importCore(db, req, null));
+export const strImportHandler = async (req, res) => (req.body?.async === true ? startImportJob(req, res) : importNow(req, res));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.126 — import jobs: progress, stop, one import at a time per tree, same file (name or content) confirmed.
+// A job runs in ONE transaction: stopped, failed or cut by a restart of the server, nothing is written. Jobs are kept
+// in memory one hour after their end; a finished job is also found again by its batch (str_batch.job_id).
+// ---------------------------------------------------------------------------------------------------------------
+export const textHash = t => (String(t ?? "").trim() ? createHash("sha256").update(String(t).replace(/\r\n?/g, "\n").trim()).digest("hex") : null);
+const STOPPED = new Bad(499, "Import arrêté : aucune donnée écrite");
+const JOBS = new Map(), KEEP_MS = 3600e3;
+const purgeJobs = () => { const now = Date.now(); for (const [k, j] of JOBS) if (j.status !== "running" && now - j.endedAt > KEEP_MS) JOBS.delete(k); };
+const jobView = j => ({ id: j.id, status: j.status, phase: j.phase, done: j.done, total: j.total, slug: j.slug, fileName: j.fileName || null,
+                        startedAt: j.startedAt, endedAt: j.endedAt || null, elapsed: (j.endedAt || Date.now()) - j.startedAt,
+                        stopping: j.status === "running" && j.cancel, result: j.result || null, error: j.error || null });
+const ownJob = (j, user) => j && (j.userId === user.id || isAdmin(user));
+
+/** batches of the same file (same name, case ignored, or same content) the user may see: the administrator all, a
+ *  contributor those of his trees */
+export async function sameFiles(db, user, fileName, hash) {
+  const name = String(fileName ?? "").trim().slice(0, 200);
+  if (!name && !hash) return [];
+  return (await db.query(`
+    SELECT b.id, b.title, b.file_name AS "fileName", b.rows, b.created, b.updated, b.created_by AS "by", b.created_at AS "at",
+           t.slug, t.root_name AS "treeName", ($1 <> '' AND lower(b.file_name) = lower($1)) AS "sameName", coalesce(b.file_hash = $2, false) AS "sameContent"
+      FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id
+     WHERE (($1 <> '' AND lower(b.file_name) = lower($1)) OR b.file_hash = $2)
+       AND ($3 OR b.tree_id IN (SELECT tree_id FROM phylo.member_access WHERE user_id = $4 AND role = 'contributor'))
+     ORDER BY b.id DESC LIMIT 5`, [name, hash, isAdmin(user), user.id])).rows;
+}
+
+async function startImportJob(req, res) {
+  const body = req.body || {};
+  let tree;
+  const db = await pool.connect();
+  try {
+    tree = await treeFor(db, req.params.slug, req.user);
+    if (!body.memberId && body.confirmSame !== true) {
+      const same = await sameFiles(db, req.user, body.fileName, textHash(body.text));
+      if (same.length) return res.status(409).json({ error: "Ce fichier a déjà été importé", sameFile: same });
+    }
+  } catch (e) {
+    if (!(e instanceof Bad)) throw e;
+    return res.status(e.status).json({ error: e.message, ...(e.extra || {}) });
+  } finally { db.release(); }
+  purgeJobs();
+  const key = String(tree.id ?? NO_TREE);
+  const running = [...JOBS.values()].find(j => j.key === key && j.status === "running");
+  if (running) return res.status(409).json({ error: "Un import est déjà en cours dans cet arbre", busy: true, job: ownJob(running, req.user) ? running.id : null });
+  const job = { id: randomUUID(), key, slug: tree.slug, userId: req.user.id, email: req.user.email, fileName: body.fileName ? String(body.fileName).slice(0, 200) : null,
+                status: "running", phase: "queued", done: 0, total: 0, startedAt: Date.now(), at: Date.now(), cancel: false };
+  JOBS.set(job.id, job);
+  res.status(202).json(jobView(job));
+  runJob(job, req);
+}
+
+async function runJob(job, req) {
+  let db;
+  try {
+    db = await pool.connect();
+    await db.query("BEGIN");
+    const out = await importCore(db, req, job);
+    if (job.cancel) throw STOPPED;
+    job.phase = "commit";
+    await db.query("COMMIT");
+    Object.assign(job, { status: "done", result: out });
+    // many new rows: fresh statistics at once, or the planner may choose very slow plans until autovacuum runs
+    if ((out.created || 0) + (out.updated || 0) >= 500)
+      pool.query(`ANALYZE phylo.sample, phylo.str_value, phylo.sample_batch`).catch(e => console.error("ANALYZE after STR import", e.message));
+  } catch (e) {
+    if (db) await db.query("ROLLBACK").catch(() => {});
+    if (e === STOPPED) Object.assign(job, { status: "stopped", error: e.message });
+    else if (e instanceof Bad) Object.assign(job, { status: "error", error: e.message });
+    else { console.error("STR import job", e); Object.assign(job, { status: "error", error: "Erreur du serveur pendant l’import : aucune donnée écrite" }); }
+  } finally {
+    db?.release();
+    job.endedAt = Date.now();
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.10 — members « à classer » and import batches (admin and contributors of the tree)

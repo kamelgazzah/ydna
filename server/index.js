@@ -21,7 +21,7 @@ import { migrateSignup, signupPublic, signupUser, signupHandler, signupLimit, pu
 import { requireUser } from "./roles.js";
 import { migratePhylo } from "./phylo/schema.js";
 import { members, migrateMembers } from "./phylo/members.js";
-import { str, migrateStr, strPreviewHandler, strImportHandler } from "./phylo/str.js";
+import { str, migrateStr, migrateStrJobs, strPreviewHandler, strImportHandler } from "./phylo/str.js";
 import { haplos, migrateHaplos } from "./phylo/haplotypes.js";
 import { positions, migratePositions } from "./phylo/position.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
@@ -172,6 +172,7 @@ async function migrations() {
   await migrateMembers();
   await migrateStr();
   await migrateHaplos();
+  await migrateStrJobs();                                         // V0.8.126 str_batch.file_hash / job_id
   await migratePositions();
   await migratePredict();
   await migratePredictEval();

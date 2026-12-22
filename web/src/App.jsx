@@ -26,6 +26,7 @@ import StoryPage from "./components/library/Stories.jsx";
 import SharedView from "./pages/SharedView.jsx";
 import ChartPage from "./pages/ChartPage.jsx";
 import Rescue, { RescueBanner } from "./pages/Rescue.jsx";
+import { ImportWatch } from "./components/ysnp/ImportWatch.jsx";
 import { useModules, phyloHome } from "./lib/modules.js";
 import { HelpProvider } from "./components/help/Help.jsx";
 import { isSharedView, setOverlay } from "./lib/viewstate.js";
@@ -182,6 +183,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <ImportWatch />{/* V0.8.126 an STR import going on after its window was left */}
       {!BARE_PATH.test(loc.pathname) && <footer className="footer">© {new Date().getFullYear()} {t("Kamel El Gazzah — Msaken, Tunisie")}</footer>}
     </HelpProvider>
   );

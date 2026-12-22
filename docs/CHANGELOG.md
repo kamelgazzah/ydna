@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.126] — 2026-12-22
+
+### Ajouté
+- Import STR suivi : l’import part en **tâche sur le serveur** (`POST …/str/import` avec `async: true` → 202 et un numéro ; `GET /api/phylo/str/import-jobs/:id`, `POST …/:id/cancel`, `GET /api/phylo/str/import-jobs`). **Barre de progression** : étape (analyse, nouveaux kits par paquets de 500, kits existants, personnes, enregistrement), kits n / N, temps écoulé, temps restant estimé ; barre animée pendant l’analyse (aperçu). **Fenêtre verrouillée** pendant l’import (✕, Échap, clic à côté), avertissement du navigateur à la fermeture de l’onglet ; **Arrêter l’import** (rien n’est écrit : une seule transaction, annulée). Page quittée : l’import continue, **encadré de suivi** en bas de chaque page (`ImportWatch.jsx`), puis résultat ; tâche gardée une heure en mémoire, retrouvée ensuite par son lot (`str_batch.job_id`) ; tâche inconnue = « Import interrompu : aucune donnée écrite ». Un seul import à la fois par arbre.
+- **Fichier déjà importé** : même nom de fichier (sans casse) ou même contenu (empreinte SHA-256 du texte, fins de ligne ignorées : colonne `str_batch.file_hash`) parmi les lots visibles ; signalé dans l’aperçu, confirmation **Importer quand même / Annuler** avant l’import, refus serveur (409 `sameFile`) sans `confirmSame`.
+
+### Corrigé
+- Les pages qui calculent les positions des haplogroupes n’attendent plus la fin d’un import en cours (verrous ignorés : `FOR UPDATE SKIP LOCKED`, calcul repris à l’appel suivant) ; statistiques PostgreSQL rafraîchies (`ANALYZE`) après un import d’au moins 500 kits.
+
 ## [0.8.125] — 2026-12-22
 
 ### Ajouté

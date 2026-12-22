@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
@@ -8,6 +8,7 @@ import { flagUrl } from "./Flags.jsx";
 import { HelpLink } from "../help/Help.jsx";
 import { memberName, membersUnder } from "./Members.jsx";
 import ArticlePick, { ARTICLE_ORIGIN, prefixOf } from "./ArticlePick.jsx";
+import { ImportProgress, useImportJob, saveJob, savedJob, showInDialog, doneText } from "./ImportWatch.jsx";
 
 // V0.8.7 — Y-STR values: grid of one member, STR table of a branch (modal value, differences), flexible import.
 // GENETIC DATA: values follow the visibility of the member (the server only sends what this account may see).
@@ -328,29 +329,71 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // V0.8.126 the import runs as a job on the server: progress, stop, window locked meanwhile; same file confirmed first
+  const [jobId, setJobId] = useState(() => { const j = savedJob(); return j && j.slug === slug ? j.id : null; });
+  const { job, lost } = useImportJob(jobId);
+  const [askSame, setAskSame] = useState(null);
+  const [busySince, setBusySince] = useState(null);
+  const running = !!jobId && !lost && (!job || job.status === "running");
+  const lock = useRef(false);
+  lock.current = running;
+  const close = () => { if (!lock.current) onClose(); };
+  useEffect(() => { if (!jobId) return; showInDialog(jobId, true); return () => showInDialog(jobId, false); }, [jobId]);
+  useEffect(() => {
+    if (!running) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [running]);
+  useEffect(() => {
+    if (lost) { setError(lost); saveJob(null); setJobId(null); return; }
+    if (!job || job.status === "running") return;
+    if (job.status === "done") { setDone(job.result || {}); setPrev(null); }
+    else setError(t(job.error || "Import arrêté : aucune donnée écrite"));
+    saveJob(null); setJobId(null);
+  }, [job, lost]);   // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo(() => (tree ? [...tree.byId.values()].map(n => n.name).sort() : []), [tree]);
   const byName = useMemo(() => new Map(tree ? [...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id]) : []), [tree]);
   useEffect(() => { try { localStorage.setItem("str.import.kind", kind); } catch { /* private mode */ } }, [kind]);
   useEffect(() => { try { if (!member) localStorage.setItem("str.import.format", format); } catch { /* private mode */ } }, [format, member]);
   useEffect(() => { if (kind === "persons" && !families.length) api("/api/tree/families").then(d => setFamilies(d.families || [])).catch(() => {}); }, [kind]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  useEffect(() => { const k = e => e.key === "Escape" && close(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);   // eslint-disable-line react-hooks/exhaustive-deps
   const body = (extra = {}) => ({ text, format: member ? undefined : format, layout: format === "ftdna" ? "rows" : layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
     memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode,
     minValues: minHeader ? "header" : Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat,
     batchInfo: { ...lot, origin: lot.origin || (article ? ARTICLE_ORIGIN : "") || lab || "", articleId: article?.id || undefined }, kitPrefix: kitPrefix.trim() || undefined,
     kind: member ? "haplo" : kind, family: kind === "persons" ? family || undefined : undefined, ...extra });
   const preview = async (extra = {}) => {
-    setBusy(true); setError(""); setDone(null);
+    setBusy(true); setBusySince(Date.now()); setError(""); setDone(null); setAskSame(null);
     try { setPrev(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/preview`, { method: "POST", body: body(extra) })); }
     catch (e) { setError(e.message + (e.data?.expected ? ` (${t("{{n}} attendues", { n: e.data.expected })}, ${t("{{n}} lues", { n: e.data.got })})` : "")); setPrev(null); }
+    setBusy(false); setBusySince(null);
+  };
+  // V0.8.126 a file already imported (same name or same content): confirmation first; then the import starts as a job
+  const apply = async (confirmSame = false) => {
+    if (!confirmSame && !member && prev?.sameFile?.length) { setAskSame(prev.sameFile); return; }
+    setBusy(true); setError(""); setAskSame(null);
+    try {
+      const j = await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/import`, { method: "POST", body: body({ mode, async: true, confirmSame: confirmSame === true }) });
+      saveJob({ id: j.id, slug, file: file || "", at: Date.now() });
+      setJobId(j.id);
+    } catch (e) {
+      if (e.status === 409 && e.data?.sameFile) setAskSame(e.data.sameFile);
+      else if (e.status === 409 && e.data?.busy && e.data.job) { saveJob({ id: e.data.job, slug, file: "", at: Date.now() }); setJobId(e.data.job); }
+      else setError(e.message);
+    }
     setBusy(false);
   };
-  const apply = async () => {
-    setBusy(true); setError("");
-    try { setDone(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/import`, { method: "POST", body: body({ mode }) })); setPrev(null); }
-    catch (e) { setError(e.message); }
-    setBusy(false);
+  const stop = async () => {
+    if (!window.confirm(t("Arrêter l’import ? Rien ne sera écrit."))) return;
+    try { await api(`/api/phylo/str/import-jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }); } catch (e) { setError(e.message); }
   };
+  const fmtDate = d => new Date(d).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
+  const sameList = list => (
+    <ul className="small">{list.map(x => <li key={x.id}>
+      <bdi>« {x.fileName || x.title || t("texte collé")} »</bdi> — {fmtDate(x.at)}{x.by ? ` · ${x.by}` : ""} · {x.treeName ? <bdi dir="ltr">{x.treeName}</bdi> : t("Sans arbre")}
+      {" · "}{t("{{n}} ligne(s), {{c}} nouveau(x) kit(s)", { n: x.rows ?? 0, c: x.created ?? 0 })}
+      {" "}{x.sameName && <span className="ph-badge">{t("même nom")}</span>}{x.sameContent && <span className="ph-badge">{t("même contenu")}</span>}</li>)}</ul>);
   const readFile = f => {
     if (!f) return;
     if (f.size > 10 * 1024 * 1024) { setError(t("Fichier trop grand (10 Mo au plus)")); return; }
@@ -403,11 +446,12 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   useEffect(() => { if (prev) preview(); }, [mapping, rowsNode]);   // eslint-disable-line react-hooks/exhaustive-deps
   const S = prev?.summary;
   return createPortal(
-    <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Importer des STR")} dir={i18n.dir()}>
+    <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+      <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Importer des STR")} aria-busy={running} dir={i18n.dir()}>
         <div className="jr-head">
           <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : node ? <bdi dir="ltr" className="muted">{node.name}</bdi> : free ? <span className="muted">· {t("Sans arbre")}</span> : null}<HelpLink topic="ysnp-str" section={2} /></h2>
-          <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
+          <button type="button" className="help-close" onClick={close} disabled={running} aria-label={t("Fermer")}
+                  title={running ? t("Import en cours : la fenêtre se fermera à la fin (ou arrêtez l’import)") : t("Fermer")}>✕</button>
         </div>
         <p className="muted small">🔒 {t("Données génétiques : n’importez que des résultats dont les personnes ont donné leur accord. Les nouveaux membres sont privés.")}</p>
         {!member && <fieldset className="str-mode str-kind">
@@ -471,10 +515,16 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
                   <ArticlePick value={article} onChange={pickArticle} /></>
               : <p className="muted small">{t("Seul l’administrateur relie un article scientifique")}</p>)}
           </fieldset>}
-          <div className="actions"><button type="button" className="btn btn-primary btn-sm" disabled={busy || !text.trim()} onClick={() => preview()}>{t("Analyser")}</button></div>
+          <div className="actions"><button type="button" className="btn btn-primary btn-sm" disabled={busy || running || !text.trim()} onClick={() => preview()}>{t("Analyser")}</button></div>
         </div>
+        {busy && busySince && <ImportProgress since={busySince} label={t("Analyse du fichier")} />}
+        {running && <div className="str-running">
+          <ImportProgress job={job} since={savedJob()?.at} label={t("Préparation…")} />
+          <p className="small muted">🔒 {t("Import en cours : la fenêtre reste ouverte jusqu’à la fin. Si vous quittez la page, l’import continue sur le serveur et sa progression s’affiche en bas de l’écran.")}</p>
+          <div className="actions"><button type="button" className="btn btn-ghost btn-sm danger" onClick={stop} disabled={job?.stopping}>{t("Arrêter l’import")}</button></div>
+        </div>}
         {error && <p className="error small">{error}</p>}
-        {done && <p className="ok">{t("Import terminé : {{c}} membre(s) créé(s), {{u}} complété(s), {{v}} valeur(s) enregistrée(s).", { c: done.created, u: done.updated, v: done.values })}
+        {done && <p className="ok">{done.values == null ? doneText(done, t) : t("Import terminé : {{c}} membre(s) créé(s), {{u}} complété(s), {{v}} valeur(s) enregistrée(s).", { c: done.created, u: done.updated, v: done.values })}
           {done.persons > 0 && ` ${t("{{n}} personne(s) reliée(s).", { n: done.persons })}`}
           {done.infos > 0 && ` ${t("{{n}} information(s) mise(s) à jour.", { n: done.infos })}`}
           {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`}
@@ -484,6 +534,10 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
           {done.unassigned > 0 && !free && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
           {" "}<button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
         {prev && <div className="str-prev">
+          {prev.sameFile?.length > 0 && !askSame && <div className="str-same str-same-note" role="note">
+            <p className="small"><strong>⚠ {t("Ce fichier a déjà été importé")}</strong> — {t("une confirmation sera demandée avant l’import.")}</p>
+            {sameList(prev.sameFile)}
+          </div>}
           <p className="small"><strong>{t("Disposition lue")} :</strong> {t(LAYOUTS.find(([k]) => k === prev.layout)?.[1] || prev.layout)}</p>
           {prev.columns.length > 0 && <>
             <p className="small"><strong>{t("Colonnes du fichier")}</strong> — {t("vérifiez et corrigez ce que l’application a reconnu (le choix est retenu pour les prochains fichiers).")}</p>
@@ -530,10 +584,19 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
             <label className="check small"><input type="radio" name="str-mode" checked={mode === "complete"} onChange={() => setMode("complete")} /> {t("Compléter : ajouter les valeurs manquantes, garder celles déjà saisies")}</label>
             <label className="check small"><input type="radio" name="str-mode" checked={mode === "replace"} onChange={() => setMode("replace")} /> {t("Remplacer : le fichier l’emporte sur les valeurs déjà saisies")}</label>
           </fieldset>}
-          <div className="actions">
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !(S.create + S.update + (S.decide ? S.decide.richer.all + S.decide.different.all + S.decide.elsewhere.all : 0))} onClick={apply}>{t("Importer")}</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("Annuler")}</button>
-          </div>
+          {askSame && <div className="str-same" role="alertdialog" aria-labelledby="str-same-h">
+            <p id="str-same-h"><strong>⚠ {t("Ce fichier a déjà été importé")}</strong></p>
+            {sameList(askSame)}
+            <p className="small muted">{t("Réimporter ajoute un nouveau lot ; les kits déjà présents sont traités selon le choix ci-dessus.")}</p>
+            <div className="actions">
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => apply(true)}>{t("Importer quand même")}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAskSame(null)}>{t("Annuler")}</button>
+            </div>
+          </div>}
+          {!askSame && !running && <div className="actions">
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !(S.create + S.update + (S.decide ? S.decide.richer.all + S.decide.different.all + S.decide.elsewhere.all : 0))} onClick={() => apply()}>{t("Importer")}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={close}>{t("Annuler")}</button>
+          </div>}
         </div>}
       </section>
     </div>, document.body);

@@ -63,10 +63,18 @@ const SORTS = {
   person: "lower(coalesce(p.family_name_lat, p.family_name_ar, p.first_name_lat, p.first_name_ar))",
   markers: "(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id)",
   lot: "(SELECT lower(min(b.title)) FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id)",
-  date: "s.created_at",
+  date: "s.created_at", dist: "hapd.dist",
 };
 const TAG_OF = (x, arg) => `(EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE lower(g) = lower(${arg}))
   OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id, unnest(b.tags) g WHERE sb.sample_id = s.id AND lower(g) = lower(${arg})))`;
+
+/** V0.8.113 an haplotype typed: comma separated values in FTDNA order (non computed markers), empty ones skipped */
+export function hapOf(hap, ref) {
+  if (!hap || !ref) return [];
+  const names = ref.markers.filter(m => m.kind !== "computed").map(m => m.name);
+  return String(hap).split(",").slice(0, names.length).map((v, i) => ({ marker: names[i], value: v.trim().replace(/[\s/]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") }))
+    .filter(h => /^[0-9]+(\.[0-9]+)?(-[0-9]+(\.[0-9]+)?)*$/.test(h.value));
+}
 
 /** V0.8.113 the conditions on marker values of q.mk (at most 40; unknown markers and malformed parts are dropped) */
 export function markerConds(mk, ref) {
@@ -91,7 +99,7 @@ export function markerConds(mk, ref) {
 async function list(db, ids, q, { all = false, ref = null } = {}) {
   const args = [ids], where = ["s.tree_id = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
-  const sub = "";
+  let sub = "", hapJoin = "", hapSel = "";
   if (q.tree) where.push(`t.slug = ${arg(String(q.tree))}`);
   // V0.8.113 haplogroup (docs/POSITION_HAPLOGROUPES.md): a branch X, by its name or one of its SNPs, or a haplogroup of
   // the chain of ancestors above the root. A kit's position P = its branch (placed), else the branch its written haplogroup
@@ -134,7 +142,28 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
     else if (c.op === "eq") where.push(`EXISTS (SELECT 1 ${V} AND v.value = ${arg(c.value)})`);
     else if (c.op === "ne") where.push(`EXISTS (SELECT 1 ${V} AND v.value <> ${arg(c.value)})`);
     else if (c.op === "rg") where.push(`EXISTS (SELECT 1 ${V} AND (CASE WHEN v.value ~ '^[0-9]+(\\.[0-9]+)?$' THEN v.value::numeric END) BETWEEN ${arg(c.min)} AND ${arg(c.max)})`);
+  }  // V0.8.113 an haplotype typed (q.hap: values in FTDNA order, comma separated, empty = not compared), tolerance per marker
+  // (q.tol 0/1/2: every copy within ±tol, same number of copies), optional cap on the total difference (q.gd), q.miss=1:
+  // kits without some of these markers compared on the common ones (at least 12, or all typed if fewer). One pass over
+  // the values of the typed markers (index on marker), grouped by kit: shared markers, markers within tolerance, total.
+  const hq = hapOf(q.hap, ref);
+  if (hq.length) {
+    const tol = Math.min(2, Math.max(0, Number(q.tol) || 0)), N = hq.length;
+    const RE = "'^[0-9]+(\\.[0-9]+)?(-[0-9]+(\\.[0-9]+)?)*$'";
+    sub = `WITH hq(marker, qv) AS (SELECT * FROM unnest(${arg(hq.map(h => h.marker))}::text[], ${arg(hq.map(h => h.value))}::text[])),
+      hapd AS (SELECT v.sample_id, count(*)::int AS shared, count(*) FILTER (WHERE d.mx <= ${tol})::int AS ok, sum(d.dist)::int AS dist
+                 FROM phylo.str_value v JOIN hq ON hq.marker = v.marker
+                 CROSS JOIN LATERAL (SELECT sum(abs(x::numeric - y::numeric)) AS dist, max(abs(x::numeric - y::numeric)) AS mx
+                                       FROM unnest(string_to_array(v.value, '-'), string_to_array(hq.qv, '-')) z(x, y)
+                                      WHERE v.value ~ ${RE} AND cardinality(string_to_array(v.value, '-')) = cardinality(string_to_array(hq.qv, '-'))) d
+                WHERE v.sample_id IN (SELECT id FROM phylo.sample WHERE tree_id = ANY($1::int[]))
+                GROUP BY v.sample_id) `;
+    hapJoin = "LEFT JOIN hapd ON hapd.sample_id = s.id";
+    hapSel = `hapd.dist AS "hapDist", hapd.shared AS "hapShared", ${N} AS "hapTyped",`;
+    where.push(q.miss === "1" ? `hapd.ok = hapd.shared AND hapd.shared >= ${Math.min(12, N)}` : `hapd.ok = ${N}`);
+    if (q.gd !== undefined && q.gd !== "" && Number.isFinite(Number(q.gd))) where.push(`hapd.dist <= ${arg(Math.max(0, Math.floor(Number(q.gd))))}`);
   }
+
   if (q.origin === "unassigned") where.push("s.node_id IS NULL");
   else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
   const anyPerson = "(s.person_id IS NOT NULL OR EXISTS (SELECT 1 FROM phylo.sample_kin k WHERE k.sample_id = s.id))";
@@ -158,7 +187,7 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
                    AND (b.title ILIKE ${t} OR b.origin ILIKE ${t} OR b.project ILIKE ${t} OR b.file_name ILIKE ${t} OR EXISTS (SELECT 1 FROM unnest(b.tags) g WHERE g ILIKE ${t})))
       OR s.id::text = ${arg(text.replace(/^s/i, ""))})`);
   }
-  const FROM = w => `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+  const FROM = w => `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
     LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.node_id
     LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nd.id IS NULL OR rn.pre > nd.pre AND rn.pre <= nd.post) THEN rn.id ELSE nd.id END AS id) pid ON true
     LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, CASE WHEN p2.id = nd.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
@@ -173,10 +202,10 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
   const pages = Math.max(1, Math.ceil(total / size));
   const page = all ? 1 : Math.min(pages, Math.max(1, Math.floor(Number(q.page)) || 1));
-  const order = SORTS[q.sort] ? `${SORTS[q.sort]} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, ` : "";
+  const order = SORTS[q.sort] && (q.sort !== "dist" || hq.length) ? `${SORTS[q.sort]} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, ` : hq.length ? "hapd.dist ASC NULLS LAST, " : "";
   const rows = (await db.query(`${sub}
     SELECT s.id, t.slug AS tree, t.root_name AS "treeName", s.kit, s.node_id AS "nodeId", nd.name AS branch, s.haplo_declared AS declared, s.evidence,
-           pid.id AS "posId", pos.name AS "posName", CASE WHEN pid.id IS NOT NULL AND pid.id IS DISTINCT FROM nd.id THEN 'declared' WHEN hr.kind IN ('upstream', 'unknown') AND nd.id IS NULL THEN hr.kind END AS "posKind",
+           ${hapSel} pid.id AS "posId", pos.name AS "posName", CASE WHEN pid.id IS NOT NULL AND pid.id IS DISTINCT FROM nd.id THEN 'declared' WHEN hr.kind IN ('upstream', 'unknown') AND nd.id IS NULL THEN hr.kind END AS "posKind",
            (nd.id IS NOT NULL AND rn.id IS NOT NULL AND NOT (rn.pre BETWEEN nd.pre AND nd.post OR nd.pre BETWEEN rn.pre AND rn.post)) AS conflict,
            rn.name AS "declaredBranch", ${compat} AS compat,
            s.assign_source AS "assignSource", s.assign_score AS "assignScore", s.label AS "nameLat", s.name_ar AS "nameAr", s.country,
@@ -192,7 +221,7 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
            coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags) ORDER BY b.id)
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
-      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
       LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.node_id
     LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nd.id IS NULL OR rn.pre > nd.pre AND rn.pre <= nd.post) THEN rn.id ELSE nd.id END AS id) pid ON true
     LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, CASE WHEN p2.id = nd.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
@@ -200,7 +229,14 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
       LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
      WHERE ${where.join(" AND ")}
      ORDER BY ${order}t.slug, nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
-  return { total, page, pages, size, rows, panels };
+  // V0.8.113 synthesis by project of the matching kits (a kit of several batches of a project counts once; no batch: no project)
+  const projects = all ? null : (await db.query(`${sub}
+    SELECT b.project, count(DISTINCT x.id)::int AS kits, count(DISTINCT b.id)::int AS lots, min(b.created_at) AS first, max(b.created_at) AS last,
+           array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
+      FROM (SELECT s.id ${from}) x LEFT JOIN phylo.sample_batch sb ON sb.sample_id = x.id LEFT JOIN phylo.str_batch b ON b.id = sb.batch_id
+     GROUP BY b.project ORDER BY b.project NULLS LAST`, args)).rows;
+  const kits = all ? null : (await db.query(`SELECT count(*)::int AS n FROM phylo.sample s WHERE s.tree_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)`, [ids])).rows[0].n;
+  return { total, page, pages, size, rows, panels, projects, kits };
 }
 
 export const haplos = Router();
@@ -213,7 +249,8 @@ haplos.get("/phylo/haplotypes", tx(async (db, req) => {
   const r = await list(db, ids, req.query, { ref });
   for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
   const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
-  return { ...r, used, markerNames: ref.markers.filter(m => m.kind !== "computed").map(m => m.name), modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
+  return { ...r, used, markerNames: ref.markers.filter(m => m.kind !== "computed").map(m => m.name),
+    markerList: ref.markers.filter(m => m.kind !== "computed").map(m => ({ name: m.name, panel: m.panel, copies: m.copies })), modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
 }));
 
 /** GET /api/phylo/haplotypes/meta — trees, import batches, origins, projects, tags and places used (for the filters) */

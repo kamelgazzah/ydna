@@ -26,8 +26,9 @@ const ORIGINS = [
 ];
 const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (STR)", unassigned: "À classer" };
 const MINS = [0, 12, 25, 37, 67, 111];
+const COLS = [["origin", "Origine"], ["place", "Lieu"], ["person", "Personne de l’arbre"], ["lots", "Lots et étiquettes"]];   // i18n: the labels exist
 const SIZES = [25, 50, 100, 200];
-const KEYS = ["tree", "haplo", "kids", "compat", "mk", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
+const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
 const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
 
 export default function HaplotypesPage() {
@@ -45,6 +46,11 @@ export default function HaplotypesPage() {
   const [haplo, setHaplo] = useState(f.haplo);
   const [lots, setLots] = useState(false);
   const [mkOpen, setMkOpen] = useState(false);       // V0.8.113 marker values
+  const [mkTab, setMkTab] = useState("hap");          // « hap » typed haplotype | « cond » conditions
+  const [cols, setCols] = useState(false);            // V0.8.113 the « Colonnes » chooser
+  const [hidden, setHidden] = useState(() => { try { return JSON.parse(localStorage.getItem("hpg.cols") || "[]"); } catch { return []; } });
+  const show = k => !hidden.includes(k);
+  const toggleCol = k => setHidden(h => { const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; localStorage.setItem("hpg.cols", JSON.stringify(n)); return n; });
   const [posOpen, setPosOpen] = useState(false);     // V0.8.113 positions of the written haplogroups
   // V0.8.109b: « ⇪ Importer des STR » from this page, into the chosen tree (lines without a known haplogroup: « à classer »)
   const [impSlug, setImpSlug] = useState("");
@@ -85,7 +91,7 @@ export default function HaplotypesPage() {
   const sortBy = k => set({ sort: k, dir: f.sort === k && f.dir !== "desc" ? "desc" : "" , page: "" });
   const arrow = k => (f.sort === k ? (f.dir === "desc" ? " ▼" : " ▲") : "");
   const reset = () => { setParams(new URLSearchParams(), { replace: true }); setTyped(""); setHaplo(""); };
-  const filtered = KEYS.some(k => f[k] && !["sort", "dir", "size", "page"].includes(k));
+  const filtered = KEYS.some(k => f[k] && !["sort", "dir", "size", "page", "tol", "gd", "miss", "kids", "compat"].includes(k));
   const many = (meta?.trees.length || 0) > 1;
   const H = ({ k, children, title }) => <th title={title}><button type="button" className="link-btn" onClick={() => sortBy(k)}>{children}{arrow(k)}</button></th>;
   const pager = d && d.pages > 1 && (
@@ -102,9 +108,9 @@ export default function HaplotypesPage() {
       <h1>🧬 {t("Haplotypes STR")} {d && <small className="muted">{t("{{n}} kit(s)", { n: num(d.total) })}</small>}<HelpLink topic="ysnp-str" section={6} /></h1>
       <p className="muted small">{t("Tous les kits avec des valeurs STR des arbres Y-SNP que vous pouvez modifier : leur haplogroupe, leur lieu, la personne de l’arbre généalogique et les lots d’import d’où ils viennent. Données génétiques : visibles seulement par l’administrateur et les contributeurs.")}</p>
 
-      <div className="seg hp-origins" role="group" aria-label={t("Origine de l’haplogroupe")}>
+      {(show("origin") || f.origin) && <div className="seg hp-origins" role="group" aria-label={t("Origine de l’haplogroupe")}>
         {ORIGINS.map(([o, l]) => <button key={o} type="button" className={f.origin === o ? "seg-btn active" : "seg-btn"} aria-pressed={f.origin === o} onClick={() => set({ origin: o })}>{t(l)}</button>)}
-      </div>
+      </div>}
       <div className="jr-filters hp-filters">
         {many && <select value={f.tree} onChange={e => set({ tree: e.target.value })} aria-label={t("Arbre Y-SNP")}>
           <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
@@ -115,26 +121,26 @@ export default function HaplotypesPage() {
         <select value={f.min} onChange={e => set({ min: e.target.value === "0" ? "" : e.target.value })} aria-label={t("Panel complet")}>
           {MINS.map(x => <option key={x} value={x || ""}>{x ? t("Panel Y-{{n}} complet", { n: x }) : t("Tous les kits")}</option>)}
         </select>
-        <select value={f.person} onChange={e => set({ person: e.target.value })} aria-label={t("Personne de l’arbre généalogique")}>
+        {(show("person") || f.person) && <select value={f.person} onChange={e => set({ person: e.target.value })} aria-label={t("Personne de l’arbre généalogique")}>
           <option value="">{t("Reliés ou non à une personne")}</option>
           <option value="linked">{t("Reliés à une personne")}</option>
           <option value="unlinked">{t("Non reliés")}</option>
-        </select>
-        <select value={f.place} onChange={e => set({ place: e.target.value })} aria-label={t("Lieu")}>
+        </select>}
+        {(show("place") || f.place) && <select value={f.place} onChange={e => set({ place: e.target.value })} aria-label={t("Lieu")}>
           <option value="">{t("Tous les lieux")}</option>
           <option value="set">{t("Avec un lieu")}</option>
           <option value="none">{t("Sans lieu")}</option>
           {meta?.places.map(p => <option key={p.id} value={p.id}>{(i18n.language === "ar" && p.nameAr) || p.name} ({num(p.n)})</option>)}
-        </select>
-        <select value={f.lot} onChange={e => set({ lot: e.target.value })} aria-label={t("Lot d’import")}>
+        </select>}
+        {(show("lots") || f.lot) && <select value={f.lot} onChange={e => set({ lot: e.target.value })} aria-label={t("Lot d’import")}>
           <option value="">{t("Tous les lots d’import")}</option>
           {meta?.batches.map(b => <option key={b.id} value={b.id}>{b.title || t("Lot n° {{n}}", { n: b.id })} ({num(b.kits)})</option>)}
-        </select>
-        {meta?.origins.length > 0 && <select value={f.src} onChange={e => set({ src: e.target.value })} aria-label={t("Origine des données")}>
+        </select>}
+        {meta?.origins.length > 0 && (show("lots") || f.src) && <select value={f.src} onChange={e => set({ src: e.target.value })} aria-label={t("Origine des données")}>
           <option value="">{t("Toutes les origines")}</option>{meta.origins.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>}
-        {meta?.projects.length > 0 && <select value={f.project} onChange={e => set({ project: e.target.value })} aria-label={t("Projet")}>
+        {meta?.projects.length > 0 && (show("lots") || f.project) && <select value={f.project} onChange={e => set({ project: e.target.value })} aria-label={t("Projet")}>
           <option value="">{t("Tous les projets")}</option>{meta.projects.map(x => <option key={x} value={x}>{x}</option>)}</select>}
-        {meta?.tags.length > 0 && <select value={f.tag} onChange={e => set({ tag: e.target.value })} aria-label={t("Étiquette")}>
+        {meta?.tags.length > 0 && (show("lots") || f.tag) && <select value={f.tag} onChange={e => set({ tag: e.target.value })} aria-label={t("Étiquette")}>
           <option value="">{t("Toutes les étiquettes")}</option>{meta.tags.map(x => <option key={x.tag} value={x.tag}>{x.tag} ({num(x.n)})</option>)}</select>}
         <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
@@ -149,8 +155,10 @@ export default function HaplotypesPage() {
         </span>}
         <button type="button" className={lots ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={lots} onClick={() => setLots(v => !v)}>
           📦 {t("Lots d’import")}{meta && ` (${num(meta.batches.length)})`}</button>
-        <button type="button" className={mkOpen || f.mk ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={mkOpen} onClick={() => setMkOpen(v => !v)}
-          title={t("Chercher les haplotypes par valeurs de marqueurs")}>🧪 {t("Valeurs de marqueurs")}{f.mk && ` (${f.mk.split(";").filter(Boolean).length})`}</button>
+        <button type="button" className={cols ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={cols} onClick={() => setCols(v => !v)}
+          title={t("Afficher ou masquer des colonnes (et leurs filtres)")}>▦ {t("Colonnes du tableau")}{hidden.length > 0 && ` (−${hidden.length})`}</button>
+        <button type="button" className={mkOpen || f.mk || f.hap ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={mkOpen} onClick={() => setMkOpen(v => !v)}
+          title={t("Chercher les haplotypes par valeurs de marqueurs")}>🧪 {t("Valeurs de marqueurs")}{(f.mk || f.hap) && ` (${f.mk.split(";").filter(Boolean).length + f.hap.split(",").filter(v => v.trim()).length})`}</button>
         {meta?.trees.length > 0 && <button type="button" className={posOpen ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={posOpen} onClick={() => setPosOpen(v => !v)}
           title={t("Comment les haplogroupes importés sont placés dans l’arbre Y-SNP ; chaîne des ancêtres ; haplogroupes non reconnus")}>📍 {t("Positions des haplogroupes")}</button>}
         <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
@@ -158,10 +166,23 @@ export default function HaplotypesPage() {
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
       {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
-      {mkOpen && <Markers value={f.mk} names={d?.markerNames || d?.used || []} onApply={mk => set({ mk })} />}
+      {cols && <div className="hpg-cols small" role="group" aria-label={t("Colonnes du tableau")}>{COLS.map(([k, l]) => (
+        <label key={k} className="check"><input type="checkbox" checked={show(k)} onChange={() => toggleCol(k)} /> {t(l)}</label>))}
+        <span className="muted">{t("Une colonne masquée cache aussi son filtre, sauf s’il est utilisé.")}</span></div>}
+      {mkOpen && <div className="hpg-mk-box">
+        <div className="seg" role="tablist">
+          <button type="button" role="tab" aria-selected={mkTab === "hap"} className={mkTab === "hap" ? "seg-btn active" : "seg-btn"} onClick={() => setMkTab("hap")}>{t("Haplotype saisi")}</button>
+          <button type="button" role="tab" aria-selected={mkTab === "cond"} className={mkTab === "cond" ? "seg-btn active" : "seg-btn"} onClick={() => setMkTab("cond")}>{t("Conditions")}</button>
+        </div>
+        {mkTab === "hap" ? <HapInput f={f} list={d?.markerList || []} total={d?.total} onApply={x => set(x)} />
+          : <Markers value={f.mk} names={d?.markerNames || d?.used || []} total={d?.total} onApply={mk => set({ mk })} />}
+      </div>}
       {posOpen && meta && <Positions trees={meta.trees} current={f.tree} onChanged={() => setN(k => k + 1)} />}
       {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
-      {meta?.projectStats?.length > 0 && <Projects rows={meta.projectStats} current={f.project} onPick={x => set({ project: x })} />}
+      {d && <p className="hpg-count" aria-live="polite">
+        {filtered ? t("{{n}} haplotype(s) correspondent aux filtres, sur {{t}}", { n: num(d.total), t: num(d.kits) }) : t("{{n}} haplotype(s)", { n: num(d.total) })}
+        {d.total > 0 && <span className="muted"> · {t("affichés : {{a}}–{{b}}", { a: num((d.page - 1) * d.size + 1), b: num(Math.min(d.total, d.page * d.size)) })}</span>}</p>}
+      {(d?.projects || meta?.projectStats)?.length > 0 && <Projects rows={d?.projects || meta.projectStats} matches={filtered} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
       {error && <p className="error">{t(error)}</p>}
       {pager}
@@ -172,18 +193,19 @@ export default function HaplotypesPage() {
               <tr>
                 <H k="kit">{t("Identifiant")}</H>
                 {many && <H k="tree">{t("Arbre")}</H>}
-                <H k="haplo">{t("Haplogroupe")}</H><th>{t("Origine")}</th>
-                <H k="place">{t("Lieu")}</H><H k="person">{t("Personne de l’arbre")}</H>
-                <H k="lot">{t("Lots et étiquettes")}</H><H k="markers">{t("Marqueurs")}</H>
+                {f.hap && <H k="dist" title={t("Somme des écarts avec l’haplotype saisi")}>{t("Écart")}</H>}
+                <H k="haplo">{t("Haplogroupe")}</H>{show("origin") && <th>{t("Origine")}</th>}
+                {show("place") && <H k="place">{t("Lieu")}</H>}{show("person") && <H k="person">{t("Personne de l’arbre")}</H>}
+                {show("lots") && <H k="lot">{t("Lots et étiquettes")}</H>}<H k="markers">{t("Marqueurs")}</H>
                 {d.used.map(x => <th key={x} className="str-mk">{x}</th>)}
               </tr>
               <tr className="str-modal">
-                <th className="str-sticky">{t("Modal")}</th>{many && <th />}<th /><th /><th /><th /><th /><th />
+                <th className="str-sticky">{t("Modal")}</th>{many && <th />}{f.hap && <th />}<th />{COLS.filter(([k]) => show(k)).map(([k]) => <th key={k} />)}<th />
                 {d.used.map(x => <td key={x}>{d.modal[x] ?? ""}</td>)}
               </tr>
             </thead>
             <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []}
-              onLike={mk => { set({ mk }); setMkOpen(true); }}
+              onLike={hap => { set({ hap }); setMkTab("hap"); setMkOpen(true); }} names={(d.markerList || []).map(m => m.name)} show={show} hap={Boolean(f.hap)}
               onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
           </table>
         </div>
@@ -194,7 +216,7 @@ export default function HaplotypesPage() {
   );
 }
 
-function Row({ x, many, used, modal, admin, tags, onChanged, onLike }) {
+function Row({ x, many, used, modal, admin, tags, onChanged, onLike, names, show, hap }) {
   const { t } = useTranslation();
   const origin = x.nodeId ? x.evidence : "unassigned";
   const mapUrl = `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}`;
@@ -202,16 +224,17 @@ function Row({ x, many, used, modal, admin, tags, onChanged, onLike }) {
     <tr>
       <th className="str-sticky" dir="auto"><bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
         {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
-        <button type="button" className="link-btn hpg-like" onClick={() => onLike(used.filter(m => x.values[m] != null).slice(0, 12).map(m => `${m}:eq:${x.values[m]}`).join(";"))}
-          aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : ses 12 premiers marqueurs deviennent des conditions, à alléger ensuite")}>≈</button></th>
+        <button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
+          aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button></th>
       {many && <td className="small"><bdi dir="ltr">{x.treeName || x.tree}</bdi></td>}
+      {hap && <td className="small num hpg-dist" title={t("Somme des écarts sur {{n}} marqueur(s) comparés", { n: x.hapShared })}>{x.hapDist ?? "—"}{x.hapShared < x.hapTyped && <small className="muted"> ({x.hapShared}/{x.hapTyped})</small>}</td>}
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>
-      <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
-        {origin === "str" && x.assignScore != null && <small className="muted"> {Math.round(x.assignScore * 100)} %</small>}</td>
-      <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>
-      <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} />{x.personId && <small className="muted"> ({t("testé")})</small>}
-        <Kin x={x} admin={admin} onChanged={onChanged} /></td>
-      <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /></td>
+      {show("origin") && <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
+        {origin === "str" && x.assignScore != null && <small className="muted"> {Math.round(x.assignScore * 100)} %</small>}</td>}
+      {show("place") && <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>}
+      {show("person") && <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} />{x.personId && <small className="muted"> ({t("testé")})</small>}
+        <Kin x={x} admin={admin} onChanged={onChanged} /></td>}
+      {show("lots") && <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /></td>}
       <td className="small num">{x.markers}{x.panel && <small className="muted"> · {x.panel}</small>}</td>
       {used.map(m => { const v = x.values[m], df = v == null ? 0 : diffOf(v, modal[m]);
         return <td key={m} className={cls(df)} data-d={sign(df) || undefined} title={df ? `${m} : ${v} (${t("modal")} ${modal[m]})` : undefined}>{v ?? ""}</td>; })}
@@ -402,7 +425,7 @@ function useFold(key) {
 }
 
 /** V0.8.111 synthesis by project (import batches): distinct kits, batches, origins, first and last import; click = filter */
-function Projects({ rows, current, onPick }) {
+function Projects({ rows, current, onPick, matches }) {
   const { t } = useTranslation();
   const [shown, setShown] = useFold("hpg.fold.projects");
   const loc = locale();
@@ -411,7 +434,7 @@ function Projects({ rows, current, onPick }) {
   return (
     <section className="card hpg-panels hpg-projects">
       <div className="hpg-panels-head">
-        <button type="button" className="link-btn hpg-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "▾" : "▸"} <strong>{t("Synthèse par projet")}</strong></button>
+        <button type="button" className="link-btn hpg-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "▾" : "▸"} <strong>{matches ? t("Synthèse par projet des correspondances") : t("Synthèse par projet")}</strong></button>
         <small className="muted">{t("{{n}} projet(s)", { n: rows.filter(r => r.project).length })}</small>
       </div>
       {shown && <table className="hpg-lot-table hpg-panel-table">
@@ -485,7 +508,7 @@ const mkOf = rows => rows.filter(r => r.marker && (["has", "no"].includes(r.op) 
   .map(r => r.op === "rg" ? `${r.marker}:rg:${r.min}..${r.max}` : ["has", "no"].includes(r.op) ? `${r.marker}:${r.op}` : `${r.marker}:${r.op}:${r.value.trim()}`).join(";");
 
 /** V0.8.113 search by marker values: conditions all together (and); « 11-14 » for a marker with several copies */
-function Markers({ value, names, onApply }) {
+function Markers({ value, names, total, onApply }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState(() => parseMk(value));
   useEffect(() => { setRows(parseMk(value)); }, [value]);
@@ -509,6 +532,7 @@ function Markers({ value, names, onApply }) {
         <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={rows.length >= 40}>＋ {t("Condition")}</button>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => onApply(mkOf(rows))}>{t("Appliquer")}</button>
         {value && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRows([]); onApply(""); }}>↺ {t("Effacer les conditions")}</button>}
+        {total != null && <span className="hpg-now">{t("Actuellement : {{n}} haplotype(s)", { n: Number(total).toLocaleString(locale()) })}</span>}
       </div>
     </section>);
 }
@@ -586,4 +610,50 @@ function UnknownRow({ u, slug, onDone }) {
       </span>}
       {error && <small className="error"> {t(error)}</small>}
     </li>);
+}
+
+const PANEL_ORDER = ["Y-12", "Y-25", "Y-37", "Y-67", "Y-111"];
+/** V0.8.113 an haplotype typed directly: one comma separated line in FTDNA order, or one box per marker (grouped by
+ *  panel, like YHRD but in FTDNA order); empty values are not compared; tolerance per marker (every copy within ±n) */
+function HapInput({ f, list, total, onApply }) {
+  const { t } = useTranslation();
+  const names = list.map(m => m.name);
+  const toVals = line => { const a = String(line || "").split(","); return names.map((_, i) => (a[i] ?? "").trim()); };
+  const [vals, setVals] = useState(() => toVals(f.hap));
+  const [line, setLine] = useState(f.hap);
+  const [tol, setTol] = useState(f.tol || "0");
+  const [gd, setGd] = useState(f.gd);
+  const [miss, setMiss] = useState(f.miss === "1");
+  useEffect(() => { setVals(toVals(f.hap)); setLine(f.hap); }, [f.hap, list.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lineOf = v => v.join(",").replace(/,+$/, "");
+  const putBox = (i, v) => { const n = vals.map((x, j) => (j === i ? v : x)); setVals(n); setLine(lineOf(n)); };
+  const putLine = v => { setLine(v); setVals(toVals(v)); };
+  const typed = vals.filter(v => v.trim()).length;
+  const apply = () => onApply({ hap: lineOf(vals.map(v => v.trim())), tol: tol === "0" ? "" : tol, gd: gd === "" ? "" : gd, miss: miss ? "1" : "" });
+  const clear = () => { setVals(names.map(() => "")); setLine(""); onApply({ hap: "", tol: "", gd: "", miss: "" }); };
+  const groups = PANEL_ORDER.map(p => ({ p, ms: list.map((m, i) => ({ ...m, i })).filter(m => m.panel === p) })).filter(g => g.ms.length);
+  const other = list.map((m, i) => ({ ...m, i })).filter(m => !PANEL_ORDER.includes(m.panel));
+  if (other.length) groups.push({ p: t("Autres"), ms: other });
+  return (
+    <section className="hpg-mk hpg-hap">
+      <p className="small muted">{t("Saisissez un haplotype : soit une ligne de valeurs séparées par des virgules dans l’ordre FTDNA (DYS393, DYS390, DYS19…), soit dans le tableau. Une valeur vide n’est pas comparée ; un marqueur à plusieurs copies s’écrit 11-14.")}</p>
+      <label className="hpg-hap-line">{t("Valeurs séparées par des virgules")}
+        <input dir="ltr" value={line} onChange={e => putLine(e.target.value)} placeholder="13,23,14,10,11-14,11,16,11,13,11,29" /></label>
+      <div className="hpg-hap-grid" dir="ltr">{groups.map(g => (
+        <fieldset key={g.p}><legend>{g.p}</legend>
+          {g.ms.map(m => <label key={m.name} className={vals[m.i]?.trim() ? "hpg-hap-cell filled" : "hpg-hap-cell"}><span>{m.name}</span>
+            <input value={vals[m.i] || ""} onChange={e => putBox(m.i, e.target.value)} aria-label={m.name} /></label>)}
+        </fieldset>))}</div>
+      <div className="hpg-hap-opts">
+        <label>{t("Tolérance par marqueur")} <select value={tol} onChange={e => setTol(e.target.value)}>
+          <option value="0">{t("Valeur exacte")}</option><option value="1">± 1</option><option value="2">± 2</option></select></label>
+        <label>{t("Écart total au plus (facultatif)")} <input className="hpg-mk-v" dir="ltr" inputMode="numeric" value={gd} onChange={e => setGd(e.target.value.replace(/[^0-9]/g, ""))} /></label>
+        <label className="check"><input type="checkbox" checked={miss} onChange={e => setMiss(e.target.checked)} /> {t("Comparer aussi les kits qui n’ont pas tous ces marqueurs (sur les marqueurs communs, 12 au moins)")}</label>
+      </div>
+      <div className="actions">
+        <button type="button" className="btn btn-primary btn-sm" onClick={apply} disabled={!typed}>{t("Chercher ({{n}} marqueurs)", { n: typed })}</button>
+        {f.hap && <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>↺ {t("Effacer l’haplotype")}</button>}
+        {total != null && <span className="hpg-now">{t("Actuellement : {{n}} haplotype(s)", { n: Number(total).toLocaleString(locale()) })}</span>}
+      </div>
+    </section>);
 }

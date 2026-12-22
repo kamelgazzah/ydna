@@ -53,6 +53,14 @@ Paramètre `mk` : `DYS393:eq:13;DYS390:rg:23..24;DYS19:ne:15;DYS458:has;DYS456:n
 marqueurs inconnus ignorés). Les valeurs à plusieurs copies s’écrivent avec un tiret (« 11-14 », « 11,14 » est accepté).
 Index `phylo.str_value (marker, value)`. « ≈ » sur une ligne recopie les 12 premiers marqueurs du kit comme conditions.
 
+## F. Haplotype saisi
+Paramètre `hap` : valeurs dans l’ordre FTDNA des marqueurs non calculés, séparées par des virgules ; une valeur vide n’est pas comparée.
+`tol` (0, 1, 2) : chaque copie à ± tol au plus, même nombre de copies ; `gd` : écart total maximal ; `miss=1` : un kit sans tous ces
+marqueurs est comparé sur les marqueurs communs (12 au moins, ou tous ceux saisis s’il y en a moins).
+Calcul en une passe sur les valeurs des marqueurs saisis (index sur le marqueur), groupées par kit : marqueurs communs, marqueurs dans la
+tolérance, écart total (somme des différences). La liste est triée par écart.
+
 ## Mesures (base locale, 7 589 kits, 2 646 écritures)
+- haplotype saisi de 11 marqueurs : ≈ 75 ms ; de 30 marqueurs à ± 1 : ≈ 120 ms ;
 - calcul complet : 152 ms (une fois) ; sans changement : 2 ms ;
 - filtre J-L192 : ≈ 80 ms ; filtre sur deux marqueurs : 16 ms.

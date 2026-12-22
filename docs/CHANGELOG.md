@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.125] — 2026-12-22
+
+### Ajouté
+- Page 🧬 STR, **🌳 Synthèse par branche** : bouton **🌍 Pays** (affiché ou masqué, retenu) : par branche (sous-branches comprises), drapeau et part de chaque pays parmi les kits dont le pays est connu (3 premiers puis « +n »), kits sans pays comptés à part (info-bulle) ; un clic filtre le tableau sur la branche et le pays (nouveau filtre `country` : code ISO ou `none`, pastille avec drapeau retirable ; aussi accepté par les évaluations du prédicteur). Export CSV avec la colonne Pays. `GET /api/phylo/haplotypes/by-branch?countries=1` (même requête groupée ; ~210 ms sur 9 073 kits locaux).
+- Arbre Y-SNP : option **🧬 Pays des kits STR** (désactivée par défaut, retenue ; utilisateurs avec accès aux STR, jamais dans une vue partagée) : drapeaux des pays des kits STR placés dans chaque branche (sous-branches comprises, par nombre de kits), anneau turquoise, info-bulle avec nombres et % ; avec ou sans les pays des sources publiées ; le filtre Pays met aussi en lumière les branches où ces kits sont placés. Fiche de branche : bloc **Pays des kits STR** (barre par pays, nombre et %, 10 pays puis « Autres », sans pays à part) ; un pays ouvre la page STR filtrée (`/haplotypes?haplo=…&country=…`). Mêmes chiffres que la synthèse par branche.
+
 ## [0.8.124] — 2026-12-22
 
 ### Ajouté

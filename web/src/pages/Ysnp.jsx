@@ -24,7 +24,8 @@ import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
 import Classify from "../components/ysnp/Classify.jsx";
 import Haplotypes from "../components/ysnp/Haplotypes.jsx";
-import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, flagUrl } from "../components/ysnp/Flags.jsx";
+import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, StrCountries, flagUrl } from "../components/ysnp/Flags.jsx";
+import { useModules } from "../lib/modules.js";
 import { countryName } from "../lib/countries.js";
 import { StoriesOf } from "../components/library/Stories.jsx";
 import { ArticlesOf } from "../components/library/Articles.jsx";
@@ -230,7 +231,22 @@ function PhyloTreePage({ slug, shared = null }) {
   const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
   const tv = useMemo(() => (tree ? scoped(tree, data.nodes, scope) : null), [tree, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
   const found = useMemo(() => findBranches(tree, query), [tree, query]);   // V0.8.106 lib/snpFind.js
-  const flags = useFlagsValue(tree, showFlags, country);
+  // V0.8.125: countries of the STR kits under each branch (same numbers as the STR synthesis by branch), off by default,
+  // only for users with STR rights and never on a shared view
+  const mods = useModules();
+  const strOk = !shared && !!mods?.str;
+  const [showStr, setShowStr] = useState(() => store.get("ysnp.strflags") === "1");
+  useEffect(() => { store.set("ysnp.strflags", showStr ? "1" : "0"); }, [showStr]);
+  const [strCc, setStrCc] = useState(null);
+  useEffect(() => {
+    if (!strOk || !showStr) { setStrCc(null); return; }
+    let live = true;
+    api(`/api/phylo/haplotypes/by-branch?on=${encodeURIComponent(slug)}&countries=1`)
+      .then(r => live && setStrCc(new Map(r.tree?.slug === slug ? (r.nodes || []).map(x => [x.id, x.countries || []]) : [])))
+      .catch(() => live && setStrCc(new Map()));
+    return () => { live = false; };
+  }, [strOk, showStr, slug]);
+  const flags = useFlagsValue(tree, showFlags, country, strOk && showStr ? strCc : null);
 
   if (error) return <section className="container page"><p className="kicker">{t("Phylogénie Y-SNP")}</p><p className="error">{error}</p></section>;
   if (!data || !tree) return <div className="center muted">{t("Chargement…")}</div>;
@@ -259,7 +275,7 @@ function PhyloTreePage({ slug, shared = null }) {
     setCountry(code);
     if (!code) return;
     const next = new Set(open);
-    for (const n of tree.byId.values()) if ((n.countries || []).some(c => c.code === code))
+    for (const n of tree.byId.values()) if ((n.countries || []).some(c => c.code === code) || flags.str(n.id)?.own.has(code))
       for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
     setOpen(next);
   };
@@ -353,8 +369,11 @@ function PhyloTreePage({ slug, shared = null }) {
             {wide ? "⇥⇤" : "⇤⇥"} {wide ? t("Réduire") : t("Agrandir")}</button>}
         </div>
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
+        {strOk && <label className="check small ph-strflags" title={t("Drapeaux des pays des kits STR placés dans chaque branche (sous-branches comprises), avec le nombre de kits et le %")}>
+          <input type="checkbox" checked={showStr} onChange={e => setShowStr(e.target.checked)} /> 🧬 {t("Pays des kits STR")}
+          {showStr && strCc && !strCc.size && <span className="muted"> — {t("aucun kit STR placé dans cet arbre")}</span>}</label>}
         {flags.any && <>
-          <label className="check small"><input type="checkbox" checked={showFlags} onChange={e => setShowFlags(e.target.checked)} /> {t("Afficher les pays")}</label>
+          {flags.pub && <label className="check small"><input type="checkbox" checked={showFlags} onChange={e => setShowFlags(e.target.checked)} /> {t("Afficher les pays")}</label>}
           {country
             ? <span className="country-filter on" role="status">
                 <img src={flagUrl(country)} alt="" className="flag" /> <b>{countryName(country, locale())}</b>
@@ -432,7 +451,7 @@ function PhyloTreePage({ slug, shared = null }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
+          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
@@ -461,8 +480,9 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, onNotes, onReload }) {
+function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, focus, onNotes, onReload }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [allSnps, setAllSnps] = useState(false);
   useEffect(() => setAllSnps(false), [node.id]);
   // V0.8.106: SNPs of this branch also recorded as recurrent on other branches (name → those branches)
@@ -498,6 +518,7 @@ function NodeCard({ node, shared, tree, info, onCountry, admin, canEdit, focus, 
       {!shared && <ArticlesOf kind="branch" refId={node.id} />}
 
       <CountriesBlock node={node} canEdit={canEdit} onReload={onReload} onFilter={onCountry} />
+      {!shared && strCc && <StrCountries node={node} data={strCc} onOpen={(n, cc) => navigate(`/haplotypes?haplo=${encodeURIComponent(n.name)}&country=${cc}`)} />}
 
       <h3>{t("SNP")} <small className="muted">{node.snps.length}</small><HelpLink topic="ysnp-comprendre" section={1} /></h3>
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (

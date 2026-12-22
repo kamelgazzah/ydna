@@ -111,7 +111,7 @@ export function markerConds(mk, ref) {
   return out;
 }
 
-async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsOnly = false, withProjects = false, refProject = "" } = {}) {
+async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsOnly = false, withProjects = false, refProject = "", withCountries = false } = {}) {
   const args = [ids], where = ["coalesce(s.tree_id, 0) = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "", hapJoin = "", hapSel = "";
@@ -212,6 +212,9 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
     sub = sub ? `${sub.trimEnd()}, ${kp} ` : `WITH ${kp} `;
     hapJoin = `${hapJoin} LEFT JOIN kp ON kp.key = ${KIT_KEY("s")}`;
   }
+  // V0.8.125 country of the kit (ISO code), « none » = without country
+  if (q.country === "none") where.push("nullif(trim(s.country), '') IS NULL");
+  else if (/^[A-Za-z]{2}$/.test(String(q.country || ""))) where.push(`upper(s.country) = ${arg(String(q.country).toUpperCase())}`);
   if (q.absent) where.push(`kp.projs IS NOT NULL AND NOT (${arg(String(q.absent).slice(0, 200))} = ANY(kp.projs))`);
   // V0.8.123 kits imported on or after a date (to evaluate a predictor on kits its version never saw)
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.after || ""))) where.push(`s.created_at >= ${arg(String(q.after))}::date`);
@@ -245,7 +248,7 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
   const pc = ref && panelCond(ref, q, arg);
   if (pc) where.push(pc);
   const from = FROM(where);
-  if (branchOn) return branchStats(db, sub, from, args, branchOn, { projects: wantKp, refProject });      // V0.8.122 synthesis by branch, same filters
+  if (branchOn) return branchStats(db, sub, from, args, branchOn, { projects: wantKp, refProject, countries: withCountries });      // V0.8.122 synthesis by branch, same filters
   if (idsOnly) return (await db.query(`${sub}SELECT s.id, s.created_at AS at ${from} ORDER BY s.id`, args)).rows;   // V0.8.123
   const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
@@ -306,14 +309,15 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
 // ancestor of that branch. Writings without a position are looked up by name or SNP in this tree. One grouped query, sums
 // of subtrees in one pass; only the branches with at least one kit are sent.
 // ---------------------------------------------------------------------------------------------------------------
-async function branchStats(db, sub, from, args, tree, { projects = false, refProject = "" } = {}) {
+async function branchStats(db, sub, from, args, tree, { projects = false, refProject = "", countries = false } = {}) {
   const t0 = Date.now();
   const a = [...args, tree.id], D = `$${a.length}`;
   const rows = (await db.query(`${sub}
     SELECT CASE WHEN pos.tree_id = ${D} THEN pid.id WHEN pos.atree = ${D} THEN pos.aid END AS node,
            CASE WHEN pid.id IS NULL THEN nullif(trim(s.haplo_declared), '') END AS declared,
-           (pid.id IS NULL) AS nopos, ${projects ? "kp.projs" : "NULL::text[]"} AS projs, count(*)::int AS n, count(*) FILTER (WHERE pos.kind = 'snp')::int AS snp
-      ${from} GROUP BY 1, 2, 3, 4`, a)).rows;
+           (pid.id IS NULL) AS nopos, ${projects ? "kp.projs" : "NULL::text[]"} AS projs,
+           ${countries ? "upper(nullif(trim(s.country), ''))" : "NULL::text"} AS cc, count(*)::int AS n, count(*) FILTER (WHERE pos.kind = 'snp')::int AS snp
+      ${from} GROUP BY 1, 2, 3, 4, 5`, a)).rows;
   // V0.8.124 kits per project (a kit of 2 projects counts in both; « » = without project) and, for a reference project, the
   // kits found in other projects but not in it, with the projects they are in
   const bump = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
@@ -322,14 +326,17 @@ async function branchStats(db, sub, from, args, tree, { projects = false, refPro
     for (const p of r.projs?.length ? r.projs : [""]) bump(x.pHere, p, r.n);
     if (refProject && r.projs?.length && !r.projs.includes(refProject)) { x.absHere += r.n; for (const p of r.projs) bump(x.aHere, p, r.n); }
   };
+  // V0.8.125 kits per country (ISO code; « » = without country), summed up the tree like the totals
+  const ccOf = new Map(), addCc = (x, r) => { if (countries) bump(x.cHere, r.cc || "", r.n); };
   const nodes = (await db.query(`SELECT id, name, parent_id AS parent FROM phylo.node WHERE tree_id = $1 ORDER BY pre NULLS LAST, id`, [tree.id])).rows;
-  const byId = new Map(nodes.map(x => [x.id, { ...x, here: 0, total: 0, snp: 0, snpHere: 0, pHere: new Map(), aHere: new Map(), absHere: 0 }]));
+  const byId = new Map(nodes.map(x => [x.id, { ...x, here: 0, total: 0, snp: 0, snpHere: 0, pHere: new Map(), aHere: new Map(), absHere: 0, cHere: new Map() }]));
   const resolver = await resolverOf(db, tree.id, tree.ancestors || []);
   const outside = { upstream: 0, unknown: 0, none: 0, other: 0 };
   let total = 0;
   for (const r of rows) {
     total += r.n;
     if (projects) for (const p of r.projs?.length ? r.projs : [""]) bump(projOf, p, r.n);
+    if (countries) bump(ccOf, r.cc || "", r.n);
     let id = r.node;
     if (id == null && r.nopos && r.declared) {
       const x = resolver.node(r.declared);
@@ -337,16 +344,16 @@ async function branchStats(db, sub, from, args, tree, { projects = false, refPro
       else if (resolver.chain(r.declared)) { outside.upstream += r.n; continue; }
     }
     const b = id != null && byId.get(id);
-    if (b) { b.here += r.n; b.snpHere += r.snp; add(b, r); continue; }
+    if (b) { b.here += r.n; b.snpHere += r.snp; add(b, r); addCc(b, r); continue; }
     outside[!r.nopos ? "other" : r.declared ? "unknown" : "none"] += r.n;
   }
   // sums of subtrees: children come after their parent in the pre-order, so one pass from the end
   const all = [...byId.values()];
-  for (const x of all) { x.total += x.here; x.snp += x.snpHere; x.pTot = x.pHere; x.aTot = x.aHere; x.abs = x.absHere; }
+  for (const x of all) { x.total += x.here; x.snp += x.snpHere; x.pTot = x.pHere; x.aTot = x.aHere; x.abs = x.absHere; x.cTot = x.cHere; }
   const merge = (to, from) => { for (const [k, n] of from) bump(to, k, n); };
   for (let i = all.length - 1; i >= 0; i--) {
     const x = all[i], p = byId.get(x.parent);
-    if (p) { p.total += x.total; p.snp += x.snp; if (projects) { merge(p.pTot, x.pTot); merge(p.aTot, x.aTot); p.abs += x.abs; } }
+    if (p) { p.total += x.total; p.snp += x.snp; if (projects) { merge(p.pTot, x.pTot); merge(p.aTot, x.aTot); p.abs += x.abs; } if (countries) merge(p.cTot, x.cTot); }
   }
   const sorted = m => [...m].sort((u, v) => v[1] - u[1] || u[0].localeCompare(v[0]));
   const depth = new Map(), out = [];
@@ -354,11 +361,13 @@ async function branchStats(db, sub, from, args, tree, { projects = false, refPro
     const d = byId.has(x.parent) ? (depth.get(x.parent) ?? 0) + 1 : 0;
     depth.set(x.id, d);
     if (x.total > 0) out.push({ id: x.id, name: x.name, parent: byId.has(x.parent) ? x.parent : null, depth: d, total: x.total, here: x.here, snp: x.snp,
-                                ...(projects ? { projects: sorted(x.pTot), ...(refProject ? { absent: x.abs, absentBy: sorted(x.aTot) } : {}) } : {}) });
+                                ...(projects ? { projects: sorted(x.pTot), ...(refProject ? { absent: x.abs, absentBy: sorted(x.aTot) } : {}) } : {}),
+                                ...(countries ? { countries: sorted(x.cTot) } : {}) });
   }
   const off = outside.upstream + outside.unknown + outside.none + outside.other;
   return { tree: { slug: tree.slug, name: tree.root_name }, total, placed: total - off, outside, nodes: out, ms: Date.now() - t0,
-           ...(projects ? { projects: sorted(projOf).filter(([k]) => k), refProject: refProject || null } : {}) };
+           ...(projects ? { projects: sorted(projOf).filter(([k]) => k), refProject: refProject || null } : {}),
+           ...(countries ? { countries: sorted(ccOf) } : {}) };
 }
 
 /** V0.8.123 — the kits (id, import date) the filters of the STR page select, for the evaluation of a predictor */
@@ -391,7 +400,7 @@ haplos.get("/phylo/haplotypes/by-branch", tx(async (db, req) => {
   const want = String(req.query.on || req.query.tree || "");
   const tree = trees.find(x => x.slug === want) || trees[0];
   const ref = await reference(db);
-  const r = await list(db, ids, req.query, { ref, branchOn: tree, withProjects: req.query.projects === "1", refProject: String(req.query.pref || "").slice(0, 200) });
+  const r = await list(db, ids, req.query, { ref, branchOn: tree, withProjects: req.query.projects === "1", withCountries: req.query.countries === "1", refProject: String(req.query.pref || "").slice(0, 200) });
   return { ...r, trees: trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size })) };
 }));
 

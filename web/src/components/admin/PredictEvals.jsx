@@ -15,7 +15,7 @@ const pc = x => (x == null ? "—" : `${dec(x)} %`);
 const num = n => (n == null ? "—" : Number(n).toLocaleString(locale()));
 export const RESULT = { exact: "Exact", finer: "Plus fin, compatible", coarser: "Moins précis", undet: "Indéterminé", wrong: "Faux", na: "Non comparable" };
 const FILTER = { tree: "Arbre", haplo: "Haplogroupe", origin: "Origine", min: "Panel", person: "Personne", place: "Lieu", lot: "Lot", src: "Origine des données",
-                 project: "Projet", article: "Article", tag: "Étiquette", q: "Recherche", after: "Importés après le", absent: "Absents du projet", mk: "Marqueurs", hap: "Haplotype" };
+                 project: "Projet", article: "Article", tag: "Étiquette", q: "Recherche", after: "Importés après le", absent: "Absents du projet", country: "Pays", mk: "Marqueurs", hap: "Haplotype" };
 
 function Filters({ e }) {
   const { t } = useTranslation();

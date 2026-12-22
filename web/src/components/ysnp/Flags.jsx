@@ -30,8 +30,28 @@ export function computeFlags(tree) {
 export const FlagsCtx = createContext({ show: false, of: () => null, filter: null, mark: () => null, max: 3 });
 export const useFlags = () => useContext(FlagsCtx);
 
-/** The context value: flags of the whole tree, the country filter (hit = the branch has it, path = above a hit) */
-export function useFlagsValue(tree, show, filter) {
+/** V0.8.125 — STR kits per country under each branch (map id → [[code, n]], « » = without country, sums of the sub-tree,
+ *  same numbers as the STR synthesis by branch) → id → { items: [{code, n, pct}] by number of kits, known, none, own: Set }
+ *  (own = countries with kits placed on the branch itself, for the « Pays » filter). % = share among kits with a country. */
+export function strShares(tree, str) {
+  const out = new Map();
+  if (!tree || !str) return out;
+  for (const n of tree.byId.values()) {
+    const list = str.get(n.id);
+    if (!list?.length) continue;
+    const none = list.find(([c]) => !c)?.[1] || 0, rows = list.filter(([c]) => c);
+    const known = rows.reduce((a, [, k]) => a + k, 0);
+    const below = new Map();
+    for (const c of n.children) for (const [cc, k] of str.get(c.id) || []) if (cc) below.set(cc, (below.get(cc) || 0) + k);
+    out.set(n.id, { items: rows.map(([code, k]) => ({ code, n: k, pct: known ? (100 * k) / known : 0 })), known, none,
+                    own: new Set(rows.filter(([cc, k]) => k > (below.get(cc) || 0)).map(([cc]) => cc)) });
+  }
+  return out;
+}
+
+/** The context value: flags of the whole tree, the country filter (hit = the branch has it, path = above a hit).
+ *  V0.8.125: `str` (map from the STR synthesis, or null) adds the countries of the STR kits (teal ring, counts and %). */
+export function useFlagsValue(tree, show, filter, str = null) {
   const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches);
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
@@ -41,33 +61,45 @@ export function useFlagsValue(tree, show, filter) {
   }, []);
   return useMemo(() => {
     const map = tree ? computeFlags(tree) : new Map();
-    const any = [...map.values()].some(f => f.own.length);
+    const pub = [...map.values()].some(f => f.own.length);
+    const sm = strShares(tree, str), strAny = sm.size > 0;
+    const pubOn = show && pub;
     const hits = new Set(), path = new Set();
     if (filter && tree) {
-      for (const n of tree.byId.values()) if (map.get(n.id)?.own.includes(filter)) {
+      for (const n of tree.byId.values()) if ((pubOn && map.get(n.id)?.own.includes(filter)) || sm.get(n.id)?.own.has(filter)) {
         hits.add(n.id);
         for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) path.add(p.id);
       }
     }
     return {
-      any, show: show && any, max: phone ? 2 : 3, phone, filter, hits, path,
-      /** flags of a branch; `closed` = its sub-branches are not shown (then the faded ones are added) */
+      any: pub || strAny, pub, strOn: !!str, strAny, show: pubOn || strAny, max: phone ? 2 : 3, phone, filter, hits, path,
+      /** flags of a branch; `closed` = its sub-branches are not shown (then the faded ones are added). STR countries first
+       *  (most kits first, the kits of the sub-branches included), then the published ones not among them. */
       of: (id, closed) => {
-        const f = map.get(id);
-        if (!f) return null;
-        const items = [...f.own.map(code => ({ code, own: true })), ...(closed ? f.below.map(code => ({ code, own: false })) : [])];
+        const f = pubOn ? map.get(id) : null, st = sm.get(id);
+        const items = (st?.items || []).map(i => ({ ...i, own: true, str: true, pub: !!f?.own.includes(i.code) }));
+        const has = new Set(items.map(i => i.code));
+        if (f) {
+          items.push(...f.own.filter(c => !has.has(c)).map(code => ({ code, own: true })));
+          if (closed) items.push(...f.below.filter(c => !has.has(c)).map(code => ({ code, own: false })));
+        }
         return items.length ? items : null;
       },
+      /** STR kits of a branch by country (card block), or null */
+      str: id => sm.get(id) || null,
       all: id => map.get(id) || { own: [], below: [] },
       /** class for the « Pays » filter: c-hit, c-path, c-dim (or "") */
       mark: id => (!filter ? "" : hits.has(id) ? "c-hit" : path.has(id) ? "c-path" : "c-dim"),
     };
-  }, [tree, show, filter, phone]);
+  }, [tree, show, filter, phone, str]);
 }
 
+export const pctFmt = p => (p >= 10 || p === 0 ? Math.round(p) : p < 1 ? "<1" : p.toFixed(1)) + " %";
+
 const tip = (items, t) => {
-  const loc = locale(), own = items.filter(i => i.own), below = items.filter(i => !i.own);
-  return [own.map(i => countryName(i.code, loc)).join(", "),
+  const loc = locale(), st = items.filter(i => i.str), own = items.filter(i => i.own && !i.str), below = items.filter(i => !i.own);
+  return [st.length ? `${t("Kits STR :")} ${st.map(i => `${countryName(i.code, loc)} ${i.n} (${pctFmt(i.pct)})`).join(", ")}` : "",
+          own.length && st.length ? `${t("sources publiées :")} ${own.map(i => countryName(i.code, loc)).join(", ")}` : own.map(i => countryName(i.code, loc)).join(", "),
           below.length ? `${t("dans les sous-branches :")} ${below.map(i => countryName(i.code, loc)).join(", ")}` : ""].filter(Boolean).join(" · ");
 };
 
@@ -78,7 +110,7 @@ export function FlagStack({ items, size = 18, max = 3, className = "" }) {
   const shown = items.length > max ? items.slice(0, max - 1) : items, more = items.length - shown.length;
   return (
     <span className={`flag-stack ${className}`} style={{ "--fs": `${size}px` }} title={tip(items, t)} role="img" aria-label={tip(items, t)}>
-      {shown.map(i => <img key={i.code} src={flagUrl(i.code)} alt="" loading="lazy" className={i.own ? "flag" : "flag below"} />)}
+      {shown.map(i => <img key={i.code} src={flagUrl(i.code)} alt="" loading="lazy" className={i.str ? "flag str" : i.own ? "flag" : "flag below"} />)}
       {more > 0 && <span className="flag more" dir="ltr">+{more}</span>}
     </span>
   );
@@ -108,7 +140,7 @@ export function SvgFlags({ items, x = 0, y = 0, size = 14, max = 3, anchor = "st
       {shown.map((it, i) => {
         const { cx, cy } = at(i);
         return (
-          <g key={it.code} className={it.own ? "sflag" : "sflag below"}>
+          <g key={it.code} className={it.str ? "sflag str" : it.own ? "sflag" : "sflag below"}>
             <image href={flagUrl(it.code)} x={cx - r} y={cy - r} width={size} height={size} clipPath="url(#ph-flag-clip)" preserveAspectRatio="xMidYMid slice" />
             <circle className="sflag-ring" cx={cx} cy={cy} r={r} />
           </g>
@@ -241,5 +273,38 @@ export function CountriesBlock({ node, canEdit, onReload, onFilter }) {
         </div>
       )}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.125 — card block « Pays des kits STR »: one bar per country (kits of the branch and its sub-branches, % among
+// kits with a country), 10 countries then « Autres », kits without country apart; a country opens the STR page filtered
+// on this branch and this country. Only for users with STR rights (never on a shared view).
+// ---------------------------------------------------------------------------------------------------------------
+export function StrCountries({ node, data, onOpen }) {
+  const { t } = useTranslation();
+  const loc = locale();
+  if (!data) return null;
+  const top = data.items.slice(0, 10), rest = data.items.slice(10);
+  const restN = rest.reduce((a, i) => a + i.n, 0), max = Math.max(1, ...data.items.map(i => i.n));
+  return (
+    <div className="str-cc">
+      <h3>🧬 {t("Pays des kits STR")} <small className="muted">{data.known + data.none}</small></h3>
+      <p className="muted small">{t("Kits STR de cette branche et de ses sous-branches ; % parmi les kits dont le pays est connu.")}</p>
+      {top.length > 0 && <ul>
+        {top.map(i => (
+          <li key={i.code}>
+            <button type="button" className="link-btn" onClick={() => onOpen(node, i.code)} title={t("Voir ces kits dans la page STR")}>
+              <img src={flagUrl(i.code)} alt="" className="flag" /> {countryName(i.code, loc)}</button>
+            <span className="bar" aria-hidden="true"><span style={{ width: `${(100 * i.n) / max}%` }} /></span>
+            <span className="small" dir="ltr">{i.n} · {pctFmt(i.pct)}</span>
+          </li>))}
+        {restN > 0 && <li><span className="muted">{t("Autres ({{n}} pays)", { n: rest.length })}</span>
+          <span className="bar" aria-hidden="true"><span style={{ width: `${(100 * restN) / max}%` }} /></span>
+          <span className="small" dir="ltr">{restN} · {pctFmt(data.known ? (100 * restN) / data.known : 0)}</span></li>}
+      </ul>}
+      {data.none > 0 && <p className="small"><button type="button" className="link-btn muted" onClick={() => onOpen(node, "none")}>
+        {t("Sans pays : {{n}} kit(s)", { n: data.none })}</button></p>}
+    </div>
   );
 }

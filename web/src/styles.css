@@ -2560,6 +2560,19 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-br-proj { font-size: .82rem; max-width: 420px; }
 .hpg-br-pj { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; margin: .1rem .25rem .1rem 0; white-space: nowrap; }
 .hpg-br-abs .link-btn { font-weight: 600; }
+/* V0.8.125 countries of the STR kits (synthesis by branch, Y-SNP tree) */
+.hpg-br-cc { font-size: .82rem; max-width: 360px; }
+.hpg-br-ccx { display: inline-flex; align-items: center; gap: .25rem; margin: .1rem .45rem .1rem 0; white-space: nowrap; color: var(--text); }
+.hpg-br-ccx .flag, .hpg-country-chip .flag, .str-cc .flag { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+.flag-stack .flag.str { box-shadow: 0 0 0 2px var(--teal); }
+.sflag.str .sflag-ring { stroke: var(--teal); stroke-width: 1.8; stroke-dasharray: none; }
+.ph-strflags .muted { font-weight: normal; }
+.str-cc { margin: .6rem 0; }
+.str-cc ul { list-style: none; padding: 0; margin: .3rem 0; display: grid; gap: .2rem; }
+.str-cc li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; gap: .4rem; align-items: center; font-size: .85rem; }
+.str-cc li button { display: inline-flex; gap: .3rem; align-items: center; text-align: start; }
+.str-cc .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.str-cc .bar > span { display: block; height: 100%; background: var(--teal); border-radius: 4px; }
 .hpg-absent-chip { display: inline-flex; gap: .3rem; align-items: center; border: 1px solid var(--teal); border-radius: 999px; padding: .1rem .6rem; }
 .pred-out { margin-top: .5rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); }
 /* V0.8.117 scientific article of an STR batch */

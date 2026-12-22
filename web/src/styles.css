@@ -2480,3 +2480,15 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-ref { margin: .3rem 0 .6rem; }
 .hpg-ref select { margin-inline-start: .5rem; }
 .hpg-ref p { margin: .3rem 0 0; }
+/* V0.8.115 import kinds, persons and kits without tree */
+.str-kind label.check { display: block; margin: .15rem 0; }
+.str-family select { max-width: 16rem; }
+.str-person .ph-badge { font-size: .75rem; }
+.str-ps-sure, .str-ps-chosen { background: #1f6f4a; color: #fff; }
+.str-ps-probable { background: #2f5d8a; color: #fff; }
+.str-ps-choose { background: #8a6d1f; color: #fff; }
+.str-ps-none { background: #555; color: #fff; }
+.str-pnum { width: 5.5rem; }
+.hpg-free { background: #5a4a7a; color: #fff; }
+.hpg-free-panel { margin: .6rem 0; }
+.hpg-free-panel table { max-width: 52rem; }

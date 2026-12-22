@@ -69,6 +69,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
       {shared && <p className="warn small">{tt("Ancêtre commun à plusieurs arbres ({{list}}) : toute modification apparaît dans chacun.", { list: p.families.join(", ") })}</p>}
 
       <dl className="kv">
+        {admin && <><dt>{tt("N° SmartDNA")}</dt><dd><code dir="ltr" title={tt("Numéro de la personne, à utiliser dans un import STR « avec personnes »")}>{p.id}</code></dd></>}
         <dt>{tt("Genre")}</dt><dd>{p.gender === "F" ? tt("Femme") : p.gender === "M" ? tt("Homme") : "—"}</dd>
         {father && <><dt>{tt("Père")}</dt><dd><PersonLink p={father} script={scr} onSelect={onSelect} /></dd></>}
         {mother ? <><dt>{tt("Mère")}</dt><dd><PersonLink p={mother} script={scr} onSelect={onSelect} /></dd></>

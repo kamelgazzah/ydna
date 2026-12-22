@@ -15,6 +15,7 @@ import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
 import { buildTree } from "./Ysnp.jsx";
 import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
+const NO_TREE = "_none";                               // V0.8.115 the « tree » of the kits kept without Y-SNP tree
 import { LinkSearch } from "../components/library/Stories.jsx";
 
 const ORIGINS = [
@@ -64,8 +65,9 @@ export default function HaplotypesPage() {
   const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
   const [impBusy, setImpBusy] = useState(false);
   const openImport = async () => {
-    const slug = impSlug || f.tree || meta?.trees[0]?.slug;
+    const slug = impSlug || f.tree || meta?.trees[0]?.slug || (meta?.admin ? NO_TREE : "");
     if (!slug) return;
+    if (slug === NO_TREE) { setImp({ slug, tree: null }); return; }      // V0.8.115 kits kept without tree (administrator)
     setImpBusy(true); setError("");
     try { const r = await api(`/api/phylo/trees/${encodeURIComponent(slug)}`); setImp({ slug, tree: buildTree(r.nodes, r.tree.root) }); }
     catch (e) { setError(e.message); }
@@ -106,7 +108,7 @@ export default function HaplotypesPage() {
   const arrow = k => (f.sort === k ? (f.dir === "desc" ? " ▼" : " ▲") : "");
   const reset = () => { setParams(new URLSearchParams(), { replace: true }); setTyped(""); setHaplo(""); };
   const filtered = KEYS.some(k => f[k] && !["sort", "dir", "size", "page", "tol", "gd", "miss", "kids", "compat"].includes(k));
-  const many = (meta?.trees.length || 0) > 1;
+  const many = (meta?.trees.length || 0) > 1 || (meta?.free || 0) > 0;
   const H = ({ k, children, title }) => <th title={title}><button type="button" className="link-btn" onClick={() => sortBy(k)}>{children}{arrow(k)}</button></th>;
   const pager = d && d.pages > 1 && (
     <nav className="vl-pager" aria-label={t("Pages")}>
@@ -127,7 +129,8 @@ export default function HaplotypesPage() {
       </div>}
       <div className="jr-filters hp-filters">
         {many && <select value={f.tree} onChange={e => set({ tree: e.target.value })} aria-label={t("Arbre Y-SNP")}>
-          <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
+          <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}
+          {meta.admin && <option value={NO_TREE}>{t("Sans arbre")} ({meta.free || 0})</option>}</select>}
         <input className="str-branch" dir="ltr" value={haplo} onChange={e => setHaplo(e.target.value)} placeholder={t("Haplogroupe ou SNP…")} aria-label={t("Haplogroupe ou SNP")} />
         <label className="check small"><input type="checkbox" checked={f.kids !== "0"} onChange={e => set({ kids: e.target.checked ? "" : "0" })} /> {t("Inclure les sous-branches")}</label>
         {f.haplo && <label className="check small" title={t("Aussi les kits dont l’haplogroupe est plus haut (ancêtre de cette branche, ou au-dessus de la racine) : le test n’a peut-être pas été affiné, ils peuvent appartenir à cette branche sans que ce soit prouvé")}>
@@ -160,9 +163,10 @@ export default function HaplotypesPage() {
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
       </div>
       <div className="hpg-tools">
-        {meta?.trees.length > 0 && <span className="hpg-imp">
-          {meta.trees.length > 1 && <select value={impSlug || f.tree || meta.trees[0].slug} onChange={e => setImpSlug(e.target.value)} aria-label={t("Arbre Y-SNP de l’import")}>
-            {meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
+        {(meta?.trees.length > 0 || meta?.admin) && <span className="hpg-imp">
+          {(meta.trees.length > 1 || meta.admin) && <select value={impSlug || f.tree || meta.trees[0]?.slug || NO_TREE} onChange={e => setImpSlug(e.target.value)} aria-label={t("Arbre Y-SNP de l’import")}>
+            {meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}
+            {meta.admin && <option value={NO_TREE}>{t("Sans arbre (administrateur)")}</option>}</select>}
           <button type="button" className="btn btn-primary btn-sm" disabled={impBusy} onClick={openImport}
             title={t("Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »")}>⇪ {t("Importer des STR")}</button>
           <small className="muted hpg-imp-max">{t("max 10 Mo · 20 000 lignes")}</small>
@@ -179,7 +183,8 @@ export default function HaplotypesPage() {
         {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
-      {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
+      {f.tree === NO_TREE && meta?.admin && <FreeKits onDone={() => { setN(k => k + 1); setM(k => k + 1); }} />}
+      {imp && <StrImport slug={imp.slug} tree={imp.tree} admin={!!meta?.admin} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
       {cols && <div className="hpg-cols small" role="group" aria-label={t("Colonnes du tableau")}>{COLS.map(([k, l]) => (
         <label key={k} className="check"><input type="checkbox" checked={show(k)} onChange={() => toggleCol(k)} /> {t(l)}</label>))}
         <span className="muted">{t("Une colonne masquée cache aussi son filtre, sauf s’il est utilisé.")}</span></div>}
@@ -233,14 +238,14 @@ export default function HaplotypesPage() {
 function Row({ x, many, used, modal, admin, tags, onChanged, onLike, names, show, hap }) {
   const { t } = useTranslation();
   const origin = x.nodeId ? x.evidence : "unassigned";
-  const mapUrl = `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}`;
+  const mapUrl = x.tree ? `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}` : null;
   return (
     <tr>
       <th className="str-sticky" dir="auto"><bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
         {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
         <button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
           aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button></th>
-      {many && <td className="small"><bdi dir="ltr">{x.treeName || x.tree}</bdi></td>}
+      {many && <td className="small">{x.tree ? <bdi dir="ltr">{x.treeName || x.tree}</bdi> : <span className="ph-badge hpg-free">{t("Sans arbre")}</span>}</td>}
       {hap && <td className="small num hpg-dist" title={t("Somme des écarts sur {{n}} marqueur(s) comparés", { n: x.hapShared })}>{x.hapDist ?? "—"}{x.hapShared < x.hapTyped && <small className="muted"> ({x.hapShared}/{x.hapTyped})</small>}</td>}
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>
       {show("origin") && <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
@@ -253,6 +258,52 @@ function Row({ x, many, used, modal, admin, tags, onChanged, onLike, names, show
       {used.map(m => { const v = x.values[m], df = v == null ? 0 : diffOf(v, modal[m]);
         return <td key={m} className={cls(df)} data-d={sign(df) || undefined} title={df ? `${m} : ${v} (${t("modal")} ${modal[m]})` : undefined}>{v ?? ""}</td>; })}
     </tr>);
+}
+
+/** V0.8.115 kits kept without tree (administrator): their written haplogroups, the tree proposed for each (the smallest
+ *  tree that has it among its branches), and « Ranger dans un arbre » (on the branch of the haplogroup, else « à classer ») */
+function FreeKits({ onDone }) {
+  const { t } = useTranslation();
+  const [d, setD] = useState(null);
+  const [pick, setPick] = useState({});            // writing → tree slug
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const load = () => api("/api/phylo/haplotypes/free").then(r => { setD(r); setPick(Object.fromEntries(r.groups.map(g => [g.haplo ?? "", g.suggest?.tree || ""]))); }).catch(e => setError(e.message));
+  useEffect(() => { load(); }, []);
+  const place = async list => {
+    const byTree = new Map();
+    for (const g of list) { const slug = pick[g.haplo ?? ""]; if (slug) { if (!byTree.has(slug)) byTree.set(slug, []); byTree.get(slug).push(g.haplo ?? null); } }
+    if (!byTree.size) return;
+    const n = list.filter(g => pick[g.haplo ?? ""]).reduce((a, g) => a + g.n, 0);
+    if (!confirm(t("Ranger {{n}} kit(s) dans l’arbre choisi pour chacun ?", { n }))) return;
+    setBusy(true); setError(""); setMsg("");
+    try {
+      let moved = 0, placed = 0, skipped = [];
+      for (const [tree, haplos] of byTree) { const r = await api("/api/phylo/haplotypes/free/place", { method: "POST", body: { tree, haplos } }); moved += r.moved; placed += r.placed; skipped = skipped.concat(r.skipped); }
+      setMsg(t("{{m}} kit(s) rangé(s), dont {{p}} sur la branche de leur haplogroupe ; les autres sont « à classer ».", { m: moved, p: placed })
+        + (skipped.length ? ` ${t("{{n}} kit(s) laissé(s) sans arbre : même code déjà dans l’arbre ({{k}}).", { n: skipped.length, k: skipped.slice(0, 10).join(", ") })}` : ""));
+      await load(); onDone();
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  if (!d) return error ? <p className="error small">{error}</p> : null;
+  return (
+    <div className="card hpg-free-panel">
+      <h3>🗂 {t("Ranger dans un arbre")}</h3>
+      <p className="muted small">{t("Kits sans arbre Y-SNP (visibles par les administrateurs seulement). Pour chaque haplogroupe écrit, l’arbre proposé est le plus petit qui le contient parmi ses branches ; les kits y vont sur la branche de leur haplogroupe, sinon « à classer ». Un kit dont le code est déjà dans cet arbre reste sans arbre.")}</p>
+      {d.groups.length ? <table className="table small"><thead><tr><th>{t("Haplogroupe écrit")}</th><th>{t("Kits")}</th><th>{t("Arbre")}</th><th /></tr></thead>
+        <tbody>{d.groups.map(g => <tr key={g.haplo ?? ""}>
+          <td>{g.haplo ? <bdi dir="ltr">{g.haplo}</bdi> : <span className="muted">{t("sans haplogroupe")}</span>}</td><td className="num">{g.n}</td>
+          <td><select value={pick[g.haplo ?? ""] || ""} onChange={e => setPick(o => ({ ...o, [g.haplo ?? ""]: e.target.value }))} aria-label={t("Arbre")}>
+            <option value="">{t("— laisser sans arbre")}</option>{d.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>
+            {g.suggest && <small className="muted"> {t("proposé")} : <bdi dir="ltr">{g.suggest.branch}</bdi></small>}</td>
+          <td><button type="button" className="btn btn-ghost btn-sm" disabled={busy || !pick[g.haplo ?? ""]} onClick={() => place([g])}>{t("Ranger")}</button></td></tr>)}</tbody></table>
+        : <p className="muted small">{t("Aucun kit sans arbre.")}</p>}
+      {d.groups.length > 1 && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !d.groups.some(g => pick[g.haplo ?? ""])} onClick={() => place(d.groups)}>{t("Tout ranger selon les choix")}</button>}
+      {msg && <p className="ok small">{msg}</p>}
+      {error && <p className="error small">{t(error)}</p>}
+    </div>);
 }
 
 /** The branch: link to it in the Y-SNP tree; ✎ chooses another by its name or one of its SNPs */
@@ -277,7 +328,7 @@ function Branch({ x, onChanged }) {
       {x.nodeId ? <Link className="link" to={`/ysnp/${encodeURIComponent(x.tree)}?n=${x.nodeId}`} title={t("Ouvrir la branche dans l’arbre Y-SNP")}><bdi dir="ltr">{x.branch}</bdi></Link>
         : <><bdi dir="ltr">{x.declared || "—"}</bdi>{x.declared && <small className="muted"> ({t("déclaré")})</small>}</>}
       <Position x={x} />
-      {!open && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer la branche")} title={t("Changer la branche")}>✎</button>}
+      {!open && x.tree && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer la branche")} title={t("Changer la branche")}>✎</button>}
       {open && <span className="hp-link">
         <input autoFocus dir="ltr" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche ou SNP")} />
         <button type="button" className="link-btn" onClick={() => { setOpen(false); setQ(""); }} aria-label={t("Annuler")}>✕</button>
@@ -302,7 +353,7 @@ function Place({ x, mapUrl, onChanged }) {
   const name = (i18n.language === "ar" && x.placeAr) || x.place;
   return (
     <span>
-      {name ? <Link className="link" to={mapUrl} title={t("Voir sur la carte")}>📍 <bdi dir="auto">{name}</bdi></Link> : <span className="muted">—</span>}
+      {name ? (mapUrl ? <Link className="link" to={mapUrl} title={t("Voir sur la carte")}>📍 <bdi dir="auto">{name}</bdi></Link> : <span>📍 <bdi dir="auto">{name}</bdi></span>) : <span className="muted">—</span>}
       {!open && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer le lieu")} title={t("Changer le lieu")}>✎</button>}
       {open && <span className="hpg-pop">
         <LinkSearch kind="place" url={q => `/api/library/places?q=${encodeURIComponent(q)}&limit=6`} map={p => ({ ref: String(p.id), label: p.nameLat || p.nameAr, sub: p.region })}

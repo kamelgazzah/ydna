@@ -2,8 +2,8 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
-import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats } from "./str.js";
-import { ensurePositions, formsOf } from "./position.js";
+import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey } from "./str.js";
+import { ensurePositions, formsOf, suggestTrees } from "./position.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
@@ -37,6 +37,11 @@ export async function migrateHaplos() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (sample_id, person_id));
     CREATE INDEX IF NOT EXISTS phylo_sample_kin_person ON phylo.sample_kin (person_id);
+    -- V0.8.115 kits kept without Y-SNP tree (administrator), until put in a tree; a kit code once among them
+    ALTER TABLE phylo.sample    ALTER COLUMN tree_id DROP NOT NULL;
+    ALTER TABLE phylo.str_batch ALTER COLUMN tree_id DROP NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS phylo_sample_kit_free ON phylo.sample (lower(kit)) WHERE tree_id IS NULL AND kit IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS phylo_sample_free ON phylo.sample (id) WHERE tree_id IS NULL;
   `);
   // once: the batches before V0.8.109 take their file name as title, and their kits are linked to them
   await pool.query(`UPDATE phylo.str_batch SET title = file_name WHERE title IS NULL AND updated_at IS NULL AND file_name IS NOT NULL`);
@@ -52,7 +57,8 @@ async function editable(db, user) {
     : await db.query(`SELECT t.id, t.slug, t.root_name AS name FROM phylo.tree t JOIN phylo.member_access a ON a.tree_id = t.id
                        WHERE a.user_id = $1 AND a.role = 'contributor' ORDER BY t.slug`, [user.id]);
   if (!isAdmin(user) && !r.rowCount) throw new Bad(403, "Réservé à l’administrateur et aux contributeurs");
-  return { ids: r.rows.map(t => t.id), trees: r.rows };
+  // V0.8.115: « 0 » stands for the kits kept without Y-SNP tree (administrator only): coalesce(tree_id, 0) = ANY(ids)
+  return { ids: [...r.rows.map(t => t.id), ...(isAdmin(user) ? [0] : [])], trees: r.rows, free: isAdmin(user) };
 }
 
 const ORIGINS = ["snp", "declared", "str", "unassigned"];
@@ -97,10 +103,11 @@ export function markerConds(mk, ref) {
 }
 
 async function list(db, ids, q, { all = false, ref = null } = {}) {
-  const args = [ids], where = ["s.tree_id = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
+  const args = [ids], where = ["coalesce(s.tree_id, 0) = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "", hapJoin = "", hapSel = "";
-  if (q.tree) where.push(`t.slug = ${arg(String(q.tree))}`);
+  if (q.tree === NO_TREE) where.push("s.tree_id IS NULL");            // V0.8.115 kits without tree
+  else if (q.tree) where.push(`t.slug = ${arg(String(q.tree))}`);
   // V0.8.114: positions are compared in the reference tree of the kit's tree (phylo.tree.ref_tree_id; J2 for J-SK1382):
   // a placed branch through its anchor (phylo.node.anchor_id), a written haplogroup through phylo.haplo_resolve.anchor_id.
   // V0.8.113 haplogroup (docs/POSITION_HAPLOGROUPES.md): a branch X, by its name or one of its SNPs, or a haplogroup of
@@ -125,15 +132,21 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
     });
     const lo = q.kids === "0" ? "x.lo" : "x.hi";
     const xa = xs.length ? [arg(xs.map(x => x.tree_id)), arg(xs.map(x => x.pre)), arg(xs.map(x => x.post))] : null;
+    // V0.8.115: a kit is compared in its own tree when its position is there (a branch missing from the reference tree, such as
+    // J-SK1382*, keeps its meaning: never « under J-L192 » nor compatible with it); the reference tree only for an X its own tree
+    // does not have (J-L25, J2, J-Z435), through the anchor of its position — « compatible » only when that anchor is exact
+    const hit = xs.length ? arg([...new Set(xs.map(x => x.tree_id))]) : null;
+    const viaRef = (cmp) => `x.t = pos.atree AND x.t <> pos.tree_id AND NOT (pos.tree_id = ANY(${hit}::int[])) AND ${cmp}`;
     const ca = chains.length ? [arg(chains.map(c => c.tree)), arg(chains.map(c => c.depth))] : null;
     const certain = [
-      xa && `EXISTS (SELECT 1 FROM unnest(${xa[0]}::int[], ${xa[1]}::int[], ${xa[2]}::int[]) x(t, lo, hi) WHERE x.t = pos.tree_id AND pos.pre BETWEEN x.lo AND ${lo})`,
-      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND (pos.pre IS NOT NULL OR (hr.kind = 'upstream' AND hr.depth >= c.d)))`,
+      xa && `EXISTS (SELECT 1 FROM unnest(${xa[0]}::int[], ${xa[1]}::int[], ${xa[2]}::int[]) x(t, lo, hi) WHERE x.t = pos.tree_id AND pos.pre BETWEEN x.lo AND ${lo} OR ${viaRef(`pos.apre BETWEEN x.lo AND ${lo}`)})`,
+      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND (pos.pre IS NOT NULL AND (NOT pid.host OR pos.pre BETWEEN t.ref_pre AND t.ref_post) OR (hr.kind = 'upstream' AND hr.depth >= c.d)))`,
       `(pos.pre IS NULL AND lower(s.haplo_declared) = ANY(${arg(fm.names)}))`].filter(Boolean);
     const loose = [
       xa && `EXISTS (SELECT 1 FROM unnest(${xa[0]}::int[], ${xa[1]}::int[], ${xa[2]}::int[]) x(t, lo, hi) WHERE (x.t = pos.tree_id AND pos.pre < x.lo AND pos.post >= x.hi
+               OR ${viaRef("pos.aexact AND pos.apre < x.lo AND pos.apost >= x.hi")}
                OR x.t IN (s.tree_id, t.ref_tree_id) AND pos.pre IS NULL AND hr.kind = 'upstream'))`,
-      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND pos.pre IS NULL AND hr.kind = 'upstream' AND hr.depth < c.d)`].filter(Boolean);
+      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND hr.kind = 'upstream' AND (pos.pre IS NULL AND hr.depth < c.d OR hr.how = 'host'))`].filter(Boolean);
     compat = loose.length ? `(NOT (${certain.join(" OR ")}) AND coalesce(pos.kind, '') <> 'snp' AND (${loose.join(" OR ")}))` : "false";
     where.push(q.compat === "1" ? `((${certain.join(" OR ")}) OR ${compat})` : `(${certain.join(" OR ")})`);
   }
@@ -159,7 +172,7 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
                  CROSS JOIN LATERAL (SELECT sum(abs(x::numeric - y::numeric)) AS dist, max(abs(x::numeric - y::numeric)) AS mx
                                        FROM unnest(string_to_array(v.value, '-'), string_to_array(hq.qv, '-')) z(x, y)
                                       WHERE v.value ~ ${RE} AND cardinality(string_to_array(v.value, '-')) = cardinality(string_to_array(hq.qv, '-'))) d
-                WHERE v.sample_id IN (SELECT id FROM phylo.sample WHERE tree_id = ANY($1::int[]))
+                WHERE v.sample_id IN (SELECT id FROM phylo.sample WHERE coalesce(tree_id, 0) = ANY($1::int[]))
                 GROUP BY v.sample_id) `;
     hapJoin = "LEFT JOIN hapd ON hapd.sample_id = s.id";
     hapSel = `hapd.dist AS "hapDist", hapd.shared AS "hapShared", ${N} AS "hapTyped",`;
@@ -190,11 +203,16 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
                    AND (b.title ILIKE ${t} OR b.origin ILIKE ${t} OR b.project ILIKE ${t} OR b.file_name ILIKE ${t} OR EXISTS (SELECT 1 FROM unnest(b.tags) g WHERE g ILIKE ${t})))
       OR s.id::text = ${arg(text.replace(/^s/i, ""))})`);
   }
-  const FROM = w => `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
+  const FROM = w => `FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
     LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.anchor_id LEFT JOIN phylo.node nda ON nda.id = nd.anchor_id
-    LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nda.id IS NULL OR rn.tree_id = nda.tree_id AND rn.pre > nda.pre AND rn.pre <= nda.post) THEN rn.id ELSE nda.id END AS id) pid ON true
-    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id = nda.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
-                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id) pos ON true
+    LEFT JOIN phylo.node onn ON onn.id = hr.node_id
+    LEFT JOIN LATERAL (SELECT CASE WHEN hr.how = 'host'
+          THEN CASE WHEN rn.id IS NOT NULL AND (nda.id IS NULL OR rn.tree_id = nda.tree_id AND rn.pre > nda.pre AND rn.pre <= nda.post) THEN rn.id ELSE nda.id END
+          ELSE CASE WHEN onn.id IS NOT NULL AND (nd.id IS NULL OR onn.pre > nd.pre AND onn.pre <= nd.post) THEN onn.id ELSE nd.id END END AS id,
+          coalesce(hr.how = 'host', false) AS host) pid ON true
+    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id IN (nd.id, nda.id) THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind,
+                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact
+                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
     LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
   // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
   const panels = all || !ref ? null : await panelStats(db, sub, FROM(where), args, ref);
@@ -212,9 +230,10 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
            CASE WHEN pid.id IS NULL THEN (CASE WHEN hr.kind IN ('upstream', 'unknown') AND nd.id IS NULL THEN hr.kind END)
                 WHEN pos.tree_id = t.ref_tree_id AND t.ref_pre IS NOT NULL AND NOT (pos.pre BETWEEN t.ref_pre AND t.ref_post)
                   THEN CASE WHEN pos.pre < t.ref_pre AND pos.post >= t.ref_post THEN 'upstream' ELSE 'outside' END
-                WHEN pid.id IS DISTINCT FROM nda.id THEN 'declared' END AS "posKind",
-           (nda.id IS NOT NULL AND rn.id IS NOT NULL AND rn.tree_id = nda.tree_id AND NOT (rn.pre BETWEEN nda.pre AND nda.post OR nda.pre BETWEEN rn.pre AND rn.post)) AS conflict,
-           rn.name AS "declaredBranch", ${compat} AS compat,
+                WHEN pid.id IS DISTINCT FROM nd.id AND pid.id IS DISTINCT FROM nda.id THEN 'declared' END AS "posKind",
+           CASE WHEN pid.host THEN (nda.id IS NOT NULL AND rn.id IS NOT NULL AND rn.tree_id = nda.tree_id AND NOT (rn.pre BETWEEN nda.pre AND nda.post OR nda.pre BETWEEN rn.pre AND rn.post))
+                ELSE (nd.id IS NOT NULL AND onn.id IS NOT NULL AND NOT (onn.pre BETWEEN nd.pre AND nd.post OR nd.pre BETWEEN onn.pre AND onn.post)) END AS conflict,
+           coalesce(onn.name, rn.name) AS "declaredBranch", ${compat} AS compat,
            s.assign_source AS "assignSource", s.assign_score AS "assignScore", s.label AS "nameLat", s.name_ar AS "nameAr", s.country,
            s.place_id AS "placeId", coalesce(lp.name_lat, lp.name_ar, s.place) AS place, lp.name_ar AS "placeAr", lp.lat AS "placeLat", lp.lng AS "placeLng",
            s.person_id AS "personId", p.first_name_lat AS "personLat", p.first_name_ar AS "personAr", p.family_name_lat AS "familyLat", p.family_name_ar AS "familyAr",
@@ -228,11 +247,16 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
            coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags) ORDER BY b.id)
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
-      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
+      FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
       LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.anchor_id LEFT JOIN phylo.node nda ON nda.id = nd.anchor_id
-    LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nda.id IS NULL OR rn.tree_id = nda.tree_id AND rn.pre > nda.pre AND rn.pre <= nda.post) THEN rn.id ELSE nda.id END AS id) pid ON true
-    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id = nda.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
-                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id) pos ON true
+    LEFT JOIN phylo.node onn ON onn.id = hr.node_id
+    LEFT JOIN LATERAL (SELECT CASE WHEN hr.how = 'host'
+          THEN CASE WHEN rn.id IS NOT NULL AND (nda.id IS NULL OR rn.tree_id = nda.tree_id AND rn.pre > nda.pre AND rn.pre <= nda.post) THEN rn.id ELSE nda.id END
+          ELSE CASE WHEN onn.id IS NOT NULL AND (nd.id IS NULL OR onn.pre > nd.pre AND onn.pre <= nd.post) THEN onn.id ELSE nd.id END END AS id,
+          coalesce(hr.how = 'host', false) AS host) pid ON true
+    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id IN (nd.id, nda.id) THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind,
+                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact
+                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
       LEFT JOIN phylo.tree pt ON pt.id = pos.tree_id
       LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
      WHERE ${where.join(" AND ")}
@@ -243,7 +267,7 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
            array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
       FROM (SELECT s.id ${from}) x LEFT JOIN phylo.sample_batch sb ON sb.sample_id = x.id LEFT JOIN phylo.str_batch b ON b.id = sb.batch_id
      GROUP BY b.project ORDER BY b.project NULLS LAST`, args)).rows;
-  const kits = all ? null : (await db.query(`SELECT count(*)::int AS n FROM phylo.sample s WHERE s.tree_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)`, [ids])).rows[0].n;
+  const kits = all ? null : (await db.query(`SELECT count(*)::int AS n FROM phylo.sample s WHERE coalesce(s.tree_id, 0) = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)`, [ids])).rows[0].n;
   return { total, page, pages, size, rows, panels, projects, kits };
 }
 
@@ -268,25 +292,73 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
     SELECT b.id, t.slug AS tree, coalesce(b.title, b.file_name) AS title, b.file_name AS "fileName", b.origin, b.project, b.tags, b.note,
            b.rows, b.created, b.updated, b.created_by AS "by", b.created_at AS "at", b.updated_by AS "editedBy", b.updated_at AS "editedAt",
            (SELECT count(*)::int FROM phylo.sample_batch sb WHERE sb.batch_id = b.id) AS kits
-      FROM phylo.str_batch b JOIN phylo.tree t ON t.id = b.tree_id WHERE b.tree_id = ANY($1::int[]) ORDER BY b.id DESC LIMIT 500`, [ids])).rows;
+      FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) ORDER BY b.id DESC LIMIT 500`, [ids])).rows;
   const tags = (await db.query(`
     SELECT g AS tag, count(DISTINCT sid)::int AS n FROM (
-      SELECT s.id AS sid, unnest(s.tags) AS g FROM phylo.sample s WHERE s.tree_id = ANY($1::int[])
-      UNION ALL SELECT sb.sample_id, unnest(b.tags) FROM phylo.str_batch b JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE b.tree_id = ANY($1::int[])) x
+      SELECT s.id AS sid, unnest(s.tags) AS g FROM phylo.sample s WHERE coalesce(s.tree_id, 0) = ANY($1::int[])
+      UNION ALL SELECT sb.sample_id, unnest(b.tags) FROM phylo.str_batch b JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE coalesce(b.tree_id, 0) = ANY($1::int[])) x
      GROUP BY g ORDER BY lower(g)`, [ids])).rows;
   const places = (await db.query(`
     SELECT lp.id, coalesce(lp.name_lat, lp.name_ar) AS name, lp.name_ar AS "nameAr", count(*)::int AS n
       FROM phylo.sample s JOIN lib.place lp ON lp.id = s.place_id
-     WHERE s.tree_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)
+     WHERE coalesce(s.tree_id, 0) = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)
      GROUP BY lp.id ORDER BY 2`, [ids])).rows;
   // V0.8.111 synthesis by project: distinct kits (a kit of several batches of a project counts once), batches, first and last import
   const projects = (await db.query(`
     SELECT b.project, count(DISTINCT sb.sample_id)::int AS kits, count(DISTINCT b.id)::int AS lots, min(b.created_at) AS first, max(b.created_at) AS last,
            array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
       FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id
-     WHERE b.tree_id = ANY($1::int[]) GROUP BY b.project ORDER BY b.project NULLS LAST`, [ids])).rows;
+     WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) GROUP BY b.project ORDER BY b.project NULLS LAST`, [ids])).rows;
   const uniq = k => [...new Map(batches.filter(b => b[k]).map(b => [b[k].toLowerCase(), b[k]])).values()].sort((a, b) => a.localeCompare(b));
-  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user) };
+  const free = isAdmin(req.user) ? (await db.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id IS NULL`)).rows[0].n : null;
+  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user), free };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.115 — kits kept without Y-SNP tree (administrator): the haplogroups written, the tree proposed for each
+// (the smallest tree that has it among its branches), and « Ranger dans un arbre »
+// ---------------------------------------------------------------------------------------------------------------
+haplos.get("/phylo/haplotypes/free", tx(async (db, req) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur");
+  const groups = (await db.query(`SELECT nullif(trim(haplo_declared), '') AS haplo, count(*)::int AS n FROM phylo.sample WHERE tree_id IS NULL
+                                   GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 500`)).rows;
+  const sug = await suggestTrees(db, groups.map(g => g.haplo));
+  return { groups: groups.map(g => ({ ...g, suggest: g.haplo ? sug.get(g.haplo) || null : null })),
+           trees: (await db.query(`SELECT slug, root_name AS name FROM phylo.tree ORDER BY slug`)).rows };
+}));
+
+/** POST /api/phylo/haplotypes/free/place { tree, haplos: [writing | null], ids?: [] } — the kits go into the tree, on the
+ *  branch of their haplogroup when the tree has it (else « à classer »); a kit code already in that tree is left out */
+haplos.post("/phylo/haplotypes/free/place", tx(async (db, req) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur");
+  const t = (await db.query(`SELECT id, slug FROM phylo.tree WHERE slug = $1`, [String(req.body?.tree || "")])).rows[0];
+  if (!t) throw new Bad(404, "Arbre introuvable");
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : null;
+  const haplos = Array.isArray(req.body?.haplos) ? req.body.haplos.map(h => (h == null || h === "" ? null : String(h))) : null;
+  if (!ids?.length && !haplos?.length) throw new Bad(400, "Choisissez les kits à ranger");
+  const kits = (await db.query(`SELECT id, kit, haplo_declared FROM phylo.sample WHERE tree_id IS NULL
+                                   AND (id = ANY($1::int[]) OR nullif(trim(haplo_declared), '') = ANY($2::text[]) OR ($3 AND nullif(trim(haplo_declared), '') IS NULL))
+                                 ORDER BY id FOR UPDATE`, [ids || [], (haplos || []).filter(Boolean), Boolean(haplos?.includes(null))])).rows;
+  const there = new Set((await db.query(`SELECT kit FROM phylo.sample WHERE tree_id = $1 AND kit IS NOT NULL`, [t.id])).rows.map(r => kitKey(r.kit)));
+  const memo = new Map();
+  let moved = 0, placed = 0;
+  const skipped = [];
+  for (const k of kits) {
+    if (k.kit && there.has(kitKey(k.kit))) { skipped.push(k.kit); continue; }
+    const h = (k.haplo_declared || "").trim();
+    if (!memo.has(h)) memo.set(h, h ? await branchOf(db, t.id, h) : null);
+    const b = memo.get(h);
+    await db.query(`UPDATE phylo.sample SET tree_id = $2, node_id = $3, assign_source = $4, assigned_at = CASE WHEN $3::int IS NULL THEN NULL ELSE now() END,
+                           assigned_by = CASE WHEN $3::int IS NULL THEN NULL ELSE $5 END, updated_at = now(), updated_by = $5 WHERE id = $1`,
+                   [k.id, t.id, b?.id ?? null, b ? b.from : null, req.user.email]);
+    await log(db, t.id, b?.id ?? null, "sample-place", { sampleId: k.id }, req.user.email);
+    if (k.kit) there.add(kitKey(k.kit));
+    moved++; if (b) placed++;
+  }
+  // the batches whose kits all went into this tree follow them
+  await db.query(`UPDATE phylo.str_batch b SET tree_id = $1 WHERE b.tree_id IS NULL AND EXISTS (SELECT 1 FROM phylo.sample_batch sb WHERE sb.batch_id = b.id)
+                    AND NOT EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.sample s ON s.id = sb.sample_id WHERE sb.batch_id = b.id AND s.tree_id IS DISTINCT FROM $1)`, [t.id]);
+  return { ok: true, moved, placed, unassigned: moved - placed, skipped };
 }));
 
 /** GET /api/phylo/haplotypes/branches?tree=slug&q= — branches of a tree by name (start) or by one of their SNPs */
@@ -358,8 +430,8 @@ haplos.get("/phylo/persons/:id/haplotypes", tx(async (db, req) => {
     SELECT s.id, s.kit, t.slug AS tree, nd.name AS branch, s.node_id AS "nodeId", s.haplo_declared AS declared,
            CASE WHEN s.person_id = $2 THEN 'tested' ELSE 'line' END AS role,
            (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS markers
-      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
-     WHERE s.tree_id = ANY($1::int[]) AND (s.person_id = $2 OR EXISTS (SELECT 1 FROM phylo.sample_kin k WHERE k.sample_id = s.id AND k.person_id = $2))
+      FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+     WHERE coalesce(s.tree_id, 0) = ANY($1::int[]) AND (s.person_id = $2 OR EXISTS (SELECT 1 FROM phylo.sample_kin k WHERE k.sample_id = s.id AND k.person_id = $2))
      ORDER BY role DESC, s.id`, [ids, pid])).rows;
   return { kits };
 }));
@@ -391,7 +463,7 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   const byTree = new Map();
   for (const x of rows) byTree.set(x.tree, (byTree.get(x.tree) || 0) + 1);
   for (const [slug, n] of byTree) {
-    const id = (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [slug])).rows[0].id;
+    const id = slug ? (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [slug])).rows[0].id : null;
     await log(db, id, null, "str-export-full", { rows: n }, req.user.email);
   }
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

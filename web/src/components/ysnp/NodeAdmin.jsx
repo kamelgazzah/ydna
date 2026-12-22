@@ -747,7 +747,7 @@ export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche m
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
   "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré",
   "sample-tags": "Étiquettes d’un kit", "str-batch-edit": "Lot d’import modifié", "str-export-full": "Export des haplotypes (CSV)",
-  "sample-kin-add": "Personne de même lignée reliée", "sample-kin-remove": "Personne de même lignée retirée", "tree-ancestors": "Chaîne des ancêtres modifiée", "tree-host": "Arbre de référence modifié" };
+  "sample-kin-add": "Personne de même lignée reliée", "sample-kin-remove": "Personne de même lignée retirée", "tree-ancestors": "Chaîne des ancêtres modifiée", "tree-host": "Arbre de référence modifié", "sample-person": "Personne testée reliée (import)", "sample-place": "Kit rangé dans l’arbre" };
 /** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
 export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes", "snp-recurrent-remove"];
 // V0.8.108: a deleted source branch too (its undo lets the next import bring it back) — only if remembered (removedKept)

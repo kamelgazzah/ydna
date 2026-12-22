@@ -74,6 +74,12 @@ YFull importé ensuite (J2, 6 467 branches) les connaît.
   `outside` (« ⤳ autre lignée »), puis la chaîne des ancêtres, puis `unknown`. `phylo.haplo_resolve.anchor_id` garde la branche trouvée.
 - **Filtre** X : cherché dans les arbres affichés et dans leur arbre de référence ; les positions sont comparées sur les ancres
   (un seul arbre, donc une comparaison d’intervalles). Un kit d’une autre lignée n’est jamais certain ni compatible pour J-L192.
+- **Comparaison dans le bon arbre** (correction V0.8.115) : un kit dont la position est dans son propre arbre (branche placée, ou
+  haplogroupe écrit trouvé dans cet arbre) est comparé **dans cet arbre** ; l’arbre de référence ne sert que pour un X que cet arbre n’a
+  pas (J-L25, J2, J-Z435), par l’ancre de la position. Raison : une branche absente de l’arbre de référence (J-SK1382*, « J-SK1382 mais
+  pas J-L192 ») est ancrée à son ancêtre (J-SK1382) et perdrait son sens ; elle n’est donc jamais « sous J-L192 » ni compatible avec lui,
+  et « compatible » via l’arbre de référence exige une ancre exacte (même nom). Un kit placé seulement par l’arbre de référence au-dessus
+  de la racine n’est pas « certain » sous un haplogroupe de la chaîne des ancêtres.
 - **Recalcul** : un changement de forme de n’importe quel arbre (déplacement, import YFull) ou du choix de référence marque tous les arbres ;
   ancrage et résolution sont refaits au premier affichage suivant.
 

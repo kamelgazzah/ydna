@@ -4,6 +4,7 @@ import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { countryCode } from "./countries.js";
 import { wordsOf } from "../library.js";
+import { placeWritings, suggestTrees } from "./position.js";
 
 // V0.8.7 — Y-STR values of the members of a Y-SNP tree.
 // • phylo.str_marker: the reference (FTDNA order up to Y-111, aliases, multi-copy and computed markers); markers
@@ -88,7 +89,7 @@ export function normValue(raw, m) {
   return { value: parts.map(Number).sort((a, b) => a - b).map(String).join("-") };
 }
 
-const norm = h => String(h ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[\s_.\-#:()/'’]/g, "");
+const norm = h => String(h ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[\s_.\-#:()/'’°]/g, "");
 
 /** The reference: markers, index of names/aliases, custom panels */
 export async function reference(db = pool) {
@@ -133,6 +134,9 @@ const ROLES = {
   "@place": ["ville", "city", "town", "village", "lieu", "place", "localite", "locality", "المدينة", "القرية"],
   "@tribe": ["tribu", "tribe", "clan", "arch", "القبيلة", "العرش"],
   "@lab": ["lab", "laboratoire", "laboratory", "company", "testingcompany", "المختبر"],
+  // V0.8.115 « avec personnes »: the SmartDNA number of a person of a family tree, and its role for the kit
+  "@personId": ["numerosmartdna", "nsmartdna", "smartdna", "smartdnaid", "idsmartdna", "personid", "idpersonne", "numeropersonne", "personneid", "رقمsmartdna"],
+  "@role": ["role", "lien", "relation", "lienparente", "roledelapersonne", "الدور", "الصلة"],
   "@haplogroup": ["haplogroup", "haplogroupe", "yhaplogroup", "haplo", "snp", "terminalsnp", "branch", "branche", "subclade", "yfullbranch", "clade"],
 };
 const ROLE_OF = new Map(Object.entries(ROLES).flatMap(([r, l]) => l.map(h => [h, r])));
@@ -233,7 +237,7 @@ function parseValues(ref, rows, body) {
 // ---------------------------------------------------------------------------------------------------------------
 /** The branch a haplogroup written in a file means: a remembered alias (V0.8.10), else a branch or SNP name of the tree */
 export const haploKey = h => String(h ?? "").trim().toLowerCase().replace(/\s+/g, "");
-async function branchOf(db, treeId, haplo) {
+export async function branchOf(db, treeId, haplo) {
   const h = String(haplo || "").trim();
   if (!h) return null;
   const al = (await db.query(`SELECT n.id, n.name FROM phylo.haplo_alias a JOIN phylo.node n ON n.id = a.node_id WHERE a.tree_id = $1 AND a.alias = $2`, [treeId, haploKey(h)])).rows[0];
@@ -279,21 +283,70 @@ const INFO = [["nameLat", "label"], ["firstName", "first_name"], ["familyName", 
 export const kitKey = k => String(k ?? "").toLowerCase().replace(/[\s._\-/]/g, "");
 const KIT_SQL = x => `regexp_replace(lower(${x}), '[[:space:]._/-]', '', 'g')`;
 const perCopy = v => String(v).split("-").length;
+// V0.8.115 — « avec personnes » (administrator): the person of a family tree named on a line, by SmartDNA number, else by
+// name (latin or Arabic, men only, in the chosen family tree if any): sure (number) · probable (one name) · choose · none
+const PERSON_SQL = `SELECT p.id, p.first_name_lat AS "firstLat", p.family_name_lat AS "familyLat", p.first_name_ar AS "firstAr", p.family_name_ar AS "familyAr",
+       p.birth_year AS "birthYear", f.first_name_lat AS "fatherLat", f.first_name_ar AS "fatherAr", p.gender,
+       (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id ORDER BY fm.id LIMIT 1) AS tree
+  FROM tree.person p LEFT JOIN tree.person f ON f.id = p.father_id`;
+export const roleOf = v => (/lign|line|kin|same|m[eê]me|famil|cousin|p[eè]re|father|fr[eè]re|brother|oncle|uncle|grand|نفس|سلال|أب|اب|أخ|اخ|عم|جد/i.test(String(v ?? "")) ? "line" : "tested");
+async function findPersons(db, rec, family) {
+  const conds = [], args = [];
+  const a = v => { args.push(v); return `$${args.length}`; };
+  const low = v => String(v).replace(/\s+/g, " ").trim().toLowerCase();
+  if (rec.firstName && rec.familyName) {
+    const f = a(low(rec.firstName)), g = a(low(rec.familyName));
+    conds.push(`(lower(p.first_name_lat) = ${f} AND lower(p.family_name_lat) = ${g}) OR (p.first_name_ar = ${f} AND p.family_name_ar = ${g})`);
+  }
+  if (rec.nameLat) conds.push(`lower(concat_ws(' ', p.first_name_lat, p.family_name_lat)) = ${a(low(rec.nameLat))}`);
+  if (rec.nameAr) conds.push(`concat_ws(' ', p.first_name_ar, p.family_name_ar) = ${a(low(rec.nameAr))}`);
+  if (!conds.length) return [];
+  const fam = family ? ` AND EXISTS (SELECT 1 FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id AND fm.slug = ${a(String(family))})` : "";
+  return (await db.query(`${PERSON_SQL} WHERE (${conds.join(" OR ")}) AND p.gender IS DISTINCT FROM 'F'${fam} ORDER BY p.id LIMIT 6`, args)).rows;
+}
+async function personOf(db, rec, over, family, cache) {
+  const role = over?.role === "line" || over?.role === "tested" ? over.role : roleOf(rec.role);
+  const one = async id => { if (!cache.has(`#${id}`)) cache.set(`#${id}`, (await db.query(`${PERSON_SQL} WHERE p.id = $1`, [id])).rows[0] || null); return cache.get(`#${id}`); };
+  if (over && over.personId !== undefined) {
+    const id = Number(over.personId) || 0;
+    if (!id) return { status: "none", role, reason: "aucune personne (choix)" };
+    const p = await one(id);
+    return p ? { status: "chosen", role, ...p } : { status: "none", role, reason: "numéro introuvable" };
+  }
+  if (rec.personId) {
+    const id = Number(String(rec.personId).replace(/[^0-9]/g, "")) || 0;
+    const p = id ? await one(id) : null;
+    return p ? { status: "sure", role, ...p } : { status: "none", role, reason: "numéro introuvable" };
+  }
+  const k = `n|${family || ""}|${rec.firstName || ""}|${rec.familyName || ""}|${rec.nameLat || ""}|${rec.nameAr || ""}`;
+  if (!cache.has(k)) cache.set(k, await findPersons(db, rec, family));
+  const l = cache.get(k);
+  if (l.length === 1) return { status: "probable", role, ...l[0] };
+  if (l.length > 1) return { status: "choose", role, candidates: l.slice(0, 5) };
+  return { status: "none", role, reason: rec.firstName || rec.familyName || rec.nameLat || rec.nameAr ? "nom introuvable" : "ni numéro ni nom" };
+}
+
 async function plan(db, tree, ref, body, user) {
+  // V0.8.115 three kinds of import: « str » (values only: a haplogroup column is ignored), « haplo » (with the haplogroup),
+  // « persons » (with the haplogroup and the persons of the family trees, administrator); tree.id null = kits kept without tree
+  const kind = ["str", "persons"].includes(body.kind) ? body.kind : "haplo";
+  if (kind === "persons" && !isAdmin(user)) throw new Bad(403, "Seul l’administrateur relie une personne de l’arbre généalogique");
+  const free = tree.id == null;
+  const TREE = col => (free ? `${col} IS NULL AND $1::int IS NULL` : `${col} = $1`);
   const remembered = new Map((await db.query(`SELECT header, target FROM phylo.str_mapping`)).rows.map(r => [r.header, r.target]));
   const parsed = parseImport(ref, body, remembered);
   const minValues = body.minValues === undefined || body.minValues === null || body.minValues === "" ? 12 : Math.max(0, Math.min(400, Math.floor(Number(body.minValues)) || 0));
   const over = body.rows && typeof body.rows === "object" ? body.rows : {};
-  const deflt = body.nodeId && body.fallback === "default"
+  const deflt = !free && body.nodeId && body.fallback === "default"
     ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(body.nodeId) || 0, tree.id])).rows[0] : null;
   const seenKits = new Set();
   // bulk reads (one query each instead of one per line): members of the tree by kit, their values; branches cached by haplogroup
   const kits = [...new Set(parsed.records.map(r => r.kit && kitKey(r.kit)).filter(Boolean))];
-  const byKit = new Map((await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND ${KIT_SQL("kit")} = ANY($2::text[])`, [tree.id, kits])).rows.map(m => [kitKey(m.kit), m]));
+  const byKit = new Map((await db.query(`SELECT * FROM phylo.sample WHERE ${TREE("tree_id")} AND ${KIT_SQL("kit")} = ANY($2::text[])`, [tree.id, kits])).rows.map(m => [kitKey(m.kit), m]));
   // V0.8.112 the same kit in another Y-SNP tree (never created twice without the user's approval)
   const elsewhere = new Map();
   for (const x of (await db.query(`SELECT s.id, s.kit, t.slug, t.root_name AS name, (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS markers
-                                     FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id WHERE s.tree_id <> $1 AND ${KIT_SQL("s.kit")} = ANY($2::text[])`, [tree.id, kits])).rows) {
+                                     FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id WHERE ${free ? "s.tree_id IS NOT NULL AND $1::int IS NULL" : "s.tree_id IS DISTINCT FROM $1"} AND ${KIT_SQL("s.kit")} = ANY($2::text[])`, [tree.id, kits])).rows) {
     const k = kitKey(x.kit);
     if (!elsewhere.has(k)) elsewhere.set(k, []);
     elsewhere.get(k).push({ id: x.id, kit: x.kit, tree: x.slug, treeName: x.name, markers: x.markers });
@@ -313,7 +366,10 @@ async function plan(db, tree, ref, body, user) {
   const out = [];
   const cacheLib = new Map();
   const lib = async (table, text, cc) => { const k = `${table}|${cc}|${text}`; if (!cacheLib.has(k)) cacheLib.set(k, await matchLib(db, table, text, cc)); return cacheLib.get(k); };
+  const pcache = new Map();
   for (const rec of parsed.records) {
+    if (kind === "str") delete rec.haplogroup;
+    if (kind !== "persons") { delete rec.personId; delete rec.role; }
     if (!rec.nameLat && (rec.firstName || rec.familyName)) rec.nameLat = [rec.firstName, rec.familyName].filter(Boolean).join(" ");
     if (!rec.lab && body.lab) rec.lab = String(body.lab);
     const row = { line: rec.line, kit: rec.kit || null, name: rec.nameLat || rec.nameAr || null, haplogroup: rec.haplogroup || null, values: [], warnings: [] };
@@ -327,7 +383,7 @@ async function plan(db, tree, ref, body, user) {
       if (member && member.kit !== rec.kit) row.warnings.push(["même kit écrit autrement dans l’arbre : {{k}}", { k: member.kit }]);   // [key, params]: translated by the client
     }
     if (!member && body.memberId && parsed.layout === "values")
-      member = (await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND id = $2`, [tree.id, Number(body.memberId) || 0])).rows[0];
+      member = (await db.query(`SELECT * FROM phylo.sample WHERE ${TREE("tree_id")} AND id = $2`, [tree.id, Number(body.memberId) || 0])).rows[0];
     // V0.8.111 « ignorer les kits déjà présents »: a kit already in the tree is left as it is (values, information, batches)
     if (member && body.existing === "skip") {
       row.action = "existing"; row.memberId = member.id; row.nodeId = member.node_id;
@@ -342,9 +398,9 @@ async function plan(db, tree, ref, body, user) {
     if (info.tribe) { const tr = await lib("tribe", info.tribe, null); if (tr) { info.tribe_id = tr.id; row.tribe = tr.name; delete info.tribe; } else row.warnings.push("tribu gardée en texte (absente de la Bibliothèque)"); }
     row.info = info;
     // the branch: chosen in the preview, a remembered alias or a name of the tree, the open branch if asked; else « à classer »
-    const chosen = over[rec.line]?.nodeId ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(over[rec.line].nodeId) || 0, tree.id])).rows[0] : null;
-    const fromFile = chosen ? null : await once(`b|${rec.haplogroup || ""}`, () => branchOf(db, tree.id, rec.haplogroup));
-    if (rec.haplogroup && !fromFile && !chosen) {
+    const chosen = !free && over[rec.line]?.nodeId ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(over[rec.line].nodeId) || 0, tree.id])).rows[0] : null;
+    const fromFile = chosen || free ? null : await once(`b|${rec.haplogroup || ""}`, () => branchOf(db, tree.id, rec.haplogroup));
+    if (rec.haplogroup && !fromFile && !chosen && !free) {
       row.warnings.push("haplogroupe inconnu dans cet arbre");
       const sg = await once(`s|${rec.haplogroup}`, () => suggestBranch(db, tree.id, rec.haplogroup));
       if (sg) row.suggestion = sg;
@@ -367,7 +423,7 @@ async function plan(db, tree, ref, body, user) {
       row.action = "create"; row.nodeId = node?.id ?? null;
       row.branchFrom = chosen ? "chosen" : fromFile ? fromFile.from : deflt ? "default" : "none";
       if (!rec.kit && row.name) {
-        const same = (await db.query(`SELECT id FROM phylo.sample WHERE tree_id = $1 AND lower(label) = lower($2) LIMIT 1`, [tree.id, row.name])).rows[0];
+        const same = (await db.query(`SELECT id FROM phylo.sample WHERE ${TREE("tree_id")} AND lower(label) = lower($2) LIMIT 1`, [tree.id, row.name])).rows[0];
         if (same) { row.warnings.push("même nom qu’un membre existant (pas de fusion)"); row.sameAs = same.id; }
       }
       row.create = { kit: rec.kit || null, ...Object.fromEntries(Object.entries(info)) };
@@ -408,6 +464,16 @@ async function plan(db, tree, ref, body, user) {
       row.elsewhere = elsewhere.get(kitKey(rec.kit));
       if (existingMode === "decide") { row.decide = "elsewhere"; row.approved = approved(row.line, "elsewhere", false); if (!row.approved) row.action = "declined"; }
     }
+    // V0.8.115 the person of a family tree named on the line, and what linking it would do to the kit
+    if (kind === "persons" && row.action !== "refused") {
+      const ps = row.person = await personOf(db, rec, over[rec.line], body.family ? String(body.family) : null, pcache);
+      if (ps.id && member) {
+        const kin = ps.role === "line" ? (await db.query(`SELECT 1 FROM phylo.sample_kin WHERE sample_id = $1 AND person_id = $2`, [member.id, ps.id])).rowCount : 0;
+        ps.effect = ps.role === "tested" ? (member.person_id === ps.id ? "same" : member.person_id ? "conflict" : "set")
+          : member.person_id === ps.id || kin ? "same" : "add";
+        if (ps.effect === "conflict") row.warnings.push("une autre personne testée est déjà reliée à ce kit (non remplacée)");
+      } else if (ps.id) ps.effect = ps.role === "tested" ? "set" : "add";
+    }
     // V0.8.109: a line of a file (CSV, table) without a haplotype — fewer than `minValues` readable STR values — is skipped
     // (a value of a multi-copy marker counts once per copy: DYS385 « 11-14 » = 2, so a full Y-12 panel gives 12)
     const good = row.values.filter(v => v.status !== "refused").reduce((a, v) => a + String(v.value).split("-").length, 0);
@@ -417,15 +483,30 @@ async function plan(db, tree, ref, body, user) {
   }
   const sum = k => out.filter(r => r.action === k).length;
   const vals = s => out.reduce((a, r) => a + r.values.filter(v => v.status === s).length, 0);
+  // V0.8.115 where the written haplogroups go: in the tree (with its reference tree), or the tree proposed for kits without tree
+  const writings = out.filter(r => r.haplogroup && r.action !== "refused").map(r => r.haplogroup);
+  if (kind !== "str" && writings.length) {
+    const pos = free ? await suggestTrees(db, writings) : await placeWritings(db, tree.id, writings);
+    for (const r of out) if (r.haplogroup && pos.has(r.haplogroup)) r[free ? "suggestTree" : "position"] = pos.get(r.haplogroup);
+      else if (r.haplogroup && !free) r.position = { kind: "unknown" };
+  }
+  const persons = kind === "persons" ? Object.fromEntries(["sure", "probable", "chosen", "choose", "none"].map(k => [k, out.filter(r => r.person?.status === k).length])) : null;
+  if (persons) persons.conflict = out.filter(r => r.person?.effect === "conflict").length;
   return { ...parsed, records: undefined, rows: out,
     summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
                compare: Object.fromEntries(["richer", "same", "poorer", "different"].map(c => [c, out.filter(r => r.compare?.cat === c).length])),
                decide: Object.fromEntries(["richer", "different", "elsewhere"].map(c => [c, { all: out.filter(r => r.decide === c).length, approved: out.filter(r => r.decide === c && r.approved).length }])),
-               unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length,
+               unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length, kind, free, persons,
                new: vals("new"), changed: vals("changed"), same: vals("same"), refusedValues: vals("refused") } };
 }
 
+/** V0.8.115 the « tree » « _none »: kits kept without Y-SNP tree (administrator only, until put in a tree) */
+export const NO_TREE = "_none";
 async function treeFor(db, slug, user) {
+  if (String(slug) === NO_TREE) {
+    if (!isAdmin(user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur");
+    return { id: null, slug: NO_TREE, root: null };
+  }
   const t = (await db.query(`SELECT id, slug, root_name AS root FROM phylo.tree WHERE slug = $1`, [String(slug)])).rows[0];
   if (!t) throw new Bad(404, "Arbre introuvable");
   await mayEdit(db, user, t.id);
@@ -834,8 +915,22 @@ export const strImportHandler = tx(async (db, req) => {
       if (!row.nodeId) unassigned++;
     }
   }
+  // V0.8.115 « avec personnes »: the tested person (only where the kit has none) or a person of the same paternal line
+  let persons = 0;
+  for (const row of p.rows) {
+    const ps = row.person;
+    if (!ps?.id || !row.memberId || !["create", "update", "nothing"].includes(row.action) || !["sure", "probable", "chosen"].includes(ps.status)) continue;
+    if (ps.effect === "set") {
+      const r = await db.query(`UPDATE phylo.sample SET person_id = $2, updated_at = now(), updated_by = $3 WHERE id = $1 AND person_id IS NULL`, [row.memberId, ps.id, req.user.email]);
+      if (r.rowCount) { persons++; await log(db, tree.id, row.nodeId || null, "sample-person", { sampleId: row.memberId, personId: ps.id }, req.user.email); }
+    } else if (ps.effect === "add") {
+      const r = await db.query(`INSERT INTO phylo.sample_kin (sample_id, person_id, created_by) SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM phylo.sample WHERE id = $1 AND person_id = $2)
+                                ON CONFLICT DO NOTHING`, [row.memberId, ps.id, req.user.email]);
+      if (r.rowCount) { persons++; await log(db, tree.id, row.nodeId || null, "sample-kin-add", { sampleId: row.memberId, personId: ps.id }, req.user.email); }
+    }
+  }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
-  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
+  return { ok: true, mode, batch, created, updated, values, infos, unassigned, persons, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
 });
 
 // ---------------------------------------------------------------------------------------------------------------

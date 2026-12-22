@@ -30,7 +30,13 @@ const REASONS = [
 ];
 void REASONS;
 const ROLE_LABELS = { "@kit": "Code du kit", "@nameLat": "Nom (lettres latines)", "@firstName": "Prénom", "@familyName": "Nom de famille", "@nameAr": "Nom (arabe)",
-  "@country": "Pays", "@region": "Région", "@place": "Ville ou village", "@tribe": "Tribu", "@lab": "Laboratoire", "@haplogroup": "Haplogroupe ou SNP", "@ignore": "Ignorer cette colonne" };
+  "@country": "Pays", "@region": "Région", "@place": "Ville ou village", "@tribe": "Tribu", "@lab": "Laboratoire", "@haplogroup": "Haplogroupe ou SNP",
+  "@personId": "N° SmartDNA de la personne", "@role": "Rôle de la personne (testé / même lignée)", "@ignore": "Ignorer cette colonne" };
+// V0.8.115 the three kinds of import (persons: administrator)
+const KINDS = [["str", "STR seuls", "Le kit et ses valeurs : une colonne haplogroupe est ignorée, les kits arrivent « à classer »."],
+  ["haplo", "Avec haplogroupe", "La colonne haplogroupe place chaque kit sur sa branche ; l’aperçu montre la position trouvée."],
+  ["persons", "Avec personnes", "En plus, chaque ligne est reliée à une personne d’un arbre généalogique : par son N° SmartDNA, sinon par son nom."]];
+const PERSON_STATUS = { sure: "sûr (N°)", probable: "probable (nom)", chosen: "choisi", choose: "à choisir", none: "aucune" };
 const FIELD_LABELS = {
   label: "Nom (lettres latines)", // i18n
   first_name: "Prénom", // i18n
@@ -279,8 +285,12 @@ function StrTable({ node, canEdit, admin, onClose }) {
 
 // ---------------------------------------------------------------------------------------------------------------
 /** Import of STR values: a file or pasted text, one or many kits, preview line by line, then « compléter » or « remplacer » */
-export function StrImport({ slug, tree, node, member, onClose, onDone }) {
+export function StrImport({ slug, tree, node, member, onClose, onDone, admin = false }) {
   const { t, i18n } = useTranslation();
+  const free = slug === "_none";                                       // V0.8.115 kits kept without Y-SNP tree (administrator)
+  const [kind, setKind] = useState(() => { const k = localStorage.getItem("str.import.kind"); return k === "str" || (k === "persons" && admin) ? k : "haplo"; });
+  const [family, setFamily] = useState("");                             // family tree in which names are looked for
+  const [families, setFamilies] = useState([]);
   const [ref, reloadRef] = useStrRef();
   const [text, setText] = useState("");
   const [file, setFile] = useState("");
@@ -303,12 +313,15 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
-  const names = useMemo(() => [...tree.byId.values()].map(n => n.name).sort(), [tree]);
-  const byName = useMemo(() => new Map([...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id])), [tree]);
+  const names = useMemo(() => (tree ? [...tree.byId.values()].map(n => n.name).sort() : []), [tree]);
+  const byName = useMemo(() => new Map(tree ? [...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id]) : []), [tree]);
+  useEffect(() => { try { localStorage.setItem("str.import.kind", kind); } catch { /* private mode */ } }, [kind]);
+  useEffect(() => { if (kind === "persons" && !families.length) api("/api/tree/families").then(d => setFamilies(d.families || [])).catch(() => {}); }, [kind]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
     memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode,
-    minValues: Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat, batchInfo: { ...lot, origin: lot.origin || lab || "" }, ...extra });
+    minValues: Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat, batchInfo: { ...lot, origin: lot.origin || lab || "" },
+    kind: member ? "haplo" : kind, family: kind === "persons" ? family || undefined : undefined, ...extra });
   const preview = async (extra = {}) => {
     setBusy(true); setError(""); setDone(null);
     try { setPrev(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/preview`, { method: "POST", body: body(extra) })); }
@@ -329,7 +342,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
     r.readAsText(f);
   };
   // reset the preview when the source changes
-  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, existing]);
+  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, existing, kind, family]);
   useEffect(() => { api("/api/phylo/haplotypes/meta").then(setMeta).catch(() => {}); }, []);
   const setL = (k, v) => setLot(o => ({ ...o, [k]: v }));
   const mapTo = (header, target) => setMapping(m => ({ ...m, [header]: target }));
@@ -346,10 +359,19 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
     <div className="jr-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="jr-panel card str-import" role="dialog" aria-modal="true" aria-label={t("Importer des STR")} dir={i18n.dir()}>
         <div className="jr-head">
-          <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : node ? <bdi dir="ltr" className="muted">{node.name}</bdi> : null}<HelpLink topic="ysnp-str" section={2} /></h2>
+          <h2>{t("Importer des STR")} {member ? <bdi className="muted">{memberName(member)}</bdi> : node ? <bdi dir="ltr" className="muted">{node.name}</bdi> : free ? <span className="muted">· {t("Sans arbre")}</span> : null}<HelpLink topic="ysnp-str" section={2} /></h2>
           <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
         </div>
         <p className="muted small">🔒 {t("Données génétiques : n’importez que des résultats dont les personnes ont donné leur accord. Les nouveaux membres sont privés.")}</p>
+        {!member && <fieldset className="str-mode str-kind">
+          <legend className="small">{t("Type d’import")}</legend>
+          {KINDS.filter(([k]) => k !== "persons" || admin).map(([k, l, d]) => <label key={k} className="check small"><input type="radio" name="str-kind" checked={kind === k} onChange={() => setKind(k)} /> <strong>{t(l)}</strong> — {t(d)}</label>)}
+          {kind === "persons" && <label className="small str-family">{t("Chercher les noms dans l’arbre généalogique")}{" "}
+            <select value={family} onChange={e => setFamily(e.target.value)}><option value="">{t("Tous les arbres")}</option>
+              {families.map(f => <option key={f.slug} value={f.slug}>{f.nameLat || f.nameAr || f.slug}</option>)}</select></label>}
+          {kind === "persons" && <p className="muted small">{t("Colonnes reconnues : « N° SmartDNA » (affiché sur la fiche de la personne), sinon prénom et nom (latin ou arabe) ; « rôle » facultatif : testé (par défaut) ou même lignée. Une personne testée déjà reliée n’est jamais remplacée.")}</p>}
+          {free && <p className="muted small">{t("Sans arbre : les kits sont gardés avec leur haplogroupe écrit, visibles par les administrateurs seulement, puis rangés dans un arbre avec « Ranger dans un arbre ».")}</p>}
+        </fieldset>}
         <div className="form str-src">
           <label>{t("Coller les valeurs (Excel, FTDNA, YSEQ…)")}<textarea rows={member ? 3 : 6} value={text} onChange={e => { setText(e.target.value); setFile(""); }} dir="ltr" spellCheck={false}
             placeholder={member ? "13 24 14 11 11-14 12 12 12 13 13 29" : "Kit, Name, Haplogroup, DYS393, DYS390, DYS19, DYS385…"} /></label>
@@ -394,12 +416,13 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
         </div>
         {error && <p className="error small">{error}</p>}
         {done && <p className="ok">{t("Import terminé : {{c}} membre(s) créé(s), {{u}} complété(s), {{v}} valeur(s) enregistrée(s).", { c: done.created, u: done.updated, v: done.values })}
+          {done.persons > 0 && ` ${t("{{n}} personne(s) reliée(s).", { n: done.persons })}`}
           {done.infos > 0 && ` ${t("{{n}} information(s) mise(s) à jour.", { n: done.infos })}`}
           {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`}
           {done.skipped > 0 && ` ${t("{{n}} ligne(s) sans haplotype ignorée(s).", { n: done.skipped })}`}
           {done.declined > 0 && ` ${t("{{n}} kit(s) non accepté(s) gardé(s) tel(s) quel(s).", { n: done.declined })}`}
           {done.existing > 0 && ` ${t("{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).", { n: done.existing })}`}
-          {done.unassigned > 0 && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
+          {done.unassigned > 0 && !free && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
           {" "}<button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
         {prev && <div className="str-prev">
           <p className="small"><strong>{t("Disposition lue")} :</strong> {t(LAYOUTS.find(([k]) => k === prev.layout)?.[1] || prev.layout)}</p>
@@ -424,13 +447,16 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}{S.unassigned > 0 && ` · ${t("{{n}} à classer", { n: S.unassigned })}`}
             {S.skipped > 0 && ` · ${t("{{n}} ligne(s) ignorée(s) : moins de {{m}} valeurs STR", { n: S.skipped, m: S.minValues })}`}
             {S.existing > 0 && ` · ${t("{{n}} kit(s) déjà présent(s) ignoré(s)", { n: S.existing })}`}</p>
+          {S.persons && <p className="small">{t("Personnes : {{a}} sûre(s), {{b}} probable(s), {{c}} choisie(s), {{d}} à choisir, {{e}} sans personne", { a: S.persons.sure, b: S.persons.probable, c: S.persons.chosen, d: S.persons.choose, e: S.persons.none })}
+            {S.persons.conflict > 0 && <span className="warn"> · {t("{{n}} kit(s) ont déjà une autre personne testée (non remplacée)", { n: S.persons.conflict })}</span>}</p>}
           {existing === "decide" && S.decide && <Decide S={S} approveCat={approveCat} onCat={(cat, v) => { setApproveCat(o => ({ ...o, [cat]: v }));
             setApprove(o => Object.fromEntries(Object.entries(o).filter(([line]) => prev.rows.find(r => String(r.line) === line)?.decide !== cat))); }} />}
           <div className="str-scroll small">
             <table className="table str-prev-table">
-              <thead><tr><th>#</th><th>{t("Membre")}</th><th>{t("Action")}</th><th>{t("Branche")}</th><th>{t("Valeurs")}</th></tr></thead>
+              <thead><tr><th>#</th><th>{t("Membre")}</th><th>{t("Action")}</th><th>{free ? t("Arbre proposé") : t("Branche")}</th>{S.persons && <th>{t("Personne")}</th>}<th>{t("Valeurs")}</th></tr></thead>
               <tbody>{prev.rows.map(r => <PreviewRow key={r.line} r={r} open={open.has(r.line)} onToggle={() => setOpen(o => { const n = new Set(o); n.has(r.line) ? n.delete(r.line) : n.add(r.line); return n; })}
-                byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } }))}
+                byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { ...o[r.line], nodeId: id } }))} free={free} persons={!!S.persons} slug={slug}
+                onPerson={v => setRowsNode(o => ({ ...o, [r.line]: { ...o[r.line], ...v } }))}
                 accepted={r.decide ? approve[r.line] ?? approveCat[r.decide] ?? r.decide === "richer" : null} onAccept={v => setApprove(o => ({ ...o, [r.line]: v }))} />)}</tbody>
             </table>
             {prev.total > prev.rows.length && <p className="muted small">{t("Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.", { n: prev.rows.length, t: prev.total })}</p>}
@@ -451,7 +477,39 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
 }
 
 /** One line of the import preview: member, information, branch (or « à classer » with a suggestion), values and the STR already there */
-function PreviewRow({ r, open, onToggle, byName, onNode, accepted, onAccept }) {
+/** V0.8.115 where the written haplogroup goes in the tree (with its reference tree), as in the STR table */
+function WherePos({ p, slug }) {
+  const { t } = useTranslation();
+  if (!p) return null;
+  const other = p.tree && p.tree !== slug ? ` (${p.treeName || p.tree})` : "";
+  if (p.kind === "node") return <small className="hpg-pos">≥ <bdi dir="ltr">{p.branch}</bdi>{other}</small>;
+  if (p.kind === "upstream") return <small className="hpg-pos hpg-pos-up">↑ {t("au-dessus de la racine")}{p.branch && <> (<bdi dir="ltr">{p.branch}</bdi>)</>}</small>;
+  if (p.kind === "outside") return <small className="hpg-pos-out">⤳ {t("autre lignée : {{b}} ({{t}})", { b: p.branch, t: p.treeName || p.tree })}</small>;
+  return <small className="muted">? {t("non reconnu")}</small>;
+}
+
+/** V0.8.115 the person of a line (« avec personnes »): found, to choose among names, or typed by its SmartDNA number; role */
+function PersonPick({ p, onPick }) {
+  const { t } = useTranslation();
+  const [num, setNum] = useState("");
+  const name = x => [x.firstLat || x.firstAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
+  return (<span className="str-person">
+    <span className={`ph-badge str-ps-${p.status}`}>{t(PERSON_STATUS[p.status])}</span>{" "}
+    {p.id && <><bdi>{name(p)}</bdi> <small className="muted" dir="ltr">N° {p.id}{p.birthYear ? ` · ${p.birthYear}` : ""}{p.tree ? ` · ${p.tree}` : ""}</small>
+      {p.effect === "same" && <small className="muted"> · {t("déjà relié")}</small>}</>}
+    {p.status === "choose" && <select value="" onChange={e => onPick({ personId: Number(e.target.value) })} aria-label={t("Choisir la personne")}>
+      <option value="">{t("Choisir…")}</option>{p.candidates.map(c => <option key={c.id} value={c.id}>{name(c)} · N° {c.id}{c.birthYear ? ` · ${c.birthYear}` : ""}</option>)}</select>}
+    {p.reason && <small className="muted"> {t(p.reason)}</small>}
+    <br />
+    <select value={p.role} onChange={e => onPick({ role: e.target.value })} aria-label={t("Rôle de la personne")}>
+      <option value="tested">{t("testé")}</option><option value="line">{t("même lignée paternelle")}</option></select>{" "}
+    <input className="str-pnum" inputMode="numeric" dir="ltr" value={num} onChange={e => setNum(e.target.value.replace(/[^0-9]/g, ""))} placeholder="N°" aria-label={t("N° SmartDNA de la personne")} />
+    {num && <button type="button" className="link-btn small" onClick={() => { onPick({ personId: Number(num) }); setNum(""); }}>{t("Appliquer")}</button>}
+    {p.id && <button type="button" className="link-btn small" onClick={() => onPick({ personId: 0 })} aria-label={t("Aucune personne")} title={t("Aucune personne")}>✕</button>}
+  </span>);
+}
+
+function PreviewRow({ r, open, onToggle, byName, onNode, accepted, onAccept, free, persons, slug, onPerson }) {
   const { t } = useTranslation();
   const loc = locale();
   const cnt = st => r.values.filter(v => v.status === st).length;
@@ -471,12 +529,16 @@ function PreviewRow({ r, open, onToggle, byName, onNode, accepted, onAccept }) {
         {r.elsewhere && <><br /><small className="warn">{t("Déjà dans : {{t}}", { t: r.elsewhere.map(e => `${e.treeName || e.tree} (${e.markers})`).join(", ") })}</small></>}
         {r.action === "skipped" ? <><br /><small className="muted">{t("{{k}} valeur(s) STR lisible(s)", { k: r.valueCount })}</small></>
         : r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map((w, i) => <Fragment key={i}><br /><small className="warn">{Array.isArray(w) ? t(w[0], w[1]) : t(w)}</small></Fragment>)}</td>
-      <td>{branchEditable && r.action !== "refused" ? <>
+      {free ? <td>{r.suggestTree ? <small><bdi dir="ltr">{r.suggestTree.treeName || r.suggestTree.tree}</bdi> (<bdi dir="ltr">{r.suggestTree.branch}</bdi>)</small>
+          : r.haplogroup ? <small className="muted">{t("aucun arbre ne connaît cet haplogroupe")}</small> : null}</td>
+      : <td>{branchEditable && r.action !== "refused" ? <>
           {!r.nodeId && <span className="ph-badge str-todo">{t("À classer")}</span>}
           <input className="str-branch" list="str-branches" dir="ltr" defaultValue={r.nodeName || ""} placeholder={t("Branche…")} aria-label={t("Branche")}
             onBlur={e => { const id = byName.get(e.target.value.trim().toLowerCase()); if (id && id !== r.nodeId) onNode(id); }} />
           {r.suggestion && !r.nodeId && <button type="button" className="link-btn small" onClick={() => onNode(r.suggestion.id)}>{t("Suggestion")} : <bdi dir="ltr">{r.suggestion.name}</bdi></button>}
-        </> : <bdi dir="ltr">{r.nodeName || (r.action === "update" ? t("À classer") : "")}</bdi>}</td>
+        </> : <bdi dir="ltr">{r.nodeName || (r.action === "update" ? t("À classer") : "")}</bdi>}
+        {r.position && <><br /><WherePos p={r.position} slug={slug} /></>}</td>}
+      {persons && <td>{r.person ? <PersonPick p={r.person} onPick={onPerson} /> : null}</td>}
       <td dir="ltr">
         {cnt("new") > 0 && <span className="str-n">+{cnt("new")}</span>}
         {cnt("same") > 0 && <span className="muted"> ={cnt("same")}</span>}
@@ -485,7 +547,7 @@ function PreviewRow({ r, open, onToggle, byName, onNode, accepted, onAccept }) {
         {all.length > 0 && <> <button type="button" className="link-btn small" aria-expanded={open} onClick={onToggle}>{open ? t("Masquer") : r.oldValues ? t("Comparer aux STR existantes") : t("Détail")}</button></>}
       </td>
     </tr>
-    {open && <tr className="str-detail"><td /><td colSpan={4}>
+    {open && <tr className="str-detail"><td /><td colSpan={persons ? 5 : 4}>
       <table className="str-cmp" dir="ltr"><tbody>
         <tr><th />{all.map(m => <th key={m}>{m}</th>)}</tr>
         {r.oldValues && <tr><th>{t("Existantes")}</th>{all.map(m => <td key={m}>{r.oldValues[m] ?? ""}</td>)}</tr>}

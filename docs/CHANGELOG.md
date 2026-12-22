@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.115] — 2026-12-22
+
+### Ajouté
+- Import STR en 3 types : « STR seuls » (colonne haplogroupe ignorée, kits à classer), « avec haplogroupe » (aperçu de la position trouvée, arbre de référence compris), « avec personnes » (administrateur) : personne d’un arbre généalogique par N° SmartDNA, sinon par prénom et nom (hommes, arbre généalogique au choix) ; sûr / probable / à choisir / aucune, choix ligne par ligne, rôle testé ou même lignée ; une personne testée déjà reliée n’est jamais remplacée (journal `sample-person`, `sample-kin-add`). Dernier type retenu.
+- Kits sans arbre Y-SNP (administrateur) : import « Sans arbre » (`phylo.sample.tree_id` facultatif, code de kit unique parmi eux), filtre et badge dans le tableau STR, panneau « Ranger dans un arbre » avec l’arbre proposé (le plus petit qui contient l’haplogroupe), placement sur la branche sinon « à classer », kit déjà présent laissé sans arbre (journal `sample-place`).
+- N° SmartDNA d’une personne affiché sur sa fiche (administrateur).
+- Méthode de la prédiction de l’haplogroupe à partir des STR : `docs/PREDICTION_HAPLOGROUPES.md` (V0.8.116–V0.8.117).
+
+### Corrigé
+- Positions avec un arbre de référence (V0.8.114) : une branche absente de l’arbre de référence (ex. J-SK1382*) était confondue avec son ancêtre ; un kit placé sur J-SK1382* et déclaré J-L192 n’était plus « ⚠ incohérent » et comptait sous J-L192. La comparaison se fait désormais dans l’arbre du kit, l’arbre de référence seulement pour les branches qu’il est seul à connaître. Un kit placé au-dessus de la racine par l’arbre de référence n’est plus « certain » sous un ancêtre de la chaîne.
+- Import STR : l’en-tête « N° … » est reconnu (signe ° ignoré).
+
 ## [0.8.114] — 2026-12-22
 
 ### Ajouté

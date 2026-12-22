@@ -223,6 +223,59 @@ export async function ensurePositions(db) {
   await db.query(`UPDATE phylo.tree SET shape_dirty = false, keys_dirty = false WHERE shape_dirty OR keys_dirty`);
 }
 
+/** V0.8.115 — where writings of an import file would go in a tree, before anything is written (preview): the same order
+ *  as resolveTree (own branches, reference tree, chain), without the alias step for the reference tree.
+ *  → Map writing → { kind: node|upstream|outside|unknown, branch, tree (slug of the tree holding the branch), treeName } */
+export async function placeWritings(db, treeId, writings) {
+  const out = new Map();
+  const list = [...new Set(writings.filter(Boolean))];
+  if (!list.length || !treeId) return out;
+  await ensurePositions(db);
+  const t = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, t.ref_tree_id, t.ref_pre, t.ref_post, r.slug AS rslug, r.root_name AS rname
+                               FROM phylo.tree t LEFT JOIN phylo.tree r ON r.id = t.ref_tree_id WHERE t.id = $1`, [treeId])).rows[0];
+  if (!t) return out;
+  const own = await resolverOf(db, t.id, t.ancestors);
+  const names = new Map((await db.query(`SELECT id, name FROM phylo.node WHERE tree_id = $1`, [t.id])).rows.map(r => [r.id, r.name]));
+  let host = null, hostPos = null;
+  for (const h of list) {
+    const o = own.node(h);
+    if (o) { out.set(h, { kind: "node", branch: names.get(o.node_id), tree: t.slug, treeName: t.root_name }); continue; }
+    if (t.ref_tree_id && t.ref_tree_id !== t.id) {
+      if (!host) {
+        host = await resolverOf(db, t.ref_tree_id);
+        hostPos = new Map((await db.query(`SELECT id, name, pre, post FROM phylo.node WHERE tree_id = $1`, [t.ref_tree_id])).rows.map(r => [r.id, r]));
+      }
+      const x = host.node(h);
+      if (x) {
+        const p = hostPos.get(x.node_id), under = p && t.ref_pre != null && p.pre >= t.ref_pre && p.pre <= t.ref_post;
+        const above = p && t.ref_pre != null && p.pre < t.ref_pre && p.post >= t.ref_post;
+        out.set(h, { kind: under ? "node" : above ? "upstream" : "outside", branch: p?.name || null, tree: t.rslug, treeName: t.rname });
+        continue;
+      }
+    }
+    out.set(h, own.chain(h) ? { kind: "upstream", branch: null, tree: t.slug, treeName: t.root_name } : { kind: "unknown", branch: null, tree: null, treeName: null });
+  }
+  return out;
+}
+
+/** V0.8.115 — the Y-SNP tree proposed for kits kept without tree: the smallest tree that has the written haplogroup among
+ *  its own branches (J-L192 → J-SK1382; J-Z435 → J2). → Map writing → { tree, treeName, branch } (absent: no tree knows it) */
+export async function suggestTrees(db, writings) {
+  const out = new Map();
+  const list = [...new Set(writings.filter(Boolean))];
+  if (!list.length) return out;
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size
+                                   FROM phylo.tree t ORDER BY 4, t.id`)).rows;
+  let left = list;
+  for (const t of trees) {
+    if (!left.length) break;
+    const r = await resolverOf(db, t.id);
+    const names = new Map((await db.query(`SELECT id, name FROM phylo.node WHERE tree_id = $1`, [t.id])).rows.map(x => [x.id, x.name]));
+    left = left.filter(h => { const o = r.node(h); if (o) out.set(h, { tree: t.slug, treeName: t.root_name, branch: names.get(o.node_id) }); return !o; });
+  }
+  return out;
+}
+
 /** The chain of ancestors written by the administrator: « J-M172 > J-M410 > … » (top first), up to the root's parent */
 export const parseChain = v => (Array.isArray(v) ? v : String(v ?? "").split(/[>\n,;]+/)).map(x => String(x).trim()).filter(Boolean).slice(0, 60).map(x => x.slice(0, 60));
 

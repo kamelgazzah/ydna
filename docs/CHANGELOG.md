@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.112] — 2026-12-22
+
+### Ajouté
+- Import STR : codes de kit comparés sans majuscules, espaces, points ni tirets ; kit recherché aussi dans les autres arbres Y-SNP.
+- Import STR : comparaison de l’haplotype déjà présent avec celui du fichier (plus riche, identique, moins riche, valeurs différentes) et option « Décider kit par kit » (par défaut) : case « Accepter » par kit, plus riche acceptés d’office, « Tout accepter » / « Tout refuser » par catégorie ; valeurs remplacées notées au journal ; kits non acceptés gardés tels quels.
+- Haplotypes STR : plusieurs personnes de la même lignée paternelle par kit (table `phylo.sample_kin`, administrateur, journal), colonne de l’export CSV, filtre « reliés » ; ligne « 🧬 Haplotype » sur la fiche personne (administrateur et contributeurs Y-SNP).
+
 ## [0.8.111] — 2026-12-22
 
 ### Corrigé

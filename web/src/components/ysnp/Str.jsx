@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
@@ -12,7 +12,7 @@ import { memberName, membersUnder } from "./Members.jsx";
 // GENETIC DATA: values follow the visibility of the member (the server only sends what this account may see).
 const OTHER = "Autres";
 const IGNORE = "@ignore", FIRST_PANEL = "Y-37";
-const ACTIONS = { create: "Nouveau membre", update: "Membre existant", refused: "Refusé", nothing: "Rien à importer", skipped: "Ignorée (pas d’haplotype)", existing: "Déjà présent : ignoré" };
+const ACTIONS = { create: "Nouveau membre", update: "Membre existant", refused: "Refusé", nothing: "Rien à importer", skipped: "Ignorée (pas d’haplotype)", existing: "Déjà présent : ignoré", declined: "Gardé tel quel (non accepté)" };
 // V0.8.109: origins proposed for an import batch (free text too); the batch forms share these suggestions
 export const LOT_ORIGINS = ["FTDNA", "YSEQ", "YFull", "Nebula", "FGC", "23andMe", "Saisie manuelle"];
 
@@ -288,7 +288,9 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   const [panel, setPanel] = useState(FIRST_PANEL);
   const [kit, setKit] = useState("");
   const [lab, setLab] = useState("");
-  const [existing, setExisting] = useState("update");                   // V0.8.111 kits already in the tree: update or skip
+  const [existing, setExisting] = useState("decide");                   // V0.8.111 update or skip; V0.8.112 decide kit by kit (default)
+  const [approve, setApprove] = useState({});                           // V0.8.112 line → accepted or not
+  const [approveCat, setApproveCat] = useState({});                     // category → all accepted / refused
   const [minValues, setMinValues] = useState(12);                       // V0.8.109 a line with fewer STR values is skipped
   const [lot, setLot] = useState({ title: "", origin: "", project: "", tags: "", note: "" });   // V0.8.109 the import batch
   const [meta, setMeta] = useState(null);
@@ -306,7 +308,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
     memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode,
-    minValues: Number(minValues) || 0, existing, batchInfo: { ...lot, origin: lot.origin || lab || "" }, ...extra });
+    minValues: Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat, batchInfo: { ...lot, origin: lot.origin || lab || "" }, ...extra });
   const preview = async (extra = {}) => {
     setBusy(true); setError(""); setDone(null);
     try { setPrev(await api(`/api/phylo/trees/${encodeURIComponent(slug)}/str/preview`, { method: "POST", body: body(extra) })); }
@@ -327,7 +329,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
     r.readAsText(f);
   };
   // reset the preview when the source changes
-  useEffect(() => { setPrev(null); }, [text, layout, panel, fallback, minValues, existing]);
+  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, existing]);
   useEffect(() => { api("/api/phylo/haplotypes/meta").then(setMeta).catch(() => {}); }, []);
   const setL = (k, v) => setLot(o => ({ ...o, [k]: v }));
   const mapTo = (header, target) => setMapping(m => ({ ...m, [header]: target }));
@@ -372,6 +374,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             {t("valeurs STR lisibles (0 = tout garder)")}</label>}
           {!member && <fieldset className="str-mode">
             <legend className="small">{t("Kits déjà présents dans l’arbre (même code de kit)")}</legend>
+            <label className="check small"><input type="radio" name="str-ex" checked={existing === "decide"} onChange={() => setExisting("decide")} /> {t("Décider kit par kit : l’aperçu compare chaque haplotype (plus riche, identique, moins riche, différent) ; les plus riches sont acceptés d’office, les autres seulement si vous cochez")}</label>
             <label className="check small"><input type="radio" name="str-ex" checked={existing === "update"} onChange={() => setExisting("update")} /> {t("Les mettre à jour (compléter ou remplacer, au choix après l’analyse)")}</label>
             <label className="check small"><input type="radio" name="str-ex" checked={existing === "skip"} onChange={() => setExisting("skip")} /> {t("Les ignorer : ne rien changer aux kits déjà présents")}</label>
           </fieldset>}
@@ -394,6 +397,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
           {done.infos > 0 && ` ${t("{{n}} information(s) mise(s) à jour.", { n: done.infos })}`}
           {done.kept > 0 && ` ${t("{{n}} valeur(s) différente(s) conservée(s).", { n: done.kept })}`}
           {done.skipped > 0 && ` ${t("{{n}} ligne(s) sans haplotype ignorée(s).", { n: done.skipped })}`}
+          {done.declined > 0 && ` ${t("{{n}} kit(s) non accepté(s) gardé(s) tel(s) quel(s).", { n: done.declined })}`}
           {done.existing > 0 && ` ${t("{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).", { n: done.existing })}`}
           {done.unassigned > 0 && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
           {" "}<button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
@@ -420,11 +424,14 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}{S.unassigned > 0 && ` · ${t("{{n}} à classer", { n: S.unassigned })}`}
             {S.skipped > 0 && ` · ${t("{{n}} ligne(s) ignorée(s) : moins de {{m}} valeurs STR", { n: S.skipped, m: S.minValues })}`}
             {S.existing > 0 && ` · ${t("{{n}} kit(s) déjà présent(s) ignoré(s)", { n: S.existing })}`}</p>
+          {existing === "decide" && S.decide && <Decide S={S} approveCat={approveCat} onCat={(cat, v) => { setApproveCat(o => ({ ...o, [cat]: v }));
+            setApprove(o => Object.fromEntries(Object.entries(o).filter(([line]) => prev.rows.find(r => String(r.line) === line)?.decide !== cat))); }} />}
           <div className="str-scroll small">
             <table className="table str-prev-table">
               <thead><tr><th>#</th><th>{t("Membre")}</th><th>{t("Action")}</th><th>{t("Branche")}</th><th>{t("Valeurs")}</th></tr></thead>
               <tbody>{prev.rows.map(r => <PreviewRow key={r.line} r={r} open={open.has(r.line)} onToggle={() => setOpen(o => { const n = new Set(o); n.has(r.line) ? n.delete(r.line) : n.add(r.line); return n; })}
-                byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } }))} />)}</tbody>
+                byName={byName} onNode={id => setRowsNode(o => ({ ...o, [r.line]: { nodeId: id } }))}
+                accepted={r.decide ? approve[r.line] ?? approveCat[r.decide] ?? r.decide === "richer" : null} onAccept={v => setApprove(o => ({ ...o, [r.line]: v }))} />)}</tbody>
             </table>
             {prev.total > prev.rows.length && <p className="muted small">{t("Aperçu des {{n}} premières lignes sur {{t}} ; les nombres ci-dessus comptent toutes les lignes.", { n: prev.rows.length, t: prev.total })}</p>}
             <datalist id="str-branches">{names.map(n => <option key={n} value={n} />)}</datalist>
@@ -435,7 +442,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
             <label className="check small"><input type="radio" name="str-mode" checked={mode === "replace"} onChange={() => setMode("replace")} /> {t("Remplacer : le fichier l’emporte sur les valeurs déjà saisies")}</label>
           </fieldset>}
           <div className="actions">
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !(S.create + S.update)} onClick={apply}>{t("Importer")}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !(S.create + S.update + (S.decide ? S.decide.richer.all + S.decide.different.all + S.decide.elsewhere.all : 0))} onClick={apply}>{t("Importer")}</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("Annuler")}</button>
           </div>
         </div>}
@@ -444,7 +451,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone }) {
 }
 
 /** One line of the import preview: member, information, branch (or « à classer » with a suggestion), values and the STR already there */
-function PreviewRow({ r, open, onToggle, byName, onNode }) {
+function PreviewRow({ r, open, onToggle, byName, onNode, accepted, onAccept }) {
   const { t } = useTranslation();
   const loc = locale();
   const cnt = st => r.values.filter(v => v.status === st).length;
@@ -459,8 +466,11 @@ function PreviewRow({ r, open, onToggle, byName, onNode }) {
       <td><bdi>{r.name || "—"}</bdi>{r.kit && <small className="muted" dir="ltr"> #{r.kit}</small>}
         {r.action === "create" && facts.length > 0 && <><br /><small className="muted"><bdi>{facts.join(" · ")}</bdi></small></>}
         {r.fields?.length > 0 && <ul className="plain str-fields">{r.fields.map(f => <li key={f.field}><small>{t(FIELD_LABELS[f.field] || f.field)} : <bdi className="muted">{f.old ?? "—"}</bdi> → <bdi>{f.field === "place_id" ? r.place : f.field === "tribe_id" ? r.tribe : f.value}</bdi></small></li>)}</ul>}</td>
-      <td>{t(ACTIONS[r.action])}{r.action === "skipped" ? <><br /><small className="muted">{t("{{k}} valeur(s) STR lisible(s)", { k: r.valueCount })}</small></>
-        : r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map(w => <small key={w} className="warn"><br />{t(w)}</small>)}</td>
+      <td>{r.decide ? <label className="check str-accept"><input type="checkbox" checked={!!accepted} onChange={e => onAccept(e.target.checked)} /> {t("Accepter")}</label> : t(ACTIONS[r.action])}
+        {r.compare && <><br /><Compare c={r.compare} /></>}
+        {r.elsewhere && <><br /><small className="warn">{t("Déjà dans : {{t}}", { t: r.elsewhere.map(e => `${e.treeName || e.tree} (${e.markers})`).join(", ") })}</small></>}
+        {r.action === "skipped" ? <><br /><small className="muted">{t("{{k}} valeur(s) STR lisible(s)", { k: r.valueCount })}</small></>
+        : r.reason && <><br /><small className="error">{t(r.reason)}</small></>}{r.warnings.map((w, i) => <Fragment key={i}><br /><small className="warn">{Array.isArray(w) ? t(w[0], w[1]) : t(w)}</small></Fragment>)}</td>
       <td>{branchEditable && r.action !== "refused" ? <>
           {!r.nodeId && <span className="ph-badge str-todo">{t("À classer")}</span>}
           <input className="str-branch" list="str-branches" dir="ltr" defaultValue={r.nodeName || ""} placeholder={t("Branche…")} aria-label={t("Branche")}
@@ -533,4 +543,30 @@ export function BatchLists({ meta }) {
     <datalist id="hpg-origins">{origins.map(o => <option key={o} value={o}>{t(o)}</option>)}</datalist>
     <datalist id="hpg-projects">{(meta?.projects || []).map(p => <option key={p} value={p} />)}</datalist>
   </>);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.112 — kits already there, decided kit by kit: the comparison of the haplotypes and the buttons per category
+const CMP = { richer: "Plus riche", same: "Identique", poorer: "Moins riche (rien à ajouter)", different: "Valeurs différentes" };
+function Compare({ c }) {
+  const { t } = useTranslation();
+  return (
+    <small className={`str-cmp-chip cmp-${c.cat}`} dir="auto">{t(CMP[c.cat])} · {t("{{a}} → {{b}} valeurs", { a: c.oldVals, b: c.fileVals })}
+      {(c.oldPanel || c.filePanel) && c.oldPanel !== c.filePanel && <bdi dir="ltr"> ({c.oldPanel || "—"} → {c.filePanel || "—"})</bdi>}
+      {c.nNew > 0 && ` · ${t("{{n}} nouvelle(s)", { n: c.nNew })}`}{c.nCh > 0 && ` · ${t("{{n}} différente(s)", { n: c.nCh })}`}</small>);
+}
+const DECIDE = [["richer", "Haplotype plus riche"], ["different", "Valeurs différentes"], ["elsewhere", "Kit déjà dans un autre arbre"]];
+function Decide({ S, approveCat, onCat }) {
+  const { t } = useTranslation();
+  const list = DECIDE.filter(([k]) => S.decide[k]?.all > 0);
+  return (
+    <div className="str-decide small">
+      <p className="muted">{t("Kits déjà présents : {{r}} plus riche(s), {{s}} identique(s), {{p}} moins riche(s), {{d}} avec des valeurs différentes. Seuls les kits cochés « Accepter » sont modifiés (ou créés) ; les autres restent tels quels.",
+        { r: S.compare.richer, s: S.compare.same, p: S.compare.poorer, d: S.compare.different })}</p>
+      {list.map(([k, l]) => (
+        <span key={k} className="str-decide-cat"><strong>{t(l)}</strong> ({S.decide[k].all}){" "}
+          <button type="button" className={approveCat[k] === true ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} onClick={() => onCat(k, true)}>✓ {t("Tout accepter")}</button>{" "}
+          <button type="button" className={approveCat[k] === false ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} onClick={() => onCat(k, false)}>✕ {t("Tout refuser")}</button>
+        </span>))}
+    </div>);
 }

@@ -28,6 +28,14 @@ export async function migrateHaplos() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (sample_id, batch_id));
     CREATE INDEX IF NOT EXISTS phylo_sample_batch_batch ON phylo.sample_batch (batch_id);
+    -- V0.8.112 persons of the same paternal line as the tested man (phylo.sample.person_id stays « the tested person »)
+    CREATE TABLE IF NOT EXISTS phylo.sample_kin (
+      sample_id  INT NOT NULL REFERENCES phylo.sample(id) ON DELETE CASCADE,
+      person_id  INT NOT NULL REFERENCES tree.person(id) ON DELETE CASCADE,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (sample_id, person_id));
+    CREATE INDEX IF NOT EXISTS phylo_sample_kin_person ON phylo.sample_kin (person_id);
   `);
   // once: the batches before V0.8.109 take their file name as title, and their kits are linked to them
   await pool.query(`UPDATE phylo.str_batch SET title = file_name WHERE title IS NULL AND updated_at IS NULL AND file_name IS NOT NULL`);
@@ -76,8 +84,9 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
   }
   if (q.origin === "unassigned") where.push("s.node_id IS NULL");
   else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
-  if (q.person === "linked") where.push("s.person_id IS NOT NULL");
-  else if (q.person === "unlinked") where.push("s.person_id IS NULL");
+  const anyPerson = "(s.person_id IS NOT NULL OR EXISTS (SELECT 1 FROM phylo.sample_kin k WHERE k.sample_id = s.id))";
+  if (q.person === "linked") where.push(anyPerson);
+  else if (q.person === "unlinked") where.push(`NOT ${anyPerson}`);
   if (q.place === "none") where.push("s.place_id IS NULL AND s.place IS NULL");
   else if (q.place === "set") where.push("(s.place_id IS NOT NULL OR s.place IS NOT NULL)");
   else if (Number(q.place)) where.push(`s.place_id = ${arg(Number(q.place))}`);
@@ -116,6 +125,10 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
            f.first_name_lat AS "fatherLat", f.first_name_ar AS "fatherAr", p.birth_year AS "birthYear",
            (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id ORDER BY fm.id LIMIT 1) AS "personTree",
            s.tags, s.created_at AS "createdAt",
+           coalesce((SELECT json_agg(json_build_object('id', kp.id, 'personLat', kp.first_name_lat, 'personAr', kp.first_name_ar, 'familyLat', kp.family_name_lat,
+                       'familyAr', kp.family_name_ar, 'fatherLat', kf.first_name_lat, 'fatherAr', kf.first_name_ar, 'birthYear', kp.birth_year,
+                       'tree', (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = kp.id ORDER BY fm.id LIMIT 1)) ORDER BY k.created_at)
+                       FROM phylo.sample_kin k JOIN tree.person kp ON kp.id = k.person_id LEFT JOIN tree.person kf ON kf.id = kp.father_id WHERE k.sample_id = s.id), '[]') AS kin,
            coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags) ORDER BY b.id)
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
@@ -203,6 +216,45 @@ haplos.patch("/phylo/str-batches/:id", tx(async (db, req) => {
   return { ok: true, ...v };
 }));
 
+/** V0.8.112 POST /api/phylo/members/:id/kin { personId } — a person of the same paternal line (administrator, as for the tested person) */
+haplos.post("/phylo/members/:id/kin", tx(async (db, req) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Seul l’administrateur relie une personne de l’arbre généalogique");
+  const s = (await db.query(`SELECT id, tree_id, node_id, person_id FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
+  if (!s) throw new Bad(404, "Membre introuvable");
+  const pid = Number(req.body?.personId) || 0;
+  const per = (await db.query(`SELECT id, gender FROM tree.person WHERE id = $1`, [pid])).rows[0];
+  if (!per) throw new Bad(400, "Personne introuvable");
+  if (per.gender === "F") throw new Bad(400, "Lignée paternelle : choisissez un homme");
+  if (s.person_id === pid) throw new Bad(409, "Cette personne est déjà la personne testée de ce kit");
+  const r = await db.query(`INSERT INTO phylo.sample_kin (sample_id, person_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [s.id, pid, req.user.email]);
+  if (r.rowCount) await log(db, s.tree_id, s.node_id, "sample-kin-add", { sampleId: s.id, personId: pid }, req.user.email);
+  return { ok: true };
+}));
+haplos.delete("/phylo/members/:id/kin/:personId", tx(async (db, req) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Seul l’administrateur relie une personne de l’arbre généalogique");
+  const s = (await db.query(`SELECT id, tree_id, node_id FROM phylo.sample WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+  if (!s) throw new Bad(404, "Membre introuvable");
+  const r = await db.query(`DELETE FROM phylo.sample_kin WHERE sample_id = $1 AND person_id = $2`, [s.id, Number(req.params.personId) || 0]);
+  if (r.rowCount) await log(db, s.tree_id, s.node_id, "sample-kin-remove", { sampleId: s.id, personId: Number(req.params.personId) }, req.user.email);
+  return { ok: true };
+}));
+
+/** V0.8.112 GET /api/phylo/persons/:id/haplotypes — the kits of a person of a family tree: tested, or same paternal line.
+ *  Only the kits of the Y-SNP trees the user may edit (none for the others: genetic data) */
+haplos.get("/phylo/persons/:id/haplotypes", tx(async (db, req) => {
+  let ids;
+  try { ({ ids } = await editable(db, req.user)); } catch { return { kits: [] }; }
+  const pid = Number(req.params.id) || 0;
+  const kits = (await db.query(`
+    SELECT s.id, s.kit, t.slug AS tree, nd.name AS branch, s.node_id AS "nodeId", s.haplo_declared AS declared,
+           CASE WHEN s.person_id = $2 THEN 'tested' ELSE 'line' END AS role,
+           (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS markers
+      FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+     WHERE s.tree_id = ANY($1::int[]) AND (s.person_id = $2 OR EXISTS (SELECT 1 FROM phylo.sample_kin k WHERE k.sample_id = s.id AND k.person_id = $2))
+     ORDER BY role DESC, s.id`, [ids, pid])).rows;
+  return { kits };
+}));
+
 /** PATCH /api/phylo/members/:id/tags { tags } — the kit's own tags (editors of its tree) */
 haplos.patch("/phylo/members/:id/tags", tx(async (db, req) => {
   const s = (await db.query(`SELECT id, tree_id, node_id, tags FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
@@ -222,8 +274,8 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   const { rows } = await list(db, ids, req.query, { all: true, ref });
   const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
   const person = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
-  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Origin", "Place", "Country", "Person", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
-  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x),
+  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
+  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
     x.lots.map(l => l.title).filter(Boolean).join(" | "), [...new Set(x.lots.map(l => l.origin).filter(Boolean))].join(" | "),
     [...new Set(x.lots.map(l => l.project).filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
     Object.keys(x.values).length, panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));

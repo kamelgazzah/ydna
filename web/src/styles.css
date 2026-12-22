@@ -2426,3 +2426,15 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-panel-table td:first-child, .hpg-panel-table th { white-space: nowrap; }
 .hpg-fold { color: var(--text); } .hpg-fold strong { font-weight: 600; }
 .hpg-fold-sum { display: inline-flex; flex-wrap: wrap; gap: .2rem .8rem; }
+/* V0.8.112 import: kits decided one by one */
+.str-decide { display: flex; flex-direction: column; gap: .35rem; margin: .4rem 0; }
+.str-decide-cat { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.str-accept { font-weight: 600; }
+.str-cmp-chip { display: inline-block; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--line); }
+.str-cmp-chip.cmp-richer { color: var(--teal-2); border-color: rgba(63, 209, 189, .45); }
+.str-cmp-chip.cmp-different { color: var(--gold); border-color: rgba(243, 208, 138, .45); }
+.str-cmp-chip.cmp-poorer, .str-cmp-chip.cmp-same { color: var(--muted); }
+.str-prev-table tr.act-declined { opacity: .7; }
+.hpg-kin { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; margin-top: .15rem; }
+.haplo-links { display: flex; flex-direction: column; gap: .15rem; }
+.str-prev-table small.warn { display: inline-block; margin-top: .25rem; padding: .1rem .45rem; border-radius: 6px; }

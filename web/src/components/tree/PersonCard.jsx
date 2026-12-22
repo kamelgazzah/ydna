@@ -79,6 +79,7 @@ export default function PersonCard({ p, t, admin, script, slug, onSelect, onSave
         </dd></>}
         {(p.birthYear || p.deathYear) && <><dt>{tt("Années")}</dt><dd dir="ltr">{p.birthYear || "?"} – {p.deathYear || (p.living === "deceased" ? "?" : "")}</dd></>}
         {kids.length > 0 && <><dt>{tt("Enfants ({{n}})", { n: kids.length })}</dt><dd className="kids"><Children kids={kids} p={p} spouses={spouses} t={t} script={scr} onSelect={onSelect} /></dd></>}
+        <HaploLinks p={p} tt={tt} />
         {p.notes && <><dt>{tt("Notes")}</dt><dd><bdi dir="auto" className="notes">{p.notes}</bdi></dd></>}
         {admin && <><dt>{tt("Statut")}</dt><dd>{tt(LIVING[p.living])}{p.livingSource === "import" ? ` ${tt("(présumé à l’import)")}` : ""}{p.hiddenFromMembers ? ` · ${tt("masquée aux membres")}` : ""}</dd></>}
         {admin && p.legacyId != null && <><dt>{tt("Id d’origine")}</dt><dd className="small">{p.legacyId}</dd></>}
@@ -815,4 +816,25 @@ function RemoveParent({ p, role, onDone, open, setOpen }) {
       </div>
     </div>
   );
+}
+
+/** V0.8.112 « 🧬 Haplotype »: the STR kits of this person (tested, or same paternal line), for the administrator and the
+ *  contributors of a Y-SNP tree only (the server answers an empty list to the others: genetic data) */
+function HaploLinks({ p, tt }) {
+  const [kits, setKits] = useState([]);
+  useEffect(() => {
+    let live = true;
+    setKits([]);
+    api(`/api/phylo/persons/${p.id}/haplotypes`).then(d => live && setKits(d.kits)).catch(() => {});
+    return () => { live = false; };
+  }, [p.id]);
+  if (!kits.length) return null;
+  return (<>
+    <dt>🧬 {tt("Haplotype")}</dt>
+    <dd className="haplo-links">{kits.map(k => (
+      <span key={k.id}>
+        <Link className="link" to={`/haplotypes?q=${encodeURIComponent(k.kit || `S${k.id}`)}`}><bdi dir="ltr">{k.kit || `S${k.id}`}</bdi></Link>
+        {" "}<small className="muted">{k.role === "tested" ? tt("testé") : tt("même lignée paternelle")}{" · "}<bdi dir="ltr">{k.branch || k.declared || tt("à classer")}</bdi>{" · "}{tt("{{n}} marqueurs", { n: k.markers })}</small>
+      </span>))}</dd>
+  </>);
 }

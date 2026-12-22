@@ -275,6 +275,10 @@ async function matchLib(db, table, text, country) {
 const INFO = [["nameLat", "label"], ["firstName", "first_name"], ["familyName", "family_name"], ["nameAr", "name_ar"], ["country", "country"],
   ["region", "region"], ["place", "place"], ["tribe", "tribe"], ["lab", "lab"], ["haplogroup", "haplo_declared"]];
 
+// V0.8.112 — a kit code compared without case, spaces, dots, dashes, underscores or slashes (« B-1234 » = « b1234 »)
+export const kitKey = k => String(k ?? "").toLowerCase().replace(/[\s._\-/]/g, "");
+const KIT_SQL = x => `regexp_replace(lower(${x}), '[[:space:]._/-]', '', 'g')`;
+const perCopy = v => String(v).split("-").length;
 async function plan(db, tree, ref, body, user) {
   const remembered = new Map((await db.query(`SELECT header, target FROM phylo.str_mapping`)).rows.map(r => [r.header, r.target]));
   const parsed = parseImport(ref, body, remembered);
@@ -284,8 +288,21 @@ async function plan(db, tree, ref, body, user) {
     ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(body.nodeId) || 0, tree.id])).rows[0] : null;
   const seenKits = new Set();
   // bulk reads (one query each instead of one per line): members of the tree by kit, their values; branches cached by haplogroup
-  const kits = [...new Set(parsed.records.map(r => r.kit && r.kit.toLowerCase()).filter(Boolean))];
-  const byKit = new Map((await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND lower(kit) = ANY($2::text[])`, [tree.id, kits])).rows.map(m => [m.kit.toLowerCase(), m]));
+  const kits = [...new Set(parsed.records.map(r => r.kit && kitKey(r.kit)).filter(Boolean))];
+  const byKit = new Map((await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND ${KIT_SQL("kit")} = ANY($2::text[])`, [tree.id, kits])).rows.map(m => [kitKey(m.kit), m]));
+  // V0.8.112 the same kit in another Y-SNP tree (never created twice without the user's approval)
+  const elsewhere = new Map();
+  for (const x of (await db.query(`SELECT s.id, s.kit, t.slug, t.root_name AS name, (SELECT count(*)::int FROM phylo.str_value v WHERE v.sample_id = s.id) AS markers
+                                     FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id WHERE s.tree_id <> $1 AND ${KIT_SQL("s.kit")} = ANY($2::text[])`, [tree.id, kits])).rows) {
+    const k = kitKey(x.kit);
+    if (!elsewhere.has(k)) elsewhere.set(k, []);
+    elsewhere.get(k).push({ id: x.id, kit: x.kit, tree: x.slug, treeName: x.name, markers: x.markers });
+  }
+  // kits already there: « update » (all, complete / replace), « skip » (none), « decide » (kit by kit, V0.8.112)
+  const existingMode = ["skip", "decide"].includes(body.existing) ? body.existing : "update";
+  const approve = body.approve && typeof body.approve === "object" ? body.approve : {};
+  const approveCat = body.approveCat && typeof body.approveCat === "object" ? body.approveCat : {};
+  const approved = (line, cat, def) => (typeof approve[line] === "boolean" ? approve[line] : typeof approveCat[cat] === "boolean" ? approveCat[cat] : def);
   const oldOf = new Map();
   for (const v of (await db.query(`SELECT sample_id, marker, value FROM phylo.str_value WHERE sample_id = ANY($1::int[])`, [[...byKit.values()].map(m => m.id)])).rows) {
     if (!oldOf.has(v.sample_id)) oldOf.set(v.sample_id, new Map());
@@ -304,9 +321,10 @@ async function plan(db, tree, ref, body, user) {
     // the member: by kit code in this tree, or the one the import was opened for; else a new one
     let member = null;
     if (rec.kit) {
-      if (seenKits.has(rec.kit.toLowerCase())) { row.action = "refused"; row.reason = "kit en double dans le fichier"; continue; }
-      seenKits.add(rec.kit.toLowerCase());
-      member = byKit.get(rec.kit.toLowerCase());
+      if (seenKits.has(kitKey(rec.kit))) { row.action = "refused"; row.reason = "kit en double dans le fichier"; continue; }
+      seenKits.add(kitKey(rec.kit));
+      member = byKit.get(kitKey(rec.kit));
+      if (member && member.kit !== rec.kit) row.warnings.push(["même kit écrit autrement dans l’arbre : {{k}}", { k: member.kit }]);   // [key, params]: translated by the client
     }
     if (!member && body.memberId && parsed.layout === "values")
       member = (await db.query(`SELECT * FROM phylo.sample WHERE tree_id = $1 AND id = $2`, [tree.id, Number(body.memberId) || 0])).rows[0];
@@ -373,6 +391,23 @@ async function plan(db, tree, ref, body, user) {
       row.values.push({ marker: name, value: n.value, old: was ?? null, status: was == null ? "new" : was === n.value ? "same" : "changed" });
     }
     if (row.action === "update" && !row.values.some(v => v.status !== "same") && !row.fields.length && !row.assign) row.action = "nothing";
+    // V0.8.112: the haplotype of the file compared with the one already there — richer, same, poorer, different
+    if (member && (row.action === "update" || row.action === "nothing")) {
+      const good = row.values.filter(v => v.status !== "refused");
+      const nNew = good.filter(v => v.status === "new").length, nCh = good.filter(v => v.status === "changed").length;
+      const oldVals = [...old.values()].reduce((a, v) => a + perCopy(v), 0), fileVals = good.reduce((a, v) => a + perCopy(v.value), 0);
+      const cat = nCh ? "different" : nNew ? "richer" : fileVals < oldVals ? "poorer" : "same";
+      row.compare = { cat, oldVals, fileVals, nNew, nCh, oldPanel: panelOf(ref, Object.fromEntries(old)), filePanel: panelOf(ref, Object.fromEntries(good.map(v => [v.marker, v.value]))) };
+      if (existingMode === "decide" && row.action === "update" && (cat === "richer" || cat === "different")) {
+        row.decide = cat; row.approved = approved(row.line, cat, cat === "richer");
+        if (!row.approved) row.action = "declined";
+        else if (cat === "different") row.replace = true;
+      }
+    }
+    if (row.action === "create" && rec.kit && elsewhere.has(kitKey(rec.kit))) {
+      row.elsewhere = elsewhere.get(kitKey(rec.kit));
+      if (existingMode === "decide") { row.decide = "elsewhere"; row.approved = approved(row.line, "elsewhere", false); if (!row.approved) row.action = "declined"; }
+    }
     // V0.8.109: a line of a file (CSV, table) without a haplotype — fewer than `minValues` readable STR values — is skipped
     // (a value of a multi-copy marker counts once per copy: DYS385 « 11-14 » = 2, so a full Y-12 panel gives 12)
     const good = row.values.filter(v => v.status !== "refused").reduce((a, v) => a + String(v.value).split("-").length, 0);
@@ -383,7 +418,9 @@ async function plan(db, tree, ref, body, user) {
   const sum = k => out.filter(r => r.action === k).length;
   const vals = s => out.reduce((a, r) => a + r.values.filter(v => v.status === s).length, 0);
   return { ...parsed, records: undefined, rows: out,
-    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), minValues,
+    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
+               compare: Object.fromEntries(["richer", "same", "poorer", "different"].map(c => [c, out.filter(r => r.compare?.cat === c).length])),
+               decide: Object.fromEntries(["richer", "different", "elsewhere"].map(c => [c, { all: out.filter(r => r.decide === c).length, approved: out.filter(r => r.decide === c && r.approved).length }])),
                unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length,
                new: vals("new"), changed: vals("changed"), same: vals("same"), refusedValues: vals("refused") } };
 }
@@ -779,10 +816,11 @@ export const strImportHandler = tx(async (db, req) => {
   for (const row of p.rows) {
     if (row.action === "update") {
       await linkBatch(row.memberId);
-      const n = await writeValues(db, row.memberId, row.values, mode, req.user.email);
+      const rmode = row.replace ? "replace" : mode;            // V0.8.112 a kit approved with different values: the file wins
+      const n = await writeValues(db, row.memberId, row.values, rmode, req.user.email);
       let f = 0;
       // information: « compléter » fills what is empty, « remplacer » takes the file's
-      const set = row.fields.filter(f => mode === "replace" || f.old == null);
+      const set = row.fields.filter(f => rmode === "replace" || f.old == null);
       if (set.length || row.assign) {
         const cols = set.map(f => f.field);
         const vals = set.map(f => f.value);
@@ -792,12 +830,12 @@ export const strImportHandler = tx(async (db, req) => {
         await log(db, tree.id, row.nodeId, "sample-edit", { sampleId: row.memberId }, req.user.email);
         f = set.length + (row.assign ? 1 : 0);
       }
-      if (n || f) { updated++; values += n; infos += f; if (n) await log(db, tree.id, row.nodeId, "str-import", { sampleId: row.memberId }, req.user.email); }
+      if (n || f) { updated++; values += n; infos += f; if (n) await log(db, tree.id, row.nodeId, "str-import", { sampleId: row.memberId, ...(row.replace ? { replaced: true } : {}) }, req.user.email); }
       if (!row.nodeId) unassigned++;
     }
   }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
-  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, kept: mode === "complete" ? p.summary.changed : 0 };
+  return { ok: true, mode, batch, created, updated, values, infos, unassigned, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
 });
 
 // ---------------------------------------------------------------------------------------------------------------

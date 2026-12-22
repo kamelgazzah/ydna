@@ -14,7 +14,7 @@ import { HelpLink } from "../components/help/Help.jsx";
 import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
 import { buildTree } from "./Ysnp.jsx";
-import { Person } from "../components/ysnp/Haplotypes.jsx";
+import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
 import { LinkSearch } from "../components/library/Stories.jsx";
 
 const ORIGINS = [
@@ -195,7 +195,8 @@ function Row({ x, many, used, modal, admin, tags, onChanged }) {
       <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
         {origin === "str" && x.assignScore != null && <small className="muted"> {Math.round(x.assignScore * 100)} %</small>}</td>
       <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>
-      <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} /></td>
+      <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} />{x.personId && <small className="muted"> ({t("testé")})</small>}
+        <Kin x={x} admin={admin} onChanged={onChanged} /></td>
       <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /></td>
       <td className="small num">{x.markers}{x.panel && <small className="muted"> · {x.panel}</small>}</td>
       {used.map(m => { const v = x.values[m], df = v == null ? 0 : diffOf(v, modal[m]);
@@ -410,4 +411,40 @@ function Projects({ rows, current, onPick }) {
           </tr>))}</tbody>
       </table>}
     </section>);
+}
+
+/** V0.8.112 persons of the same paternal line as the tested man (links to the family tree); administrator: add / remove */
+function Kin({ x, admin, onChanged }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    const h = setTimeout(() => api(`/api/admin/tree/persons-search?gender=M&q=${encodeURIComponent(q.trim())}`).then(r => setFound(r.persons.slice(0, 8))).catch(() => {}), 250);
+    return () => clearTimeout(h);
+  }, [q]);
+  const run = async f => { setError(""); try { await f(); setOpen(false); setQ(""); onChanged(); } catch (e) { setError(e.message); } };
+  const label = p => [p.nameLat || p.nameAr, (p.fatherLat || p.fatherAr) && `ben ${p.fatherLat || p.fatherAr}`, p.familyLat || p.familyAr].filter(Boolean).join(" ");
+  return (
+    <span className="hpg-kin">
+      {x.kin.map(k => (
+        <span key={k.id} className="hpg-kin-one">
+          {k.tree ? <Link className="link" to={`/tree?f=${encodeURIComponent(k.tree)}&p=${k.id}`} reloadDocument><bdi dir="auto">{personName(k)}</bdi></Link> : <bdi dir="auto">{personName(k)}</bdi>}
+          {k.birthYear && <small className="muted"> ({k.birthYear})</small>} <small className="muted">· {t("même lignée paternelle")}</small>
+          {admin && <button type="button" className="link-btn danger" onClick={() => run(() => api(`/api/phylo/members/${x.id}/kin/${k.id}`, { method: "DELETE" }))}
+            aria-label={t("Retirer cette personne de même lignée")} title={t("Retirer cette personne de même lignée")}>✕</button>}
+        </span>))}
+      {admin && !open && <button type="button" className="link-btn" onClick={() => setOpen(true)} title={t("Relier une autre personne de la même lignée paternelle (frère, cousin, ancêtre…)")}>＋ {t("Même lignée")}</button>}
+      {admin && open && <span className="hp-link">
+        <input autoFocus dir="auto" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Chercher une personne…")} aria-label={t("Personne de la même lignée paternelle")} />
+        <button type="button" className="link-btn" onClick={() => { setOpen(false); setQ(""); }} aria-label={t("Annuler")}>✕</button>
+        {found.length > 0 && <span className="hp-found">{found.map(p => (
+          <button type="button" key={p.id} className="link-btn" onClick={() => run(() => api(`/api/phylo/members/${x.id}/kin`, { method: "POST", body: { personId: p.id } }))}>
+            <bdi dir="auto">{label(p)}</bdi>{p.birthYear && <span className="muted"> ({p.birthYear})</span>}</button>))}</span>}
+        {q.trim().length >= 2 && !found.length && <small className="muted"> {t("Aucun résultat.")}</small>}
+      </span>}
+      {error && <small className="error"> {t(error)}</small>}
+    </span>);
 }

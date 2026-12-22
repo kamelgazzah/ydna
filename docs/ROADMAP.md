@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.111**
+**Version actuelle : V0.8.112**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -175,6 +175,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.109 | Haplotypes STR : menu et page de tous les arbres (liens branche, carte, personne ; filtres, tri, CSV ; modification sur la ligne), lots d’import avec titre, origine, projet et étiquettes, lignes sans haplotype ignorées à l’import (seuil 12 modifiable) | ✅ | Fait le 2026-12-22 | V0.8.108 |
 | V0.8.110 | Haplotypes STR : bouton « ⇪ Importer des STR » sur la page 🧬 STR (choix de l’arbre, lignes inconnues « à classer ») | ✅ | Fait le 2026-12-22 | V0.8.109 |
 | V0.8.111 | Haplotypes STR : filtre « panel complet » (le filtre 111 ne trouvait rien), synthèse par panel avec les marqueurs, import « ignorer les kits déjà présents », import jusqu’à 10 Mo (écriture groupée), synthèse par projet, synthèses pliables | ✅ | Fait le 2026-12-22 | V0.8.110 |
+| V0.8.112 | Haplotypes STR : doublons de kit (code normalisé, autres arbres), comparaison plus riche / identique / moins riche / différent et approbation kit par kit, plusieurs personnes de même lignée paternelle par kit, « 🧬 Haplotype » sur la fiche personne | ✅ | Fait le 2026-12-22 | V0.8.111 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

@@ -27,7 +27,7 @@ const ORIGINS = [
 const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (STR)", unassigned: "À classer" };
 const MINS = [0, 12, 25, 37, 67, 111];
 const SIZES = [25, 50, 100, 200];
-const KEYS = ["tree", "haplo", "kids", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
+const KEYS = ["tree", "haplo", "kids", "compat", "mk", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
 const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
 
 export default function HaplotypesPage() {
@@ -44,6 +44,8 @@ export default function HaplotypesPage() {
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
   const [lots, setLots] = useState(false);
+  const [mkOpen, setMkOpen] = useState(false);       // V0.8.113 marker values
+  const [posOpen, setPosOpen] = useState(false);     // V0.8.113 positions of the written haplogroups
   // V0.8.109b: « ⇪ Importer des STR » from this page, into the chosen tree (lines without a known haplogroup: « à classer »)
   const [impSlug, setImpSlug] = useState("");
   const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
@@ -108,6 +110,8 @@ export default function HaplotypesPage() {
           <option value="">{t("Tous les arbres")}</option>{meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
         <input className="str-branch" dir="ltr" value={haplo} onChange={e => setHaplo(e.target.value)} placeholder={t("Haplogroupe ou SNP…")} aria-label={t("Haplogroupe ou SNP")} />
         <label className="check small"><input type="checkbox" checked={f.kids !== "0"} onChange={e => set({ kids: e.target.checked ? "" : "0" })} /> {t("Inclure les sous-branches")}</label>
+        {f.haplo && <label className="check small" title={t("Aussi les kits dont l’haplogroupe est plus haut (ancêtre de cette branche, ou au-dessus de la racine) : le test n’a peut-être pas été affiné, ils peuvent appartenir à cette branche sans que ce soit prouvé")}>
+          <input type="checkbox" checked={f.compat === "1"} onChange={e => set({ compat: e.target.checked ? "1" : "" })} /> {t("Inclure les moins précis (compatibles)")}</label>}
         <select value={f.min} onChange={e => set({ min: e.target.value === "0" ? "" : e.target.value })} aria-label={t("Panel complet")}>
           {MINS.map(x => <option key={x} value={x || ""}>{x ? t("Panel Y-{{n}} complet", { n: x }) : t("Tous les kits")}</option>)}
         </select>
@@ -141,14 +145,21 @@ export default function HaplotypesPage() {
             {meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
           <button type="button" className="btn btn-primary btn-sm" disabled={impBusy} onClick={openImport}
             title={t("Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »")}>⇪ {t("Importer des STR")}</button>
+          <small className="muted hpg-imp-max">{t("max 10 Mo · 20 000 lignes")}</small>
         </span>}
         <button type="button" className={lots ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={lots} onClick={() => setLots(v => !v)}>
           📦 {t("Lots d’import")}{meta && ` (${num(meta.batches.length)})`}</button>
+        <button type="button" className={mkOpen || f.mk ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={mkOpen} onClick={() => setMkOpen(v => !v)}
+          title={t("Chercher les haplotypes par valeurs de marqueurs")}>🧪 {t("Valeurs de marqueurs")}{f.mk && ` (${f.mk.split(";").filter(Boolean).length})`}</button>
+        {meta?.trees.length > 0 && <button type="button" className={posOpen ? "btn btn-ghost btn-sm active" : "btn btn-ghost btn-sm"} aria-expanded={posOpen} onClick={() => setPosOpen(v => !v)}
+          title={t("Comment les haplogroupes importés sont placés dans l’arbre Y-SNP ; chaîne des ancêtres ; haplogroupes non reconnus")}>📍 {t("Positions des haplogroupes")}</button>}
         <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
         {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
       {imp && <StrImport slug={imp.slug} tree={imp.tree} onClose={() => setImp(null)} onDone={() => { setImp(null); setN(k => k + 1); setM(k => k + 1); }} />}
+      {mkOpen && <Markers value={f.mk} names={d?.markerNames || d?.used || []} onApply={mk => set({ mk })} />}
+      {posOpen && meta && <Positions trees={meta.trees} current={f.tree} onChanged={() => setN(k => k + 1)} />}
       {lots && meta && <Lots meta={meta} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
       {meta?.projectStats?.length > 0 && <Projects rows={meta.projectStats} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
@@ -172,6 +183,7 @@ export default function HaplotypesPage() {
               </tr>
             </thead>
             <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []}
+              onLike={mk => { set({ mk }); setMkOpen(true); }}
               onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
           </table>
         </div>
@@ -182,14 +194,16 @@ export default function HaplotypesPage() {
   );
 }
 
-function Row({ x, many, used, modal, admin, tags, onChanged }) {
+function Row({ x, many, used, modal, admin, tags, onChanged, onLike }) {
   const { t } = useTranslation();
   const origin = x.nodeId ? x.evidence : "unassigned";
   const mapUrl = `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}`;
   return (
     <tr>
       <th className="str-sticky" dir="auto"><bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
-        {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}</th>
+        {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
+        <button type="button" className="link-btn hpg-like" onClick={() => onLike(used.filter(m => x.values[m] != null).slice(0, 12).map(m => `${m}:eq:${x.values[m]}`).join(";"))}
+          aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : ses 12 premiers marqueurs deviennent des conditions, à alléger ensuite")}>≈</button></th>
       {many && <td className="small"><bdi dir="ltr">{x.treeName || x.tree}</bdi></td>}
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>
       <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
@@ -225,6 +239,7 @@ function Branch({ x, onChanged }) {
     <span>
       {x.nodeId ? <Link className="link" to={`/ysnp/${encodeURIComponent(x.tree)}?n=${x.nodeId}`} title={t("Ouvrir la branche dans l’arbre Y-SNP")}><bdi dir="ltr">{x.branch}</bdi></Link>
         : <><bdi dir="ltr">{x.declared || "—"}</bdi>{x.declared && <small className="muted"> ({t("déclaré")})</small>}</>}
+      <Position x={x} />
       {!open && <button type="button" className="link-btn hpg-edit" onClick={() => setOpen(true)} aria-label={t("Changer la branche")} title={t("Changer la branche")}>✎</button>}
       {open && <span className="hp-link">
         <input autoFocus dir="ltr" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche ou SNP")} />
@@ -447,4 +462,128 @@ function Kin({ x, admin, onChanged }) {
       </span>}
       {error && <small className="error"> {t(error)}</small>}
     </span>);
+}
+
+/** V0.8.113 where the written haplogroup puts the kit in the Y-SNP tree: « ≥ branch » (at least there: the test may not
+ *  have been refined), above the root, not recognised; ⚠ when it contradicts the branch the kit is placed on; « compatible »
+ *  when the kit only may belong to the searched branch */
+function Position({ x }) {
+  const { t } = useTranslation();
+  return (<>
+    {x.posKind === "declared" && <> <Link className="link hpg-pos" to={`/ysnp/${encodeURIComponent(x.tree)}?n=${x.posId}`}
+      title={t("Haplogroupe déclaré : au moins cette branche (le test n’a peut-être pas été affiné)")}>≥ <bdi dir="ltr">{x.posName}</bdi></Link></>}
+    {x.posKind === "upstream" && <> <small className="hp-origin hpg-pos-up" title={t("Haplogroupe de la chaîne des ancêtres, au-dessus de la racine de l’arbre")}>↑ {t("au-dessus de la racine")}</small></>}
+    {x.posKind === "unknown" && <> <small className="hp-origin hpg-pos-unk" title={t("Haplogroupe introuvable dans l’arbre et dans la chaîne des ancêtres : choisissez sa branche dans « Positions des haplogroupes »")}>? {t("non reconnu")}</small></>}
+    {x.conflict && <> <small className="hp-origin hpg-pos-conf" title={t("L’haplogroupe déclaré ({{h}}) n’est ni au-dessus ni en dessous de la branche où le kit est placé", { h: x.declaredBranch || x.declared })}>⚠ {t("incohérent")}</small></>}
+    {x.compat && <> <small className="hp-origin hpg-pos-compat" title={t("Haplogroupe moins précis : ce kit peut appartenir à la branche cherchée sans que ce soit prouvé")}>{t("compatible, non affiné")}</small></>}
+  </>);
+}
+
+const MK_OPS = [["eq", "="], ["ne", "≠"], ["rg", "entre"], ["has", "présent"], ["no", "absent"]];   // i18n: entre, présent, absent
+const parseMk = v => String(v || "").split(";").filter(Boolean).map(p => { const [marker, op = "eq", value = ""] = p.split(":"); const [min = "", max = ""] = op === "rg" ? value.split("..") : []; return { marker, op, value: op === "rg" ? "" : value, min, max }; });
+const mkOf = rows => rows.filter(r => r.marker && (["has", "no"].includes(r.op) || (r.op === "rg" ? r.min !== "" && r.max !== "" : r.value.trim() !== "")))
+  .map(r => r.op === "rg" ? `${r.marker}:rg:${r.min}..${r.max}` : ["has", "no"].includes(r.op) ? `${r.marker}:${r.op}` : `${r.marker}:${r.op}:${r.value.trim()}`).join(";");
+
+/** V0.8.113 search by marker values: conditions all together (and); « 11-14 » for a marker with several copies */
+function Markers({ value, names, onApply }) {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState(() => parseMk(value));
+  useEffect(() => { setRows(parseMk(value)); }, [value]);
+  const put = (i, k, v) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const add = () => setRows(rs => [...rs, { marker: names[0] || "", op: "eq", value: "", min: "", max: "" }]);
+  return (
+    <section className="hpg-mk card-lite">
+      <p className="small muted">{t("Les kits qui remplissent toutes ces conditions. Pour un marqueur à plusieurs copies, écrivez les valeurs avec un tiret (11-14) ; « entre » ne vaut que pour un marqueur à une seule copie.")}</p>
+      {rows.map((r, i) => (
+        <div key={i} className="hpg-mk-row">
+          <select value={r.marker} onChange={e => put(i, "marker", e.target.value)} aria-label={t("Marqueur")}>
+            {[...new Set([r.marker, ...names])].filter(Boolean).map(m => <option key={m} value={m}>{m}</option>)}</select>
+          <select value={r.op} onChange={e => put(i, "op", e.target.value)} aria-label={t("Condition")}>
+            {MK_OPS.map(([o, l]) => <option key={o} value={o}>{t(l)}</option>)}</select>
+          {r.op === "rg" ? <><input className="hpg-mk-v" dir="ltr" inputMode="decimal" value={r.min} onChange={e => put(i, "min", e.target.value)} aria-label={t("Minimum")} placeholder="min" />
+            <span>–</span><input className="hpg-mk-v" dir="ltr" inputMode="decimal" value={r.max} onChange={e => put(i, "max", e.target.value)} aria-label={t("Maximum")} placeholder="max" /></>
+            : !["has", "no"].includes(r.op) && <input className="hpg-mk-v" dir="ltr" value={r.value} onChange={e => put(i, "value", e.target.value)} aria-label={t("Valeur")} placeholder="13" />}
+          <button type="button" className="link-btn danger" onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} aria-label={t("Retirer cette condition")} title={t("Retirer cette condition")}>✕</button>
+        </div>))}
+      <div className="actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={rows.length >= 40}>＋ {t("Condition")}</button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => onApply(mkOf(rows))}>{t("Appliquer")}</button>
+        {value && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRows([]); onApply(""); }}>↺ {t("Effacer les conditions")}</button>}
+      </div>
+    </section>);
+}
+
+const HOW = { alias: "alias choisi", name: "nom de branche", snp: "SNP ou synonyme", chain: "chaîne des ancêtres" };   // i18n
+const KIND = { node: "Placés dans l’arbre (au moins cette branche)", upstream: "Au-dessus de la racine", unknown: "Non reconnus" };   // i18n
+
+/** V0.8.113 « 📍 Positions des haplogroupes »: the chain of ancestors of a tree (administrator), how the written
+ *  haplogroups were resolved (counts) and the unknown ones, each given a branch in one click (alias, as « à classer ») */
+function Positions({ trees, current, onChanged }) {
+  const { t } = useTranslation();
+  const [slug, setSlug] = useState(current || trees[0].slug);
+  const [p, setP] = useState(null);
+  const [chain, setChain] = useState("");
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api(`/api/phylo/haplotypes/positions?tree=${encodeURIComponent(slug)}`).then(r => { if (live) { setP(r); setChain(r.ancestors.join(" > ")); setError(""); } }).catch(e => live && setError(e.message));
+    return () => { live = false; };
+  }, [slug, n]);
+  const saveChain = async () => {
+    setError(""); setMsg("");
+    try { await api(`/api/phylo/trees/${encodeURIComponent(slug)}/ancestors`, { method: "PATCH", body: { ancestors: chain } }); setMsg(t("Chaîne des ancêtres enregistrée.")); setN(k => k + 1); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  const num = x => Number(x || 0).toLocaleString(locale());
+  return (
+    <section className="hpg-posp card-lite">
+      <p className="small muted">{t("Un haplogroupe importé dit que le kit est sur cette branche ou en dessous (le test n’a peut-être pas été affiné). Chaque écriture est cherchée une fois : alias choisi, nom de branche, SNP ou synonyme, puis chaîne des ancêtres au-dessus de la racine. Le filtre « Haplogroupe » trouve les kits de la branche et de ses sous-branches ; « Inclure les moins précis » y ajoute ceux dont l’haplogroupe est plus haut.")}</p>
+      {trees.length > 1 && <select value={slug} onChange={e => setSlug(e.target.value)} aria-label={t("Arbre Y-SNP")}>{trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
+      {error && <p className="error">{t(error)}</p>}
+      {p && <>
+        <label className="hpg-chain">{t("Chaîne des ancêtres au-dessus de la racine {{r}}, du plus ancien au parent de la racine", { r: p.root })}
+          <textarea dir="ltr" rows={2} value={chain} readOnly={!p.admin} onChange={e => setChain(e.target.value)} placeholder={`J-M172 > … > ${p.upstream || "…"}`} /></label>
+        {p.admin && <div className="actions"><button type="button" className="btn btn-primary btn-sm" onClick={saveChain}>{t("Enregistrer la chaîne")}</button>{msg && <span className="small ok">{msg}</span>}</div>}
+        {p.upstream && <p className="small muted">{t("Parent de la racine d’après la source de l’arbre : {{u}}", { u: p.upstream })}</p>}
+        <table className="hpg-pos-kinds small"><thead><tr><th>{t("Résultat")}</th><th>{t("Trouvé par")}</th><th>{t("Écritures")}</th><th>{t("Kits")}</th></tr></thead>
+          <tbody>{p.kinds.map(k => <tr key={k.kind + k.how}><td>{t(KIND[k.kind])}</td><td>{k.how ? t(HOW[k.how]) : "—"}</td><td className="num">{num(k.writings)}</td><td className="num">{num(k.kits)}</td></tr>)}
+            {p.none > 0 && <tr><td>{t("Sans haplogroupe écrit, non placés")}</td><td>—</td><td /><td className="num">{num(p.none)}</td></tr>}</tbody></table>
+        {p.unknown.length > 0 && <>
+          <h3 className="small">{t("Haplogroupes non reconnus ({{n}})", { n: num(p.unknown.length) })}</h3>
+          <ul className="plain hpg-unk">{p.unknown.map(u => <UnknownRow key={u.haplo} u={u} slug={slug} onDone={() => { setN(k => k + 1); onChanged(); }} />)}</ul>
+        </>}
+      </>}
+    </section>);
+}
+
+function UnknownRow({ u, slug, onDone }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open || !q.trim()) { setFound(null); return; }
+    const h = setTimeout(() => api(`/api/phylo/haplotypes/branches?tree=${encodeURIComponent(slug)}&q=${encodeURIComponent(q.trim())}`).then(r => setFound(r.branches)).catch(e => setError(e.message)), 250);
+    return () => clearTimeout(h);
+  }, [q, open, slug]);
+  const save = async nodeId => {
+    setError("");
+    try { await api(`/api/phylo/trees/${encodeURIComponent(slug)}/haplo-alias`, { method: "POST", body: { haplo: u.haplo, nodeId } }); onDone(); }
+    catch (e) { setError(e.message); }
+  };
+  return (
+    <li><bdi dir="ltr">{u.haplo}</bdi> <small className="muted">({t("{{n}} kit(s)", { n: u.n })})</small>{" "}
+      {!open && <button type="button" className="link-btn" onClick={() => setOpen(true)} title={t("Dire à quelle branche correspond cette écriture (retenu pour les prochains imports)")}>{t("Choisir la branche")}</button>}
+      {open && <span className="hp-link">
+        <input autoFocus dir="ltr" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Branche ou SNP…")} aria-label={t("Branche ou SNP")} />
+        <button type="button" className="link-btn" onClick={() => { setOpen(false); setQ(""); }} aria-label={t("Annuler")}>✕</button>
+        {found && (found.length ? <span className="hp-found">{found.map(b => <button type="button" key={b.id} className="link-btn" onClick={() => save(b.id)}>
+          <bdi dir="ltr">{b.name}</bdi>{b.snp && <small className="muted"> ({t("SNP {{s}}", { s: b.snp })})</small>}</button>)}</span>
+          : <small className="muted"> {t("Aucune branche ni SNP de ce nom dans cet arbre")}</small>)}
+      </span>}
+      {error && <small className="error"> {t(error)}</small>}
+    </li>);
 }

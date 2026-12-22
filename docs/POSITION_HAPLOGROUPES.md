@@ -1,0 +1,58 @@
+# Position des haplogroupes importés dans l’arbre Y-SNP (V0.8.113)
+
+Code : `server/phylo/position.js` (calcul) et `server/phylo/haplotypes.js` (filtre de la page 🧬 STR).
+
+## Le problème
+Un fichier STR donne souvent un haplogroupe écrit (« J-L192 », « J-M172 », « J-SK1382* », « Y14448 »…).
+Cette écriture dit que l’homme est **sur cette branche ou en dessous** : le test n’a peut-être pas été affiné.
+On veut que le filtre « J-L192 » trouve tous les kits dont la position est J-L192 **ou une de ses sous-branches**, vite, sans
+parcourir l’arbre à chaque recherche, et de façon explicable.
+
+## A. Résoudre chaque écriture une seule fois
+Table `phylo.haplo_resolve (tree_id, declared, node_id, kind, how, depth)` : **une ligne par écriture distincte** d’un arbre
+(par exemple 2 600 écritures pour 7 600 kits), pas une par kit. Ordre fixe, le premier qui répond gagne :
+
+| Ordre | Règle | `kind` / `how` |
+|---|---|---|
+| 1 | alias choisi par l’administrateur (`phylo.haplo_alias`, aussi depuis « À classer ») | `node` / `alias` |
+| 2 | nom exact d’une branche (avec ou sans « J- », avec ou sans « * ») | `node` / `name` |
+| 3 | SNP ou synonyme de SNP d’une branche (la partie après « J- », sans « * ») | `node` / `snp` |
+| 4 | haplogroupe de la **chaîne des ancêtres** au-dessus de la racine (`phylo.tree.ancestors`, du plus ancien au parent de la racine) | `upstream` / `chain`, `depth` = rang (0 = le plus ancien) |
+| 5 | rien de tout cela | `unknown` |
+
+Les écritures non reconnues sont listées dans « 📍 Positions des haplogroupes » avec leur nombre de kits ; « Choisir la branche » crée un alias.
+
+## B. Numéroter l’arbre en intervalles
+Chaque branche reçoit `pre` (rang dans un parcours en profondeur) et `post` (rang de son dernier descendant).
+**« N est sous X » ⇔ X.pre ≤ N.pre ≤ X.post** : une simple comparaison, sans requête récursive.
+Un parcours complet coûte quelques millisecondes, même pour des milliers de branches.
+
+## C. Recalculer seulement quand il le faut
+Des déclencheurs SQL (une fois par instruction, pas par ligne) lèvent un drapeau sur `phylo.tree` :
+- `shape_dirty` : branches ajoutées, supprimées, déplacées ou renommées, SNP ou alias modifiés, chaîne des ancêtres changée → numérotation et résolution refaites ;
+- `keys_dirty` : kits importés ou haplogroupe modifié → seules les **nouvelles** écritures sont résolues.
+
+`ensurePositions()` s’exécute avant chaque liste : s’il n’y a pas de drapeau, c’est une seule lecture (≈ 2 ms). Le premier appel
+verrouille la ligne de l’arbre ; les appels simultanés attendent puis trouvent le drapeau déjà baissé.
+
+## D. Position d’un kit et filtre
+- Position **P** = la branche où le kit est placé (test SNP, alias, choix de l’administrateur…), sinon la branche de son haplogroupe écrit
+  (« au moins là »). Si l’haplogroupe écrit est **sous** la branche placée, c’est lui qui compte (plus précis).
+- Si l’un n’est ni au-dessus ni en dessous de l’autre : badge **⚠ incohérent**.
+- Filtre X (nom de branche ou SNP) :
+  - **certains** : P sous X (ou P = X avec « Inclure les sous-branches » décoché) ;
+  - **compatibles, non affinés** (case « Inclure les moins précis ») : P au-dessus de X, ou haplogroupe de la chaîne des ancêtres ;
+    sauf un kit placé par **test SNP** (position finale) ;
+  - les branches sœurs et les autres lignées sont exclues.
+- Filtre sur un haplogroupe de la chaîne (ex. J-M172) : tous les kits de l’arbre et ceux déclarés à ce niveau ou plus bas dans la chaîne
+  sont certains ; ceux déclarés plus haut sont compatibles.
+- Une écriture inconnue reste trouvable par son texte exact.
+
+## E. Valeurs de marqueurs
+Paramètre `mk` : `DYS393:eq:13;DYS390:rg:23..24;DYS19:ne:15;DYS458:has;DYS456:no` (toutes les conditions ensemble, 40 au plus,
+marqueurs inconnus ignorés). Les valeurs à plusieurs copies s’écrivent avec un tiret (« 11-14 », « 11,14 » est accepté).
+Index `phylo.str_value (marker, value)`. « ≈ » sur une ligne recopie les 12 premiers marqueurs du kit comme conditions.
+
+## Mesures (base locale, 7 589 kits, 2 646 écritures)
+- calcul complet : 152 ms (une fois) ; sans changement : 2 ms ;
+- filtre J-L192 : ≈ 80 ms ; filtre sur deux marqueurs : 16 ms.

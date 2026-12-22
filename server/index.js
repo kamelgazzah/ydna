@@ -21,6 +21,7 @@ import { migratePhylo } from "./phylo/schema.js";
 import { members, migrateMembers } from "./phylo/members.js";
 import { str, migrateStr, strPreviewHandler, strImportHandler } from "./phylo/str.js";
 import { haplos, migrateHaplos } from "./phylo/haplotypes.js";
+import { positions, migratePositions } from "./phylo/position.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
 import { shares, sharesPublic, sharesAdmin, migrateShares, createShareHandler, commentHandler, commentLimit, purgeOldShareViews } from "./shares.js";
@@ -122,6 +123,7 @@ app.use("/api", libraryAdmin);                                  // V0.8.2 /api/a
 app.use("/api", stories);                                       // V0.8.3 /api/stories/*, V0.8.4 /api/library/files/* (before /library/:entity/:id)
 app.use("/api", articles);                                      // V0.8.5 /api/library/articles, /api/library/branches
 app.use("/api", library);                                       // V0.8.2 /api/library/*
+app.use("/api", positions);                                     // V0.8.113 /api/phylo/haplotypes/positions, trees/:slug/ancestors
 app.use("/api", haplos);                                        // V0.8.109 /api/phylo/haplotypes*, str-batches/:id, members/:id/tags
 app.use("/api", str);                                           // V0.8.7 /api/phylo/str/*, members/:id/str, nodes/:id/str
 app.use("/api", members);                                       // V0.8.6 /api/phylo/nodes/:id/members, /api/phylo/members/:id
@@ -166,6 +168,7 @@ async function migrations() {
   await migrateMembers();
   await migrateStr();
   await migrateHaplos();
+  await migratePositions();
   await migratePopulation();
   await migrateSynth();
   await migratePopViews();

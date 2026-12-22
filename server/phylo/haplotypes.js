@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats } from "./str.js";
+import { ensurePositions, formsOf } from "./position.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
@@ -58,7 +59,7 @@ const ORIGINS = ["snp", "declared", "str", "unassigned"];
 const KEY_SQL = x => `regexp_replace(upper(${x}), '[[:space:]-]', '', 'g')`;
 const snpKey = v => String(v ?? "").toUpperCase().replace(/[\s-]/g, "");
 const SORTS = {
-  tree: "t.slug", kit: "lower(s.kit)", haplo: "lower(coalesce(nd.name, s.haplo_declared))", place: "lower(coalesce(lp.name_lat, lp.name_ar, s.place))",
+  tree: "t.slug", kit: "lower(s.kit)", haplo: "lower(coalesce(pos.name, s.haplo_declared))", place: "lower(coalesce(lp.name_lat, lp.name_ar, s.place))",
   person: "lower(coalesce(p.family_name_lat, p.family_name_ar, p.first_name_lat, p.first_name_ar))",
   markers: "(SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id)",
   lot: "(SELECT lower(min(b.title)) FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id)",
@@ -67,20 +68,72 @@ const SORTS = {
 const TAG_OF = (x, arg) => `(EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE lower(g) = lower(${arg}))
   OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id, unnest(b.tags) g WHERE sb.sample_id = s.id AND lower(g) = lower(${arg})))`;
 
+/** V0.8.113 the conditions on marker values of q.mk (at most 40; unknown markers and malformed parts are dropped) */
+export function markerConds(mk, ref) {
+  const known = ref ? new Set(ref.markers.map(m => m.name.toLowerCase())) : null;
+  const byLow = ref ? new Map(ref.markers.map(m => [m.name.toLowerCase(), m.name])) : null;
+  const out = [];
+  for (const part of String(mk || "").split(";").slice(0, 40)) {
+    const [mRaw, op, val = ""] = part.split(":").map(x => x.trim());
+    if (!mRaw || !/^[A-Za-z0-9._]{2,20}$/.test(mRaw) || (known && !known.has(mRaw.toLowerCase()))) continue;
+    const marker = byLow ? byLow.get(mRaw.toLowerCase()) : mRaw;
+    const value = val.replace(/[\s,/]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    if (op === "has" || op === "no") out.push({ marker, op });
+    else if ((op === "eq" || op === "ne") && /^[0-9.]+(-[0-9.]+)*$/.test(value)) out.push({ marker, op, value });
+    else if (op === "rg") {
+      const [a, b] = val.split("..").map(x => Number(String(x).trim()));
+      if (Number.isFinite(a) && Number.isFinite(b) && String(val).includes("..")) out.push({ marker, op, min: Math.min(a, b), max: Math.max(a, b) });
+    }
+  }
+  return out;
+}
+
 async function list(db, ids, q, { all = false, ref = null } = {}) {
   const args = [ids], where = ["s.tree_id = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
-  let sub = "";
+  const sub = "";
   if (q.tree) where.push(`t.slug = ${arg(String(q.tree))}`);
-  // haplogroup: a branch name or a SNP of a branch (with its sub-branches), or the haplogroup written for a kit « à classer »
+  // V0.8.113 haplogroup (docs/POSITION_HAPLOGROUPES.md): a branch X, by its name or one of its SNPs, or a haplogroup of
+  // the chain of ancestors above the root. A kit's position P = its branch (placed), else the branch its written haplogroup
+  // resolves to (« at least there »), the deeper of both when one is under the other. « Certain »: P under X (interval
+  // test X.pre ≤ P.pre ≤ X.post). « Compatible, not refined » (q.compat=1): P above X — X's ancestors, or above the root —
+  // unless placed by a SNP test (final). Writings resolved nowhere: their exact text still matches.
   const h = String(q.haplo || "").trim().slice(0, 60);
+  let compat = "false";
+  await ensurePositions(db, ids);                          // only works when a tree is flagged (new writings, branches changed)
   if (h) {
-    const name = arg(h.toLowerCase()), key = arg(snpKey(h));
-    sub = `WITH RECURSIVE hit AS (
-             SELECT n.id FROM phylo.node n WHERE n.tree_id = ANY($1::int[]) AND (lower(n.name) = ${name}
-               OR EXISTS (SELECT 1 FROM phylo.snp sn WHERE sn.node_id = n.id AND (${KEY_SQL("sn.name")} = ${key} OR EXISTS (SELECT 1 FROM unnest(sn.aliases) a WHERE ${KEY_SQL("a")} = ${key}))))
-             UNION SELECT c.id FROM phylo.node c JOIN hit ON c.parent_id = hit.id WHERE ${q.kids === "0" ? "false" : "true"}) `;
-    where.push(`(s.node_id IN (SELECT id FROM hit) OR (s.node_id IS NULL AND lower(s.haplo_declared) = ${name}))`);
+    const fm = formsOf(h);
+    const xs = (await db.query(`
+      SELECT DISTINCT n.tree_id, n.pre, n.post FROM phylo.node n
+       WHERE n.tree_id = ANY($1::int[]) AND n.pre IS NOT NULL AND (lower(n.name) = ANY($2)
+         OR EXISTS (SELECT 1 FROM phylo.snp sn WHERE sn.node_id = n.id AND (${KEY_SQL("sn.name")} = $3 OR EXISTS (SELECT 1 FROM unnest(sn.aliases) a WHERE ${KEY_SQL("a")} = $3))))`,
+      [ids, fm.names, fm.key])).rows;
+    const chains = (await db.query(`SELECT id, ancestors FROM phylo.tree WHERE id = ANY($1::int[])`, [ids])).rows.flatMap(t => {
+      const i = (t.ancestors || []).map(a => formsOf(a)).findIndex(c => c.names.some(n => fm.names.includes(n)) || (fm.key && c.key === fm.key));
+      return i >= 0 ? [{ tree: t.id, depth: i }] : [];
+    });
+    const lo = q.kids === "0" ? "x.lo" : "x.hi";
+    const xa = xs.length ? [arg(xs.map(x => x.tree_id)), arg(xs.map(x => x.pre)), arg(xs.map(x => x.post))] : null;
+    const ca = chains.length ? [arg(chains.map(c => c.tree)), arg(chains.map(c => c.depth))] : null;
+    const certain = [
+      xa && `EXISTS (SELECT 1 FROM unnest(${xa[0]}::int[], ${xa[1]}::int[], ${xa[2]}::int[]) x(t, lo, hi) WHERE x.t = s.tree_id AND pos.pre BETWEEN x.lo AND ${lo})`,
+      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND (pos.pre IS NOT NULL OR (hr.kind = 'upstream' AND hr.depth >= c.d)))`,
+      `(pos.pre IS NULL AND lower(s.haplo_declared) = ANY(${arg(fm.names)}))`].filter(Boolean);
+    const loose = [
+      xa && `EXISTS (SELECT 1 FROM unnest(${xa[0]}::int[], ${xa[1]}::int[], ${xa[2]}::int[]) x(t, lo, hi) WHERE x.t = s.tree_id
+               AND (pos.pre < x.lo AND pos.post >= x.hi OR pos.pre IS NULL AND hr.kind = 'upstream'))`,
+      ca && `EXISTS (SELECT 1 FROM unnest(${ca[0]}::int[], ${ca[1]}::int[]) c(t, d) WHERE c.t = s.tree_id AND pos.pre IS NULL AND hr.kind = 'upstream' AND hr.depth < c.d)`].filter(Boolean);
+    compat = loose.length ? `(NOT (${certain.join(" OR ")}) AND coalesce(pos.kind, '') <> 'snp' AND (${loose.join(" OR ")}))` : "false";
+    where.push(q.compat === "1" ? `((${certain.join(" OR ")}) OR ${compat})` : `(${certain.join(" OR ")})`);
+  }
+  // V0.8.113 marker values: « DYS393:eq:13;DYS390:rg:23..24;DYS19:ne:15;DYS458:has;DYS456:no » (all conditions together)
+  for (const c of markerConds(q.mk, ref)) {
+    const m = arg(c.marker), V = `FROM phylo.str_value v WHERE v.sample_id = s.id AND v.marker = ${m}`;
+    if (c.op === "has") where.push(`EXISTS (SELECT 1 ${V})`);
+    else if (c.op === "no") where.push(`NOT EXISTS (SELECT 1 ${V})`);
+    else if (c.op === "eq") where.push(`EXISTS (SELECT 1 ${V} AND v.value = ${arg(c.value)})`);
+    else if (c.op === "ne") where.push(`EXISTS (SELECT 1 ${V} AND v.value <> ${arg(c.value)})`);
+    else if (c.op === "rg") where.push(`EXISTS (SELECT 1 ${V} AND (CASE WHEN v.value ~ '^[0-9]+(\\.[0-9]+)?$' THEN v.value::numeric END) BETWEEN ${arg(c.min)} AND ${arg(c.max)})`);
   }
   if (q.origin === "unassigned") where.push("s.node_id IS NULL");
   else if (ORIGINS.includes(q.origin)) where.push(`s.node_id IS NOT NULL AND s.evidence = ${arg(q.origin)}`);
@@ -106,6 +159,10 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
       OR s.id::text = ${arg(text.replace(/^s/i, ""))})`);
   }
   const FROM = w => `FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+    LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.node_id
+    LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nd.id IS NULL OR rn.pre > nd.pre AND rn.pre <= nd.post) THEN rn.id ELSE nd.id END AS id) pid ON true
+    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, CASE WHEN p2.id = nd.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
+                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id) pos ON true
     LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
   // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
   const panels = all || !ref ? null : await panelStats(db, sub, FROM(where), args, ref);
@@ -119,6 +176,9 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
   const order = SORTS[q.sort] ? `${SORTS[q.sort]} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, ` : "";
   const rows = (await db.query(`${sub}
     SELECT s.id, t.slug AS tree, t.root_name AS "treeName", s.kit, s.node_id AS "nodeId", nd.name AS branch, s.haplo_declared AS declared, s.evidence,
+           pid.id AS "posId", pos.name AS "posName", CASE WHEN pid.id IS NOT NULL AND pid.id IS DISTINCT FROM nd.id THEN 'declared' WHEN hr.kind IN ('upstream', 'unknown') AND nd.id IS NULL THEN hr.kind END AS "posKind",
+           (nd.id IS NOT NULL AND rn.id IS NOT NULL AND NOT (rn.pre BETWEEN nd.pre AND nd.post OR nd.pre BETWEEN rn.pre AND rn.post)) AS conflict,
+           rn.name AS "declaredBranch", ${compat} AS compat,
            s.assign_source AS "assignSource", s.assign_score AS "assignScore", s.label AS "nameLat", s.name_ar AS "nameAr", s.country,
            s.place_id AS "placeId", coalesce(lp.name_lat, lp.name_ar, s.place) AS place, lp.name_ar AS "placeAr", lp.lat AS "placeLat", lp.lng AS "placeLng",
            s.person_id AS "personId", p.first_name_lat AS "personLat", p.first_name_ar AS "personAr", p.family_name_lat AS "familyLat", p.family_name_ar AS "familyAr",
@@ -133,6 +193,10 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
       FROM phylo.sample s JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+      LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.node_id
+    LEFT JOIN LATERAL (SELECT CASE WHEN rn.id IS NOT NULL AND (nd.id IS NULL OR rn.pre > nd.pre AND rn.pre <= nd.post) THEN rn.id ELSE nd.id END AS id) pid ON true
+    LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, CASE WHEN p2.id = nd.id THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind
+                         FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id) pos ON true
       LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
      WHERE ${where.join(" AND ")}
      ORDER BY ${order}t.slug, nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
@@ -149,7 +213,7 @@ haplos.get("/phylo/haplotypes", tx(async (db, req) => {
   const r = await list(db, ids, req.query, { ref });
   for (const x of r.rows) { x.markers = Object.keys(x.values).length; x.panel = panelOf(ref, x.values); }
   const used = ref.markers.filter(m => m.kind !== "computed" && r.rows.some(x => x.values[m.name] != null)).map(m => m.name);
-  return { ...r, used, modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
+  return { ...r, used, markerNames: ref.markers.filter(m => m.kind !== "computed").map(m => m.name), modal: modal(r.rows, ref.markers.filter(m => used.includes(m.name))), admin: isAdmin(req.user) };
 }));
 
 /** GET /api/phylo/haplotypes/meta — trees, import batches, origins, projects, tags and places used (for the filters) */
@@ -274,8 +338,8 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   const { rows } = await list(db, ids, req.query, { all: true, ref });
   const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
   const person = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
-  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
-  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
+  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Position", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
+  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.posName ? (x.posKind === "declared" ? `>= ${x.posName}` : x.posName) : x.posKind || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
     x.lots.map(l => l.title).filter(Boolean).join(" | "), [...new Set(x.lots.map(l => l.origin).filter(Boolean))].join(" | "),
     [...new Set(x.lots.map(l => l.project).filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
     Object.keys(x.values).length, panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));

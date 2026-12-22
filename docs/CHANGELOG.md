@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.113] — 2026-12-22
+
+### Ajouté
+- Haplotypes STR : position des haplogroupes importés dans l’arbre Y-SNP (« au moins cette branche ») : écritures résolues une fois par arbre (alias, nom de branche, SNP ou synonyme, chaîne des ancêtres ; table `phylo.haplo_resolve`), branches numérotées en intervalles (`phylo.node.pre/post`), recalcul paresseux sur drapeaux posés par des déclencheurs ; filtre haplogroupe = branche et sous-branches, option « Inclure les moins précis (compatibles) » ; badges ≥ / au-dessus de la racine / non reconnu / incohérent ; colonne Position de l’export CSV.
+- « 📍 Positions des haplogroupes » : chaîne des ancêtres au-dessus de la racine (administrateur, journal), résultats par méthode, écritures non reconnues avec choix de la branche (alias).
+- « 🧪 Valeurs de marqueurs » : conditions =, ≠, entre, présent, absent (index `phylo.str_value (marker, value)`) ; bouton ≈ « haplotypes comme ce kit ».
+- Taille maximale rappelée à côté du bouton d’import ; méthode documentée dans `docs/POSITION_HAPLOGROUPES.md`.
+
 ## [0.8.112] — 2026-12-22
 
 ### Ajouté

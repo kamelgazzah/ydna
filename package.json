@@ -1,6 +1,6 @@
 {
   "name": "dna-app",
-  "version": "0.8.127",
+  "version": "0.8.128",
   "private": true,
   "description": "Msaken DNA — espace dynamique (React + Node/Express + PostgreSQL, authentification Better Auth)",
   "type": "module",

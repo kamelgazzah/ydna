@@ -262,25 +262,59 @@ async function withWhy(db, e, kits) {
   return kits;
 }
 
-/** GET /api/phylo/predict/evals/:id?result=&why=&page= — one evaluation and its kits (100 per page, wrong ones first), each
- *  with its links to the Y-SNP tree and the reason of its result; with result=wrong, the counts per reason and why= filter */
+/** V0.8.128 every kit of an evaluation with the name of its person (read from the kit now: names are not kept in the
+ *  evaluation), then the filters written haplogroup (start, or exact with hapx=1), kit number and name */
+const ORDER = ["wrong", "undet", "coarser", "finer", "exact", "na"];
+const foldName = v => String(v ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ـ/g, "").replace(/\s+/g, " ").trim();
+const kitFold = v => String(v ?? "").toLowerCase().replace(/[\s._/-]/g, "");
+async function kitsOf(db, e, q) {
+  const all = (await db.query(`${KIT_SEL.replace(" FROM phylo.predict_eval_kit k", `, coalesce(nullif(trim(s.label), ''), nullif(trim(concat_ws(' ', s.first_name, s.family_name)), '')) AS name,
+                                                  nullif(trim(s.name_ar), '') AS "nameAr" FROM phylo.predict_eval_kit k LEFT JOIN phylo.sample s ON s.id = k.sample_id`)}
+                                WHERE k.eval_id = $1 ORDER BY k.kit`, [e.id])).rows;
+  const hap = String(q.hap ?? "").trim().toLowerCase().slice(0, 80), exact = q.hapx === "1";
+  const kit = kitFold(q.kit).slice(0, 60), name = foldName(q.name).slice(0, 80);
+  const rows = all.filter(k => (!hap || (exact ? String(k.declared ?? "").toLowerCase() === hap : String(k.declared ?? "").toLowerCase().startsWith(hap)))
+                            && (!kit || kitFold(k.kit).includes(kit))
+                            && (!name || foldName(k.name).includes(name) || foldName(k.nameAr).includes(name)));
+  return { all, rows, filtered: Boolean(hap || kit || name) };
+}
+
+/** counts and shares of the results of some kits: note /10 (as the evaluation), right lineage, % of each result */
+function statsOf(rows) {
+  const counts = Object.fromEntries(RESULTS.map(r => [r, rows.filter(k => k.result === r).length]));
+  const cmp = rows.filter(k => k.result !== "na");
+  const pct = n => (cmp.length ? Math.round((n / cmp.length) * 1000) / 10 : null);
+  return { n: rows.length, compared: cmp.length, counts, pct: Object.fromEntries(RESULTS.filter(r => r !== "na").map(r => [r, pct(counts[r])])),
+           note: cmp.length ? Math.round((cmp.reduce((a, k) => a + (k.points || 0), 0) / cmp.length) * 100) / 10 : null,
+           lineage: pct(counts.exact + counts.finer + counts.coarser) };
+}
+
+/** GET /api/phylo/predict/evals/:id?result=&why=&hap=&hapx=&kit=&name=&page=&bw= — one evaluation and its kits (100 per page,
+ *  wrong ones first), each with its links to the Y-SNP tree and the reason of its result (V0.8.127); the written
+ *  haplogroups for the suggestions, the shares of the results of the kits filtered and, with bw=1, by written haplogroup */
 predictEval.get("/phylo/predict/evals/:id", tx(async (db, req) => {
   const e = await one(db, req.params.id);
-  const r = RESULTS.includes(req.query.result) ? String(req.query.result) : null;
-  if (r === "wrong") {                                             // every wrong kit: the reasons are counted, then filtered
-    const all = await withWhy(db, e, (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 AND k.result = 'wrong' ORDER BY k.kit`, [e.id])).rows);
-    const whyCounts = Object.fromEntries(WHY_KINDS.map(w => [w, all.filter(k => k.why?.kind === w).length]));
-    const w = WHY_KINDS.includes(req.query.why) ? String(req.query.why) : null;
-    const list = w ? all.filter(k => k.why?.kind === w) : all;
-    const pages = Math.max(1, Math.ceil(list.length / 100));
-    const page = Math.max(1, Math.min(pages, Math.floor(Number(req.query.page)) || 1));
-    return { evaluation: e, kits: list.slice((page - 1) * 100, page * 100), total: list.length, page, pages, whyCounts, why: w };
+  const q = req.query;
+  const { all, rows, filtered } = await kitsOf(db, e, q);
+  const r = RESULTS.includes(q.result) ? String(q.result) : null;
+  let list = r ? rows.filter(k => k.result === r) : rows;
+  let whyCounts = null, w = null;
+  if (r === "wrong") {
+    await withWhy(db, e, list);
+    whyCounts = Object.fromEntries(WHY_KINDS.map(x => [x, list.filter(k => k.why?.kind === x).length]));
+    w = WHY_KINDS.includes(q.why) ? String(q.why) : null;
+    if (w) list = list.filter(k => k.why?.kind === w);
   }
-  const total = (await db.query(`SELECT count(*)::int AS n FROM phylo.predict_eval_kit WHERE eval_id = $1 ${r ? "AND result = $2" : ""}`, r ? [e.id, r] : [e.id])).rows[0].n;
-  const page = Math.max(1, Math.min(Math.ceil(total / 100) || 1, Math.floor(Number(req.query.page)) || 1));
-  const kits = (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 ${r ? "AND k.result = $2" : ""}
-    ORDER BY array_position(ARRAY['wrong','undet','coarser','finer','exact','na'], k.result), k.kit LIMIT 100 OFFSET ${(page - 1) * 100}`, r ? [e.id, r] : [e.id])).rows;
-  return { evaluation: e, kits: await withWhy(db, e, kits), total, page, pages: Math.max(1, Math.ceil(total / 100)) };
+  list.sort((a, b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result) || String(a.kit ?? "").localeCompare(String(b.kit ?? "")));
+  const pages = Math.max(1, Math.ceil(list.length / 100));
+  const page = Math.max(1, Math.min(pages, Math.floor(Number(q.page)) || 1));
+  const kits = list.slice((page - 1) * 100, page * 100);
+  if (r !== "wrong") await withWhy(db, e, kits);
+  const by = new Map();
+  for (const k of all) { const d = k.declared || ""; by.set(d, [...(by.get(d) || []), k]); }
+  const written = [...by].map(([d, xs]) => [d, xs.length]).filter(([d]) => d).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 1000);
+  const byWritten = q.bw === "1" ? [...by].map(([d, xs]) => ({ declared: d || null, ...statsOf(xs) })).sort((a, b) => b.n - a.n) : null;
+  return { evaluation: e, kits, total: list.length, page, pages, whyCounts, why: w, filtered, stats: statsOf(rows), written, byWritten };
 }));
 
 const RESULT_FR = { exact: "exact", finer: "plus fin, compatible", coarser: "moins précis", undet: "indéterminé", wrong: "faux", na: "non comparable" };
@@ -289,7 +323,11 @@ const cell = v => { const s = v == null ? "" : String(v); return /[;"\n\r]/.test
 /** GET /api/phylo/predict/evals/:id/csv — every kit of an evaluation */
 predictEval.get("/phylo/predict/evals/:id/csv", tx(async (db, req, res) => {
   const e = await one(db, req.params.id);
-  const kits = await withWhy(db, e, (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 ORDER BY k.kit`, [e.id])).rows);
+  // V0.8.128 the export follows the filters of the list (written haplogroup, kit, name, result, reason); no names in it
+  const { rows } = await kitsOf(db, e, req.query);
+  const r = RESULTS.includes(req.query.result) ? String(req.query.result) : null;
+  let kits = await withWhy(db, e, r ? rows.filter(k => k.result === r) : rows);
+  if (r === "wrong" && WHY_KINDS.includes(req.query.why)) kits = kits.filter(k => k.why?.kind === req.query.why);
   const head = ["Kit", "Haplogroupe écrit", "Haplogroupe enregistré", "Zone enregistrée", "Test SNP", "Prédit", "Zone prédite", "Probable", "% annoncé", "Résultat", "Pourquoi", "Points", "Marqueurs", "Importé avant la version"];
   const lines = kits.map(k => [k.kit, k.declared, k.truth, k.truthZone === "outside" ? "hors zones" : k.truthZone, k.exact ? "oui" : "", k.predicted,
     k.predZone === "outside" ? "hors zones" : k.predZone, k.probable, k.p == null ? "" : (k.p * 100).toFixed(1), RESULT_FR[k.result] || k.result, whyText(k.why), k.points ?? "", k.markers, k.trained ? "oui" : ""].map(cell).join(";"));

@@ -4561,4 +4561,13 @@ export default {
   "La réponse du prédicteur, à partir des seules valeurs STR : il descend dans l’arbre tant que sa confiance dépasse le seuil appris pour chaque niveau. « Hors zones » : le kit n’appartient à aucune zone du modèle.": "جواب المتنبّئ اعتمادًا على قيم STR وحدها: ينزل في الشجرة ما دامت ثقته فوق العتبة المتعلَّمة لكل مستوى. « خارج المناطق »: لا تنتمي العُدّة إلى أي منطقة من مناطق النموذج.",
   "Le chemin probable, en dessous de la prédiction : à chaque niveau la sous-branche la plus probable (au moins 50 %), tant que la probabilité cumulée reste d’au moins 30 %. Proposé comme « probablement », jamais comme sûr ; n’entre pas dans la note.": "المسار المرجَّح، تحت التوقّع: في كل مستوى الفرع الأرجح (50 % على الأقل)، ما دام الاحتمال التراكمي 30 % على الأقل. يُقدَّم على أنه « مرجَّح » لا مؤكَّد؛ ولا يدخل في العلامة.",
   "La probabilité annoncée par le prédicteur pour sa réponse (colonne Prédit). La fidélité de ces pourcentages est mesurée plus haut.": "الاحتمال الذي يعلنه المتنبّئ لجوابه (عمود المتنبَّأ به). تُقاس دقة هذه النسب أعلاه.",
+  "(sans haplogroupe écrit)": "(بدون مجموعة فردانية مكتوبة)",
+  "Coché : J-L192 trouve aussi J-L192.1, J-L192*… ; décoché : seulement l’écriture exacte": "عند التأشير: J-L192 يجد أيضًا J-L192.1 وJ-L192*… ؛ دون تأشير: الكتابة المطابقة فقط",
+  "Filtrer la liste des kits sur cette écriture": "تصفية قائمة العُدد على هذه الكتابة",
+  "N° de kit": "رقم العُدّة",
+  "Par haplogroupe écrit": "حسب المجموعة الفردانية المكتوبة",
+  "latin ou arabe": "لاتيني أو عربي",
+  "note": "العلامة",
+  "{{n}} non comparable(s)": "{{n}} غير قابلة للمقارنة",
+  "écritures plus longues aussi": "الكتابات الأطول أيضًا",
 };

@@ -38,7 +38,27 @@ function Detail({ e, onClose }) {
   const [d, setD] = useState(null);
   const [all, setAll] = useState(false);
   const [why, setWhy] = useState("");                 // V0.8.127 reason of the wrong results
-  useEffect(() => { api(`/api/phylo/predict/evals/${e.id}?result=${result}&page=${page}${result === "wrong" && why ? `&why=${why}` : ""}`).then(setD).catch(() => setD(null)); }, [e.id, result, page, why]);
+  // V0.8.128 filters written haplogroup (start, or exact), kit number, name; shares of the results; table by written haplogroup
+  const [f, setF] = useState({ hap: "", longer: true, kit: "", name: "" });
+  const [fq, setFq] = useState(f);
+  useEffect(() => { const k = setTimeout(() => { setFq(f); setPage(1); }, 300); return () => clearTimeout(k); }, [f]);
+  const [bw, setBw] = useState(false);
+  const [bwSort, setBwSort] = useState({ k: "n", dir: -1 });
+  const qs = () => {
+    const p = new URLSearchParams();
+    if (result) p.set("result", result);
+    if (result === "wrong" && why) p.set("why", why);
+    if (fq.hap.trim()) { p.set("hap", fq.hap.trim()); if (!fq.longer) p.set("hapx", "1"); }
+    if (fq.kit.trim()) p.set("kit", fq.kit.trim());
+    if (fq.name.trim()) p.set("name", fq.name.trim());
+    return p;
+  };
+  useEffect(() => {
+    const p = qs(); p.set("page", page); if (bw) p.set("bw", "1");
+    api(`/api/phylo/predict/evals/${e.id}?${p}`).then(setD).catch(() => setD(null));
+  }, [e.id, result, page, why, fq, bw]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const setFilter = (k, v) => setF(o => ({ ...o, [k]: v }));
+  const pickWritten = h => { const n = { ...f, hap: h || "", longer: false }; setF(n); setFq(n); setPage(1); };
   const s = e.summary || {};
   const branches = all ? s.byBranch || [] : (s.byBranch || []).slice(0, 15);
   return (
@@ -78,24 +98,41 @@ function Detail({ e, onClose }) {
           <td className={`num ${noteCls(b.note)}`}>{dec(b.note)}</td><td className="num">{b.wrong || ""}</td><td className="num">{b.undet || ""}</td></tr>)}</tbody>
       </table></div>
       {(s.byBranch || []).length > 15 && <button type="button" className="link-btn small" onClick={() => setAll(v => !v)}>{all ? t("Moins") : t("Toutes les branches ({{n}})", { n: s.byBranch.length })}</button>}
+      <details className="pev-bw" onToggle={x => setBw(x.currentTarget.open)}>
+        <summary><h4>{t("Par haplogroupe écrit")}</h4></summary>
+        {bw && !d?.byWritten && <p className="muted small">{t("Chargement…")}</p>}
+        {bw && d?.byWritten && <ByWritten rows={d.byWritten} sort={bwSort} setSort={setBwSort} onPick={pickWritten} active={fq.hap && !fq.longer ? fq.hap : null} t={t} />}
+      </details>
       <h4>{t("Kits")}</h4>
+      <div className="pred-row pev-kfilt">
+        <label className="small">{t("Haplogroupe écrit")}
+          <input value={f.hap} onChange={x => setFilter("hap", x.target.value)} list={`pev-hap-${e.id}`} placeholder="J-L192" dir="ltr" maxLength={80} /></label>
+        <datalist id={`pev-hap-${e.id}`}>{(d?.written || []).map(([h, n]) => <option key={h} value={h} label={`${h} (${n})`} />)}</datalist>
+        <label className="check small" title={t("Coché : J-L192 trouve aussi J-L192.1, J-L192*… ; décoché : seulement l’écriture exacte")}>
+          <input type="checkbox" checked={f.longer} onChange={x => setFilter("longer", x.target.checked)} /> {t("écritures plus longues aussi")}</label>
+        <label className="small">{t("N° de kit")}<input value={f.kit} onChange={x => setFilter("kit", x.target.value)} dir="ltr" maxLength={60} /></label>
+        <label className="small">{t("Nom")}<input value={f.name} onChange={x => setFilter("name", x.target.value)} maxLength={80} placeholder={t("latin ou arabe")} /></label>
+        {(f.hap || f.kit || f.name) && <button type="button" className="link-btn small" onClick={() => { const n = { hap: "", longer: true, kit: "", name: "" }; setF(n); setFq(n); setPage(1); }}>✕ {t("Effacer les filtres")}</button>}
+      </div>
+      {d?.filtered && d.stats && <Shares st={d.stats} t={t} />}
       <div className="pred-row">
         <select value={result} onChange={x => { setResult(x.target.value); setWhy(""); setPage(1); }} aria-label={t("Résultat")}>
           <option value="">{t("Tous les résultats")}</option>
-          {Object.keys(RESULT).map(k => <option key={k} value={k}>{t(RESULT[k])} ({num(s.counts?.[k])})</option>)}
+          {Object.keys(RESULT).map(k => <option key={k} value={k}>{t(RESULT[k])} ({num(d?.filtered ? d.stats?.counts?.[k] : s.counts?.[k])})</option>)}
         </select>
         {result === "wrong" && d?.whyCounts && <select className="pev-whysel" value={why} onChange={x => { setWhy(x.target.value); setPage(1); }} aria-label={t("Cause")}>
           <option value="">{t("Toutes les causes")}</option>
           {Object.keys(WHY).filter(k => d.whyCounts[k]).map(k => <option key={k} value={k}>{t(WHY[k])} ({num(d.whyCounts[k])})</option>)}
         </select>}
-        <a className="btn btn-ghost btn-sm" href={`/api/phylo/predict/evals/${e.id}/csv`} download>⤓ {t("Exporter (CSV)")}</a>
+        <a className="btn btn-ghost btn-sm" href={`/api/phylo/predict/evals/${e.id}/csv?${qs()}`} download>⤓ {t("Exporter (CSV)")}</a>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("Fermer")}</button>
       </div>
       {d && <div className="table-scroll"><table className="table pev-kits">
-        <thead><tr><th>{t("Kit")}</th>{COL_TIPS.map(([h, tip]) => <th key={h}><span className="pev-th-tip" title={t(tip)} tabIndex={0} aria-label={`${t(h)} : ${t(tip)}`}>{t(h)}</span></th>)}<th>{t("Résultat")}</th><th>{t("Points")}</th><th>{t("Marqueurs")}</th></tr></thead>
+        <thead><tr><th>{t("Kit")}</th><th>{t("Nom")}</th>{COL_TIPS.map(([h, tip]) => <th key={h}><span className="pev-th-tip" title={t(tip)} tabIndex={0} aria-label={`${t(h)} : ${t(tip)}`}>{t(h)}</span></th>)}<th>{t("Résultat")}</th><th>{t("Points")}</th><th>{t("Marqueurs")}</th></tr></thead>
         <tbody>{d.kits.map((k, i) => (
           <tr key={`${k.id}-${i}`}>
             <td><bdi dir="ltr">{k.kit}</bdi>{k.trained && <span className="muted small" title={t("Importé avant la construction de la version")}> ·</span>}</td>
+            <td className="pev-name">{k.name && <bdi>{k.name}</bdi>}{k.name && k.nameAr && <br />}{k.nameAr && <bdi dir="rtl" lang="ar">{k.nameAr}</bdi>}</td>
             <td><Hap v={k.declared} l={k.links?.declared} t={t} /></td>
             <td>{k.truthZone === "outside" ? t("hors zones") : <Hap v={k.truth} l={k.links?.truth} t={t} />}{k.exact && <span className="pev-chip">SNP</span>}</td>
             <td>{k.predZone === "outside" ? t("hors zones") : k.predicted ? <Hap v={k.predicted} l={k.links?.predicted} t={t} /> : (k.predZone && k.predZone !== "outside" ? t(k.predZone === "few" ? "trop peu de marqueurs" : "inconnu") : "")}</td>
@@ -264,3 +301,34 @@ const COL_TIPS = [
     "La probabilité annoncée par le prédicteur pour sa réponse (colonne Prédit). La fidélité de ces pourcentages est mesurée plus haut.", // i18n
   ],
 ];
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.128 — shares of the results of the kits filtered, and the table by written haplogroup (sortable, a row = filter)
+// ---------------------------------------------------------------------------------------------------------------
+const SHARE_KEYS = ["exact", "finer", "coarser", "undet", "wrong"];
+function Shares({ st, t }) {
+  return (
+    <p className="pev-shares small" role="status">
+      <b>{t("{{n}} kit(s)", { n: num(st.n) })}</b>
+      {st.compared > 0 && <> · {t("note")} <b className={noteCls(st.note)}>{dec(st.note)} / 10</b> · {t("bonne lignée")} <b>{pc(st.lineage)}</b>
+        {SHARE_KEYS.map(k => <span key={k}> · <span className={`pev-r pev-r-${k}`}>{t(RESULT[k])}</span> {pc(st.pct[k])}</span>)}</>}
+      {st.counts.na > 0 && <span className="muted"> · {t("{{n}} non comparable(s)", { n: num(st.counts.na) })}</span>}
+    </p>);
+}
+
+function ByWritten({ rows, sort, setSort, onPick, active, t }) {
+  const val = (r, k) => (k === "declared" ? r.declared || "" : k === "n" ? r.n : k === "note" ? r.note ?? -1 : k === "lineage" ? r.lineage ?? -1 : r.pct[k] ?? -1);
+  const list = [...rows].sort((a, b) => { const x = val(a, sort.k), y = val(b, sort.k); return (typeof x === "string" ? x.localeCompare(y) : x - y) * sort.dir || b.n - a.n; });
+  const th = (k, label) => <th aria-sort={sort.k === k ? (sort.dir > 0 ? "ascending" : "descending") : "none"}>
+    <button type="button" className="link-btn" onClick={() => setSort(o => ({ k, dir: o.k === k ? -o.dir : k === "declared" ? 1 : -1 }))}>{label}{sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>;
+  return (
+    <div className="table-scroll"><table className="table pev-table pev-bw-table">
+      <thead><tr>{th("declared", t("Haplogroupe écrit"))}{th("n", t("Kits"))}{th("note", t("Note"))}{th("lineage", t("Bonne lignée"))}{SHARE_KEYS.map(k => <Fragment key={k}>{th(k, t(RESULT[k]))}</Fragment>)}</tr></thead>
+      <tbody>{list.map(r => (
+        <tr key={r.declared || "-"} className={active && r.declared && active.toLowerCase() === r.declared.toLowerCase() ? "open" : ""}>
+          <td>{r.declared ? <button type="button" className="link-btn" onClick={() => onPick(r.declared)} title={t("Filtrer la liste des kits sur cette écriture")}><bdi dir="ltr">{r.declared}</bdi></button> : <span className="muted">{t("(sans haplogroupe écrit)")}</span>}</td>
+          <td className="num">{num(r.n)}</td><td className={`num ${noteCls(r.note)}`}>{dec(r.note)}</td><td className="num">{pc(r.lineage)}</td>
+          {SHARE_KEYS.map(k => <td key={k} className="num">{r.counts[k] ? pc(r.pct[k]) : ""}</td>)}
+        </tr>))}</tbody>
+    </table></div>);
+}

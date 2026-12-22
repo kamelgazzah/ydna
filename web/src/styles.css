@@ -2641,3 +2641,12 @@ button.hpg-lot { font: inherit; }
 .pev-why { color: var(--muted, #9fb0c3); margin-top: .2rem; max-width: 340px; line-height: 1.35; }
 .pev-whysel { max-width: 260px; }
 .pev-th-tip { text-decoration: underline dotted rgba(255, 255, 255, .45); text-underline-offset: 3px; cursor: help; }
+/* V0.8.128 evaluation kits: filters, shares, by written haplogroup */
+.pev-kfilt { flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.pev-kfilt label:not(.check) { display: flex; flex-direction: column; gap: .15rem; }
+.pev-kfilt input:not([type="checkbox"]) { min-width: 150px; }
+.pev-shares { margin: .3rem 0 .5rem; line-height: 1.8; }
+.pev-bw summary { cursor: pointer; }
+.pev-bw summary h4 { display: inline; }
+.pev-bw-table td:first-child { white-space: nowrap; }
+.pev-name { max-width: 220px; }

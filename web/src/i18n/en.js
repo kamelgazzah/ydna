@@ -4561,4 +4561,13 @@ export default {
   "La réponse du prédicteur, à partir des seules valeurs STR : il descend dans l’arbre tant que sa confiance dépasse le seuil appris pour chaque niveau. « Hors zones » : le kit n’appartient à aucune zone du modèle.": "The predictor’s answer, from the STR values only: it goes down the tree while its confidence is above the threshold learnt for each level. « Outside the zones »: the kit belongs to no zone of the model.",
   "Le chemin probable, en dessous de la prédiction : à chaque niveau la sous-branche la plus probable (au moins 50 %), tant que la probabilité cumulée reste d’au moins 30 %. Proposé comme « probablement », jamais comme sûr ; n’entre pas dans la note.": "The probable path, below the prediction: at each level the most likely sub-branch (at least 50 %), as long as the cumulated probability stays at least 30 %. Given as « probably », never as sure; not counted in the score.",
   "La probabilité annoncée par le prédicteur pour sa réponse (colonne Prédit). La fidélité de ces pourcentages est mesurée plus haut.": "The probability announced by the predictor for its answer (Predicted column). The faithfulness of these percentages is measured above.",
+  "(sans haplogroupe écrit)": "(no written haplogroup)",
+  "Coché : J-L192 trouve aussi J-L192.1, J-L192*… ; décoché : seulement l’écriture exacte": "Ticked: J-L192 also finds J-L192.1, J-L192*…; unticked: only the exact writing",
+  "Filtrer la liste des kits sur cette écriture": "Filter the kits list on this writing",
+  "N° de kit": "Kit no.",
+  "Par haplogroupe écrit": "By written haplogroup",
+  "latin ou arabe": "Latin or Arabic",
+  "note": "score",
+  "{{n}} non comparable(s)": "{{n}} not comparable",
+  "écritures plus longues aussi": "longer writings too",
 };

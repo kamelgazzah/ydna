@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.128] — 2026-12-22
+
+### Ajouté
+- Administration → Prédiction STR → 🧪 Évaluations, liste des kits : filtres **Haplogroupe écrit** (début, suggestions des écritures de l’évaluation avec leur nombre ; case « écritures plus longues aussi », sinon écriture exacte `hapx=1`), **N° de kit** (espaces et tirets ignorés), **Nom** (latin ou arabe, lu dans le kit à l’affichage, colonne **Nom**, jamais gardé dans l’évaluation), combinés au résultat et à la cause ; ligne des kits filtrés : nombre, note /10, bonne lignée, % de chaque résultat ; tableau repliable **Par haplogroupe écrit** (mêmes chiffres, triable, un clic = filtre exact, `bw=1`) ; le CSV suit les filtres, sans les noms.
+
 ## [0.8.127] — 2026-12-22
 
 ### Ajouté

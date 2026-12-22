@@ -2634,3 +2634,10 @@ button.hpg-lot { font: inherit; }
 .str-watch-head { display: flex; gap: .4rem; align-items: center; margin: 0; }
 .str-watch-head .help-close { margin-inline-start: auto; }
 .str-watch .actions { margin-top: .3rem; }
+/* V0.8.127 evaluation kits: links to the Y-SNP tree, reason of the result */
+.pev-hap { white-space: nowrap; }
+.pev-hap::after { content: " \2197"; font-size: .75em; opacity: .6; }
+.pev-nohap { text-decoration: underline dotted rgba(255, 255, 255, .35); cursor: help; }
+.pev-why { color: var(--muted, #9fb0c3); margin-top: .2rem; max-width: 340px; line-height: 1.35; }
+.pev-whysel { max-width: 260px; }
+.pev-th-tip { text-decoration: underline dotted rgba(255, 255, 255, .45); text-underline-offset: 3px; cursor: help; }

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.127] — 2026-12-22
+
+### Ajouté
+- Administration → Prédiction STR → 🧪 Évaluations, liste des kits : info-bulles des en-têtes **Haplogroupe écrit**, **Enregistré**, **Prédit**, **Probable**, **% annoncé** ; chaque haplogroupe présent dans l’arbre Y-SNP est un lien (nouvel onglet, `/ysnp/<arbre>?n=<branche>`, branche sélectionnée) ; l’haplogroupe écrit passe par sa résolution (nom, SNP, alias) ; absent ou au-dessus de la racine : texte avec info-bulle. **Cause** sous le résultat : faux = pas la même branche (ancêtre commun en lien, niveaux de chaque côté), autre zone, hors zones (enregistré / prédit), plus fin qu’un SNP testé, aucune branche prédite ; moins précis / plus fin = niveaux d’écart. Filtre par cause avec les faux (`why=`, nombres par cause), colonne **Pourquoi** du CSV. Calcul à l’affichage (`server/phylo/evalWhy.js`), l’évaluation enregistrée ne change pas.
+
 ## [0.8.126] — 2026-12-22
 
 ### Ajouté

@@ -7,6 +7,7 @@ import { trainingSet } from "./predict.js";
 import { selectKits } from "./haplotypes.js";
 import { ROUTER } from "../../shared/predict.js";
 import { judge, summarize, sample, lineOf, RESULTS } from "./evalScore.js";
+import { zoneTrees, resolveWritten, explain, whyText, WHY_KINDS } from "./evalWhy.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.123 — evaluation of a predictor on kits chosen with the filters of the STR page (Administration → Prédiction STR →
@@ -253,15 +254,33 @@ predictEval.get("/phylo/predict/evals/compare", tx(async (db, req) => {
   return { a, b, common: rows.length, better, worse, same: rows.length - better - worse, noteA: mean("aPoints"), noteB: mean("bPoints"), changed: changed.slice(0, 300), more: Math.max(0, changed.length - 300) };
 }));
 
-/** GET /api/phylo/predict/evals/:id?result=&page= — one evaluation and its kits (100 per page, wrong ones first) */
+/** V0.8.127 links to the Y-SNP tree and reason of the result, added to kits (evalWhy.js) */
+async function withWhy(db, e, kits) {
+  const Z = await zoneTrees(db, e, [...(e.summary?.zones || []), ...kits.flatMap(k => [k.truthZone, k.predZone])]);
+  const written = await resolveWritten(db, kits.map(k => k.declared), Z);
+  for (const k of kits) Object.assign(k, explain(k, Z, written));
+  return kits;
+}
+
+/** GET /api/phylo/predict/evals/:id?result=&why=&page= — one evaluation and its kits (100 per page, wrong ones first), each
+ *  with its links to the Y-SNP tree and the reason of its result; with result=wrong, the counts per reason and why= filter */
 predictEval.get("/phylo/predict/evals/:id", tx(async (db, req) => {
   const e = await one(db, req.params.id);
   const r = RESULTS.includes(req.query.result) ? String(req.query.result) : null;
+  if (r === "wrong") {                                             // every wrong kit: the reasons are counted, then filtered
+    const all = await withWhy(db, e, (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 AND k.result = 'wrong' ORDER BY k.kit`, [e.id])).rows);
+    const whyCounts = Object.fromEntries(WHY_KINDS.map(w => [w, all.filter(k => k.why?.kind === w).length]));
+    const w = WHY_KINDS.includes(req.query.why) ? String(req.query.why) : null;
+    const list = w ? all.filter(k => k.why?.kind === w) : all;
+    const pages = Math.max(1, Math.ceil(list.length / 100));
+    const page = Math.max(1, Math.min(pages, Math.floor(Number(req.query.page)) || 1));
+    return { evaluation: e, kits: list.slice((page - 1) * 100, page * 100), total: list.length, page, pages, whyCounts, why: w };
+  }
   const total = (await db.query(`SELECT count(*)::int AS n FROM phylo.predict_eval_kit WHERE eval_id = $1 ${r ? "AND result = $2" : ""}`, r ? [e.id, r] : [e.id])).rows[0].n;
   const page = Math.max(1, Math.min(Math.ceil(total / 100) || 1, Math.floor(Number(req.query.page)) || 1));
   const kits = (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 ${r ? "AND k.result = $2" : ""}
     ORDER BY array_position(ARRAY['wrong','undet','coarser','finer','exact','na'], k.result), k.kit LIMIT 100 OFFSET ${(page - 1) * 100}`, r ? [e.id, r] : [e.id])).rows;
-  return { evaluation: e, kits, total, page, pages: Math.max(1, Math.ceil(total / 100)) };
+  return { evaluation: e, kits: await withWhy(db, e, kits), total, page, pages: Math.max(1, Math.ceil(total / 100)) };
 }));
 
 const RESULT_FR = { exact: "exact", finer: "plus fin, compatible", coarser: "moins précis", undet: "indéterminé", wrong: "faux", na: "non comparable" };
@@ -270,10 +289,10 @@ const cell = v => { const s = v == null ? "" : String(v); return /[;"\n\r]/.test
 /** GET /api/phylo/predict/evals/:id/csv — every kit of an evaluation */
 predictEval.get("/phylo/predict/evals/:id/csv", tx(async (db, req, res) => {
   const e = await one(db, req.params.id);
-  const kits = (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 ORDER BY k.kit`, [e.id])).rows;
-  const head = ["Kit", "Haplogroupe écrit", "Haplogroupe enregistré", "Zone enregistrée", "Test SNP", "Prédit", "Zone prédite", "Probable", "% annoncé", "Résultat", "Points", "Marqueurs", "Importé avant la version"];
+  const kits = await withWhy(db, e, (await db.query(`${KIT_SEL} WHERE k.eval_id = $1 ORDER BY k.kit`, [e.id])).rows);
+  const head = ["Kit", "Haplogroupe écrit", "Haplogroupe enregistré", "Zone enregistrée", "Test SNP", "Prédit", "Zone prédite", "Probable", "% annoncé", "Résultat", "Pourquoi", "Points", "Marqueurs", "Importé avant la version"];
   const lines = kits.map(k => [k.kit, k.declared, k.truth, k.truthZone === "outside" ? "hors zones" : k.truthZone, k.exact ? "oui" : "", k.predicted,
-    k.predZone === "outside" ? "hors zones" : k.predZone, k.probable, k.p == null ? "" : (k.p * 100).toFixed(1), RESULT_FR[k.result] || k.result, k.points ?? "", k.markers, k.trained ? "oui" : ""].map(cell).join(";"));
+    k.predZone === "outside" ? "hors zones" : k.predZone, k.probable, k.p == null ? "" : (k.p * 100).toFixed(1), RESULT_FR[k.result] || k.result, whyText(k.why), k.points ?? "", k.markers, k.trained ? "oui" : ""].map(cell).join(";"));
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="evaluation-${e.id}-${String(e.zone).replace(/[^A-Za-z0-9-]/g, "") || "aiguillage"}-v${e.version}.csv"`);
   res.send("\uFEFF" + [head.join(";"), ...lines].join("\r\n"));

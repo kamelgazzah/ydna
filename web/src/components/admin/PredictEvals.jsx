@@ -37,7 +37,8 @@ function Detail({ e, onClose }) {
   const [page, setPage] = useState(1);
   const [d, setD] = useState(null);
   const [all, setAll] = useState(false);
-  useEffect(() => { api(`/api/phylo/predict/evals/${e.id}?result=${result}&page=${page}`).then(setD).catch(() => setD(null)); }, [e.id, result, page]);
+  const [why, setWhy] = useState("");                 // V0.8.127 reason of the wrong results
+  useEffect(() => { api(`/api/phylo/predict/evals/${e.id}?result=${result}&page=${page}${result === "wrong" && why ? `&why=${why}` : ""}`).then(setD).catch(() => setD(null)); }, [e.id, result, page, why]);
   const s = e.summary || {};
   const branches = all ? s.byBranch || [] : (s.byBranch || []).slice(0, 15);
   return (
@@ -79,24 +80,28 @@ function Detail({ e, onClose }) {
       {(s.byBranch || []).length > 15 && <button type="button" className="link-btn small" onClick={() => setAll(v => !v)}>{all ? t("Moins") : t("Toutes les branches ({{n}})", { n: s.byBranch.length })}</button>}
       <h4>{t("Kits")}</h4>
       <div className="pred-row">
-        <select value={result} onChange={x => { setResult(x.target.value); setPage(1); }} aria-label={t("Résultat")}>
+        <select value={result} onChange={x => { setResult(x.target.value); setWhy(""); setPage(1); }} aria-label={t("Résultat")}>
           <option value="">{t("Tous les résultats")}</option>
           {Object.keys(RESULT).map(k => <option key={k} value={k}>{t(RESULT[k])} ({num(s.counts?.[k])})</option>)}
         </select>
+        {result === "wrong" && d?.whyCounts && <select className="pev-whysel" value={why} onChange={x => { setWhy(x.target.value); setPage(1); }} aria-label={t("Cause")}>
+          <option value="">{t("Toutes les causes")}</option>
+          {Object.keys(WHY).filter(k => d.whyCounts[k]).map(k => <option key={k} value={k}>{t(WHY[k])} ({num(d.whyCounts[k])})</option>)}
+        </select>}
         <a className="btn btn-ghost btn-sm" href={`/api/phylo/predict/evals/${e.id}/csv`} download>⤓ {t("Exporter (CSV)")}</a>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("Fermer")}</button>
       </div>
       {d && <div className="table-scroll"><table className="table pev-kits">
-        <thead><tr><th>{t("Kit")}</th><th>{t("Haplogroupe écrit")}</th><th>{t("Enregistré")}</th><th>{t("Prédit")}</th><th>{t("Probable")}</th><th>{t("% annoncé")}</th><th>{t("Résultat")}</th><th>{t("Points")}</th><th>{t("Marqueurs")}</th></tr></thead>
+        <thead><tr><th>{t("Kit")}</th>{COL_TIPS.map(([h, tip]) => <th key={h}><span className="pev-th-tip" title={t(tip)} tabIndex={0} aria-label={`${t(h)} : ${t(tip)}`}>{t(h)}</span></th>)}<th>{t("Résultat")}</th><th>{t("Points")}</th><th>{t("Marqueurs")}</th></tr></thead>
         <tbody>{d.kits.map((k, i) => (
           <tr key={`${k.id}-${i}`}>
             <td><bdi dir="ltr">{k.kit}</bdi>{k.trained && <span className="muted small" title={t("Importé avant la construction de la version")}> ·</span>}</td>
-            <td><bdi dir="ltr">{k.declared || ""}</bdi></td>
-            <td><bdi dir="ltr">{k.truthZone === "outside" ? t("hors zones") : k.truth || ""}</bdi>{k.exact && <span className="pev-chip">SNP</span>}</td>
-            <td><bdi dir="ltr">{k.predZone === "outside" ? t("hors zones") : k.predicted || (k.predZone && k.predZone !== "outside" && !k.predicted ? t(k.predZone === "few" ? "trop peu de marqueurs" : "inconnu") : "")}</bdi></td>
-            <td><bdi dir="ltr">{k.probable || ""}</bdi></td>
+            <td><Hap v={k.declared} l={k.links?.declared} t={t} /></td>
+            <td>{k.truthZone === "outside" ? t("hors zones") : <Hap v={k.truth} l={k.links?.truth} t={t} />}{k.exact && <span className="pev-chip">SNP</span>}</td>
+            <td>{k.predZone === "outside" ? t("hors zones") : k.predicted ? <Hap v={k.predicted} l={k.links?.predicted} t={t} /> : (k.predZone && k.predZone !== "outside" ? t(k.predZone === "few" ? "trop peu de marqueurs" : "inconnu") : "")}</td>
+            <td><Hap v={k.probable} l={k.links?.probable} t={t} /></td>
             <td className="num">{k.p == null ? "" : pc(Math.round(k.p * 1000) / 10)}</td>
-            <td><span className={`pev-r pev-r-${k.result}`}>{t(RESULT[k.result] || k.result)}</span></td>
+            <td><span className={`pev-r pev-r-${k.result}`}>{t(RESULT[k.result] || k.result)}</span>{k.why && <Why w={k.why} t={t} />}</td>
             <td className="num">{k.points == null ? "" : dec(Math.round(k.points * 100) / 100)}</td>
             <td className="num">{k.markers}</td>
           </tr>))}</tbody>
@@ -195,3 +200,67 @@ export default function PredictEvals() {
       </table></div>
     </section>);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.127 — a haplogroup of the kits table: a link to its branch in the Y-SNP tree (new tab) when the tree has it,
+// otherwise plain text with the reason in a tooltip; and the reason of a result (why wrong, how many levels)
+// ---------------------------------------------------------------------------------------------------------------
+const WHY = {
+  branch: "Pas la même branche", // i18n
+  zone: "Autre zone", // i18n
+  "outside-truth": "Enregistré hors zones", // i18n
+  "outside-pred": "Prédit hors zones", // i18n
+  snp: "Plus fin qu’un SNP testé", // i18n
+  none: "Aucune branche prédite", // i18n
+};
+const ysnpHref = l => `/ysnp/${encodeURIComponent(l.slug)}?n=${l.id}`;
+
+function Hap({ v, l, t }) {
+  if (!v) return null;
+  if (l?.id) return <a className="link pev-hap" href={ysnpHref(l)} target="_blank" rel="noopener noreferrer" title={t("Voir {{b}} dans l’arbre Y-SNP (nouvel onglet)", { b: l.name })}><bdi dir="ltr">{v}</bdi></a>;
+  const tip = l?.none === "upstream" ? t("Au-dessus de la racine de l’arbre : pas de branche à ouvrir") : l?.none ? t("Absent de l’arbre Y-SNP") : undefined;
+  return <bdi dir="ltr" title={tip} className={l?.none ? "pev-nohap" : undefined}>{v}</bdi>;
+}
+
+function Why({ w, t }) {
+  let txt;
+  switch (w.kind) {
+    case "branch":
+      return <div className="small pev-why">{w.mrca
+        ? <>{t("Pas la même branche : ancêtre commun")} <Hap v={w.mrca.name} l={w.mrca} t={t} /> · {t("enregistré {{a}} niveau(x) en dessous, prédit {{b}} niveau(x) en dessous", { a: w.truthDown, b: w.predDown })}</>
+        : t("Pas la même branche")}</div>;
+    case "zone": txt = t("Autre zone : prédit {{p}}, enregistré {{e}}", { p: w.predZone, e: w.truthZone }); break;
+    case "outside-truth": txt = t("Enregistré hors zones, prédit dans la zone {{z}}", { z: w.predZone }); break;
+    case "outside-pred": txt = t("Prédit hors zones, enregistré dans {{z}}", { z: w.truthZone }); break;
+    case "snp": txt = t("Plus fin qu’un SNP testé : le test SNP place le kit en {{b}}", { b: w.truth }); break;
+    case "none": txt = t("Aucune branche prédite"); break;
+    case "coarser": txt = t("{{n}} niveau(x) au-dessus de l’enregistré", { n: w.levels }); break;
+    case "finer": txt = t("{{n}} niveau(x) en dessous de l’enregistré", { n: w.levels }); break;
+    default: return null;
+  }
+  return <div className="small pev-why"><bdi>{txt}</bdi></div>;
+}
+
+// V0.8.127 what each haplogroup column means (tooltips of the headers)
+const COL_TIPS = [
+  [
+    "Haplogroupe écrit", // i18n
+    "L’haplogroupe tel qu’il est écrit dans le fichier importé, avant toute interprétation. Lien vers sa branche quand l’arbre Y-SNP la reconnaît (nom, SNP ou alias).", // i18n
+  ],
+  [
+    "Enregistré", // i18n
+    "La position du kit dans l’arbre de la zone, prise comme vérité : la branche où le kit est placé (SNP = confirmée par un test SNP), sinon celle de l’haplogroupe écrit. La prédiction est comparée à elle.", // i18n
+  ],
+  [
+    "Prédit", // i18n
+    "La réponse du prédicteur, à partir des seules valeurs STR : il descend dans l’arbre tant que sa confiance dépasse le seuil appris pour chaque niveau. « Hors zones » : le kit n’appartient à aucune zone du modèle.", // i18n
+  ],
+  [
+    "Probable", // i18n
+    "Le chemin probable, en dessous de la prédiction : à chaque niveau la sous-branche la plus probable (au moins 50 %), tant que la probabilité cumulée reste d’au moins 30 %. Proposé comme « probablement », jamais comme sûr ; n’entre pas dans la note.", // i18n
+  ],
+  [
+    "% annoncé", // i18n
+    "La probabilité annoncée par le prédicteur pour sa réponse (colonne Prédit). La fidélité de ces pourcentages est mesurée plus haut.", // i18n
+  ],
+];

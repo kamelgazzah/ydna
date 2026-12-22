@@ -54,6 +54,10 @@ export async function migrateStr() {
                       VALUES ($1, $2, $3, $4, $5, $6, true) ON CONFLICT (name) DO NOTHING`,
                      [name, order - copies + 1, panel, copies > 1 ? "multi" : "simple", copies, aliases]);
   }
+  // V0.8.117 markers of the forensic kits read in scientific articles (Yfiler Plus, PowerPlex Y23) that the FTDNA panels lack
+  for (const [name, copies, aliases] of EXTRA)
+    await pool.query(`INSERT INTO phylo.str_marker (name, kind, copies, aliases, builtin) VALUES ($1, $2, $3, $4, true) ON CONFLICT (name) DO NOTHING`,
+                     [name, copies > 1 ? "multi" : "simple", copies, aliases]);
   await pool.query(`INSERT INTO phylo.str_marker (name, panel, kind, formula, aliases, builtin) VALUES ('DYS389ii-i', 'Y-12', 'computed', 'DYS389II-DYS389I', '{DYS389B}', true)
                     ON CONFLICT (name) DO NOTHING`);
 }
@@ -72,6 +76,7 @@ const FTDNA = [
              "DYS561", "DYS552", "DYS726", "DYS635", "DYS587", "DYS643", "DYS497", "DYS510", "DYS434", "DYS461", "DYS435"]],
 ];
 export const STANDARD = FTDNA.map(([p]) => p);
+const EXTRA = [["DYS518", 1, []], ["DYS627", 1, []], ["DYF387S1", 2, ["DYF387"]]];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Values
@@ -100,7 +105,10 @@ export async function reference(db = pool) {
   for (const m of markers) {
     for (const a of [m.name, ...m.aliases]) index.set(norm(a), m);
     if (m.kind === "multi") for (let i = 0; i < Math.max(m.copies, 4); i++) index.set(norm(m.name) + "abcdefgh"[i], m);
+    // V0.8.117 the writings of the articles: « DYS385a/b », « YCAII a/b », « DYF387S1a/b »
+    if (m.kind === "multi") for (const s of ["ab", "abc", "abcd"]) if (!index.has(norm(m.name) + s)) index.set(norm(m.name) + s, m);
   }
+  for (const a of ["gatah41", "ygatah41", "gatah4.1"]) if (!index.has(norm(a)) && markers.some(m => m.name === "Y-GATA-H4")) index.set(norm(a), markers.find(m => m.name === "Y-GATA-H4"));
   for (const [a, b] of [["dys389i", "DYS389I"], ["dys3891", "DYS389I"], ["dys389ii", "DYS389II"], ["dys3892", "DYS389II"], ["dys389iii", "DYS389ii-i"]])
     if (markers.some(m => m.name === b)) index.set(a, markers.find(m => m.name === b));
   return { markers, panels, index, byName: new Map(markers.map(m => [m.name, m])) };
@@ -335,7 +343,15 @@ async function plan(db, tree, ref, body, user) {
   const TREE = col => (free ? `${col} IS NULL AND $1::int IS NULL` : `${col} = $1`);
   const remembered = new Map((await db.query(`SELECT header, target FROM phylo.str_mapping`)).rows.map(r => [r.header, r.target]));
   const parsed = parseImport(ref, body, remembered);
-  const minValues = body.minValues === undefined || body.minValues === null || body.minValues === "" ? 12 : Math.max(0, Math.min(400, Math.floor(Number(body.minValues)) || 0));
+  // V0.8.117 the markers named on the first line (an article's own set, kept on the batch) and the values a complete line holds;
+  // minValues « header » = all of them; a prefix (« Ferri2025- ») keeps the sample codes of two articles apart
+  const headerMarkers = [...new Set((parsed.columns || []).map(c => c.target).filter(x => x && !x.startsWith("@") && ref.byName.get(x)?.kind !== "computed" && ref.byName.has(x)))];
+  const headerValues = headerMarkers.reduce((a, n) => a + (ref.byName.get(n).copies || 1), 0);
+  const minValues = body.minValues === "header" ? headerValues
+    : body.minValues === undefined || body.minValues === null || body.minValues === "" ? 12 : Math.max(0, Math.min(400, Math.floor(Number(body.minValues)) || 0));
+  const prefix = kitPrefixOf(body.kitPrefix);
+  if (prefix) for (const rec of parsed.records)
+    rec.kit = rec.kit ? (kitKey(rec.kit).startsWith(kitKey(prefix)) ? rec.kit : prefix + rec.kit) : `${prefix}${rec.line}`;
   const over = body.rows && typeof body.rows === "object" ? body.rows : {};
   const deflt = !free && body.nodeId && body.fallback === "default"
     ? (await db.query(`SELECT id, name FROM phylo.node WHERE id = $1 AND tree_id = $2`, [Number(body.nodeId) || 0, tree.id])).rows[0] : null;
@@ -492,8 +508,8 @@ async function plan(db, tree, ref, body, user) {
   }
   const persons = kind === "persons" ? Object.fromEntries(["sure", "probable", "chosen", "choose", "none"].map(k => [k, out.filter(r => r.person?.status === k).length])) : null;
   if (persons) persons.conflict = out.filter(r => r.person?.effect === "conflict").length;
-  return { ...parsed, records: undefined, rows: out,
-    summary: { create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
+  return { ...parsed, records: undefined, rows: out, headerMarkers,
+    summary: { headerMarkers: headerMarkers.length, headerValues, kitPrefix: prefix, create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
                compare: Object.fromEntries(["richer", "same", "poorer", "different"].map(c => [c, out.filter(r => r.compare?.cat === c).length])),
                decide: Object.fromEntries(["richer", "different", "elsewhere"].map(c => [c, { all: out.filter(r => r.decide === c).length, approved: out.filter(r => r.decide === c && r.approved).length }])),
                unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length, kind, free, persons,
@@ -828,7 +844,16 @@ const line = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, ma
 export function batchInfo(b, fileName) {
   b = b && typeof b === "object" ? b : {};
   return { title: line(b.title, 160) || line(fileName, 160), origin: line(b.origin, 60), project: line(b.project, 120), tags: cleanTags(b.tags),
-           note: String(b.note ?? "").trim().slice(0, 1000) || null };
+           note: String(b.note ?? "").trim().slice(0, 1000) || null, articleId: Math.max(0, Math.floor(Number(b.articleId) || 0)) || null };
+}
+/** V0.8.117 prefix of the sample codes of an article (« Ferri2025- »): letters, digits, point, dash, underscore; 24 characters at most */
+export const kitPrefixOf = v => String(v ?? "").trim().replace(/[^A-Za-z0-9._-]/g, "").slice(0, 24) || null;
+/** V0.8.117 a batch is linked to an article of the Library by the administrator only */
+export async function checkArticle(db, user, id) {
+  if (!id) return null;
+  if (!isAdmin(user)) throw new Bad(403, "Seul l’administrateur relie un article scientifique");
+  if (!(await db.query(`SELECT 1 FROM lib.article WHERE id = $1`, [id])).rowCount) throw new Bad(404, "Article introuvable ou supprimé");
+  return id;
 }
 const toBody = info => Object.fromEntries(Object.entries(info).filter(([, v]) => v != null).map(([k, v]) => [BODY_KEY[k] || k, v]));
 
@@ -850,9 +875,11 @@ export const strImportHandler = tx(async (db, req) => {
   // (phylo.sample_batch), also the kits found again without change, so a project keeps all its kits
   const todo = p.rows.filter(r => r.action === "create" || r.action === "update" || (r.action === "nothing" && r.memberId));
   const info = batchInfo(body.batchInfo, body.fileName);
-  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by, title, origin, project, tags, note)
-                                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email, info.title, info.origin, info.project, info.tags, info.note])).rows[0].id : null;
+  await checkArticle(db, req.user, info.articleId);
+  const batch = todo.length ? (await db.query(`INSERT INTO phylo.str_batch (tree_id, file_name, rows, created_by, title, origin, project, tags, note, article_id, markers, kit_prefix)
+                                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+    [tree.id, body.fileName ? String(body.fileName).slice(0, 200) : null, p.rows.length, req.user.email, info.title, info.origin, info.project, info.tags, info.note,
+     info.articleId, p.headerMarkers.length ? p.headerMarkers : null, p.summary.kitPrefix])).rows[0].id : null;
   const linkBatch = id => batch && id && db.query(`INSERT INTO phylo.sample_batch (sample_id, batch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, batch]);
   let created = 0, updated = 0, values = 0, unassigned = 0, infos = 0;
   // V0.8.111: the new kits are written in bulk (1 000 per statement: members, values, batch links, journal) — a 10 MB file

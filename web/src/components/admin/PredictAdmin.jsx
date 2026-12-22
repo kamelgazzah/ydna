@@ -184,7 +184,8 @@ export default function PredictAdmin() {
                 <td><b>{v.zone} v{v.version}</b>{v.note && <div className="muted small">{v.note}</div>}</td>
                 <td><span className={`pred-st pred-st-${v.status}`}>{t(STATUS[v.status])}</span>{v.publishedAt && <div className="muted small">{fmt(v.publishedAt)}</div>}</td>
                 <td>{fmt(v.createdAt)}<div className="muted small">{v.createdBy}</div></td>
-                <td>{v.stats?.haplotypes}<div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div></td>
+                <td>{v.stats?.haplotypes}<div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div>
+                  {v.stats?.articles > 0 && <div className="muted small">📄 {t("{{n}} d’articles scientifiques", { n: v.stats.articles })}</div>}</td>
                 <td>{v.stats?.branches}</td>
                 <td>{v.stats?.markers}</td>
                 <td>{pc(v.evaluation?.zone?.consistent)}</td>

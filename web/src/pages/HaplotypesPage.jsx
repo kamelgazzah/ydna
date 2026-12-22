@@ -17,6 +17,7 @@ import { buildTree } from "./Ysnp.jsx";
 import { Person, personName } from "../components/ysnp/Haplotypes.jsx";
 const NO_TREE = "_none";                               // V0.8.115 the « tree » of the kits kept without Y-SNP tree
 import { LinkSearch } from "../components/library/Stories.jsx";
+import ArticlePick, { citation } from "../components/ysnp/ArticlePick.jsx";
 
 const ORIGINS = [
   ["", "Toutes"], // i18n
@@ -29,7 +30,7 @@ const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (ST
 const MINS = [0, 12, 25, 37, 67, 111];
 const COLS = [["origin", "Origine"], ["place", "Lieu"], ["person", "Personne de l’arbre"], ["lots", "Lots et étiquettes"]];   // i18n: the labels exist
 const SIZES = [25, 50, 100, 200];
-const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "tag", "q", "sort", "dir", "size", "page"];
+const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "q", "sort", "dir", "size", "page"];
 const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
 
 export default function HaplotypesPage() {
@@ -157,6 +158,10 @@ export default function HaplotypesPage() {
           <option value="">{t("Toutes les origines")}</option>{meta.origins.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>}
         {meta?.projects.length > 0 && (show("lots") || f.project) && <select value={f.project} onChange={e => set({ project: e.target.value })} aria-label={t("Projet")}>
           <option value="">{t("Tous les projets")}</option>{meta.projects.map(x => <option key={x} value={x}>{x}</option>)}</select>}
+        {meta?.articles?.length > 0 && (show("lots") || f.article) && <select value={f.article} onChange={e => set({ article: e.target.value, artfull: e.target.value ? f.artfull : "" })} aria-label={t("Article scientifique")}>
+          <option value="">{t("Tous les articles")}</option>{meta.articles.map(a => <option key={a.id} value={a.id}>📄 {citation(a).slice(0, 90)} ({num(a.kits)})</option>)}</select>}
+        {f.article && <label className="check small" title={t("Kits qui ont toutes les valeurs des marqueurs de la première ligne de leur lot")}>
+          <input type="checkbox" checked={f.artfull === "1"} onChange={e => set({ artfull: e.target.checked ? "1" : "" })} /> {t("Panel complet de l’article")}</label>}
         {meta?.tags.length > 0 && (show("lots") || f.tag) && <select value={f.tag} onChange={e => set({ tag: e.target.value })} aria-label={t("Étiquette")}>
           <option value="">{t("Toutes les étiquettes")}</option>{meta.tags.map(x => <option key={x.tag} value={x.tag}>{x.tag} ({num(x.n)})</option>)}</select>}
         <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
@@ -380,7 +385,7 @@ function Tags({ x, all, onChanged }) {
   };
   return (
     <span>
-      {x.lots.map(l => <span key={l.id} className="hpg-lot" title={[l.origin, l.project].filter(Boolean).join(" · ")}>📦 <bdi dir="auto">{l.title || t("Lot n° {{n}}", { n: l.id })}</bdi></span>)}
+      {x.lots.map(l => <span key={l.id} className="hpg-lot" title={[l.origin, l.project].filter(Boolean).join(" · ")}>{l.articleId ? "📄" : "📦"} <bdi dir="auto">{l.title || t("Lot n° {{n}}", { n: l.id })}</bdi></span>)}
       {fromLots.map(g => <span key={`l${g}`} className="hpg-tag" title={t("Étiquette du lot d’import")}><bdi dir="auto">{g}</bdi></span>)}
       {own.map(g => <span key={`o${g}`} className="hpg-tag own" title={t("Étiquette de ce kit")}><bdi dir="auto">{g}</bdi></span>)}
       {!open && <button type="button" className="link-btn hpg-edit" onClick={() => { setV(own.join(", ")); setOpen(true); }} aria-label={t("Étiquettes de ce kit")} title={t("Étiquettes de ce kit")}>✎</button>}
@@ -401,9 +406,11 @@ function Lots({ meta, onFilter, onChanged }) {
   const [error, setError] = useState("");
   const loc = locale();
   const tags = useMemo(() => meta.tags.map(g => g.tag), [meta]);
+  const art = b => (b.articleId ? (meta.articles || []).find(a => a.id === b.articleId) || null : null);
   const save = async () => {
     setError("");
-    try { await api(`/api/phylo/str-batches/${edit.id}`, { method: "PATCH", body: { title: edit.title, origin: edit.origin, project: edit.project, tags: edit.tags, note: edit.note } }); setEdit(null); onChanged(); }
+    try { await api(`/api/phylo/str-batches/${edit.id}`, { method: "PATCH", body: { title: edit.title, origin: edit.origin, project: edit.project, tags: edit.tags, note: edit.note,
+      ...(meta.admin ? { articleId: edit.article?.id || 0 } : {}) } }); setEdit(null); onChanged(); }
     catch (e) { setError(e.message); }
   };
   if (!meta.batches.length) return <p className="muted small hpg-lots-box">{t("Aucun lot d’import pour l’instant : chaque import de valeurs STR en crée un.")}</p>;
@@ -422,6 +429,9 @@ function Lots({ meta, onFilter, onChanged }) {
                 <datalist id="hpg-tags-lot">{tags.map(g => <option key={g} value={g} />)}</datalist></label>
               <label className="wide">{t("Commentaire")}<textarea rows={2} value={edit.note} onChange={e => setEdit({ ...edit, note: e.target.value })} dir="auto" /></label>
             </div>
+            {meta.admin && <div className="small"><strong>📄 {t("Article scientifique d’origine (facultatif)")}</strong>
+              <ArticlePick value={edit.article} onChange={a => setEdit(o => ({ ...o, article: a }))} /></div>}
+            {b.markers?.length > 0 && <p className="muted small">{t("Marqueurs de la première ligne ({{n}}) : {{m}}", { n: b.markers.length, m: b.markers.join(", ") })}</p>}
             <p className="muted small">{t("Fichier : {{f}}", { f: b.fileName || "—" })}</p>
             <button type="button" className="btn btn-primary btn-sm" onClick={save}>{t("Enregistrer")}</button>{" "}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>{t("Annuler")}</button>
@@ -429,14 +439,16 @@ function Lots({ meta, onFilter, onChanged }) {
           </td></tr>
         ) : (
           <tr key={b.id}>
-            <td><bdi dir="auto">{b.title || t("Lot n° {{n}}", { n: b.id })}</bdi>{b.note && <small className="muted hpg-note"><bdi dir="auto">{b.note}</bdi></small>}</td>
+            <td><bdi dir="auto">{b.title || t("Lot n° {{n}}", { n: b.id })}</bdi>{b.note && <small className="muted hpg-note"><bdi dir="auto">{b.note}</bdi></small>}
+              {art(b) && <small className="hpg-art">📄 {art(b).url ? <a href={art(b).url} target="_blank" rel="noreferrer"><bdi dir="auto">{citation(art(b))}</bdi></a> : <bdi dir="auto">{citation(art(b))}</bdi>}
+                {b.kitPrefix && <span className="muted"> · {t("préfixe")} <bdi dir="ltr">{b.kitPrefix}</bdi></span>}</small>}</td>
             <td>{b.origin ? t(b.origin) : "—"}</td><td><bdi dir="auto">{b.project || "—"}</bdi></td>
             <td>{b.tags.map(g => <span key={g} className="hpg-tag"><bdi dir="auto">{g}</bdi></span>)}</td>
             <td className="num">{b.kits.toLocaleString(loc)}</td>
             <td className="small">{new Date(b.at).toLocaleDateString(loc)} · <bdi>{b.by}</bdi></td>
             <td className="nowrap">
               <button type="button" className="link-btn" onClick={() => onFilter(b.id)}>{t("Voir ses kits")}</button>{" · "}
-              <button type="button" className="link-btn" onClick={() => setEdit({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "" })}>✎ {t("Modifier")}</button>
+              <button type="button" className="link-btn" onClick={() => setEdit({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "", article: art(b) })}>✎ {t("Modifier")}</button>
             </td>
           </tr>))}</tbody>
       </table>

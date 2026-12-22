@@ -7,6 +7,7 @@ import { countryName } from "../../lib/countries.js";
 import { flagUrl } from "./Flags.jsx";
 import { HelpLink } from "../help/Help.jsx";
 import { memberName, membersUnder } from "./Members.jsx";
+import ArticlePick, { ARTICLE_ORIGIN, prefixOf } from "./ArticlePick.jsx";
 
 // V0.8.7 — Y-STR values: grid of one member, STR table of a branch (modal value, differences), flexible import.
 // GENETIC DATA: values follow the visibility of the member (the server only sends what this account may see).
@@ -14,7 +15,7 @@ const OTHER = "Autres";
 const IGNORE = "@ignore", FIRST_PANEL = "Y-37";
 const ACTIONS = { create: "Nouveau membre", update: "Membre existant", refused: "Refusé", nothing: "Rien à importer", skipped: "Ignorée (pas d’haplotype)", existing: "Déjà présent : ignoré", declined: "Gardé tel quel (non accepté)" };
 // V0.8.109: origins proposed for an import batch (free text too); the batch forms share these suggestions
-export const LOT_ORIGINS = ["FTDNA", "YSEQ", "YFull", "Nebula", "FGC", "23andMe", "Saisie manuelle"];
+export const LOT_ORIGINS = ["FTDNA", "YSEQ", "YFull", "Nebula", "FGC", "23andMe", "Saisie manuelle", ARTICLE_ORIGIN];
 
 const REASONS = [
   "valeur calculée, non importée", // i18n
@@ -303,6 +304,9 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   const [approveCat, setApproveCat] = useState({});                     // category → all accepted / refused
   const [minValues, setMinValues] = useState(12);                       // V0.8.109 a line with fewer STR values is skipped
   const [lot, setLot] = useState({ title: "", origin: "", project: "", tags: "", note: "" });   // V0.8.109 the import batch
+  const [article, setArticle] = useState(null);                        // V0.8.117 the scientific article of the batch (administrator)
+  const [kitPrefix, setKitPrefix] = useState("");                      // V0.8.117 prefix of the sample codes (« Ferri2025- »)
+  const [minHeader, setMinHeader] = useState(false);                   // V0.8.117 « every value of the first line » instead of a number
   const [meta, setMeta] = useState(null);
   const [mapping, setMapping] = useState({});
   const [rowsNode, setRowsNode] = useState({});
@@ -320,7 +324,8 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
     memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode,
-    minValues: Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat, batchInfo: { ...lot, origin: lot.origin || lab || "" },
+    minValues: minHeader ? "header" : Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat,
+    batchInfo: { ...lot, origin: lot.origin || (article ? ARTICLE_ORIGIN : "") || lab || "", articleId: article?.id || undefined }, kitPrefix: kitPrefix.trim() || undefined,
     kind: member ? "haplo" : kind, family: kind === "persons" ? family || undefined : undefined, ...extra });
   const preview = async (extra = {}) => {
     setBusy(true); setError(""); setDone(null);
@@ -342,7 +347,28 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
     r.readAsText(f);
   };
   // reset the preview when the source changes
-  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, existing, kind, family]);
+  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, minHeader, kitPrefix, existing, kind, family]);
+  const pickArticle = a => {
+    setArticle(a);
+    if (!a) return;
+    setL("origin", ARTICLE_ORIGIN); setMinHeader(true);
+    if (!kitPrefix) setKitPrefix(prefixOf(a));
+    if (!lot.title) setL("title", a.title.slice(0, 160));
+  };
+  // V0.8.117 every unknown column of the first line becomes a marker (« DYS1234a/b » → DYS1234 with 2 copies)
+  const addAllMarkers = async () => {
+    setError("");
+    const next = {};
+    for (const c of prev.columns.filter(x => !x.target)) {
+      const multi = /\s*a\s*[/,]\s*b\s*$/i.test(c.header) || /^\d+(\.\d)?\s*[-,/]\s*\d+/.test(c.sample || "");
+      const name = c.header.replace(/\s*a\s*[/,]\s*b\s*$/i, "").replace(/[^A-Za-z0-9.-]/g, "").slice(0, 31);
+      if (!/^[A-Za-z][A-Za-z0-9.-]{1,30}$/.test(name)) continue;
+      try { await api("/api/phylo/str/markers", { method: "POST", body: { name, copies: multi ? 2 : 1, aliases: name.toLowerCase() === c.header.toLowerCase() ? [] : [c.header] } }); next[c.header] = name; }
+      catch (e) { if (e.status === 409) continue; setError(`${c.header} : ${e.message}`); }
+    }
+    await reloadRef();
+    setMapping(m => ({ ...m, ...next }));
+  };
   useEffect(() => { api("/api/phylo/haplotypes/meta").then(setMeta).catch(() => {}); }, []);
   const setL = (k, v) => setLot(o => ({ ...o, [k]: v }));
   const mapTo = (header, target) => setMapping(m => ({ ...m, [header]: target }));
@@ -392,8 +418,10 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
           </div>}
           {!member && <label className="str-lab">{t("Laboratoire des nouveaux membres (facultatif)")}<select value={lab} onChange={e => setLab(e.target.value)}><option value="">—</option>{["FTDNA", "YSEQ", "YFull", "Nebula", "FGC"].map(l => <option key={l}>{l}</option>)}</select></label>}
           {layout !== "values" && <label className="str-min">{t("Ignorer les lignes sans haplotype : moins de")}{" "}
-            <input type="number" min={0} max={111} value={minValues} onChange={e => setMinValues(e.target.value)} aria-label={t("Nombre minimum de valeurs STR par ligne")} />{" "}
+            <input type="number" min={0} max={111} value={minValues} disabled={minHeader} onChange={e => setMinValues(e.target.value)} aria-label={t("Nombre minimum de valeurs STR par ligne")} />{" "}
             {t("valeurs STR lisibles (0 = tout garder)")}</label>}
+          {layout !== "values" && !member && <label className="check small"><input type="checkbox" checked={minHeader} onChange={e => setMinHeader(e.target.checked)} />{" "}
+            {t("… ou exiger toutes les valeurs des marqueurs de la première ligne (panel de l’article)")}{prev?.summary?.headerValues ? ` : ${prev.summary.headerValues}` : ""}</label>}
           {!member && <fieldset className="str-mode">
             <legend className="small">{t("Kits déjà présents dans l’arbre (même code de kit)")}</legend>
             <label className="check small"><input type="radio" name="str-ex" checked={existing === "decide"} onChange={() => setExisting("decide")} /> {t("Décider kit par kit : l’aperçu compare chaque haplotype (plus riche, identique, moins riche, différent) ; les plus riches sont acceptés d’office, les autres seulement si vous cochez")}</label>
@@ -406,11 +434,16 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
             <div className="ph-m-grid">
               <label>{t("Titre")}<input value={lot.title} maxLength={160} onChange={e => setL("title", e.target.value)} dir="auto" placeholder={file || t("ex. Projet J-L192 – export de mars")} /></label>
               <label>{t("Origine des données")}<input list="hpg-origins" value={lot.origin} maxLength={60} onChange={e => setL("origin", e.target.value)} dir="auto" placeholder={lab || "FTDNA, YSEQ…"} /></label>
+              {(article || lot.origin === ARTICLE_ORIGIN || lot.origin === t(ARTICLE_ORIGIN)) && <label>{t("Préfixe des codes d’échantillon")}<input value={kitPrefix} maxLength={24} onChange={e => setKitPrefix(e.target.value)} dir="ltr" placeholder="Ferri2025-" title={t("Ajouté devant le code de chaque échantillon (1, 2, S12…) pour ne pas confondre deux articles ; une ligne sans code prend le préfixe et son numéro de ligne.")} /></label>}
               <label>{t("Projet")}<input list="hpg-projects" value={lot.project} maxLength={120} onChange={e => setL("project", e.target.value)} dir="auto" /></label>
               <label>{t("Étiquettes")}<input list="str-lot-tags" value={lot.tags} onChange={e => setL("tags", e.target.value)} dir="auto" placeholder={t("étiquettes séparées par des virgules")} />
                 <datalist id="str-lot-tags">{(meta?.tags || []).map(g => <option key={g.tag} value={g.tag} />)}</datalist></label>
             </div>
             <label>{t("Commentaire")}<textarea rows={2} value={lot.note} maxLength={1000} onChange={e => setL("note", e.target.value)} dir="auto" /></label>
+            {(article || lot.origin === ARTICLE_ORIGIN || lot.origin === t(ARTICLE_ORIGIN)) && (admin
+              ? <><p className="small"><strong>📄 {t("Article scientifique d’origine (facultatif)")}</strong> — {t("ses marqueurs sont ceux de la première ligne du fichier, gardés comme panel de l’article.")}</p>
+                  <ArticlePick value={article} onChange={pickArticle} /></>
+              : <p className="muted small">{t("Seul l’administrateur relie un article scientifique")}</p>)}
           </fieldset>}
           <div className="actions"><button type="button" className="btn btn-primary btn-sm" disabled={busy || !text.trim()} onClick={() => preview()}>{t("Analyser")}</button></div>
         </div>
@@ -442,7 +475,10 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
               </span>))}
             </div>
           </>}
-          {prev.columns.some(c => !c.target) && <p className="warn small">{t("Colonnes inconnues : choisissez un marqueur, un rôle ou « ignorer » (le choix est retenu pour les prochains fichiers).")}</p>}
+          {prev.columns.some(c => !c.target) && <p className="warn small">{t("Colonnes inconnues : choisissez un marqueur, un rôle ou « ignorer » (le choix est retenu pour les prochains fichiers).")}
+            {" "}<button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={addAllMarkers}>＋ {t("Créer tous les marqueurs inconnus")}</button></p>}
+          {S.headerMarkers > 0 && <p className="small muted">{t("Première ligne : {{n}} marqueur(s), {{v}} valeur(s) par haplotype complet.", { n: S.headerMarkers, v: S.headerValues })}
+            {S.kitPrefix && ` ${t("Codes d’échantillon préfixés par « {{p}} ».", { p: S.kitPrefix })}`}</p>}
           <p className="small">{t("{{c}} nouveau(x) membre(s), {{u}} existant(s), {{r}} ligne(s) refusée(s) · valeurs : {{n}} nouvelles, {{ch}} différentes, {{s}} identiques, {{rv}} refusées",
             { c: S.create, u: S.update, r: S.refused, n: S.new, ch: S.changed, s: S.same, rv: S.refusedValues })}{S.unassigned > 0 && ` · ${t("{{n}} à classer", { n: S.unassigned })}`}
             {S.skipped > 0 && ` · ${t("{{n}} ligne(s) ignorée(s) : moins de {{m}} valeurs STR", { n: S.skipped, m: S.minValues })}`}

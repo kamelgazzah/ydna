@@ -69,6 +69,7 @@ function ArticleCard({ a, admin, onEdit }) {
       {a.visibility === "public" && <span className="st-status s-public" title={t("Publié aussi sur la page « Articles scientifiques » du site public")}>🌐 {t("Site public")}</span>}
       <p className="muted small" dir="auto">{dots([a.authors, a.journal, a.year])}</p>
       {a.doi && <p className="small ar-doi" dir="ltr">DOI <a href={`https://doi.org/${a.doi}`} target="_blank" rel="noopener noreferrer">{a.doi}</a></p>}
+      {a.str?.lots > 0 && <p className="small muted">🧬 {t("{{n}} haplotype(s) STR importé(s) de cet article ({{l}} lot(s))", { n: a.str.haplotypes, l: a.str.lots })}</p>}
       {a.summary && <details className="ar-sum"><summary className="small">{t("Résumé")}</summary><p className="small" dir="auto">{a.summary}</p></details>}
       {a.links.length > 0 && <p className="st-chips">{a.links.map(l => <Chip key={`${l.kind}:${l.ref}`} l={l} />)}</p>}
       {admin && <p className="lib-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>{t("Modifier")}</button></p>}

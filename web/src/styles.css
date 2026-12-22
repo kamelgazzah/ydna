@@ -2511,3 +2511,12 @@ span.ph-badge.ph-rec { cursor: default; }
 .pred-try textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
 .pred-row { display: flex; gap: .5rem; margin-bottom: .4rem; flex-wrap: wrap; }
 .pred-out { margin-top: .5rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); }
+/* V0.8.117 scientific article of an STR batch */
+.art-pick { display: grid; gap: .4rem; margin: .3rem 0 .5rem; }
+.art-found { list-style: none; padding: 0; margin: 0; display: grid; gap: .2rem; max-height: 12rem; overflow: auto; }
+.art-chosen { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px; }
+.art-sum { margin: .3rem 0; max-height: 6rem; overflow: auto; }
+.art-doi { display: flex; gap: .3rem; }
+.art-doi input { flex: 1; }
+.art-form { padding: .5rem .7rem; border: 1px dashed var(--line); border-radius: 10px; }
+.hpg-art { display: block; margin-top: .15rem; }

@@ -60,7 +60,8 @@ export async function trainingSet(db, zoneTree) {
     SELECT s.id, s.tree_id AS tree, s.node_id AS node, s.evidence, s.haplo_declared AS declared, s.family_name AS family, s.label,
            nd.name AS "nodeName", nd.anchor_id AS anchor, an.name AS "anchorName", an.tree_id AS "anchorTree",
            hn.id AS "hrNode", hn.tree_id AS "hrTree", ha.id AS "hrAnchor", ha.tree_id AS "hrAnchorTree",
-           coalesce(pj.project, b0.project) AS project, v.values
+           coalesce(pj.project, b0.project) AS project, v.values,
+           EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND b.article_id IS NOT NULL) AS paper
       FROM v JOIN phylo.sample s ON s.id = v.sample_id
       LEFT JOIN phylo.node nd ON nd.id = s.node_id LEFT JOIN phylo.node an ON an.id = nd.anchor_id
       LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared AND hr.kind = 'node'
@@ -90,11 +91,11 @@ export async function trainingSet(db, zoneTree) {
     else if (D) label = D;
     const values = r.values || {};
     const group = (r.family || String(r.label || "").trim().split(/\s+/).pop() || r.project || `k${r.id}`).toLowerCase();
-    if (label != null && byId.has(label)) kits.push({ id: r.id, values, label, exact, nonZone: false, group });
-    else if (!P && !D && outside(h)) kits.push({ id: r.id, values, label: null, exact: false, nonZone: true, group });
+    if (label != null && byId.has(label)) kits.push({ id: r.id, values, label, exact, nonZone: false, group, paper: r.paper });
+    else if (!P && !D && outside(h)) kits.push({ id: r.id, values, label: null, exact: false, nonZone: true, group, paper: r.paper });
   }
   return { tree: { root: root.id, nodes: nodes.map(n => ({ id: n.id, name: n.name, parent: n.parent })) }, kits,
-           counts: { rows: rows.length, zone: kits.filter(k => !k.nonZone).length, nonZone: kits.filter(k => k.nonZone).length, conflicts } };
+           counts: { rows: rows.length, articles: kits.filter(k => k.paper).length, zone: kits.filter(k => !k.nonZone).length, nonZone: kits.filter(k => k.nonZone).length, conflicts } };
 }
 
 const pick = r => ({ id: r.id, zone: r.zone, tree: r.tree, version: r.version, status: r.status, note: r.note, stats: r.stats, evaluation: r.evaluation, params: r.params,
@@ -150,7 +151,7 @@ predictAdmin.post("/phylo/predict/build", async (req, res) => {
     model.app = `SmartDNA ${VERSION}`;
     model.evaluation = ev;
     const text = JSON.stringify(model);
-    const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, ms: Date.now() - t0 };
+    const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - t0 };
     const r = (await db.query(`INSERT INTO phylo.predict_model (tree_id, zone, version, note, stats, evaluation, params, model, size, created_by)
                                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
       [t.id, model.zone, model.version, String(req.body?.note ?? "").trim().slice(0, 1000) || null, stats, ev, model.params, text, Buffer.byteLength(text), req.user.email])).rows[0];

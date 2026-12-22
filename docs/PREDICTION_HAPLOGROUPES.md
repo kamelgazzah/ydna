@@ -1,4 +1,4 @@
-# Prédiction de l’haplogroupe à partir des STR (méthode, versions V0.8.116 et V0.8.117)
+# Prédiction de l’haplogroupe à partir des STR (méthode, versions V0.8.116 et V0.8.118)
 
 État : **méthode décidée le 2026-12-22, pas encore codée.** Ce document fixe la démarche avant le code.
 
@@ -105,7 +105,7 @@ log a priori ((n + 1) / (total + k)) + τ × log-vraisemblance ; descente tant q
 1. « Construire une nouvelle version » : calcul à partir des données du moment, évaluation, rapport.
 2. Comparaison avec la version en service.
 3. Publication par l’administrateur : version figée, ajoutée à l’historique ; anciennes versions téléchargeables.
-4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.117.
+4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.118.
 
 V0.8.116 : Administration → **Prédiction STR** (administrateurs) ; routes `GET /api/phylo/predict`, `POST /api/phylo/predict/build`
 (`{ tree, minConfidence, note }`), `GET /api/phylo/predict/:id`, `GET /api/phylo/predict/:id/model.json`,
@@ -114,4 +114,5 @@ V0.8.116 : Administration → **Prédiction STR** (administrateurs) ; routes `GE
 
 ## Étapes
 - **V0.8.116** ✅ : construction du modèle, évaluation, versions et historique dans l’administration.
-- **V0.8.117** : module exportable et page publique sur le site dna (5 langues ; dépôt dna publié avant ydna).
+- **V0.8.117** ✅ : STR importés d’articles scientifiques (lot relié à un article, marqueurs de la première ligne, préfixe des codes) ; le rapport d’une version compte les haplotypes venus d’articles.
+- **V0.8.118** : module exportable et page publique sur le site dna (5 langues ; dépôt dna publié avant ydna).

@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.117] — 2026-12-22
+
+### Ajouté
+- Import STR depuis un article scientifique (administrateur) : origine « Article scientifique » ; le lot est relié à un article de la Bibliothèque, choisi par ses mots ou ajouté sur place (DOI rempli depuis Crossref, adresse, résumé) ; référence et lien affichés dans les lots, modifiable ensuite ; la fiche de l’article indique le nombre d’haplotypes STR importés.
+- Marqueurs propres à l’article : ceux de la première ligne sont gardés sur le lot (`phylo.str_batch.markers`) ; écritures des articles reconnues (« DYS385a/b », « YCAII a/b », « DYF387S1a/b », « GATA H4.1 ») ; marqueurs DYS518, DYS627 et DYF387S1 (kits Yfiler Plus, PowerPlex Y23) ; bouton « Créer tous les marqueurs inconnus ».
+- Seuil « toutes les valeurs des marqueurs de la première ligne » (coché d’office pour un article) ; préfixe des codes d’échantillon (« Auteur2025- » proposé) pour ne pas confondre deux articles, une ligne sans code prend le préfixe et son numéro.
+- Page STR : filtre « Article » et « Panel complet de l’article » ; icône 📄 sur les kits venus d’un article. Prédiction STR : nombre d’haplotypes venus d’articles dans chaque version.
+
 ## [0.8.116] — 2026-12-22
 
 ### Ajouté

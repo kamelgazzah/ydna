@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
-import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey } from "./str.js";
+import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle } from "./str.js";
 import { ensurePositions, formsOf, suggestTrees } from "./position.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -42,6 +42,11 @@ export async function migrateHaplos() {
     ALTER TABLE phylo.str_batch ALTER COLUMN tree_id DROP NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS phylo_sample_kit_free ON phylo.sample (lower(kit)) WHERE tree_id IS NULL AND kit IS NOT NULL;
     CREATE INDEX IF NOT EXISTS phylo_sample_free ON phylo.sample (id) WHERE tree_id IS NULL;
+    -- V0.8.117 a batch taken from a scientific article (Library), the markers of its first line, the prefix of its sample codes
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS article_id INT REFERENCES lib.article(id) ON DELETE SET NULL;
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS markers    TEXT[];
+    ALTER TABLE phylo.str_batch ADD COLUMN IF NOT EXISTS kit_prefix TEXT;
+    CREATE INDEX IF NOT EXISTS phylo_str_batch_article ON phylo.str_batch (article_id) WHERE article_id IS NOT NULL;
   `);
   // once: the batches before V0.8.109 take their file name as title, and their kits are linked to them
   await pool.query(`UPDATE phylo.str_batch SET title = file_name WHERE title IS NULL AND updated_at IS NULL AND file_name IS NOT NULL`);
@@ -192,6 +197,9 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
   if (q.src) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.origin) = lower(${arg(String(q.src))}))`);
   if (q.project) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${arg(String(q.project))}))`);
   if (q.tag) where.push(TAG_OF("s", arg(String(q.tag))));
+  // V0.8.117 kits of the batches of a scientific article; « artfull »: with every marker of the first line of their batch
+  if (Number(q.article)) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND b.article_id = ${arg(Number(q.article))}${
+    q.artfull ? " AND b.markers IS NOT NULL AND NOT EXISTS (SELECT 1 FROM unnest(b.markers) mk WHERE NOT EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id AND v.marker = mk))" : ""})`);
   const text = String(q.q || "").trim().slice(0, 60);
   if (text) {
     const t = arg(esc(text));
@@ -244,7 +252,7 @@ async function list(db, ids, q, { all = false, ref = null } = {}) {
                        'familyAr', kp.family_name_ar, 'fatherLat', kf.first_name_lat, 'fatherAr', kf.first_name_ar, 'birthYear', kp.birth_year,
                        'tree', (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = kp.id ORDER BY fm.id LIMIT 1)) ORDER BY k.created_at)
                        FROM phylo.sample_kin k JOIN tree.person kp ON kp.id = k.person_id LEFT JOIN tree.person kf ON kf.id = kp.father_id WHERE k.sample_id = s.id), '[]') AS kin,
-           coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags) ORDER BY b.id)
+           coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags, 'articleId', b.article_id) ORDER BY b.id)
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
       FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
@@ -291,7 +299,8 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
   const batches = (await db.query(`
     SELECT b.id, t.slug AS tree, coalesce(b.title, b.file_name) AS title, b.file_name AS "fileName", b.origin, b.project, b.tags, b.note,
            b.rows, b.created, b.updated, b.created_by AS "by", b.created_at AS "at", b.updated_by AS "editedBy", b.updated_at AS "editedAt",
-           (SELECT count(*)::int FROM phylo.sample_batch sb WHERE sb.batch_id = b.id) AS kits
+           (SELECT count(*)::int FROM phylo.sample_batch sb WHERE sb.batch_id = b.id) AS kits,
+           b.article_id AS "articleId", b.markers, b.kit_prefix AS "kitPrefix"
       FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) ORDER BY b.id DESC LIMIT 500`, [ids])).rows;
   const tags = (await db.query(`
     SELECT g AS tag, count(DISTINCT sid)::int AS n FROM (
@@ -309,9 +318,14 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
            array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
       FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id
      WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) GROUP BY b.project ORDER BY b.project NULLS LAST`, [ids])).rows;
+  // V0.8.117 the scientific articles of the batches (filter, links)
+  const articles = (await db.query(`
+    SELECT a.id, a.title, a.authors, a.year, a.journal, a.doi, a.url, a.summary, count(DISTINCT sb.sample_id)::int AS kits, count(DISTINCT b.id)::int AS lots
+      FROM phylo.str_batch b JOIN lib.article a ON a.id = b.article_id LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id
+     WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) GROUP BY a.id ORDER BY a.year DESC NULLS LAST, a.title`, [ids])).rows;
   const uniq = k => [...new Map(batches.filter(b => b[k]).map(b => [b[k].toLowerCase(), b[k]])).values()].sort((a, b) => a.localeCompare(b));
   const free = isAdmin(req.user) ? (await db.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id IS NULL`)).rows[0].n : null;
-  return { trees, batches, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user), free };
+  return { trees, batches, articles, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user), free };
 }));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -390,9 +404,14 @@ haplos.patch("/phylo/str-batches/:id", tx(async (db, req) => {
     project: x.project !== undefined ? String(x.project ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null : b.project,
     tags: x.tags !== undefined ? cleanTags(x.tags) : b.tags,
     note: x.note !== undefined ? String(x.note ?? "").trim().slice(0, 1000) || null : b.note,
+    articleId: x.articleId !== undefined ? Math.max(0, Math.floor(Number(x.articleId) || 0)) || null : b.article_id,
   };
-  await db.query(`UPDATE phylo.str_batch SET title = $2, origin = $3, project = $4, tags = $5, note = $6, updated_by = $7, updated_at = now() WHERE id = $1`,
-    [b.id, v.title, v.origin, v.project, v.tags, v.note, req.user.email]);
+  if (v.articleId !== b.article_id) {                          // V0.8.117 the article of a batch: administrator only
+    if (!isAdmin(req.user)) throw new Bad(403, "Seul l’administrateur relie un article scientifique");
+    await checkArticle(db, req.user, v.articleId);
+  }
+  await db.query(`UPDATE phylo.str_batch SET title = $2, origin = $3, project = $4, tags = $5, note = $6, article_id = $8, updated_by = $7, updated_at = now() WHERE id = $1`,
+    [b.id, v.title, v.origin, v.project, v.tags, v.note, req.user.email, v.articleId]);
   await log(db, b.tree_id, null, "str-batch-edit", { batchId: b.id }, req.user.email);
   return { ok: true, ...v };
 }));

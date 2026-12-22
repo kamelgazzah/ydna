@@ -164,7 +164,11 @@ articles.get("/library/articles", wrap(async (req, res) => {
     pool.query(`SELECT count(*)::int AS n FROM lib.article a ${w}`, params),
   ]);
   const links = await linksOf(rows.rows.map(r => r.id), req.user);
-  res.json({ items: rows.rows.map(r => ({ ...out(r), links: links.filter(l => l.article_id === r.id).map(({ kind, ref, label }) => ({ kind, ref, label })) })), total: count.rows[0].n, admin: isAdmin(req.user) });
+  // V0.8.117 STR batches imported from each article: counts only
+  const strOf = new Map((await pool.query(`SELECT b.article_id AS id, count(DISTINCT b.id)::int AS lots, count(DISTINCT sb.sample_id)::int AS haplotypes
+                                             FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE b.article_id = ANY($1::int[]) GROUP BY b.article_id`,
+                                            [rows.rows.map(r => r.id)]).catch(() => ({ rows: [] }))).rows.map(x => [x.id, { lots: x.lots, haplotypes: x.haplotypes }]));
+  res.json({ items: rows.rows.map(r => ({ ...out(r), str: strOf.get(r.id) || null, links: links.filter(l => l.article_id === r.id).map(({ kind, ref, label }) => ({ kind, ref, label })) })), total: count.rows[0].n, admin: isAdmin(req.user) });
 }));
 
 /** GET /api/library/branches?q= — branches of the Y-SNP trees this member sees (to link them) */
@@ -181,7 +185,10 @@ articles.get("/library/branches", wrap(async (req, res) => {
 articles.get("/library/articles/:id", wrap(async (req, res) => {
   const r = (await pool.query(`SELECT ${COLS} FROM lib.article a WHERE a.id = $1`, [Number(req.params.id) || 0])).rows[0];
   if (!r) throw new Bad(404, "Article introuvable ou supprimé");
-  res.json({ ...out(r), links: (await linksOf([r.id], req.user)).map(({ kind, ref, label }) => ({ kind, ref, label })) });
+  // V0.8.117 STR batches imported from this article: counts only (the kits stay with the editors of the Y-SNP trees)
+  const st = (await pool.query(`SELECT count(DISTINCT b.id)::int AS lots, count(DISTINCT sb.sample_id)::int AS haplotypes
+                                  FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE b.article_id = $1`, [r.id]).catch(() => ({ rows: [{ lots: 0, haplotypes: 0 }] }))).rows[0];
+  res.json({ ...out(r), str: st, links: (await linksOf([r.id], req.user)).map(({ kind, ref, label }) => ({ kind, ref, label })) });
 }));
 
 // ---------- admin ----------

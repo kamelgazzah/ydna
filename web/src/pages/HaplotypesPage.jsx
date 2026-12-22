@@ -409,13 +409,14 @@ function Lots({ meta, openId, onFilter, onChanged }) {
   const { t } = useTranslation();
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState("");
+  const [shown, setShown] = useFold("hpg.fold.lots", false);           // V0.8.121: the table of batches folds, folded by default
   const loc = locale();
   const tags = useMemo(() => meta.tags.map(g => g.tag), [meta]);
   const art = b => (b.articleId ? (meta.articles || []).find(a => a.id === b.articleId) || null : null);
   const editOf = b => ({ id: b.id, title: b.title || "", origin: b.origin || "", project: b.project || "", tags: b.tags.join(", "), note: b.note || "", article: art(b) });
   useEffect(() => {                                                    // V0.8.117 opened from a kit's chip or from the filter
     const b = openId && meta.batches.find(x => x.id === Number(openId));
-    if (b) { setEdit(editOf(b)); setTimeout(() => document.getElementById(`hpg-lot-${b.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
+    if (b) { setShown(true); setEdit(editOf(b)); setTimeout(() => document.getElementById(`hpg-lot-${b.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
   }, [openId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setError("");
@@ -427,7 +428,9 @@ function Lots({ meta, openId, onFilter, onChanged }) {
   return (
     <section className="card hpg-lots-box">
       <BatchLists meta={meta} />
-      <table className="hpg-lot-table">
+      <button type="button" className="link-btn hpg-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "▾" : "▸"} <strong>{t("Lots d’import")}</strong>
+        <span className="muted"> ({meta.batches.length.toLocaleString(loc)})</span></button>
+      {shown && <table className="hpg-lot-table">
         <thead><tr><th>{t("Titre")}</th><th>{t("Origine des données")}</th><th>{t("Projet")}</th><th>{t("Étiquettes")}</th><th>{t("Kits")}</th><th>{t("Importé le")}</th><th /></tr></thead>
         <tbody>{meta.batches.map(b => edit?.id === b.id ? (
           <tr key={b.id} id={`hpg-lot-${b.id}`} className="hpg-lot-edit"><td colSpan={7}>
@@ -462,7 +465,7 @@ function Lots({ meta, openId, onFilter, onChanged }) {
               <button type="button" className="link-btn" onClick={() => setEdit(editOf(b))}>✎ {t("Modifier")}</button>
             </td>
           </tr>))}</tbody>
-      </table>
+      </table>}
     </section>);
 }
 
@@ -505,9 +508,9 @@ function Panels({ panels, current, onPick }) {
     </section>);
 }
 
-/** A section folded or not, remembered in this browser (open by default) */
-function useFold(key) {
-  const [shown, setShownRaw] = useState(() => localStorage.getItem(key) !== "0");
+/** A section folded or not, remembered in this browser (open by default, unless open = false) */
+function useFold(key, open = true) {
+  const [shown, setShownRaw] = useState(() => (localStorage.getItem(key) ?? (open ? "1" : "0")) !== "0");
   const setShown = v => { setShownRaw(v); try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* private mode */ } };
   return [shown, setShown];
 }
@@ -643,6 +646,8 @@ function Positions({ trees, current, onChanged }) {
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [n, setN] = useState(0);
+  const [unkShown, setUnkShown] = useFold("hpg.fold.unknown", false);
+  const [tipOpen, setTipOpen] = useState(false);     // V0.8.121: long list, folded by default
   useEffect(() => {
     let live = true;
     api(`/api/phylo/haplotypes/positions?tree=${encodeURIComponent(slug)}`).then(r => { if (live) { setP(r); setChain(r.ancestors.join(" > ")); setError(""); } }).catch(e => live && setError(e.message));
@@ -674,7 +679,10 @@ function Positions({ trees, current, onChanged }) {
             {p.others.map(o => <option key={o.slug} value={o.slug}>{o.name || o.slug}</option>)}</select>}
           <p className="muted">{t("Un arbre plus grand qui contient la racine de cet arbre (par exemple J2 pour J-SK1382) : les haplogroupes absents de cet arbre y sont cherchés, pour savoir s’ils sont au-dessus de la racine, en dessous, ou sur une autre lignée.")}</p>
         </div>
-        <label className="hpg-chain">{t("Chaîne des ancêtres au-dessus de la racine {{r}}, du plus ancien au parent de la racine", { r: p.root })}
+        <label className="hpg-chain"><span><button type="button" className="hpg-tip" title={chainTip(t)} aria-label={t("Qu’est-ce que la chaîne des ancêtres ?")} aria-expanded={tipOpen}
+            onClick={e => { e.preventDefault(); setTipOpen(v => !v); }}>ⓘ</button> {t("Chaîne des ancêtres au-dessus de la racine {{r}}, du plus ancien au parent de la racine", { r: p.root })}
+          </span>
+          {tipOpen && <span className="small muted hpg-tip-text">{chainTip(t)}</span>}
           <textarea dir="ltr" rows={2} value={chain} readOnly={!p.admin} onChange={e => setChain(e.target.value)} placeholder={`J-M172 > … > ${p.upstream || "…"}`} /></label>
         {p.admin && <div className="actions"><button type="button" className="btn btn-primary btn-sm" onClick={saveChain}>{t("Enregistrer la chaîne")}</button>{msg && <span className="small ok">{msg}</span>}</div>}
         {p.upstream && <p className="small muted">{t("Parent de la racine d’après la source de l’arbre : {{u}}", { u: p.upstream })}</p>}
@@ -687,12 +695,16 @@ function Positions({ trees, current, onChanged }) {
             {u.nodeId && <> → <Link className="link" to={`/ysnp/${encodeURIComponent(p.reference.slug)}?n=${u.nodeId}`}><bdi dir="ltr">{u.branch}</bdi></Link></>}</li>)}</ul>
         </>}
         {p.unknown.length > 0 && <>
-          <h3 className="small">{t("Haplogroupes non reconnus ({{n}})", { n: num(p.unknown.length) })}</h3>
-          <ul className="plain hpg-unk">{p.unknown.map(u => <UnknownRow key={u.haplo} u={u} slug={slug} onDone={() => { setN(k => k + 1); onChanged(); }} />)}</ul>
+          <h3 className="small"><button type="button" className="link-btn hpg-fold" aria-expanded={unkShown} onClick={() => setUnkShown(!unkShown)}>
+            {unkShown ? "▾" : "▸"} <strong>{t("Haplogroupes non reconnus ({{n}})", { n: num(p.unknown.length) })}</strong></button></h3>
+          {unkShown && <ul className="plain hpg-unk">{p.unknown.map(u => <UnknownRow key={u.haplo} u={u} slug={slug} onDone={() => { setN(k => k + 1); onChanged(); }} />)}</ul>}
         </>}
       </>}
     </section>);
 }
+
+/** V0.8.121 « ⓘ » before the chain of ancestors: what it is and what uses it (tooltip, and the same text shown on click) */
+const chainTip = t => t("La chaîne des ancêtres donne les haplogroupes situés au-dessus de la racine de l’arbre, du plus ancien au parent de la racine (par exemple, pour l’arbre J-SK1382 : J-M172 > J-M410 > … > J-Z7706). Elle sert à reconnaître un haplogroupe importé moins précis que la racine (« J-M410 », « J-M172 ») : il est classé « Au-dessus de la racine » au lieu de « Non reconnu ». Elle est utilisée par ce tableau des positions, par l’origine affichée des kits et par le filtre « Haplogroupe » avec « Inclure les moins précis ». Prédiction STR : ces kits ne servent pas à l’apprentissage (pas assez précis), avec ou sans chaîne ; la chaîne ne change donc pas le modèle de prédiction.");
 
 function UnknownRow({ u, slug, onDone }) {
   const { t } = useTranslation();

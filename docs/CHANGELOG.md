@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.121] — 2026-12-22
+
+### Modifié
+- Page 🧬 STR : la liste « Haplogroupes non reconnus » (panneau 📍 Positions des haplogroupes) et le tableau des « Lots d’import » (bloc 📦) se plient et se déplient (▸ / ▾), repliés par défaut, choix retenu dans ce navigateur (`hpg.fold.unknown`, `hpg.fold.lots`) ; le tableau des lots s’ouvre de lui-même quand un lot est ouvert depuis un kit ou le filtre.
+- Bouton ⓘ devant « Chaîne des ancêtres au-dessus de la racine » : infobulle (et texte affiché au clic) qui explique ce qu’est la chaîne et ce qui l’utilise (positions des haplogroupes, origine des kits, filtre « Inclure les moins précis ») ; elle ne change pas le modèle de prédiction STR (les kits au-dessus de la racine ne servent pas à l’apprentissage).
+
 ## [0.8.120] — 2026-12-22
 
 ### Ajouté

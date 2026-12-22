@@ -1,6 +1,6 @@
 # Prédiction de l’haplogroupe à partir des STR (méthode, versions V0.8.116 et V0.8.118)
 
-État : **méthode décidée le 2026-12-22, pas encore codée.** Ce document fixe la démarche avant le code.
+État : **en service depuis V0.8.116** (V0.8.120 : prérequis et contrôles). Ce document décrit la méthode et ses décisions.
 
 ## Objectif
 À partir d’un haplotype STR (12 à 111 marqueurs, valeurs manquantes permises), dire :
@@ -130,10 +130,42 @@ attend la fin), `GET /api/phylo/predict/build/status` donne `{ pct, step: read|e
 Le calcul tourne dans un processus séparé (`server/phylo/predictWorker.js`) : mesure locale J2 ≈ 70 s, retard du serveur ≤ 20 ms.
 `predict()` rend aussi `steps` (choix de chaque étage, pour les graphiques) et `probable`.
 
+## Prérequis et contrôles (V0.8.120)
+Avant chaque construction (`prerequisites()` de `shared/predict.js`, seuils `PREREQ`, décidés le 2026-12-22), sur le jeu d’apprentissage :
+
+| Critère | Seuil | Type |
+|---|---|---|
+| haplotypes de la zone | ≥ 100 | bloquant |
+| familles différentes | ≥ 20 | bloquant |
+| plus grande famille | ≤ 50 % | bloquant |
+| sous-branches de la racine avec ≥ 5 kits | ≥ 2 | bloquant |
+| marqueurs présents chez ≥ 80 % des kits | ≥ 12 | bloquant |
+| kits hors zone | ≥ 50 | avertissement (pas pour l’aiguillage) |
+| kits placés par un test SNP | ≥ 30 | avertissement (pas pour l’aiguillage) |
+| plus grande famille | ≤ 20 % | avertissement |
+| kits incohérents écartés | ≤ 5 % | avertissement |
+| valeurs STR par kit (médiane) | ≥ 25 | avertissement |
+| branches ≥ 20 kits / 5 à 19 kits | — | information |
+
+Un bloquant non rempli refuse la construction (422, `{ error, prereq }`) ; `trial: true` construit quand même une **version d’essai**
+(`stats.trial`), jamais mise en service. `GET /api/phylo/predict/check?tree=<slug>|__router` donne les prérequis sans construire.
+Mesure locale (2026-12-22) : J2 remplit les bloquants (5 866 haplotypes, 3 757 familles, plus grande 0,9 %, 30 marqueurs communs) avec
+un avertissement (aucun kit placé par un test SNP) ; J-SK1382 serait bloqué (62 haplotypes, une sous-branche).
+
+Avant la mise en service (`controls()`, seuils `CONTROLS`) : bonne lignée ≥ 85 % ; zone / non zone ≥ 95 % ; aiguillage : bonne zone
+≥ 95 % ; excès de confiance (annoncé − réellement juste, tranches d’au moins 50 étapes) ≤ 5 points. Non atteints : 409 `{ controls }`,
+`force: true` après confirmation, noté au journal (`predict-publish` avec `forced` et `controls`).
+
+## Pistes d’amélioration (sans IA)
+Chacune mesurée par la validation croisée avant d’être gardée : poids par vitesse de mutation ; marqueurs liés (DYS389ii − DYS389i,
+copies de DYS385, DYS464, CDY) ; familles pondérées (√n) ; recalibrage des pourcentages à partir du tableau annoncé / juste ; fiabilité
+par panel (Y-12 … Y-111) ; deuxième avis par distance génétique ; SNP conseillé quand la descente s’arrête ; choix de l’a priori
+(effectifs, uniforme, population) ; relier davantage de kits testés SNP. Fait : l’aiguillage (V0.8.119).
+
 ## Étapes
 - **V0.8.116** ✅ : construction du modèle, évaluation, versions et historique dans l’administration.
 - **V0.8.117** ✅ : STR importés d’articles scientifiques (lot relié à un article, marqueurs de la première ligne, préfixe des codes) ; le rapport d’une version compte les haplotypes venus d’articles.
 - **V0.8.118** ✅ : frein par étage, chemin probable, graphiques et fiche SVG/PNG, construction en tâche de fond avec progression.
 - **V0.8.119** ✅ : aiguillage entre les zones, publication sur le site dna, page publique en 5 langues (J2 d’abord, prête pour J1, E, R).
-- **V0.8.120** : prérequis vérifiés avant chaque construction, contrôles avant mise en service, méthode affichée, pistes d’amélioration.
+- **V0.8.120** ✅ : prérequis vérifiés avant chaque construction, contrôles avant mise en service, méthode et mise en ligne pas à pas dans l’aide (rubrique `admin-prediction`), pistes d’amélioration.
 - Plus tard : nom et logo définitifs du prédicteur (« … by SmartDNA »).

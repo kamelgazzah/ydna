@@ -6,7 +6,7 @@ import { requireAdmin } from "../roles.js";
 import { Bad, log, tx } from "./common.js";
 import { reference } from "./str.js";
 import { ensurePositions, resolverOf } from "./position.js";
-import { buildModel, evaluate, DEFAULTS, ROUTER, routerTree } from "../../shared/predict.js";
+import { buildModel, evaluate, DEFAULTS, ROUTER, routerTree, prerequisites, controls, PREREQ, CONTROLS } from "../../shared/predict.js";
 import { targetInfo, readFiles, writeFiles, PublishError } from "../site/target.js";
 import { VERSION } from "../version.js";
 
@@ -155,15 +155,35 @@ predictAdmin.get("/phylo/predict", tx(async db => {
   const versions = (await db.query(`${SEL} WHERE m.status <> 'deleted' ORDER BY m.zone, m.version DESC`)).rows.map(pick);
   const trees = (await db.query(`SELECT t.slug, t.root_name AS name, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t ORDER BY 3 DESC, 1`)).rows;
   const site = (await db.query(`SELECT at, user_email AS by, changes FROM phylo.change_log WHERE action = 'predict-site' ORDER BY id DESC LIMIT 1`)).rows[0] || null;
-  return { versions, trees, defaults: DEFAULTS, site, target: targetInfo() };
+  return { versions, trees, defaults: DEFAULTS, prereq: PREREQ, controls: CONTROLS, site, target: targetInfo() };
 }));
 
 /** V0.8.118 — a build runs as a « job »: reading the kits (0–5 %), evaluation and final model in a worker thread (5–95 %),
  *  saving the draft (95–100 %). One build at a time; the last one stays readable (progress, error, result) until the next
  *  one or a restart of the server (then it is lost and nothing was saved). */
+/** V0.8.120 — the training set of a zone (or of the aiguillage) and its prerequisites */
+async function readSet(db, body) {
+  let t, set;
+  if (String(body?.tree || "") === ROUTER_KEY) { t = { id: null, slug: ROUTER_KEY, root_name: ROUTER }; set = await routerSet(db); }
+  else {
+    t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
+    if (!t) throw new Bad(404, "Arbre introuvable");
+    set = await trainingSet(db, t);
+  }
+  const prereq = prerequisites(set.kits, set.tree, { conflictCount: set.counts.conflicts, router: t.root_name === ROUTER });
+  return { t, set, prereq };
+}
+const controlsOf = r => (r?.evaluation ? controls(r.evaluation, { router: r.zone === ROUTER }) : null);
+
+/** GET /api/phylo/predict/check?tree=… — the prerequisites of a zone, without building anything */
+predictAdmin.get("/phylo/predict/check", tx(async (db, req) => {
+  const { t, set, prereq } = await readSet(db, { tree: req.query.tree });
+  return { zone: t.root_name, counts: set.counts, prereq };
+}));
+
 let job = null;
 const STEPS = ["read", "evaluate", "check", "model", "save", "done"];
-const jobView = j => (j ? { id: j.id, zone: j.zone, by: j.by, step: j.step, pct: j.pct, running: !j.finished, error: j.error || null,
+const jobView = j => (j ? { id: j.id, zone: j.zone, by: j.by, step: j.step, pct: j.pct, running: !j.finished, error: j.error || null, extra: j.extra || null,
                             startedAt: new Date(j.startedAt).toISOString(), elapsedMs: (j.finishedAt || Date.now()) - j.startedAt, result: j.result || null } : null);
 
 function inWorker(data, onProgress) {
@@ -184,23 +204,17 @@ async function runBuild(j, body, email) {
   const at = (pct, step) => { j.pct = Math.max(j.pct, Math.min(100, Math.round(pct))); if (STEPS.includes(step)) j.step = step; };
   try {
     // 1) the kits, in a short transaction (the positions may be refreshed first); the database is released before computing
-    let t, set, order;
+    let t, set, order, prereq;
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
-      if (String(body?.tree || "") === ROUTER_KEY) {                       // V0.8.119: the « aiguillage » between the zones
-        t = { id: null, slug: ROUTER_KEY, root_name: ROUTER };
-        j.zone = ROUTER;
-        set = await routerSet(db);
-      } else {
-        t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
-        if (!t) throw new Bad(404, "Arbre introuvable");
-        j.zone = t.root_name;
-        set = await trainingSet(db, t);
-      }
+      ({ t, set, prereq } = await readSet(db, body));                     // V0.8.119: tree ROUTER_KEY = the aiguillage
+      j.zone = t.root_name;
       order = (await reference(db)).markers.filter(x => x.kind !== "computed").map(x => x.name);
       await db.query("COMMIT");
     } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
+    // V0.8.120: blocking prerequisites refuse the build; « trial » builds anyway a version that can never go into service
+    if (!prereq.ok && !body?.trial) throw new Bad(422, "Prérequis non remplis : le modèle ne serait pas statistiquement fiable", { prereq });
     at(5, "evaluate");
     // 2) evaluation by cross-validation (folds by family, tau level by level), then the model from every kit (worker thread)
     const minConfidence = Math.min(0.99, Math.max(0.5, Number(body?.minConfidence) || DEFAULTS.minConfidence));
@@ -216,7 +230,7 @@ async function runBuild(j, body, email) {
       model.evaluation = ev;
       const text = JSON.stringify(model);
       const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - j.startedAt,
-                      ...(set.counts.zones ? { zones: set.counts.zones, ambiguous: set.counts.ambiguous } : {}) };
+                      ...(set.counts.zones ? { zones: set.counts.zones, ambiguous: set.counts.ambiguous } : {}), prereq, ...(prereq.ok ? {} : { trial: true }) };
       const r = (await db2.query(`INSERT INTO phylo.predict_model (tree_id, zone, version, note, stats, evaluation, params, model, size, created_by)
                                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [t.id, model.zone, model.version, String(body?.note ?? "").trim().slice(0, 1000) || null, stats, ev, model.params, text, Buffer.byteLength(text), email])).rows[0];
@@ -224,12 +238,13 @@ async function runBuild(j, body, email) {
       const row = (await db2.query(`${SEL} WHERE m.id = $1`, [r.id])).rows[0];
       const live = (await db2.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published'`, [model.zone])).rows[0];
       await db2.query("COMMIT");
-      j.result = { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [] };
+      j.result = { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [], controls: controlsOf(row) };
     } catch (e) { await db2.query("ROLLBACK").catch(() => {}); throw e; } finally { db2.release(); }
     at(100, "done");
   } catch (e) {
     j.error = e instanceof Bad ? e.message : `Erreur pendant la construction : ${e.message}`;
     j.status = e instanceof Bad ? e.status : 500;
+    j.extra = e instanceof Bad ? e.extra || null : null;
     if (!(e instanceof Bad)) console.error("[predict] build", e);
   } finally { j.finished = true; j.finishedAt = Date.now(); }
 }
@@ -242,7 +257,7 @@ predictAdmin.post("/phylo/predict/build", async (req, res) => {
   j.promise = runBuild(j, req.body, req.user.email);
   if (!req.body?.wait) return res.status(202).json({ job: jobView(j) });
   await j.promise;
-  if (j.error) return res.status(j.status || 500).json({ error: j.error });
+  if (j.error) return res.status(j.status || 500).json({ error: j.error, ...(j.extra || {}) });
   res.json(j.result);
 });
 
@@ -325,7 +340,7 @@ predictAdmin.get("/phylo/predict/:id", tx(async (db, req) => {
   const r = (await db.query(`${SEL} WHERE m.id = $1 AND m.status <> 'deleted'`, [Number(req.params.id) || 0])).rows[0];
   if (!r) throw new Bad(404, "Version introuvable");
   const live = (await db.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published' AND m.id <> $2`, [r.zone, r.id])).rows[0];
-  return { version: pick(r), published: live ? pick(live) : null, worse: live ? worseThan(r.evaluation, live.evaluation) : [] };
+  return { version: pick(r), published: live ? pick(live) : null, worse: live ? worseThan(r.evaluation, live.evaluation) : [], controls: controlsOf(r) };
 }));
 
 /** GET /api/phylo/predict/:id/model.json — the model file (« predict-J2-v1.json ») */
@@ -340,15 +355,21 @@ predictAdmin.get("/phylo/predict/:id/model.json", tx(async (db, req, res) => {
 /** POST /api/phylo/predict/:id/publish { force } — the version in service of its zone (the previous one is archived);
  *  refused when it is worse than the version in service, unless the administrator confirms */
 predictAdmin.post("/phylo/predict/:id/publish", tx(async (db, req) => {
-  const r = (await db.query(`SELECT id, tree_id, zone, version, status, evaluation FROM phylo.predict_model WHERE id = $1 AND status <> 'deleted' FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
+  const r = (await db.query(`SELECT id, tree_id, zone, version, status, evaluation, stats FROM phylo.predict_model WHERE id = $1 AND status <> 'deleted' FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
   if (!r) throw new Bad(404, "Version introuvable");
   if (r.status === "published") return { ok: true };
+  // V0.8.120: a version built while the prerequisites were not met (trial) never goes into service
+  if (r.stats?.prereq && !r.stats.prereq.ok) throw new Bad(409, "Version d’essai : les prérequis n’étaient pas remplis, elle ne peut pas être mise en service", { trial: true, prereq: r.stats.prereq });
   const live = (await db.query(`SELECT id, evaluation FROM phylo.predict_model WHERE zone = $1 AND status = 'published' FOR UPDATE`, [r.zone])).rows[0];
   const worse = live ? worseThan(r.evaluation, live.evaluation) : [];
-  if (worse.length && !req.body?.force) throw new Bad(409, "Cette version est moins bonne que celle en service", { worse });
+  const ctl = controlsOf(r);
+  const failed = ctl && !ctl.ok ? ctl.checks.filter(c => !c.ok) : [];
+  if ((worse.length || failed.length) && !req.body?.force)
+    throw new Bad(409, failed.length ? "Contrôles avant mise en service non atteints" : "Cette version est moins bonne que celle en service", { worse, controls: failed });
   if (live) await db.query(`UPDATE phylo.predict_model SET status = 'archived' WHERE id = $1`, [live.id]);
   await db.query(`UPDATE phylo.predict_model SET status = 'published', published_at = now(), published_by = $2 WHERE id = $1`, [r.id, req.user.email]);
-  await log(db, r.tree_id, null, "predict-publish", { modelId: r.id, version: r.version, ...(worse.length ? { forced: true } : {}) }, req.user.email);
+  await log(db, r.tree_id, null, "predict-publish", { modelId: r.id, version: r.version, ...(worse.length || failed.length ? { forced: true } : {}),
+                                                      ...(failed.length ? { controls: failed.map(c => c.key) } : {}) }, req.user.email);
   return { ok: true };
 }));
 

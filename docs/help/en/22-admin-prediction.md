@@ -1,0 +1,74 @@
+---
+id: admin-prediction
+title: Administration — haplogroup prediction (STR)
+audience: admin
+page: admin
+order: 36
+keywords: prediction | predict | predictor | haplogroup | str | y-str | model | version | zone | j2 | j1 | router | aiguillage | prerequisites | requirements | threshold | thresholds | statistics | reliable | reliability | cross-validation | family | control | controls | in service | trial | trial version | calibration | method | bayes | frequency | tau | brake | probable path | public site | publish | publication | put online | online | public page | github | improvement | ideas
+questions: How does the haplogroup prediction work? | What are the prerequisites to build a prediction model? | Why is the model build refused? | What is a trial version? | What controls before putting a version into service? | How do I put the predictor online on the public site? | How do I add the J1 or E zone? | How can the prediction be improved?
+---
+
+## The prediction method
+Administration → **Prédiction STR** builds **models** that predict the Y haplogroup of an STR haplotype. No artificial intelligence: classic, deterministic statistics that can be explained line by line.
+
+1. **Data.** The kits of the STR table (at least 12 values) placed in the Y-SNP tree of the **zone** (for example YFull J2): the kit’s branch, its declared haplogroup and that haplogroup’s position. A kit declared « J-L25 » teaches only for J-L25 and its ancestors, never for its sub-branches; a kit placed by a **SNP test** counts twice. Kits of another haplogroup (E, R1b, J1 for J2) are « not zone » examples. An incoherent kit (branch and written haplogroup disagree) is left out.
+2. **Frequency tables.** For every branch with at least **5 kits** (with its sub-branches): the frequency of every value of every marker, slightly smoothed (an unseen value is not impossible). A smaller branch is merged into its parent. The model file holds only these frequencies: no kit, no name.
+3. **Bayes’ rule.** For a haplotype, each branch gets a score: prior (its kit count) + τ × sum of the logarithms of the frequencies of its values; missing markers are ignored. τ (the **brake**) corrects the dependence between markers (DYS389i/ii, DYS385 copies, families); it is chosen **level by level** by cross-validation, never less braked than the level above.
+4. **Descent.** First « zone / not zone », then at each branch the choice among its sub-branches, while the cumulated confidence stays above the threshold (90 % by default): the answer is « at least X » rather than a guessed branch. Below this sure path, the **probable path** goes on while the branch beats its sisters (≥ 50 %) and the whole path keeps at least 30 %. A haplotype far from every kit gives « undetermined ».
+5. **Evaluation.** Each kit is predicted by a model built **without its family** (cross-validation in 5 parts): right lineage, right zone / not zone answer, precision, depth, and faithfulness of the announced percentages (a « 90 % » must be right 9 times out of 10).
+
+The full method is described in `docs/PREDICTION_HAPLOGROUPES.md`.
+
+## Prerequisites checked before every build
+**Vérifier les prérequis** computes them without building anything; **Construire une nouvelle version** always checks them first. A **blocking** prerequisite that is not met refuses the build: the model would not be statistically reliable.
+
+Blocking:
+- at least **100 haplotypes** in the zone;
+- at least **20 different families** (the cross-validation sets one family aside at a time);
+- no family above **50 %** of the kits;
+- at least **2 sub-branches of the root** with 5 kits or more (otherwise there is nothing to choose under the root);
+- at least **12 markers** present in 80 % of the kits (the Y-12 panel).
+
+Warnings (the build goes on, the report shows them): at least **50 kits outside the zone**; at least **30 kits placed by a SNP test**; biggest family at most **20 %**; incoherent kits left out at most **5 %**; median of at least **25 values** per kit. For information: the number of branches with at least 20 kits (solid base) and with 5 to 19 kits (predictable but fragile).
+
+When the build is refused, **Construire quand même une version d’essai** is still possible to study the model: the version is labelled **Trial** and can **never** go into service. The report of every version recalls its prerequisites.
+
+## Controls before going into service
+The report of a version shows its **controls**:
+- **right lineage** of at least **85 %** (zone kits whose predicted branch is on their lineage);
+- **right « zone / not zone » answer** of at least **95 %**;
+- for the router: **right zone chosen** of at least **95 %**;
+- **overconfidence** of at most **5 points**: in every slice of at least 50 steps, the announced percentage must not exceed the share really right by more than 5 points.
+
+**Mettre en service** for a version that misses these controls, or that is worse than the version in service (more than 0.5 point below), asks for a confirmation, noted in the journal. A trial version is always refused.
+
+## Putting the predictor online on the public site, step by step
+1. **Prepare**: the Y-SNP tree of the zone exists (for example YFull J2) and the STR haplotypes are imported (menu **🧬 STR**). On the server, the GitHub token of the site (`GITHUB_DNA_TOKEN`) must be set; otherwise the page says « Publication impossible ».
+2. **Check the prerequisites**: Administration → **Prédiction STR**, choose the zone, **Vérifier les prérequis**. Fix what blocks (import kits, link SNP-tested kits, correct incoherences).
+3. **Build**: **Construire une nouvelle version** (optional version note). The bar follows the computation (about one minute for J2); you may leave the page and come back.
+4. **Read the report**: controls, prerequisites, faithfulness of the percentages, brake per level, branches reached. **Essayer** with a few known haplotypes.
+5. **Put into service** (**Mettre en service**). The previous version in service is archived (it stays downloadable).
+6. **Several zones** (J2 and J1, for example): choose **Aiguillage** in the list of zones, build it and put it into service; rebuild it for every new zone.
+7. **Aperçu de la publication** (block **Site public**): the list of files, new or changed, and the warnings (router missing or incomplete).
+8. **Publier sur le site**: one commit in the site repository (`predict/index.json`, the models in service, `js/predict-core.js`, `js/predict-svg.js`). The site’s GitHub Action puts it online within a few minutes. If nothing changed, nothing is written.
+9. **Check the public page**: menu **Resources** → **Haplogroup prediction (STR)** (`predict_en.html` and the other languages); the **Example** button fills in a modal haplotype. If the old version still shows, reload the page without cache (Ctrl+F5).
+10. **Local copy of the site**: after a publication in production, run `git pull` in the local folder of the site. Locally, SmartDNA writes into the site folder (`SITE_LOCAL_DIR`) instead of GitHub.
+
+To **go back to a previous version**: **Mettre en service** the archived version, then **Publier sur le site**. To **update**: new data → new version → into service → publication.
+
+## Adding a zone (J1, E, R…) and the router
+A zone is a Y-SNP tree whose root is the haplogroup (J1, E, R…). Import its tree and its STR haplotypes, then follow the same steps: prerequisites, build, report, into service. As soon as **two zones are in service**, build the **Aiguillage** (router): a one-level model that first chooses the zone (or « other haplogroup ») before the model of that zone. It learns from the kits of each zone as the zone’s model labels them; a kit found in two zones (nested trees) is left out. Rebuild the router for every zone added, then publish again: the public page lists the available zones.
+
+## Ideas for improvement (no AI)
+Always classic statistical methods, each measured by cross-validation before being kept:
+1. **Weight by mutation rate**: a slow marker (DYS393, DYS426) weighs more than a fast one (DYS449, CDY).
+2. **Linked markers**: DYS389ii counted as DYS389ii − DYS389i; copies of DYS385, DYS464, CDY handled together.
+3. **Weighted families**: a family of n kits counts as √n, so that a big family does not dominate its branch.
+4. **Recalibration**: correct the announced percentages from the « announced / really right » table.
+5. **Reliability per panel**: measure Y-12, Y-25, Y-37, Y-67 and Y-111 separately, and show it to the visitor.
+6. **Second opinion by genetic distance**: the closest kits (step by step) confirm or qualify the predicted branch.
+7. **Advised SNP**: when the descent stops, name the SNP that separates the competing branches.
+8. **Choice of the prior**: kit counts (current), uniform, or known frequencies in the population.
+9. **SNP-tested kits**: linking the kits placed by a SNP test (few today) gives the only certain branches.
+
+The router between zones (V0.8.119) is already in place.

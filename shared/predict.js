@@ -446,6 +446,88 @@ function score(k, r, model, idx, T) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// V0.8.120 — prerequisites checked before a build (on the training set) and controls before a version goes into service
+// (on its evaluation). « block » = the build is refused (a trial build stays possible but can never go into service);
+// « warn » = shown, not blocking; « info » = for reading. Thresholds decided on 2026-12-22 (docs/PREDICTION_HAPLOGROUPES.md).
+// ---------------------------------------------------------------------------------------------------------------
+export const PREREQ = Object.freeze({ zoneKits: 100, families: 20, maxFamily: 0.5, maxFamilyWarn: 0.2, rootBranches: 2, rootBranchKits: 5,
+                                      coreMarkers: 12, coreShare: 0.8, nonZone: 50, snpPlaced: 30, conflicts: 0.05, medianValues: 25, solidKits: 20 });
+export const CONTROLS = Object.freeze({ lineage: 85, zoneRight: 95, routerZone: 95, calibrationGap: 5, calibrationMin: 50 });
+const r1 = x => Math.round(x * 10) / 10;
+
+/**
+ * kits, tree: as for buildModel; options.conflictCount = kits left out as incoherent; options.router = the tree is an aiguillage
+ * → { ok (no « block » check fails), checks: [{ key, level: block|warn|info, ok, value, need }] }
+ *   need: « ≥ 100 », « ≤ 50 % »… (the threshold, written for reading); value: the measure (a share is in %)
+ */
+export function prerequisites(kits, tree, options = {}) {
+  const o = { ...PREREQ, ...options };
+  const T = treeIndex(tree);
+  const zone = kits.filter(k => k.label != null && T.nodes.has(k.label)), non = kits.filter(k => k.nonZone && k.label == null);
+  const checks = [];
+  const add = (key, level, ok, value, need) => checks.push({ key, level, ok: Boolean(ok), value, need });
+  // 1) haplotypes of the zone
+  add("zoneKits", "block", zone.length >= o.zoneKits, zone.length, `≥ ${o.zoneKits}`);
+  // 2) independent families (the cross-validation folds by family: few families = few independent examples)
+  const fam = new Map();
+  for (const k of zone) { const g = String(k.group ?? k.id); fam.set(g, (fam.get(g) || 0) + 1); }
+  add("families", "block", fam.size >= o.families, fam.size, `≥ ${o.families}`);
+  const big = zone.length ? Math.max(0, ...fam.values()) / zone.length : 0;
+  add("maxFamily", "block", big <= o.maxFamily, r1(big * 100), `≤ ${o.maxFamily * 100} %`);
+  // 3) the first choice under the root needs at least two sub-branches with enough kits
+  const under = new Map();
+  for (const k of zone) { const up = T.up(k.label); if (up.length >= 2) { const c = up[up.length - 2]; under.set(c, (under.get(c) || 0) + 1); } }
+  const rootB = [...under.values()].filter(n => n >= o.rootBranchKits).length;
+  add("rootBranches", "block", rootB >= o.rootBranches, rootB, `≥ ${o.rootBranches}`);
+  // 4) markers shared by most kits (12 = the Y-12 panel)
+  const per = new Map(), counts = [];
+  for (const k of zone) {
+    let n = 0;
+    for (const [m, v] of Object.entries(k.values || {})) if (normValue(v) != null) { per.set(m, (per.get(m) || 0) + 1); n++; }
+    counts.push(n);
+  }
+  const core = [...per.values()].filter(n => zone.length && n >= o.coreShare * zone.length).length;
+  add("coreMarkers", "block", core >= o.coreMarkers, core, `≥ ${o.coreMarkers}`);
+  // warnings
+  if (!o.router) {
+    add("nonZone", "warn", non.length >= o.nonZone, non.length, `≥ ${o.nonZone}`);
+    const snp = zone.filter(k => k.exact).length;
+    add("snpPlaced", "warn", snp >= o.snpPlaced, snp, `≥ ${o.snpPlaced}`);
+  }
+  add("maxFamilyWarn", "warn", big <= o.maxFamilyWarn, r1(big * 100), `≤ ${o.maxFamilyWarn * 100} %`);
+  const conf = Number(o.conflictCount) || 0, share = zone.length + conf ? conf / (zone.length + conf) : 0;
+  add("conflicts", "warn", share <= o.conflicts, r1(share * 100), `≤ ${o.conflicts * 100} %`);
+  counts.sort((a, b) => a - b);
+  const median = counts.length ? (counts.length % 2 ? counts[(counts.length - 1) / 2] : (counts[counts.length / 2 - 1] + counts[counts.length / 2]) / 2) : 0;
+  add("medianValues", "warn", median >= o.medianValues, median, `≥ ${o.medianValues}`);
+  // info: branches the model can learn (≥ minKits) and those with a solid base (≥ 20 kits)
+  const cnt = new Map();
+  for (const k of zone) for (const x of T.up(k.label)) cnt.set(x, (cnt.get(x) || 0) + 1);
+  const minKits = o.minKits ?? DEFAULTS.minKits;
+  add("branchesSolid", "info", true, [...cnt.values()].filter(n => n >= o.solidKits).length, `≥ ${o.solidKits} kits`);
+  add("branchesThin", "info", true, [...cnt.values()].filter(n => n >= minKits && n < o.solidKits).length, `${minKits}–${o.solidKits - 1} kits`);
+  return { ok: !checks.some(c => c.level === "block" && !c.ok), checks };
+}
+
+/** evaluation (evaluate()) → { ok, checks: [{ key, ok, value, need }] }: what a version must reach before going into service */
+export function controls(ev, options = {}) {
+  const o = { ...CONTROLS, ...options };
+  const checks = [];
+  const add = (key, ok, value, need) => checks.push({ key, ok: Boolean(ok), value, need });
+  if (!ev) return { ok: false, checks };
+  if (o.router) add("routerZone", (ev.zone?.consistent ?? 0) >= o.routerZone, ev.zone?.consistent ?? null, `≥ ${o.routerZone} %`);
+  else {
+    add("lineage", (ev.zone?.consistent ?? 0) >= o.lineage, ev.zone?.consistent ?? null, `≥ ${o.lineage} %`);
+    add("zoneRight", (ev.root?.right ?? 0) >= o.zoneRight, ev.root?.right ?? null, `≥ ${o.zoneRight} %`);
+  }
+  // overconfidence: in a slice of at least calibrationMin steps, the announced mean must not exceed the share really right
+  const bins = (ev.calibration || []).filter(c => c.n >= o.calibrationMin && c.meanP != null && c.right != null);
+  const gap = bins.length ? r1(Math.max(...bins.map(c => c.meanP - c.right))) : null;
+  add("calibration", gap == null || gap <= o.calibrationGap, gap, `≤ ${o.calibrationGap} pt`);
+  return { ok: checks.every(c => c.ok), checks };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // V0.8.119 — « aiguillage » (router): which zone (J1, J2, E, R…) before the model of that zone. The router is a model of the
 // same kind with one level: a root « Y » whose children are the zones that have a model in service, plus « other »
 // (kits of another haplogroup). zoneTree() builds that tree; routedPredict() chains the router and the zone model.

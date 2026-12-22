@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.120] — 2026-12-22
+
+### Ajouté
+- Prédiction STR : **prérequis** vérifiés avant chaque construction (`prerequisites()` de `shared/predict.js`, seuils `PREREQ` décidés le 2026-12-22). Bloquants : au moins 100 haplotypes dans la zone, 20 familles, aucune famille au-delà de 50 %, 2 sous-branches de la racine avec 5 kits ou plus, 12 marqueurs présents chez 80 % des kits. Avertissements : 50 kits hors zone, 30 kits placés par un test SNP, plus grande famille ≤ 20 %, kits incohérents ≤ 5 %, médiane de 25 valeurs par kit ; information : branches de 20 kits et plus, branches de 5 à 19 kits. Bouton « Vérifier les prérequis » (`GET /api/phylo/predict/check?tree=…`) ; construction refusée (422 avec les prérequis) ; « Construire quand même une version d’essai » (`trial`) donne une version marquée **Essai** qui ne peut jamais être mise en service ; prérequis gardés dans `stats.prereq` et affichés dans le rapport.
+- **Contrôles avant mise en service** (`controls()`, seuils `CONTROLS`) : bonne lignée ≥ 85 %, zone / non zone ≥ 95 %, aiguillage : bonne zone ≥ 95 %, excès de confiance ≤ 5 points (tranches d’au moins 50 étapes) ; affichés dans le rapport ; mise en service refusée sans confirmation (409 avec les contrôles manqués), confirmation notée au journal (`forced`, `controls`).
+- Rubrique d’aide « Administration — prédiction de l’haplogroupe (STR) » (fr, en, ar) : méthode, prérequis, contrôles, **mise en ligne du prédicteur sur le site public étape par étape**, ajout d’une zone et aiguillage, pistes d’amélioration sans IA ; boutons « Méthode de prédiction », « Mettre le prédicteur en ligne, étape par étape » et « Pistes d’amélioration » en haut de la page Prédiction STR, liens « ? » sur les blocs.
+
 ## [0.8.119] — 2026-12-22
 
 ### Ajouté

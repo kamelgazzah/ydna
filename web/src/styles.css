@@ -2542,3 +2542,12 @@ button.hpg-lot { font: inherit; }
 .pred-probable { color: var(--gold); }
 .pred-site { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .8rem; }
 .pred-site code { font-size: .85em; }
+/* V0.8.120 — prerequisites and controls of the STR prediction */
+.pred-guides { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0 .8rem; }
+.pred-check-box { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; margin: .6rem 0; }
+.pred-checks td:first-child { width: 1.6rem; text-align: center; }
+.pred-checks td:nth-child(3), .pred-checks td:nth-child(4) { white-space: nowrap; }
+.pred-check-ko td { background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.pred-check-warn td { background: color-mix(in srgb, #d99a00 10%, transparent); }
+.pred-st-trial { border-color: var(--danger); color: var(--danger); margin-inline-start: .3rem; }
+.pred-controls { margin-bottom: .6rem; }

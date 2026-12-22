@@ -1,0 +1,74 @@
+---
+id: admin-prediction
+title: Administration — prédiction de l’haplogroupe (STR)
+audience: admin
+page: admin
+order: 36
+keywords: prédiction | prédire | prédicteur | predictor | haplogroupe | str | y-str | modèle | version | zone | j2 | j1 | aiguillage | prérequis | pré-requis | seuil | seuils | statistique | fiable | fiabilité | validation croisée | famille | contrôle | contrôles | mise en service | en service | essai | version d’essai | calibration | méthode | bayes | fréquence | tau | frein | chemin probable | site public | publier | publication | mettre en ligne | en ligne | page publique | predict | github | amélioration | pistes | idées
+questions: Comment fonctionne la prédiction de l’haplogroupe ? | Quels sont les prérequis pour construire un modèle de prédiction ? | Pourquoi la construction du modèle est-elle refusée ? | Qu’est-ce qu’une version d’essai ? | Quels contrôles avant la mise en service ? | Comment mettre le prédicteur en ligne sur le site public ? | Comment ajouter la zone J1 ou E ? | Comment améliorer la prédiction ?
+---
+
+## La méthode de prédiction
+Administration → **Prédiction STR** construit des **modèles** qui prédisent l’haplogroupe Y d’un haplotype STR. Pas d’intelligence artificielle : une statistique classique, déterministe, que l’on peut expliquer ligne par ligne.
+
+1. **Données.** Les kits de la table STR (au moins 12 valeurs) placés dans l’arbre Y-SNP de la **zone** (par exemple YFull J2) : branche du kit, haplogroupe déclaré et sa position. Un kit déclaré « J-L25 » n’apprend que pour J-L25 et ses ancêtres, jamais pour ses sous-branches ; un kit placé par un **test SNP** compte double. Les kits d’un autre haplogroupe (E, R1b, J1 pour J2) servent d’exemples « non zone ». Un kit incohérent (branche et haplogroupe écrit en désaccord) est écarté.
+2. **Tables de fréquences.** Pour chaque branche d’au moins **5 kits** (avec ses sous-branches) : la fréquence de chaque valeur de chaque marqueur, avec un petit lissage (une valeur jamais vue n’est pas impossible). Une branche plus petite est fusionnée dans sa branche parente. Le fichier du modèle ne contient que ces fréquences : aucun kit, aucun nom.
+3. **Règle de Bayes.** Pour un haplotype, chaque branche reçoit un score : a priori (son effectif) + τ × somme des logarithmes des fréquences de ses valeurs ; les marqueurs absents sont ignorés. τ (le **frein**) corrige la dépendance entre marqueurs (DYS389i/ii, copies de DYS385, familles) ; il est choisi **étage par étage** par validation croisée, jamais moins freiné que l’étage du dessus.
+4. **Descente.** D’abord « zone / non zone », puis à chaque branche le choix entre ses sous-branches, tant que la confiance cumulée reste au-dessus du seuil (90 % par défaut) : la réponse est « au moins X » plutôt qu’une branche devinée. Sous ce chemin sûr, le **chemin probable** continue tant que la branche l’emporte sur ses sœurs (≥ 50 %) et que tout le chemin garde au moins 30 %. Un haplotype loin de tous les kits donne « indéterminé ».
+5. **Évaluation.** Chaque kit est prédit par un modèle construit **sans sa famille** (validation croisée en 5 parts) : bonne lignée, bonne réponse zone / non zone, précision, profondeur, et fidélité des pourcentages annoncés (un « 90 % » doit avoir raison 9 fois sur 10).
+
+La méthode complète est décrite dans `docs/PREDICTION_HAPLOGROUPES.md`.
+
+## Prérequis vérifiés avant chaque construction
+**Vérifier les prérequis** les calcule sans rien construire ; **Construire une nouvelle version** les vérifie toujours d’abord. Un prérequis **bloquant** non rempli refuse la construction : le modèle ne serait pas statistiquement fiable.
+
+Bloquants :
+- au moins **100 haplotypes** dans la zone ;
+- au moins **20 familles** différentes (la validation croisée met de côté une famille à la fois) ;
+- aucune famille au-delà de **50 %** des kits ;
+- au moins **2 sous-branches de la racine** avec 5 kits ou plus (sinon il n’y a rien à choisir sous la racine) ;
+- au moins **12 marqueurs** présents chez 80 % des kits (le panel Y-12).
+
+Avertissements (la construction se fait, le rapport les montre) : au moins **50 kits hors zone** ; au moins **30 kits placés par un test SNP** ; plus grande famille au plus **20 %** ; kits incohérents écartés au plus **5 %** ; médiane d’au moins **25 valeurs** par kit. Pour information : nombre de branches avec au moins 20 kits (base solide) et avec 5 à 19 kits (prédictibles mais fragiles).
+
+Quand la construction est refusée, **Construire quand même une version d’essai** reste possible pour étudier le modèle : la version porte l’étiquette **Essai** et ne peut **jamais** être mise en service. Le rapport de chaque version rappelle ses prérequis.
+
+## Contrôles avant la mise en service
+Le rapport d’une version affiche ses **contrôles** :
+- **bonne lignée** d’au moins **85 %** (kits de la zone dont la branche prédite est sur leur lignée) ;
+- **bonne réponse « zone / non zone »** d’au moins **95 %** ;
+- pour l’aiguillage : **bonne zone choisie** d’au moins **95 %** ;
+- **excès de confiance** d’au plus **5 points** : dans chaque tranche d’au moins 50 étapes, le pourcentage annoncé ne doit pas dépasser de plus de 5 points la part réellement juste.
+
+**Mettre en service** une version qui n’atteint pas ces contrôles, ou qui est moins bonne que la version en service (plus de 0,5 point en dessous), demande une confirmation, notée au journal. Une version d’essai est toujours refusée.
+
+## Mettre le prédicteur en ligne sur le site public, étape par étape
+1. **Préparer** : l’arbre Y-SNP de la zone existe (par exemple YFull J2) et les haplotypes STR sont importés (menu **🧬 STR**). Sur le serveur, le jeton GitHub du site (`GITHUB_DNA_TOKEN`) doit être réglé ; sinon la page indique « Publication impossible ».
+2. **Vérifier les prérequis** : Administration → **Prédiction STR**, choisissez la zone, **Vérifier les prérequis**. Corrigez ce qui bloque (importer des kits, relier des kits testés SNP, corriger les incohérences).
+3. **Construire** : **Construire une nouvelle version** (note de version facultative). La barre suit le calcul (environ une minute pour J2) ; vous pouvez quitter la page et revenir.
+4. **Lire le rapport** : contrôles, prérequis, fidélité des pourcentages, frein par étage, branches atteintes. **Essayer** avec quelques haplotypes connus.
+5. **Mettre en service** la version. L’ancienne version en service est archivée (elle reste téléchargeable).
+6. **Plusieurs zones** (J2 et J1, par exemple) : choisissez **Aiguillage** dans la liste des zones, construisez-le et mettez-le en service ; reconstruisez-le à chaque nouvelle zone.
+7. **Aperçu de la publication** (bloc **Site public**) : la liste des fichiers, nouveaux ou modifiés, et les avertissements (aiguillage absent ou incomplet).
+8. **Publier sur le site** : un seul commit dans le dépôt du site (`predict/index.json`, les modèles en service, `js/predict-core.js`, `js/predict-svg.js`). La GitHub Action du site le met en ligne en quelques minutes. Si rien n’a changé, rien n’est écrit.
+9. **Vérifier la page publique** : menu **Ressources** → **Prédiction d’haplogroupe (STR)** (`predict_fr.html` et les autres langues) ; le bouton **Exemple** remplit un haplotype modal. Si l’ancienne version s’affiche encore, rechargez la page sans cache (Ctrl+F5).
+10. **Copie locale du site** : après une publication en production, faites `git pull` dans le dossier local du site. En local, SmartDNA écrit dans le dossier du site (`SITE_LOCAL_DIR`) au lieu de GitHub.
+
+Pour **revenir à une version précédente** : **Mettre en service** la version archivée, puis **Publier sur le site**. Pour **mettre à jour** : nouvelles données → nouvelle version → mise en service → publication.
+
+## Ajouter une zone (J1, E, R…) et l’aiguillage
+Une zone est un arbre Y-SNP dont la racine est l’haplogroupe (J1, E, R…). Importez son arbre et ses haplotypes STR, puis suivez les mêmes étapes : prérequis, construction, rapport, mise en service. Dès qu’il y a **deux zones en service**, construisez l’**Aiguillage** : un modèle à un étage qui choisit d’abord la zone (ou « autre haplogroupe »), avant le modèle de cette zone. Il apprend sur les kits de chaque zone tels que les étiquette le modèle de la zone ; un kit présent dans deux zones (arbres emboîtés) est écarté. Reconstruisez l’aiguillage à chaque zone ajoutée, puis republiez : la page publique affiche la liste des zones disponibles.
+
+## Pistes d’amélioration (sans IA)
+Toujours des méthodes statistiques classiques, chacune mesurée par la validation croisée avant d’être gardée :
+1. **Poids par vitesse de mutation** : un marqueur lent (DYS393, DYS426) pèse plus qu’un marqueur rapide (DYS449, CDY).
+2. **Marqueurs liés** : DYS389ii compté comme DYS389ii − DYS389i ; copies de DYS385, DYS464, CDY traitées ensemble.
+3. **Familles pondérées** : une famille de n kits compte pour √n, pour qu’une grande famille ne domine pas sa branche.
+4. **Recalibrage** : corriger les pourcentages annoncés à partir du tableau « annoncé / réellement juste ».
+5. **Fiabilité par panel** : mesurer séparément Y-12, Y-25, Y-37, Y-67 et Y-111, et l’afficher au visiteur.
+6. **Deuxième avis par distance génétique** : les kits les plus proches (pas à pas) confirment ou nuancent la branche prédite.
+7. **SNP conseillé** : quand la descente s’arrête, indiquer le SNP qui départage les branches en concurrence.
+8. **Choix de l’a priori** : effectifs des kits (actuel), uniforme, ou fréquences connues dans la population.
+9. **Kits testés SNP** : relier les kits placés par un test SNP (aujourd’hui peu nombreux) donne les seules branches certaines.
+
+L’aiguillage entre les zones (V0.8.119) est déjà en place.

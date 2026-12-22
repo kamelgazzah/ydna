@@ -4,6 +4,7 @@ import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { predict, routedPredict, ROUTER } from "../../../../shared/predict.js";
 import PredictResult from "../predict/PredictResult.jsx";
+import { HelpLink, useHelp } from "../help/Help.jsx";
 
 // V0.8.116 — Administration → Prédiction STR: versions of the model that predicts the haplogroup from Y-STR values
 // (shared/predict.js, docs/PREDICTION_HAPLOGROUPES.md). Build a version from the kits of the STR table, read its
@@ -16,7 +17,73 @@ const ROUTER_KEY = "__router";
 /** name of a zone; « * » = the aiguillage (V0.8.119) */
 const zn = (z, t) => (z === ROUTER ? t("Aiguillage") : z);
 
-function Report({ v, live }) {
+// V0.8.120 — prerequisites (before a build) and controls (before going into service); thresholds in shared/predict.js
+const PRE = {
+  zoneKits: ["Haplotypes de la zone", "Moins de 100 haplotypes : les fréquences de valeurs par branche sont trop incertaines."],
+  families: ["Familles différentes", "La validation croisée met de côté une famille à la fois : il faut assez de familles indépendantes."],
+  maxFamily: ["Part de la plus grande famille", "Une famille qui dépasse la moitié des kits impose ses valeurs à toute la zone."],
+  rootBranches: ["Sous-branches de la racine avec au moins 5 kits", "Sans deux sous-branches, le modèle ne peut rien choisir sous la racine."],
+  coreMarkers: ["Marqueurs présents chez au moins 80 % des kits", "Au moins les 12 marqueurs du panel Y-12, partagés par presque tous les kits."],
+  nonZone: ["Kits hors zone (exemples « non zone »)", "Avec peu d’exemples d’autres haplogroupes, la réponse « non zone » est moins sûre."],
+  snpPlaced: ["Kits placés par un test SNP", "Ils donnent les seules branches certaines (poids double) ; sans eux, tout repose sur les haplogroupes déclarés."],
+  maxFamilyWarn: ["Part de la plus grande famille (conseillé)", "Au-delà de 20 %, une famille pèse fortement sur ses branches."],
+  conflicts: ["Kits incohérents écartés", "Branche placée et haplogroupe écrit en désaccord : à corriger dans les haplotypes STR."],
+  medianValues: ["Valeurs STR par kit (médiane)", "Moins de 25 valeurs (Y-25) : les branches fines se distinguent mal."],
+  branchesSolid: ["Branches avec au moins 20 kits", "Branches à base solide."],
+  branchesThin: ["Branches avec 5 à 19 kits (fragiles)", "Prédictibles, mais leurs pourcentages sont moins sûrs."],
+};
+const CTL = {
+  lineage: ["Bonne lignée (validation croisée)", "Part des kits de la zone dont la branche prédite est sur leur lignée."],
+  zoneRight: ["Bonne réponse « zone / non zone »", "Part des kits reconnus dans la zone ou hors de la zone."],
+  routerZone: ["Bonne zone choisie par l’aiguillage", "Part des kits envoyés vers la bonne zone (ou « autre haplogroupe »)."],
+  calibration: ["Excès de confiance des pourcentages", "Dans chaque tranche d’au moins 50 étapes, écart entre le pourcentage annoncé et la part réellement juste."],
+};
+const PCT_KEYS = new Set(["maxFamily", "maxFamilyWarn", "conflicts", "lineage", "zoneRight", "routerZone"]);
+function CheckTable({ checks, labels, controls }) {
+  const { t } = useTranslation();
+  const val = c => (c.value == null ? "—" : PCT_KEYS.has(c.key) ? pc(c.value) : c.key === "calibration" ? `${String(c.value).replace(".", locale().startsWith("fr") ? "," : ".")} ${t("pt")}` : c.value);
+  const icon = c => (c.level === "info" ? "ℹ" : c.ok ? "✅" : c.level === "warn" ? "⚠" : controls ? "⚠" : "⛔");
+  return (
+    <table className="table small pred-checks">
+      <thead><tr><th /><th>{t("Critère")}</th><th>{t("Mesure")}</th><th>{t("Seuil")}</th><th>{t("Type")}</th></tr></thead>
+      <tbody>{checks.map(c => (
+        <tr key={c.key} className={c.ok || c.level === "info" ? "" : c.level === "warn" ? "pred-check-warn" : "pred-check-ko"}>
+          <td aria-hidden="true">{icon(c)}</td>
+          <td>{t(labels[c.key]?.[0] || c.key)}<div className="muted small">{t(labels[c.key]?.[1] || "")}</div></td>
+          <td><b>{val(c)}</b></td>
+          <td>{c.need.replace(" pt", ` ${t("pt")}`)}</td>
+          <td className="muted">{controls ? t("contrôle") : c.level === "block" ? t("bloquant") : c.level === "warn" ? t("avertissement") : t("information")}</td>
+        </tr>))}</tbody>
+    </table>
+  );
+}
+export function Prereq({ prereq }) {
+  const { t } = useTranslation();
+  if (!prereq) return null;
+  const warn = prereq.checks.filter(c => c.level === "warn" && !c.ok).length;
+  return (
+    <div className="pred-prereq">
+      <p className={prereq.ok ? "success-text" : "pred-worse"}>{prereq.ok
+        ? (warn ? t("Prérequis remplis, avec {{n}} avertissement(s).", { n: warn }) : t("Tous les prérequis sont remplis."))
+        : t("Prérequis bloquants non remplis : un modèle construit sur ces données ne serait pas statistiquement fiable.")}</p>
+      <CheckTable checks={prereq.checks} labels={PRE} />
+    </div>
+  );
+}
+function Controls({ ctl }) {
+  const { t } = useTranslation();
+  if (!ctl) return null;
+  return (
+    <div className="pred-controls">
+      <h4>{t("Contrôles avant mise en service")} <HelpLink topic="admin-prediction" section={2} /></h4>
+      <p className={ctl.ok ? "success-text small" : "pred-worse small"}>{ctl.ok ? t("Contrôles atteints : la version peut être mise en service.")
+        : t("Contrôles non atteints : la mise en service demandera une confirmation, notée au journal.")}</p>
+      <CheckTable checks={ctl.checks} labels={CTL} controls />
+    </div>
+  );
+}
+
+function Report({ v, live, ctl }) {
   const { t } = useTranslation();
   const e = v.evaluation || {};
   const cmp = (a, b) => (b == null || a == null ? null : Math.round((a - b) * 10) / 10);
@@ -27,6 +94,8 @@ function Report({ v, live }) {
   const le = live?.evaluation;
   return (
     <div className="pred-report">
+      {v.stats?.trial && <p className="pred-worse">{t("Version d’essai : construite alors que les prérequis n’étaient pas remplis ; elle ne peut pas être mise en service.")}</p>}
+      <Controls ctl={ctl} />
       <p className="muted small">{t("Chaque kit est prédit par un modèle construit sans sa famille (validation croisée en {{n}} parts) : les haplotypes presque identiques d’une même famille ne gonflent pas les résultats.", { n: e.folds ?? 5 })}</p>
       <ul className="pred-kpi">
         {v.zone === ROUTER && <li><b>{pc(e.zone?.consistent)}</b> {t("bonne zone choisie (zones : {{z}} ; autre haplogroupe)", { z: (v.stats?.zones || []).join(", ") })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>}
@@ -60,6 +129,7 @@ function Report({ v, live }) {
           </>}
         </div>
         <div>
+          {v.stats?.prereq && <><h4>{t("Prérequis à la construction")} <HelpLink topic="admin-prediction" section={1} /></h4><Prereq prereq={v.stats.prereq} /></>}
           <h4>{t("Branches atteintes (au moins 20 kits)")}</h4>
           <table className="table small">
             <thead><tr><th>{t("Branche")}</th><th>{t("Niveau")}</th><th>{t("Kits")}</th><th>{t("Atteinte")}</th></tr></thead>
@@ -173,7 +243,7 @@ function SitePublish({ data, reload }) {
   const target = data?.target;
   return (
     <div className="pred-site">
-      <h3>{t("Site public")}</h3>
+      <h3>{t("Site public")} <HelpLink topic="admin-prediction" section={3} /></h3>
       <p className="muted small">{t("La page « Prédiction d’haplogroupe » du site public calcule dans le navigateur du visiteur avec les fichiers publiés ici : la liste des zones, l’aiguillage, les modèles en service, le module de calcul. Rien de ce que le visiteur saisit n’est envoyé.")}</p>
       <p className="small">{t("Destination :")} <b>{target?.mode === "local" ? t("dossier local") : "GitHub"}</b> <span className="muted">{target?.where}</span>
         {data?.site && <> · {t("dernière publication : {{d}} par {{w}} ({{z}})", { d: fmt(data.site.at), w: data.site.by, z: (data.site.changes?.zones || []).join(", ") })}</>}</p>
@@ -206,6 +276,10 @@ export default function PredictAdmin() {
   const [openId, setOpenId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [msg, setMsg] = useState("");
+  const [check, setCheck] = useState(null);          // V0.8.120: { zone, prereq } of the chosen zone
+  const [checking, setChecking] = useState(false);
+  const [refused, setRefused] = useState(null);      // prerequisites that refused the last build
+  const help = useHelp();
 
   const load = () => api("/api/phylo/predict").then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -221,12 +295,16 @@ export default function PredictAdmin() {
   const [job, setJob] = useState(null);
   const timer = useRef(null), followed = useRef(null);
   const finished = j => {
-    if (j.error) { setError(j.error); return; }
+    if (j.error) { setError(t(j.error)); if (j.extra?.prereq) setRefused(j.extra.prereq); return; }
     const r = j.result;
     if (!r) return;
     setMsg(t("Version {{zone}} v{{v}} construite (brouillon).", { zone: zn(r.version.zone, t), v: r.version.version }) + (r.worse.length ? " " + t("Attention : moins bonne que la version en service.") : ""));
     load();
     setOpenId(r.version.id); setDetail(r);
+  };
+  const verify = async () => {
+    setChecking(true); setError(""); setCheck(null);
+    try { setCheck(await api(`/api/phylo/predict/check?tree=${encodeURIComponent(zoneTree)}`)); } catch (e) { setError(e.message); } finally { setChecking(false); }
   };
   const poll = async (first = false) => {
     clearTimeout(timer.current);
@@ -240,10 +318,11 @@ export default function PredictAdmin() {
     } catch (e) { setError(e.message); }
   };
   useEffect(() => { poll(true); return () => clearTimeout(timer.current); }, []);           // eslint-disable-line react-hooks/exhaustive-deps
-  const build = async () => {
-    setError(""); setMsg("");
+  const build = async (trial = false) => {
+    if (trial && !confirm(t("Construire quand même une version d’essai ? Elle servira à étudier le modèle mais ne pourra jamais être mise en service."))) return;
+    setError(""); setMsg(""); setRefused(null); setCheck(null);
     try {
-      const r = await api("/api/phylo/predict/build", { method: "POST", body: { tree: zoneTree, minConfidence: conf / 100, note } });
+      const r = await api("/api/phylo/predict/build", { method: "POST", body: { tree: zoneTree, minConfidence: conf / 100, note, ...(trial ? { trial: true } : {}) } });
       setNote("");
       followed.current = r.job.id; setJob(r.job);
       timer.current = setTimeout(() => poll(), 700);
@@ -257,9 +336,11 @@ export default function PredictAdmin() {
     if (!confirm(t("Mettre en service {{zone}} v{{v}} ? La version en service actuelle sera archivée.", { zone: zn(v.zone, t), v: v.version }))) return;
     try { await api(`/api/phylo/predict/${v.id}/publish`, { method: "POST", body: {} }); }
     catch (e) {
-      if (e.status !== 409) { setError(e.message); return; }
+      if (e.status !== 409 || e.data?.trial) { setError(e.message); return; }
       const w = (e.data?.worse || []).map(x => `${x.what}: ${x.now} % < ${x.before} %`).join(" · ");
-      if (!confirm(t("Cette version est moins bonne que celle en service ({{w}}). La mettre en service quand même ?", { w }))) return;
+      const c = (e.data?.controls || []).map(x => `${t(CTL[x.key]?.[0] || x.key)} : ${x.value ?? "—"} (${x.need})`).join(" · ");
+      if (w && !confirm(t("Cette version est moins bonne que celle en service ({{w}}). La mettre en service quand même ?", { w }))) return;
+      if (c && !confirm(t("Contrôles avant mise en service non atteints ({{c}}). La mettre en service quand même ? Ce choix est noté au journal.", { c }))) return;
       try { await api(`/api/phylo/predict/${v.id}/publish`, { method: "POST", body: { force: true } }); } catch (e2) { setError(e2.message); return; }
     }
     load(); if (openId === v.id) setDetail(await api(`/api/phylo/predict/${v.id}`));
@@ -271,7 +352,12 @@ export default function PredictAdmin() {
 
   return (
     <div className="card predict-admin">
-      <h2>{t("Prédiction STR")} {data && <small>{t("{{n}} version(s)", { n: versions.length })}</small>}</h2>
+      <h2>{t("Prédiction STR")} {data && <small>{t("{{n}} version(s)", { n: versions.length })}</small>} <HelpLink topic="admin-prediction" /></h2>
+      <div className="pred-guides">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 0)}>📘 {t("Méthode de prédiction")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 3)}>🌐 {t("Mettre le prédicteur en ligne, étape par étape")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 5)}>💡 {t("Pistes d’amélioration")}</button>
+      </div>
       <p className="muted small">{t("Le modèle prédit l’haplogroupe d’un haplotype Y-STR : d’abord « dans la zone ou non » (par exemple J2 / non J2), puis la branche la plus précise atteinte avec assez de confiance. Il est appris sur les kits de la table STR placés dans l’arbre de la zone (branche, haplogroupe déclaré et sa position) ; chaque branche du modèle a au moins 5 kits. Le fichier du modèle ne contient que des fréquences de valeurs par branche, aucun kit ni nom.")}</p>
       {error && <p className="error">{error}</p>}
       <div className="pred-build">
@@ -285,8 +371,17 @@ export default function PredictAdmin() {
           <select value={conf} onChange={e => setConf(Number(e.target.value))}>{[80, 85, 90, 95, 99].map(x => <option key={x} value={x}>{x} %</option>)}</select>
         </label>
         <label className="pred-note">{t("Note de version")}<input value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder={t("ce qui a changé (facultatif)")} /></label>
-        <button type="button" className="btn btn-primary" disabled={busy || !zoneTree} onClick={build}>{busy ? t("Construction en cours…") : t("Construire une nouvelle version")}</button>
+        <button type="button" className="btn btn-ghost" disabled={busy || checking || !zoneTree} onClick={verify}>{checking ? t("Vérification…") : t("Vérifier les prérequis")}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !zoneTree} onClick={() => build()}>{busy ? t("Construction en cours…") : t("Construire une nouvelle version")}</button>
+        <HelpLink topic="admin-prediction" section={1} />
       </div>
+      <p className="muted small">{t("Avant chaque construction, SmartDNA vérifie les prérequis d’une prédiction statistiquement valable : au moins {{k}} haplotypes dans la zone, {{f}} familles, aucune famille au-delà de {{m}} % des kits, deux sous-branches de la racine et {{c}} marqueurs partagés.", { k: data?.prereq?.zoneKits ?? 100, f: data?.prereq?.families ?? 20, m: Math.round((data?.prereq?.maxFamily ?? 0.5) * 100), c: data?.prereq?.coreMarkers ?? 12 })}</p>
+      {check && <div className="pred-check-box"><h4>{t("Prérequis de {{zone}}", { zone: zn(check.zone, t) })}</h4><Prereq prereq={check.prereq} /></div>}
+      {refused && <div className="pred-check-box">
+        <h4>{t("Construction refusée")}</h4>
+        <Prereq prereq={refused} />
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => build(true)}>{t("Construire quand même une version d’essai")}</button>
+      </div>}
       {busy && <BuildProgress job={job} />}
       {msg && <p className="success-text">{msg}</p>}
       <div className="table-scroll"><table className="table pred-versions">
@@ -297,7 +392,7 @@ export default function PredictAdmin() {
             <Fragment key={v.id}>
               <tr className={openId === v.id ? "open" : ""}>
                 <td><b>{zn(v.zone, t)} v{v.version}</b>{v.note && <div className="muted small">{v.note}</div>}</td>
-                <td><span className={`pred-st pred-st-${v.status}`}>{t(STATUS[v.status])}</span>{v.publishedAt && <div className="muted small">{fmt(v.publishedAt)}</div>}</td>
+                <td><span className={`pred-st pred-st-${v.status}`}>{t(STATUS[v.status])}</span>{v.stats?.trial && <span className="pred-st pred-st-trial">{t("Essai")}</span>}{v.publishedAt && <div className="muted small">{fmt(v.publishedAt)}</div>}</td>
                 <td>{fmt(v.createdAt)}<div className="muted small">{v.createdBy}</div></td>
                 <td>{v.stats?.haplotypes}<div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div>
                   {v.stats?.articles > 0 && <div className="muted small">📄 {t("{{n}} d’articles scientifiques", { n: v.stats.articles })}</div>}</td>
@@ -309,11 +404,11 @@ export default function PredictAdmin() {
                 <td className="pred-actions">
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => open(v.id)}>{openId === v.id ? t("Fermer") : t("Rapport")}</button>
                   <a className="btn btn-ghost btn-sm" href={`/api/phylo/predict/${v.id}/model.json`} download>{t("Télécharger")}</a>
-                  {v.status !== "published" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => publish(v)}>{t("Mettre en service")}</button>}
+                  {v.status !== "published" && !v.stats?.trial && <button type="button" className="btn btn-ghost btn-sm" onClick={() => publish(v)}>{t("Mettre en service")}</button>}
                   {v.status === "draft" && <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(v)}>{t("Supprimer")}</button>}
                 </td>
               </tr>
-              {openId === v.id && <tr><td colSpan={10}>{detail ? <Report v={detail.version} live={detail.published} /> : <p className="muted">…</p>}
+              {openId === v.id && <tr><td colSpan={10}>{detail ? <Report v={detail.version} live={detail.published} ctl={detail.controls} /> : <p className="muted">…</p>}
                 {detail?.worse?.length > 0 && <p className="pred-worse small">{t("Moins bonne que la version en service sur :")} {detail.worse.map(w => `${w.what} ${w.now} % < ${w.before} %`).join(" · ")}</p>}
               </td></tr>}
             </Fragment>

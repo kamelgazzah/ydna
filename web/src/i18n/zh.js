@@ -1532,4 +1532,7 @@ export default {
   "Aucune zone en service : mettez d’abord en service une version": "没有在用区域：请先启用一个版本",
   "Mettez d’abord en service le modèle d’au moins une zone : l’aiguillage choisit entre les zones en service": "请先启用至少一个区域的模型：分流在已启用的区域之间进行选择",
   "Prédiction publiée sur le site public": "预测已发布到公共网站",
+  "Prérequis non remplis : le modèle ne serait pas statistiquement fiable": "前提条件未满足：模型在统计上不可靠",
+  "Version d’essai : les prérequis n’étaient pas remplis, elle ne peut pas être mise en service": "试用版本：前提条件未满足，不能投入使用",
+  "Contrôles avant mise en service non atteints": "投入使用前的检查未达标",
 };

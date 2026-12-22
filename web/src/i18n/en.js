@@ -4475,4 +4475,11 @@ export default {
   "Comparaison et note": "Comparison and score",
   "Enregistrement": "Saving",
   "Article": "Article",
+  "Format du fichier": "File format",
+  "Fichier texte projet FTDNA": "FTDNA project text file",
+  "tableau des résultats Y-DNA d’un projet FTDNA enregistré en texte : noms des colonnes un par ligne (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), puis chaque groupe du projet avec ses lignes MIN / MAX / MODE (ignorées) et ses kits. Le groupe est gardé en note de chaque kit, le test dans « Test ».": "Y-DNA results chart of an FTDNA project saved as text: column names one per line (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), then each group of the project with its MIN / MAX / MODE lines (ignored) and its kits. The group is kept as a note of each kit, the test in « Test ».",
+  "CSV, TSV ou texte collé avec une ligne d’en-tête, colonnes par kit, ou une ligne de valeurs (FTDNA, YSEQ, Excel…)": "CSV, TSV or pasted text with a header line, columns per kit, or one line of values (FTDNA, YSEQ, Excel…)",
+  "Projet FTDNA : {{k}} kit(s) dans {{g}} groupe(s) ; {{s}} ligne(s) MIN / MAX / MODE ignorée(s).": "FTDNA project: {{k}} kit(s) in {{g}} group(s); {{s}} MIN / MAX / MODE line(s) ignored.",
+  "FTDNA": "FTDNA",
+  "Ce texte n’a pas la forme d’un fichier de projet FTDNA (noms des colonnes un par ligne, puis les groupes et leurs kits)": "This text does not have the shape of an FTDNA project file (column names one per line, then the groups and their kits)",
 };

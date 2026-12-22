@@ -2498,6 +2498,8 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-ref p { margin: .3rem 0 0; }
 /* V0.8.115 import kinds, persons and kits without tree */
 .str-kind label.check { display: block; margin: .15rem 0; }
+.str-format label.check { display: block; margin: .15rem 0; }
+.str-format label.check strong { white-space: nowrap; }
 .str-family select { max-width: 16rem; }
 .str-person .ph-badge { font-size: .75rem; }
 .str-ps-sure, .str-ps-chosen { background: #1f6f4a; color: #fff; }

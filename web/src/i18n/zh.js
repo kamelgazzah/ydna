@@ -1656,4 +1656,11 @@ export default {
   "Article": "文章",
   "lancée par {{who}}": "由 {{who}} 启动",
   "Page {{p}} / {{n}}": "第 {{p}} / {{n}} 页",
+  "Format du fichier": "文件格式",
+  "Fichier texte projet FTDNA": "FTDNA 项目文本文件",
+  "tableau des résultats Y-DNA d’un projet FTDNA enregistré en texte : noms des colonnes un par ligne (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), puis chaque groupe du projet avec ses lignes MIN / MAX / MODE (ignorées) et ses kits. Le groupe est gardé en note de chaque kit, le test dans « Test ».": "以文本保存的 FTDNA 项目 Y-DNA 结果表：列名每行一个（Kit Number、Paternal Ancestor Name、Country、Haplogroup、Test、DYS393…），然后是项目的每个组及其 MIN / MAX / MODE 行（忽略）和套件。组保存为每个套件的备注，测试保存在 « Test » 中。",
+  "CSV, TSV ou texte collé avec une ligne d’en-tête, colonnes par kit, ou une ligne de valeurs (FTDNA, YSEQ, Excel…)": "带标题行的 CSV、TSV 或粘贴文本，每个套件一列，或一行数值（FTDNA、YSEQ、Excel…）",
+  "Projet FTDNA : {{k}} kit(s) dans {{g}} groupe(s) ; {{s}} ligne(s) MIN / MAX / MODE ignorée(s).": "FTDNA 项目：{{g}} 个组中 {{k}} 个套件；忽略 {{s}} 行 MIN / MAX / MODE。",
+  "FTDNA": "FTDNA",
+  "Ce texte n’a pas la forme d’un fichier de projet FTDNA (noms des colonnes un par ligne, puis les groupes et leurs kits)": "此文本不是 FTDNA 项目文件的格式（列名每行一个，然后是各组及其套件）",
 };

@@ -4475,4 +4475,11 @@ export default {
   "Comparaison et note": "المقارنة والعلامة",
   "Enregistrement": "الحفظ",
   "Article": "المقال",
+  "Format du fichier": "صيغة الملف",
+  "Fichier texte projet FTDNA": "ملف نصي لمشروع FTDNA",
+  "tableau des résultats Y-DNA d’un projet FTDNA enregistré en texte : noms des colonnes un par ligne (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), puis chaque groupe du projet avec ses lignes MIN / MAX / MODE (ignorées) et ses kits. Le groupe est gardé en note de chaque kit, le test dans « Test ».": "جدول نتائج Y-DNA لمشروع FTDNA محفوظ نصًّا: أسماء الأعمدة اسمًا في كل سطر (Kit Number، Paternal Ancestor Name، Country، Haplogroup، Test، DYS393…)، ثم كل مجموعة من المشروع بأسطر MIN / MAX / MODE (تُتجاهل) وعُددها. تُحفظ المجموعة ملاحظةً لكل عُدّة، والاختبار في « Test ».",
+  "CSV, TSV ou texte collé avec une ligne d’en-tête, colonnes par kit, ou une ligne de valeurs (FTDNA, YSEQ, Excel…)": "CSV أو TSV أو نص ملصق بسطر عناوين، أو أعمدة لكل عُدّة، أو سطر قيم واحد (FTDNA، YSEQ، Excel…)",
+  "Projet FTDNA : {{k}} kit(s) dans {{g}} groupe(s) ; {{s}} ligne(s) MIN / MAX / MODE ignorée(s).": "مشروع FTDNA: {{k}} عُدّة في {{g}} مجموعة؛ تُجوهل {{s}} سطر MIN / MAX / MODE.",
+  "FTDNA": "FTDNA",
+  "Ce texte n’a pas la forme d’un fichier de projet FTDNA (noms des colonnes un par ligne, puis les groupes et leurs kits)": "لا يأخذ هذا النص شكل ملف مشروع FTDNA (أسماء الأعمدة اسمًا في كل سطر، ثم المجموعات وعُددها)",
 };

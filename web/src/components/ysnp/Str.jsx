@@ -286,6 +286,15 @@ function StrTable({ node, canEdit, admin, onClose }) {
 
 // ---------------------------------------------------------------------------------------------------------------
 /** Import of STR values: a file or pasted text, one or many kits, preview line by line, then « compléter » or « remplacer » */
+/** V0.8.123 the text file of an FTDNA project: column names one per line (Kit Number first), then lines with tabs */
+export function looksFtdnaProject(text) {
+  const lines = String(text || "").slice(0, 20000).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+  const i = lines.findIndex(l => l.includes("\t"));
+  return i >= 6 && /^kit/i.test(lines[0].trim()) && !lines[0].includes("\t");
+}
+/** « J2_M201_Project.txt » → « J2-M201 » */
+export const projectOfFile = name => String(name || "").replace(/\.[^.]+$/, "").replace(/[_\s-]*project$/i, "").replace(/_/g, "-").trim().slice(0, 80);
+
 export function StrImport({ slug, tree, node, member, onClose, onDone, admin = false }) {
   const { t, i18n } = useTranslation();
   const free = slug === "_none";                                       // V0.8.115 kits kept without Y-SNP tree (administrator)
@@ -296,6 +305,8 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   const [text, setText] = useState("");
   const [file, setFile] = useState("");
   const [layout, setLayout] = useState(member ? "values" : "");
+  // V0.8.123 format of the file: « ftdna » = text file of an FTDNA project (column names one per line, groups, MIN/MAX/MODE)
+  const [format, setFormat] = useState(() => (!member && localStorage.getItem("str.import.format") === "ftdna" ? "ftdna" : "other"));
   const [panel, setPanel] = useState(FIRST_PANEL);
   const [kit, setKit] = useState("");
   const [lab, setLab] = useState("");
@@ -320,9 +331,10 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
   const names = useMemo(() => (tree ? [...tree.byId.values()].map(n => n.name).sort() : []), [tree]);
   const byName = useMemo(() => new Map(tree ? [...tree.byId.values()].map(n => [n.name.toLowerCase(), n.id]) : []), [tree]);
   useEffect(() => { try { localStorage.setItem("str.import.kind", kind); } catch { /* private mode */ } }, [kind]);
+  useEffect(() => { try { if (!member) localStorage.setItem("str.import.format", format); } catch { /* private mode */ } }, [format, member]);
   useEffect(() => { if (kind === "persons" && !families.length) api("/api/tree/families").then(d => setFamilies(d.families || [])).catch(() => {}); }, [kind]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const body = (extra = {}) => ({ text, layout: layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
+  const body = (extra = {}) => ({ text, format: member ? undefined : format, layout: format === "ftdna" ? "rows" : layout || undefined, panel: layout === "values" ? panel : undefined, kit: member ? undefined : kit || undefined,
     memberId: member?.id, nodeId: node?.id, fallback, fileName: file || undefined, lab: lab || undefined, mapping, rows: rowsNode,
     minValues: minHeader ? "header" : Number(minValues) || 0, existing: member ? "update" : existing, approve, approveCat,
     batchInfo: { ...lot, origin: lot.origin || (article ? ARTICLE_ORIGIN : "") || lab || "", articleId: article?.id || undefined }, kitPrefix: kitPrefix.trim() || undefined,
@@ -343,11 +355,20 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
     if (!f) return;
     if (f.size > 10 * 1024 * 1024) { setError(t("Fichier trop grand (10 Mo au plus)")); return; }
     const r = new FileReader();
-    r.onload = () => { setText(String(r.result)); setFile(f.name); setPrev(null); };
+    r.onload = () => {
+      const txt = String(r.result);
+      setText(txt); setFile(f.name); setPrev(null);
+      // V0.8.123 an FTDNA project file: format chosen by itself, lot origin, laboratory and project from the file name
+      if (!member && looksFtdnaProject(txt)) {
+        setFormat("ftdna");
+        if (!lab) setLab("FTDNA");
+        setLot(l => ({ ...l, origin: l.origin || "FTDNA", project: l.project || projectOfFile(f.name), title: l.title || f.name.replace(/\.[^.]+$/, "") }));
+      }
+    };
     r.readAsText(f);
   };
   // reset the preview when the source changes
-  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, layout, panel, fallback, minValues, minHeader, kitPrefix, existing, kind, family]);
+  useEffect(() => { setPrev(null); setApprove({}); setApproveCat({}); }, [text, format, layout, panel, fallback, minValues, minHeader, kitPrefix, existing, kind, family]);
   const pickArticle = a => {
     setArticle(a);
     if (!a) return;
@@ -398,12 +419,17 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
           {kind === "persons" && <p className="muted small">{t("Colonnes reconnues : « N° SmartDNA » (affiché sur la fiche de la personne), sinon prénom et nom (latin ou arabe) ; « rôle » facultatif : testé (par défaut) ou même lignée. Une personne testée déjà reliée n’est jamais remplacée.")}</p>}
           {free && <p className="muted small">{t("Sans arbre : les kits sont gardés avec leur haplogroupe écrit, visibles par les administrateurs seulement, puis rangés dans un arbre avec « Ranger dans un arbre ».")}</p>}
         </fieldset>}
+        {!member && <fieldset className="str-mode str-format">
+          <legend className="small">{t("Format du fichier")}</legend>
+          <label className="check small"><input type="radio" name="str-format" checked={format === "ftdna"} onChange={() => setFormat("ftdna")} /> <strong>{t("Fichier texte projet FTDNA")}</strong> — {t("tableau des résultats Y-DNA d’un projet FTDNA enregistré en texte : noms des colonnes un par ligne (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), puis chaque groupe du projet avec ses lignes MIN / MAX / MODE (ignorées) et ses kits. Le groupe est gardé en note de chaque kit, le test dans « Test ».")}</label>
+          <label className="check small"><input type="radio" name="str-format" checked={format === "other"} onChange={() => setFormat("other")} /> <strong>{t("Autres")}</strong> — {t("CSV, TSV ou texte collé avec une ligne d’en-tête, colonnes par kit, ou une ligne de valeurs (FTDNA, YSEQ, Excel…)")}</label>
+        </fieldset>}
         <div className="form str-src">
           <label>{t("Coller les valeurs (Excel, FTDNA, YSEQ…)")}<textarea rows={member ? 3 : 6} value={text} onChange={e => { setText(e.target.value); setFile(""); }} dir="ltr" spellCheck={false}
             placeholder={member ? "13 24 14 11 11-14 12 12 12 13 13 29" : "Kit, Name, Haplogroup, DYS393, DYS390, DYS19, DYS385…"} /></label>
           <div className="ph-m-grid">
             <label>{t("… ou choisir un fichier (CSV, TSV, TXT)")}<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={e => readFile(e.target.files[0])} /></label>
-            <label>{t("Disposition")}<select value={layout} onChange={e => setLayout(e.target.value)}>{LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+            <label>{t("Disposition")}<select value={format === "ftdna" ? "rows" : layout} disabled={format === "ftdna"} onChange={e => setLayout(e.target.value)}>{LAYOUTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
           </div>
           {file && <p className="small muted">📄 <bdi>{file}</bdi></p>}
           <p className="muted small">{t("Limites : 20 000 lignes, 400 colonnes et 10 Mo par import. La première ligne donne les noms des colonnes (marqueurs, kit, nom, prénom, tribu, pays, ville, haplogroupe…), toutes facultatives sauf un kit ou un nom.")}</p>
@@ -477,6 +503,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
           </>}
           {prev.columns.some(c => !c.target) && <p className="warn small">{t("Colonnes inconnues : choisissez un marqueur, un rôle ou « ignorer » (le choix est retenu pour les prochains fichiers).")}
             {" "}<button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={addAllMarkers}>＋ {t("Créer tous les marqueurs inconnus")}</button></p>}
+          {S.ftdna && <p className="small str-ftdna-sum">📋 {t("Projet FTDNA : {{k}} kit(s) dans {{g}} groupe(s) ; {{s}} ligne(s) MIN / MAX / MODE ignorée(s).", { k: S.ftdna.kits, g: S.ftdna.groups, s: S.ftdna.stats })}</p>}
           {S.headerMarkers > 0 && <p className="small muted">{t("Première ligne : {{n}} marqueur(s), {{v}} valeur(s) par haplotype complet.", { n: S.headerMarkers, v: S.headerValues })}
             {S.kitPrefix && ` ${t("Codes d’échantillon préfixés par « {{p}} ».", { p: S.kitPrefix })}`}</p>}
           <p className="small">{t("{{c}} nouveau(x) membre(s), {{u}} existant(s), {{r}} ligne(s) refusée(s) · valeurs : {{n}} nouvelles, {{ch}} différentes, {{s}} identiques, {{rv}} refusées",

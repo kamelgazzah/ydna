@@ -145,10 +145,42 @@ const ROLES = {
   // V0.8.115 « avec personnes »: the SmartDNA number of a person of a family tree, and its role for the kit
   "@personId": ["numerosmartdna", "nsmartdna", "smartdna", "smartdnaid", "idsmartdna", "personid", "idpersonne", "numeropersonne", "personneid", "رقمsmartdna"],
   "@role": ["role", "lien", "relation", "lienparente", "roledelapersonne", "الدور", "الصلة"],
+  // V0.8.123 FTDNA project files: the test bought (« Y-DNA67 », « Big Y-700 »…) and the group of the project's results page
+  "@test": ["test", "testtype", "typedetest", "typetest"],
+  "@group": ["groupeftdna", "ftdnagroup", "groupeduprojet", "projectgroup", "groupe", "group"],
   "@haplogroup": ["haplogroup", "haplogroupe", "yhaplogroup", "haplo", "snp", "terminalsnp", "branch", "branche", "subclade", "yfullbranch", "clade"],
 };
 const ROLE_OF = new Map(Object.entries(ROLES).flatMap(([r, l]) => l.map(h => [h, r])));
 export const TARGETS = [...Object.keys(ROLES), "@ignore"];
+
+// V0.8.123 « Fichier texte projet FTDNA » (Y-DNA Classic Chart of a project, saved as text): the column names first, one per
+// line (Kit Number, Paternal Ancestor Name, Country, Haplogroup, Test, DYS393…), then for each group of the project its title
+// (a line without tab), its MIN / MAX / MODE lines (skipped) and its kits (tab separated, « » for a missing value). Turned
+// into an ordinary table: the column names in one line, one line per kit, the group title in a last column « Groupe FTDNA ».
+export function ftdnaProject(text) {
+  const lines = String(text ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  const head = [];
+  for (; i < lines.length && !lines[i].includes("\t"); i++) if (lines[i].trim()) head.push(lines[i].trim());
+  // the title of the first group comes right after the column names, without tab: « 1. J-M102… », « ZZ. Group 33 - … »
+  let group = "", groups = 0, stats = 0, empty = 0, bad = 0;
+  while (head.length && (/^\S+\.\s/.test(head[head.length - 1]) || head[head.length - 1].length > 40)) { group = head.pop(); groups++; }
+  if (head.length < 6 || !/^kit/i.test(head[0]) || head.some(h => /[,;]/.test(h))) return null;     // a CSV is never taken for it
+  const rows = [[...head, "Groupe FTDNA"]];
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    if (!l.includes("\t")) { group = l.trim(); groups++; continue; }
+    const cells = l.split("\t").map(c => c.trim());
+    if (/^(min|max|mode|modal)$/i.test(cells[0])) { stats++; continue; }
+    if (!cells.some(Boolean)) { empty++; continue; }
+    if (!cells[0]) { bad++; continue; }
+    while (cells.length < head.length) cells.push("");
+    rows.push([...cells.slice(0, head.length), group]);
+  }
+  return rows.length > 1 ? { rows, info: { columns: head.length, groups, stats, empty, bad, kits: rows.length - 1 } } : null;
+}
 
 function splitRows(text) {
   const lines = String(text ?? "").replace(/^﻿/, "").replace(/\r\n?/g, "\n").split("\n").filter(l => l.trim());
@@ -184,12 +216,15 @@ function targetOf(ref, header, mapping, remembered) {
 // the first PREVIEW_ROWS lines only (the summary counts them all); members, values and branches are read in bulk
 export const MAX_LINES = 20000, PREVIEW_ROWS = 500;
 export function parseImport(ref, body, remembered = new Map()) {
-  const { rows, delimiter } = splitRows(body.text);
+  // V0.8.123 format « ftdna »: the text file of an FTDNA project (also recognised by itself when the format is « autres »)
+  const fp = body.layout === "values" && body.format !== "ftdna" ? null : ftdnaProject(body.text);
+  if (body.format === "ftdna" && !fp) throw new Bad(400, "Ce texte n’a pas la forme d’un fichier de projet FTDNA (noms des colonnes un par ligne, puis les groupes et leurs kits)");
+  const { rows, delimiter } = fp ? { rows: fp.rows, delimiter: "\t" } : splitRows(body.text);
   if (!rows.length) throw new Bad(400, "Rien à importer : collez des valeurs ou choisissez un fichier");
   if (rows.length > MAX_LINES + 1 || rows.some(r => r.length > 400)) throw new Bad(400, "Fichier trop grand (20 000 lignes et 400 colonnes au plus)");
   const mapping = body.mapping && typeof body.mapping === "object" ? body.mapping : null;
   const countMarkers = cells => cells.filter(h => lookup(ref, h)).length;
-  let layout = ["rows", "columns", "values"].includes(body.layout) ? body.layout : null;
+  let layout = fp ? "rows" : ["rows", "columns", "values"].includes(body.layout) ? body.layout : null;
   if (!layout) {
     // a header row (or first column) holds marker names — or at least one marker next to a kit / name column
     const score = cells => { const k = countMarkers(cells); return k >= 2 || (k && cells.some(h => ROLE_OF.get(norm(h)))) ? k : 0; };
@@ -220,7 +255,7 @@ export function parseImport(ref, body, remembered = new Map()) {
     });
     return rec;
   }).filter(rec => rec.cells.some(([, v]) => v) || rec.kit);
-  return { layout, delimiter, columns, records };
+  return { layout, delimiter, columns, records, ...(fp ? { ftdna: fp.info } : {}) };
 }
 
 /** A bare line of values (FTDNA / YSEQ copy) read in the order of a panel */
@@ -285,7 +320,7 @@ export async function matchLib(db, table, text, country) {
 
 // information about the person a row may carry (all optional) → columns of phylo.sample
 const INFO = [["nameLat", "label"], ["firstName", "first_name"], ["familyName", "family_name"], ["nameAr", "name_ar"], ["country", "country"],
-  ["region", "region"], ["place", "place"], ["tribe", "tribe"], ["lab", "lab"], ["haplogroup", "haplo_declared"]];
+  ["region", "region"], ["place", "place"], ["tribe", "tribe"], ["lab", "lab"], ["haplogroup", "haplo_declared"], ["test", "test"], ["group", "notes"]];
 
 // V0.8.112 — a kit code compared without case, spaces, dots, dashes, underscores or slashes (« B-1234 » = « b1234 »)
 export const kitKey = k => String(k ?? "").toLowerCase().replace(/[\s._\-/]/g, "");
@@ -509,7 +544,7 @@ async function plan(db, tree, ref, body, user) {
   const persons = kind === "persons" ? Object.fromEntries(["sure", "probable", "chosen", "choose", "none"].map(k => [k, out.filter(r => r.person?.status === k).length])) : null;
   if (persons) persons.conflict = out.filter(r => r.person?.effect === "conflict").length;
   return { ...parsed, records: undefined, rows: out, headerMarkers,
-    summary: { headerMarkers: headerMarkers.length, headerValues, kitPrefix: prefix, create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
+    summary: { ftdna: parsed.ftdna || null, headerMarkers: headerMarkers.length, headerValues, kitPrefix: prefix, create: sum("create"), update: sum("update"), refused: sum("refused"), nothing: sum("nothing"), skipped: sum("skipped"), existing: sum("existing"), declined: sum("declined"), minValues, existingMode,
                compare: Object.fromEntries(["richer", "same", "poorer", "different"].map(c => [c, out.filter(r => r.compare?.cat === c).length])),
                decide: Object.fromEntries(["richer", "different", "elsewhere"].map(c => [c, { all: out.filter(r => r.decide === c).length, approved: out.filter(r => r.decide === c && r.approved).length }])),
                unassigned: out.filter(r => (r.action === "create" || r.action === "update") && !r.nodeId).length, kind, free, persons,
@@ -897,15 +932,15 @@ export const strImportHandler = tx(async (db, req) => {
       return { id: ids[k], node_id: row.nodeId || null, kit: cut(c.kit, 40), label, first_name: cut(c.first_name, 80), family_name: cut(c.family_name, 80),
                haplo_declared: cut(c.haplo_declared, 80), name_ar: cut(c.name_ar, 120), country: /^[A-Z]{2}$/.test(String(c.country || "").toUpperCase()) ? String(c.country).toUpperCase() : null,
                region: cut(c.region, 120), place: cut(c.place, 120), tribe: cut(c.tribe, 120), place_id: Number(c.place_id) || null, tribe_id: Number(c.tribe_id) || null,
-               lab: cut(c.lab, 40), assign_source: row.nodeId ? source : null };
+               lab: cut(c.lab, 40), test: cut(c.test, 60), notes: cut(c.notes, 200), assign_source: row.nodeId ? source : null };
     });
     await db.query(`INSERT INTO phylo.sample (id, tree_id, node_id, kit, label, first_name, family_name, haplo_declared, name_ar, country, region, place, tribe,
-                                              place_id, tribe_id, lab, evidence, visibility, created_by, updated_by, assigned_at, assigned_by, batch_id, assign_source)
+                                              place_id, tribe_id, lab, test, notes, evidence, visibility, created_by, updated_by, assigned_at, assigned_by, batch_id, assign_source)
                     SELECT x.id, $1, x.node_id, x.kit, x.label, x.first_name, x.family_name, x.haplo_declared, x.name_ar, x.country, x.region, x.place, x.tribe,
-                           x.place_id, x.tribe_id, x.lab, 'declared', 'private', $2, $2, CASE WHEN x.node_id IS NULL THEN NULL ELSE now() END,
+                           x.place_id, x.tribe_id, x.lab, x.test, x.notes, 'declared', 'private', $2, $2, CASE WHEN x.node_id IS NULL THEN NULL ELSE now() END,
                            CASE WHEN x.node_id IS NULL THEN NULL ELSE $2 END, $3, x.assign_source
                       FROM jsonb_to_recordset($4::jsonb) AS x(id int, node_id int, kit text, label text, first_name text, family_name text, haplo_declared text,
-                           name_ar text, country text, region text, place text, tribe text, place_id int, tribe_id int, lab text, assign_source text)`,
+                           name_ar text, country text, region text, place text, tribe text, place_id int, tribe_id int, lab text, test text, notes text, assign_source text)`,
                    [tree.id, req.user.email, batch, JSON.stringify(recs)]);
     const vs = part.flatMap(row => row.values.filter(v => v.status === "new").map(v => [row.memberId, v.marker, v.value]));
     if (vs.length) await db.query(`INSERT INTO phylo.str_value (sample_id, marker, value, updated_by) SELECT s, m, v, $4 FROM unnest($1::int[], $2::text[], $3::text[]) AS x(s, m, v)`,

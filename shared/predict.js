@@ -16,7 +16,10 @@
 
 export const FORMAT = "smartdna-predict";
 export const FORMAT_VERSION = 1;
-export const DEFAULTS = Object.freeze({ minKits: 5, alpha: 0.5, minConfidence: 0.9, minMarkers: 8, snpWeight: 2, folds: 5, taus: [0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1] });
+export const DEFAULTS = Object.freeze({ minKits: 5, alpha: 0.5, minConfidence: 0.9, minMarkers: 8, snpWeight: 2, folds: 5, taus: [0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1],
+                                        probableMin: 0.3, minLevelSteps: 300 });
+// V0.8.118 — tau per level (params.tauLevels[level]: 0 = zone / not zone, 1 = choice among the children of the root, …; the
+// last value serves the deeper levels), chosen by cross-validation level by level; « probable path » below the sure one.
 const NON = "~";                                     // table of the kits outside the zone
 
 const NUM = /^\d+(\.\d+)?(-\d+(\.\d+)?)*$/;
@@ -84,11 +87,13 @@ export function buildModel(kits, tree, options = {}) {
       (t.v[m] ||= {})[v] = (t.v[m][v] || 0) + w;
     }
   };
-  for (const k of zone) k._up.forEach((x, i) => {
+  const progress = typeof o.onProgress === "function" ? o.onProgress : () => {};
+  const every = Math.max(1, Math.floor(zone.length / 20));
+  for (const [j, k] of zone.entries()) { if (j % every === 0) progress((j / zone.length) * 0.6, "model"); k._up.forEach((x, i) => {
     if (!area.has(x)) return;
     add(String(x), k);
     if ((restCount.get(x) || 0) >= o.minKits && restOf(k, i)) add(`${x}*`, k);
-  });
+  }); }
   for (const k of non) add(NON, k);
   for (const t of Object.values(tables)) for (const m of Object.keys(t.m)) if (t.m[m] === t.n) delete t.m[m];
   // markers: those seen, in the given order (FTDNA), then the others; distinct values per marker (smoothing)
@@ -107,7 +112,8 @@ export function buildModel(kits, tree, options = {}) {
   const model = {
     format: FORMAT, formatVersion: FORMAT_VERSION, zone: o.zone || T.nodes.get(T.root).name, version: o.version ?? null, date: o.date || null,
     root: T.root, markers: order, order: o.order || order, values: Object.fromEntries(order.map(m => [m, seen.get(m).size])),
-    params: { minKits: o.minKits, alpha: o.alpha, tau: o.tau, minConfidence: o.minConfidence, minMarkers: o.minMarkers, snpWeight: o.snpWeight, ood: null },
+    params: { minKits: o.minKits, alpha: o.alpha, tau: o.tau, ...(o.tauLevels?.length ? { tauLevels: o.tauLevels } : {}), minConfidence: o.minConfidence,
+              probableMin: o.probableMin, minMarkers: o.minMarkers, snpWeight: o.snpWeight, ood: null },
     stats: { haplotypes: zone.length + non.length, zoneKits: zone.length, snpTested: zone.filter(k => k.exact).length, nonZone: non.length,
              branches: area.size, markers: order.length },
     nodes, tables,
@@ -116,8 +122,9 @@ export function buildModel(kits, tree, options = {}) {
   // the mean log-probability per marker of the kits, each under its own side: zone or not zone)
   const idx = indexOf(model);
   if (o.ood === false) { for (const k of zone) delete k._up; return model; }
-  const scores = [];
-  for (const k of [...zone, ...non]) {
+  const scores = [], all = [...zone, ...non], step = Math.max(1, Math.floor(all.length / 20));
+  for (const [i, k] of all.entries()) {
+    if (i % step === 0) progress(0.6 + (i / all.length) * 0.4, "model");
     const hap = parseHaplotype(k.values), marks = model.markers.filter(m => hap[m] != null);
     if (marks.length < o.minMarkers) continue;
     scores.push(loglik(model, idx, k.nonZone ? NON : String(T.root), hap, marks) / marks.length);
@@ -179,46 +186,90 @@ function reasons(model, a, b, hap, marks) {
  *     compared, model: { zone, version, date } }
  * best.rest = true: « X, but none of its sub-branches known to the model » (small branches, or X itself).
  */
+/** tau of a decision at this level: options.tau forces one value for every level (evaluation); else params.tauLevels, the last
+ *  value serving the deeper levels; else the single params.tau (versions before V0.8.118) */
+export function tauAt(model, options, level) {
+  if (options?.tau != null) return options.tau;
+  const L = options?.tauLevels || model.params.tauLevels;
+  return L?.length ? L[Math.min(level, L.length - 1)] : model.params.tau;
+}
+const classesOf = (model, idx, d, rootKey) => d.slice(0, 6).map(x => {
+  if (x.key === NON) return { key: x.key, id: null, name: null, non: true, p: x.p };
+  const nd = nodeOfKey(idx, x.key);
+  return { key: x.key, id: nd?.id ?? null, name: nd?.name ?? String(x.key), rest: x.key.endsWith("*"), zone: x.key === rootKey, p: x.p };
+});
+
+/**
+ * V0.8.118: also steps: [{ node (null = zone / not zone), level, certain, chosen (key), classes: [{ key, id, name, p, rest }] }]
+ * (the choices at every level, for the charts) and probable: [{ id, name, p, cum, rest }] — below the sure path, the most
+ * likely branch level after level while it is more likely than its sisters (p ≥ 50 %) and the whole path keeps at least
+ * params.probableMin (30 %): « probably X », never given as sure.
+ */
 export function predict(input, model, options = {}) {
   const p = { ...model.params, ...options };
   const idx = indexOf(model);
   const hap = parseHaplotype(input, model);
   const marks = model.markers.filter(m => hap[m] != null);
   const out = { status: "ok", compared: marks.length, model: { zone: model.zone, version: model.version, date: model.date } };
-  if (marks.length < p.minMarkers) return { ...out, status: "few", inZone: null, path: [], best: null, alternatives: [], reasons: [] };
+  if (marks.length < p.minMarkers) return { ...out, status: "few", inZone: null, path: [], best: null, alternatives: [], probable: [], steps: [], reasons: [] };
   const rootKey = String(model.root), hasNon = Boolean(model.tables[NON]);
   const trace = [];
   if (p.ood != null) {
     const m = Math.max(loglik(model, idx, rootKey, hap, marks), hasNon ? loglik(model, idx, NON, hap, marks) : -Infinity) / marks.length;
-    if (m < p.ood) return { ...out, status: "unknown", inZone: null, path: [], best: null, alternatives: [], reasons: [] };
+    if (m < p.ood) return { ...out, status: "unknown", inZone: null, path: [], best: null, alternatives: [], probable: [], steps: [], reasons: [] };
   }
   let pZone = 1, why = [];
+  const steps = [];
   if (hasNon) {
-    const d = decide(model, idx, [rootKey, NON], hap, marks, p.tau);
+    const d = decide(model, idx, [rootKey, NON], hap, marks, tauAt(model, options, 0));
     pZone = d.find(x => x.key === rootKey).p;
     trace.push({ node: null, classes: d.map(x => ({ key: x.key, p: x.p })) });
+    steps.push({ node: null, level: 0, certain: true, chosen: d[0].key, classes: classesOf(model, idx, d, rootKey) });
     why = reasons(model, d[0], d[1], hap, marks);
-    if (pZone < 0.5) return { ...out, inZone: false, pZone, path: [], best: null, alternatives: [], reasons: why, ...(p.trace ? { trace } : {}) };
+    if (pZone < 0.5) return { ...out, inZone: false, pZone, path: [], best: null, alternatives: [], probable: [], steps, reasons: why, ...(p.trace ? { trace } : {}) };
   }
   const root = idx.node.get(model.root);
   const path = [{ id: root.id, name: root.name, p: pZone, cum: pZone }];
-  let n = root, cum = pZone, rest = false, alternatives = [];
+  let n = root, cum = pZone, rest = false, alternatives = [], level = 1, stopped = null;
   while (n.kids.length) {
     const keys = [...n.kids.map(String), ...(n.rest ? [`${n.id}*`] : [])];
-    const d = decide(model, idx, keys, hap, marks, p.tau);
+    const d = decide(model, idx, keys, hap, marks, tauAt(model, options, level));
     trace.push({ node: n.id, classes: d.map(x => ({ key: x.key, p: x.p })) });
     const b = d[0];
     alternatives = d.slice(0, 3).map(x => { const nd = nodeOfKey(idx, x.key); return { id: nd.id, name: nd.name, p: x.p, rest: x.key.endsWith("*") }; });
-    if (cum * b.p < p.minConfidence) break;
+    if (cum * b.p < p.minConfidence) { stopped = { d, level }; break; }
+    steps.push({ node: n.id, level, certain: true, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
     cum *= b.p;
     if (d[1]) why = reasons(model, b, d[1], hap, marks);
     if (b.key.endsWith("*")) { rest = true; path[path.length - 1] = { ...path[path.length - 1], cum }; alternatives = []; break; }
     n = idx.node.get(Number(b.key)) || idx.node.get(b.key);
     path.push({ id: n.id, name: n.name, p: b.p, cum });
     alternatives = [];
+    level++;
+  }
+  // probable path: from where the sure descent stopped, the most likely child while it beats its sisters and the whole path
+  // keeps at least probableMin
+  const probable = [];
+  if (stopped) {
+    let d = stopped.d, lv = stopped.level, pc = cum, at = n;
+    for (let i = 0; i < 100; i++) {
+      const b = d[0];
+      if (b.p < 0.5 || pc * b.p < (p.probableMin ?? DEFAULTS.probableMin)) break;
+      steps.push({ node: at.id, level: lv, certain: false, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
+      pc *= b.p;
+      const nd = nodeOfKey(idx, b.key);
+      if (b.key.endsWith("*")) { probable.push({ id: nd.id, name: nd.name, p: b.p, cum: pc, rest: true }); break; }
+      probable.push({ id: nd.id, name: nd.name, p: b.p, cum: pc, rest: false });
+      at = nd; lv++;
+      if (!at.kids.length) break;
+      d = decide(model, idx, [...at.kids.map(String), ...(at.rest ? [`${at.id}*`] : [])], hap, marks, tauAt(model, options, lv));
+    }
+    // the choice where the descent stopped stays visible in the charts even when no probable step follows
+    if (!probable.length) steps.push({ node: n.id, level: stopped.level, certain: false, chosen: stopped.d[0].key, classes: classesOf(model, idx, stopped.d, rootKey) });
   }
   const last = path[path.length - 1];
-  return { ...out, inZone: true, pZone, path, best: { id: last.id, name: last.name, cum: last.cum, rest }, alternatives, reasons: why, ...(p.trace ? { trace } : {}) };
+  return { ...out, inZone: true, pZone, path, best: { id: last.id, name: last.name, cum: last.cum, rest }, alternatives, probable, steps, reasons: why,
+           ...(p.trace ? { trace } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -227,28 +278,101 @@ export function predict(input, model, options = {}) {
 // ---------------------------------------------------------------------------------------------------------------
 const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 
+/** The decisions a test kit's truth is known for, each with the log-likelihood of every class (tau not applied yet): the
+ *  zone / not zone choice (level 0), then down the kit's own line (« teacher forcing »: each level is judged on its own) */
+function knownDecisions(k, model, idx, T, depthOf, minMarkers) {
+  const hap = parseHaplotype(k.values), marks = model.markers.filter(m => hap[m] != null);
+  if (marks.length < minMarkers) return [];
+  const rootKey = String(model.root), out = [];
+  const one = (keys, truth, level) => {
+    const total = keys.reduce((a, x) => a + model.tables[x].n, 0);
+    out.push({ level, truth, cls: keys.map(x => ({ key: x, prior: Math.log((model.tables[x].n + 1) / (total + keys.length)), ll: loglik(model, idx, x, hap, marks) })) });
+  };
+  if (model.tables[NON]) one([rootKey, NON], k.nonZone ? NON : rootKey, 0);
+  if (k.nonZone) return out;
+  const path = k._path || [];
+  for (let i = 0; i < path.length; i++) {
+    const nd = idx.node.get(path[i]);
+    if (!nd || !nd.kids.length) continue;
+    const keys = [...nd.kids.map(String), ...(nd.rest ? [`${nd.id}*`] : [])];
+    const next = path[i + 1];
+    let truth = null;
+    if (next !== undefined) truth = nd.kids.includes(next) ? String(next) : nd.rest ? `${nd.id}*` : null;
+    else if (k.exact && nd.rest) truth = `${nd.id}*`;
+    if (!truth) break;
+    one(keys, truth, depthOf.get(nd.id) + 1);
+    if (truth.endsWith("*")) break;
+  }
+  return out;
+}
+const softTrue = (dec, tau) => {
+  const s = dec.cls.map(c => c.prior + tau * c.ll), mx = Math.max(...s);
+  const z = s.reduce((a, x) => a + Math.exp(x - mx), 0);
+  const i = dec.cls.findIndex(c => c.key === dec.truth);
+  return Math.exp(s[i] - mx) / z;
+};
+
+/** options.onProgress(fraction 0…1, step) is called along the way (folds, then the predictions of the test kits) */
 export function evaluate(kits, tree, options = {}) {
   const o = { ...DEFAULTS, ...options };
+  const progress = typeof o.onProgress === "function" ? o.onProgress : () => {};
   const T = treeIndex(tree);
   const usable = kits.filter(k => (k.label != null && T.nodes.has(k.label)) || k.nonZone);
   for (const k of usable) k._path = k.label != null ? T.up(k.label).reverse() : null;      // root … label
   const fold = k => hash(k.group || k.id) % o.folds;
-  const runs = o.taus.map(tau => ({ tau, rows: [] }));
+  // 1) per fold: a model without the fold, and the known decisions of its test kits (70 % of the work)
+  const folds = [], decisions = [];
   for (let f = 0; f < o.folds; f++) {
+    progress((f / o.folds) * 0.7, "fold");
     const train = usable.filter(k => fold(k) !== f), test = usable.filter(k => fold(k) === f);
     if (!test.length) continue;
     let model;
-    try { model = buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1 }); } catch { continue; }
+    try { model = buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1, tauLevels: null, onProgress: x => progress(((f + 0.5 * x) / o.folds) * 0.7, "fold") }); } catch { continue; }
     const idx = indexOf(model);
-    for (const run of runs)
-      for (const k of test) run.rows.push(score(k, predict(k.values, model, { tau: run.tau, trace: true }), model, idx, T));
+    const depthOf = new Map();
+    const walk = (id, d) => { depthOf.set(id, d); for (const c of idx.node.get(id)?.kids || []) walk(c, d + 1); };
+    walk(model.root, 0);
+    folds.push({ model, idx, test });
+    progress(((f + 0.5) / o.folds) * 0.7, "fold");
+    const every = Math.max(1, Math.floor(test.length / 10));
+    for (const [i, k] of test.entries()) {
+      if (i % every === 0) progress(((f + 0.5 + (0.5 * i) / test.length) / o.folds) * 0.7, "fold");
+      decisions.push(...knownDecisions(k, model, idx, T, depthOf, o.minMarkers));
+    }
   }
-  for (const run of runs) {
-    const steps = run.rows.flatMap(r => r.steps);
-    run.logloss = steps.length ? steps.reduce((a, s) => a - Math.log(Math.max(1e-9, s.pTrue)), 0) / steps.length : Infinity;
+  // 2) tau per level: the lowest logarithmic error of the known decisions of that level; a level with too few decisions
+  //    keeps the tau of the level above (the last value serves every deeper level)
+  const logloss = (list, tau) => (list.length ? list.reduce((a, d) => a - Math.log(Math.max(1e-9, softTrue(d, tau))), 0) / list.length : Infinity);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const taus = o.taus.map(tau => ({ tau, logloss: r3(logloss(decisions, tau)) }));
+  const tauAll = taus.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau;
+  const maxLevel = decisions.reduce((a, d) => Math.max(a, d.level), 0);
+  const levels = [];
+  for (let L = 0; L <= maxLevel; L++) {
+    const list = decisions.filter(d => d.level === L);
+    if (list.length < o.minLevelSteps) break;
+    const tried = o.taus.map(tau => ({ tau, logloss: r3(logloss(list, tau)) }));
+    let tau = tried.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau;
+    // never less braked than the level above: deeper choices rest on fewer, closer kits (families), a lone low error there
+    // is noise more often than knowledge
+    if (o.monotone !== false && levels.length) tau = Math.min(tau, levels[levels.length - 1].tau);
+    levels.push({ level: L, n: list.length, tau, best: tried.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau, taus: tried });
   }
-  const best = runs.reduce((a, b) => (b.logloss < a.logloss ? b : a));
-  const rows = best.rows;
+  if (!levels.length) levels.push({ level: 0, n: decisions.length, tau: tauAll, taus });
+  if (levels[0].level !== 0) levels.unshift({ level: 0, n: 0, tau: tauAll, taus: [] });
+  const tauLevels = levels.map(x => x.tau);
+  // 3) the predictions of the test kits with these taus (the report below), 70 → 100 %
+  const rows = [];
+  folds.forEach(({ model, idx, test }, i) => {
+    progress(0.7 + (i / folds.length) * 0.3, "predict");
+    const every = Math.max(1, Math.floor(test.length / 10));
+    for (const [j, k] of test.entries()) {
+      if (j % every === 0) progress(0.7 + ((i + j / test.length) / folds.length) * 0.3, "predict");
+      rows.push(score(k, predict(k.values, model, { tauLevels, trace: true }), model, idx, T));
+    }
+  });
+  progress(1, "predict");
+  const best = { tau: tauAll };
   const zoneRows = rows.filter(r => r.zone), nonRows = rows.filter(r => !r.zone);
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
   const okRows = zoneRows.filter(r => r.status === "ok");
@@ -269,7 +393,7 @@ export function evaluate(kits, tree, options = {}) {
     .sort((a, b) => a.depth - b.depth || b.n - a.n).slice(0, 60);
   for (const k of usable) delete k._path;
   return {
-    folds: o.folds, tau: best.tau, taus: runs.map(r => ({ tau: r.tau, logloss: Math.round(r.logloss * 1000) / 1000 })),
+    folds: o.folds, tau: best.tau, taus, tauLevels, levels,
     tested: rows.length,
     root: { n: rows.filter(r => r.status === "ok" && r.rootKnown).length, right: pct(rows.filter(r => r.rootRight).length, rows.filter(r => r.status === "ok" && r.rootKnown).length) },
     zone: { n: zoneRows.length, consistent: pct(okRows.filter(r => r.consistent).length, zoneRows.length), wrong: pct(okRows.filter(r => !r.consistent).length, zoneRows.length),

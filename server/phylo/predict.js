@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Worker } from "node:worker_threads";
 import { Router } from "express";
 import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
@@ -121,46 +122,89 @@ predictAdmin.get("/phylo/predict", tx(async db => {
   return { versions, trees, defaults: DEFAULTS };
 }));
 
-/** POST /api/phylo/predict/build { tree, minConfidence, note } — evaluation (cross-validation by family), then the model
- *  built from every kit, saved as a draft with the next number of its zone */
+/** V0.8.118 — a build runs as a « job »: reading the kits (0–5 %), evaluation and final model in a worker thread (5–95 %),
+ *  saving the draft (95–100 %). One build at a time; the last one stays readable (progress, error, result) until the next
+ *  one or a restart of the server (then it is lost and nothing was saved). */
+let job = null;
+const STEPS = ["read", "evaluate", "check", "model", "save", "done"];
+const jobView = j => (j ? { id: j.id, zone: j.zone, by: j.by, step: j.step, pct: j.pct, running: !j.finished, error: j.error || null,
+                            startedAt: new Date(j.startedAt).toISOString(), elapsedMs: (j.finishedAt || Date.now()) - j.startedAt, result: j.result || null } : null);
+
+function inWorker(data, onProgress) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL("./predictWorker.js", import.meta.url), { workerData: data });
+    let done = false;
+    w.on("message", m => {
+      if (m.type === "progress") onProgress(m.pct, m.step);
+      else if (m.type === "done") { done = true; resolve(m); }
+      else if (m.type === "error") { done = true; reject(new Bad(400, m.message)); }
+    });
+    w.on("error", e => { if (!done) { done = true; reject(e); } });
+    w.on("exit", code => { if (!done) { done = true; reject(new Error(`calcul interrompu (code ${code})`)); } });
+  });
+}
+
+async function runBuild(j, body, email) {
+  const at = (pct, step) => { j.pct = Math.max(j.pct, Math.min(100, Math.round(pct))); if (STEPS.includes(step)) j.step = step; };
+  try {
+    // 1) the kits, in a short transaction (the positions may be refreshed first); the database is released before computing
+    let t, set, order;
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
+      if (!t) throw new Bad(404, "Arbre introuvable");
+      j.zone = t.root_name;
+      set = await trainingSet(db, t);
+      order = (await reference(db)).markers.filter(x => x.kind !== "computed").map(x => x.name);
+      await db.query("COMMIT");
+    } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
+    at(5, "evaluate");
+    // 2) evaluation by cross-validation (folds by family, tau level by level), then the model from every kit (worker thread)
+    const minConfidence = Math.min(0.99, Math.max(0.5, Number(body?.minConfidence) || DEFAULTS.minConfidence));
+    const { ev, model } = await inWorker({ kits: set.kits, tree: set.tree, order, minConfidence, zone: t.root_name, date: new Date().toISOString().slice(0, 10) }, at);
+    at(95, "save");
+    // 3) saved as a draft with the next number of its zone
+    const db2 = await pool.connect();
+    try {
+      await db2.query("BEGIN");
+      await db2.query(`SELECT pg_advisory_xact_lock(hashtext('phylo.predict_model'))`);
+      model.version = (await db2.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM phylo.predict_model WHERE zone = $1`, [model.zone])).rows[0].v;
+      model.app = `SmartDNA ${VERSION}`;
+      model.evaluation = ev;
+      const text = JSON.stringify(model);
+      const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - j.startedAt };
+      const r = (await db2.query(`INSERT INTO phylo.predict_model (tree_id, zone, version, note, stats, evaluation, params, model, size, created_by)
+                                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [t.id, model.zone, model.version, String(body?.note ?? "").trim().slice(0, 1000) || null, stats, ev, model.params, text, Buffer.byteLength(text), email])).rows[0];
+      await log(db2, t.id, null, "predict-build", { modelId: r.id, version: model.version }, email);
+      const row = (await db2.query(`${SEL} WHERE m.id = $1`, [r.id])).rows[0];
+      const live = (await db2.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published'`, [model.zone])).rows[0];
+      await db2.query("COMMIT");
+      j.result = { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [] };
+    } catch (e) { await db2.query("ROLLBACK").catch(() => {}); throw e; } finally { db2.release(); }
+    at(100, "done");
+  } catch (e) {
+    j.error = e instanceof Bad ? e.message : `Erreur pendant la construction : ${e.message}`;
+    j.status = e instanceof Bad ? e.status : 500;
+    if (!(e instanceof Bad)) console.error("[predict] build", e);
+  } finally { j.finished = true; j.finishedAt = Date.now(); }
+}
+
+/** POST /api/phylo/predict/build { tree, minConfidence, note, wait } — starts a build and answers at once with the job
+ *  (202); wait: true answers when it is over, as before V0.8.118 (scripts, tests). 409 while another build runs. */
 predictAdmin.post("/phylo/predict/build", async (req, res) => {
-  const fail = e => { if (!(e instanceof Bad)) throw e; res.status(e.status).json({ error: e.message, ...(e.extra || {}) }); };
-  const t0 = Date.now();
-  // 1) the kits, in a short transaction (the positions may be refreshed first); the database is released before computing
-  let t, set, order;
-  const db = await pool.connect();
-  try {
-    await db.query("BEGIN");
-    t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(req.body?.tree || "")])).rows[0];
-    if (!t) throw new Bad(404, "Arbre introuvable");
-    set = await trainingSet(db, t);
-    order = (await reference(db)).markers.filter(x => x.kind !== "computed").map(x => x.name);
-    await db.query("COMMIT");
-  } catch (e) { await db.query("ROLLBACK").catch(() => {}); return fail(e); } finally { db.release(); }
-  // 2) evaluation by cross-validation (folds by family), then the model from every kit with the best tau (~30 s for J2)
-  const minConfidence = Math.min(0.99, Math.max(0.5, Number(req.body?.minConfidence) || DEFAULTS.minConfidence));
-  let ev, model;
-  try {
-    ev = evaluate(set.kits, set.tree, { order, minConfidence });
-    model = buildModel(set.kits, set.tree, { order, minConfidence, tau: ev.tau, zone: t.root_name, date: new Date().toISOString().slice(0, 10) });
-  } catch (e) { return fail(new Bad(400, e.message)); }
-  // 3) saved as a draft with the next number of its zone
-  return tx(async db => {
-    await db.query(`SELECT pg_advisory_xact_lock(hashtext('phylo.predict_model'))`);
-    model.version = (await db.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM phylo.predict_model WHERE zone = $1`, [model.zone])).rows[0].v;
-    model.app = `SmartDNA ${VERSION}`;
-    model.evaluation = ev;
-    const text = JSON.stringify(model);
-    const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - t0 };
-    const r = (await db.query(`INSERT INTO phylo.predict_model (tree_id, zone, version, note, stats, evaluation, params, model, size, created_by)
-                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [t.id, model.zone, model.version, String(req.body?.note ?? "").trim().slice(0, 1000) || null, stats, ev, model.params, text, Buffer.byteLength(text), req.user.email])).rows[0];
-    await log(db, t.id, null, "predict-build", { modelId: r.id, version: model.version }, req.user.email);
-    const row = (await db.query(`${SEL} WHERE m.id = $1`, [r.id])).rows[0];
-    const live = (await db.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published'`, [model.zone])).rows[0];
-    return { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [] };
-  })(req, res);
+  if (job && !job.finished) return res.status(409).json({ error: "Une construction est déjà en cours", job: jobView(job) });
+  const j = job = { id: (job?.id || 0) + 1, zone: null, by: req.user.email, step: "read", pct: 1, startedAt: Date.now(), finished: false };
+  j.promise = runBuild(j, req.body, req.user.email);
+  if (!req.body?.wait) return res.status(202).json({ job: jobView(j) });
+  await j.promise;
+  if (j.error) return res.status(j.status || 500).json({ error: j.error });
+  res.json(j.result);
 });
+
+/** GET /api/phylo/predict/build/status — the build in progress, or the last one (null when none since the server started) */
+predictAdmin.get("/phylo/predict/build/status", (_req, res) => res.json({ job: jobView(job) }));
 
 /** GET /api/phylo/predict/predict.js — the prediction function (shared/predict.js), to use in another page or application */
 predictAdmin.get("/phylo/predict/predict.js", (_req, res) => {

@@ -1528,4 +1528,5 @@ export default {
   "{{n}} kit(s) sans date de consentement restent privés : {{k}}": "{{n}} 个没有同意日期的套件保持私有：{{k}}",
   "« vides seulement » remplit les kits où l’information manque ; « remplacer » l’écrit pour tous les kits du lot (un champ vide efface). La ville et la tribu sont reliées à la Bibliothèque quand le nom y est trouvé.": "「仅空白」填写缺少该信息的套件；「替换」为批次所有套件写入（空字段即清除）。城市和部落在图书馆中找到名称时会关联。",
   "Rien à modifier": "没有需要修改的内容",
+  "Une construction est déjà en cours": "已有一个构建正在进行",
 };

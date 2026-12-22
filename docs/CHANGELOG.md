@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.118] — 2026-12-22
+
+### Ajouté
+- Prédiction STR : frein par étage (τ choisi étage par étage par validation croisée, en jugeant chaque décision sur la vraie lignée du kit ; un étage n’est jamais moins freiné que celui du dessus ; 300 décisions au moins pour avoir son propre τ) ; `params.tauLevels` dans le fichier du modèle (les versions précédentes gardent leur τ unique). Mesure locale J2 : bonne lignée 92,1 % (92,3 % avant), prédiction aussi précise que la branche connue 53,3 % (48,5 %), 11,3 niveaux descendus en moyenne (9,8).
+- Chemin probable sous le chemin sûr : la branche la plus probable étage après étage tant qu’elle l’emporte sur ses sœurs (≥ 50 %) et que tout le chemin garde au moins 30 % (`params.probableMin`) ; toujours écrit « probable, sans certitude ».
+- Résultat en graphique, trois modes retenus : Barres (confiance de tout le chemin, seuil), Étages (choix à chaque étage entre les sous-branches), Arbre (la lignée et ses branches sœurs) ; export d’une fiche SVG ou PNG (marque, résultat, graphique, haplotype avec les marqueurs décisifs, date de la prédiction, version du prédicteur).
+- Construction d’une version en tâche de fond : calcul dans un processus séparé (le serveur reste disponible), barre de progression en pourcentage avec l’étape et le temps écoulé, reprise du suivi en revenant sur la page, une construction à la fois (`GET /api/phylo/predict/build/status`, `POST …/build` répond 202, `wait: true` pour attendre).
+
 ## [0.8.117] — 2026-12-22
 
 ### Ajouté

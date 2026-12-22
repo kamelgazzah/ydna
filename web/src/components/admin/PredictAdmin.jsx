@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
 import { predict } from "../../../../shared/predict.js";
+import PredictResult from "../predict/PredictResult.jsx";
 
 // V0.8.116 — Administration → Prédiction STR: versions of the model that predicts the haplogroup from Y-STR values
 // (shared/predict.js, docs/PREDICTION_HAPLOGROUPES.md). Build a version from the kits of the STR table, read its
@@ -41,8 +42,16 @@ function Report({ v, live }) {
             <tbody>{(e.calibration || []).map(c => <tr key={c.bin}><td>{c.bin}</td><td>{c.n}</td><td>{pc(c.meanP)}</td><td>{pc(c.right)}</td></tr>)}</tbody>
           </table>
           <h4>{t("Paramètres")}</h4>
-          <p className="small">{t("Au moins {{n}} kits par branche", { n: v.params?.minKits })} · τ = {v.params?.tau} · {t("confiance minimale {{p}}", { p: pc(Math.round((v.params?.minConfidence || 0) * 1000) / 10) })} · {t("au moins {{n}} marqueurs", { n: v.params?.minMarkers })} · α = {v.params?.alpha}</p>
+          <p className="small">{t("Au moins {{n}} kits par branche", { n: v.params?.minKits })} · τ = {v.params?.tauLevels?.length ? v.params.tauLevels.join(" / ") : v.params?.tau} · {t("confiance minimale {{p}}", { p: pc(Math.round((v.params?.minConfidence || 0) * 1000) / 10) })} · {t("au moins {{n}} marqueurs", { n: v.params?.minMarkers })} · α = {v.params?.alpha}</p>
           <p className="muted small">{t("τ essayés (erreur logarithmique, plus bas = mieux) :")} {(e.taus || []).map(x => `τ=${x.tau} (${x.logloss})`).join(" · ")}</p>
+          {e.levels?.length > 0 && <>
+            <h4>{t("Frein par étage (τ)")}</h4>
+            <p className="muted small">{t("Chaque étage de l’arbre a son propre τ, choisi sur ses propres décisions ; un étage n’est jamais moins freiné que celui du dessus ; les étages plus profonds gardent le dernier τ.")}</p>
+            <table className="table small">
+              <thead><tr><th>{t("Étage")}</th><th>{t("Décisions")}</th><th>τ</th></tr></thead>
+              <tbody>{e.levels.map(l => <tr key={l.level}><td>{l.level === 0 ? t("{{zone}} / non {{zone}}", { zone: v.zone }) : l.level}</td><td>{l.n}</td><td>{l.tau}{l.best != null && l.best !== l.tau && <small className="muted"> ({t("meilleur seul : {{x}}", { x: l.best })})</small>}</td></tr>)}</tbody>
+            </table>
+          </>}
         </div>
         <div>
           <h4>{t("Branches atteintes (au moins 20 kits)")}</h4>
@@ -56,6 +65,23 @@ function Report({ v, live }) {
   );
 }
 
+const STEP = { read: "Lecture des kits", evaluate: "Évaluation (validation croisée par famille)", check: "Contrôle des prédictions",
+               model: "Construction du modèle final", save: "Enregistrement du brouillon", done: "Terminé" };
+const dur = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`; };
+function BuildProgress({ job }) {
+  const { t } = useTranslation();
+  return (
+    <div className="pred-progress">
+      <div className="pred-progress-bar" role="progressbar" aria-valuenow={job.pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("Construction du modèle")}>
+        <span style={{ width: `${job.pct}%` }} />
+      </div>
+      <p className="small"><b>{job.pct} %</b> · {t(STEP[job.step] || STEP.read)} · {dur(job.elapsedMs)}{job.zone ? ` · ${job.zone}` : ""}
+        <span className="muted"> · {t("lancée par {{who}}", { who: job.by })}</span></p>
+      <p className="muted small">{t("Le calcul se fait à part : SmartDNA reste utilisable, et vous pouvez quitter cette page puis revenir.")}</p>
+    </div>
+  );
+}
+
 function TryBox({ versions }) {
   const { t } = useTranslation();
   const [id, setId] = useState("");
@@ -64,6 +90,7 @@ function TryBox({ versions }) {
   const [out, setOut] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [at, setAt] = useState(null);
   const pickId = id || versions.find(v => v.status === "published")?.id || versions[0]?.id || "";
   const run = async () => {
     setError(""); setOut(null); setBusy(true);
@@ -75,7 +102,7 @@ function TryBox({ versions }) {
         m = await r.json();
         setModels(x => ({ ...x, [pickId]: m }));
       }
-      setOut(predict(text, m));
+      setOut(predict(text, m)); setAt(new Date());
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   return (
@@ -90,20 +117,7 @@ function TryBox({ versions }) {
       </div>
       <textarea rows={3} value={text} onChange={e => setText(e.target.value)} placeholder="DYS393=13, DYS390=23, DYS19=14, …" />
       {error && <p className="error">{error}</p>}
-      {out && (
-        <div className="pred-out">
-          {out.status === "few" ? <p>{t("Trop peu de marqueurs reconnus ({{n}}) : il en faut au moins {{min}}.", { n: out.compared, min: models[pickId]?.params?.minMarkers })}</p>
-            : out.status === "unknown" ? <p>{t("Indéterminé : cet haplotype est loin de tous les kits utilisés par le modèle ({{n}} marqueurs comparés).", { n: out.compared })}</p>
-            : out.inZone === false ? <p><b>{t("Non {{zone}}", { zone: out.model.zone })}</b> — {t("probabilité {{zone}} : {{p}}", { zone: out.model.zone, p: pc(Math.round(out.pZone * 1000) / 10) })}</p>
-            : <>
-                <p><b>{out.best.name}{out.best.rest ? " *" : ""}</b> — {t("confiance {{p}}", { p: pc(Math.round(out.best.cum * 1000) / 10) })} · {t("{{n}} marqueurs comparés", { n: out.compared })}</p>
-                {out.best.rest && <p className="muted small">{t("* : {{name}}, mais aucune de ses sous-branches connues du modèle.", { name: out.best.name })}</p>}
-                <p className="small">{out.path.map((x, i) => <Fragment key={x.id}>{i > 0 && " › "}{x.name} <small className="muted">{pc(Math.round(x.p * 1000) / 10)}</small></Fragment>)}</p>
-                {out.alternatives.length > 0 && <p className="small">{t("Ensuite, sans certitude :")} {out.alternatives.map(a => `${a.name}${a.rest ? " *" : ""} ${pc(Math.round(a.p * 1000) / 10)}`).join(" · ")}</p>}
-              </>}
-          {out.reasons?.length > 0 && <p className="muted small">{t("Marqueurs décisifs :")} {out.reasons.map(r => `${r.marker}=${r.value}`).join(", ")}</p>}
-        </div>
-      )}
+      {out && <PredictResult out={out} model={models[pickId]} input={text} at={at} />}
     </div>
   );
 }
@@ -115,7 +129,6 @@ export default function PredictAdmin() {
   const [tree, setTree] = useState("");
   const [conf, setConf] = useState(90);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [msg, setMsg] = useState("");
@@ -130,16 +143,42 @@ export default function PredictAdmin() {
     setOpenId(id); setDetail(null);
     try { setDetail(await api(`/api/phylo/predict/${id}`)); } catch (e) { setError(e.message); }
   };
+  // V0.8.118: the build runs on the server as a job; the page follows its progress every second (also after coming back)
+  const [job, setJob] = useState(null);
+  const timer = useRef(null), followed = useRef(null);
+  const finished = j => {
+    if (j.error) { setError(j.error); return; }
+    const r = j.result;
+    if (!r) return;
+    setMsg(t("Version {{zone}} v{{v}} construite (brouillon).", { zone: r.version.zone, v: r.version.version }) + (r.worse.length ? " " + t("Attention : moins bonne que la version en service.") : ""));
+    load();
+    setOpenId(r.version.id); setDetail(r);
+  };
+  const poll = async (first = false) => {
+    clearTimeout(timer.current);
+    try {
+      const r = await api("/api/phylo/predict/build/status");
+      const j = r.job;
+      setJob(j);
+      if (j?.running) { if (first) followed.current = j.id; timer.current = setTimeout(() => poll(), 1000); return; }
+      if (j && followed.current === j.id) { followed.current = null; finished(j); }
+      else if (first && j?.error && Date.now() - (Date.parse(j.startedAt) + j.elapsedMs) < 600000) setError(j.error);
+    } catch (e) { setError(e.message); }
+  };
+  useEffect(() => { poll(true); return () => clearTimeout(timer.current); }, []);           // eslint-disable-line react-hooks/exhaustive-deps
   const build = async () => {
-    setBusy(true); setError(""); setMsg("");
+    setError(""); setMsg("");
     try {
       const r = await api("/api/phylo/predict/build", { method: "POST", body: { tree: zoneTree, minConfidence: conf / 100, note } });
       setNote("");
-      setMsg(t("Version {{zone}} v{{v}} construite (brouillon).", { zone: r.version.zone, v: r.version.version }) + (r.worse.length ? " " + t("Attention : moins bonne que la version en service.") : ""));
-      await load();
-      setOpenId(r.version.id); setDetail(r);
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
+      followed.current = r.job.id; setJob(r.job);
+      timer.current = setTimeout(() => poll(), 700);
+    } catch (e) {
+      setError(e.message);
+      if (e.status === 409 && e.data?.job) { followed.current = e.data.job.id; setJob(e.data.job); poll(); }
+    }
   };
+  const busy = Boolean(job?.running);
   const publish = async v => {
     if (!confirm(t("Mettre en service {{zone}} v{{v}} ? La version en service actuelle sera archivée.", { zone: v.zone, v: v.version }))) return;
     try { await api(`/api/phylo/predict/${v.id}/publish`, { method: "POST", body: {} }); }
@@ -171,8 +210,9 @@ export default function PredictAdmin() {
           <select value={conf} onChange={e => setConf(Number(e.target.value))}>{[80, 85, 90, 95, 99].map(x => <option key={x} value={x}>{x} %</option>)}</select>
         </label>
         <label className="pred-note">{t("Note de version")}<input value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder={t("ce qui a changé (facultatif)")} /></label>
-        <button type="button" className="btn btn-primary" disabled={busy || !zoneTree} onClick={build}>{busy ? t("Construction… (jusqu’à une minute)") : t("Construire une nouvelle version")}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !zoneTree} onClick={build}>{busy ? t("Construction en cours…") : t("Construire une nouvelle version")}</button>
       </div>
+      {busy && <BuildProgress job={job} />}
       {msg && <p className="success-text">{msg}</p>}
       <div className="table-scroll"><table className="table pred-versions">
         <thead><tr><th>{t("Version")}</th><th>{t("État")}</th><th>{t("Date")}</th><th>{t("Haplotypes")}</th><th>{t("Branches")}</th><th>{t("Marqueurs")}</th><th>{t("Bonne lignée")}</th><th>{t("Zone / non")}</th><th>{t("Taille")}</th><th /></tr></thead>

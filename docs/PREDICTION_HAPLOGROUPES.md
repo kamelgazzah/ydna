@@ -45,6 +45,12 @@ Mise en œuvre (V0.8.116, `server/phylo/predict.js`, `trainingSet`) — kits d�
 3. **Descente dans l’arbre.** Étape 1 : J2 / non J2. Puis, à chaque branche, comparaison des sous-branches ; descente vers la plus probable
    tant que la confiance reste au-dessus du seuil. Réponse « au moins X » plutôt qu’une branche trop basse devinée.
 4. **Abstention.** Un haplotype trop éloigné de toutes les branches connues donne « indéterminé ».
+   **Frein par étage (V0.8.118).** Les marqueurs ne sont pas indépendants (DYS389i/ii, copies de DYS385, familles) : la vraisemblance est
+   « freinée » par un exposant τ. τ est choisi étage par étage (0 = zone / non zone, 1 = choix sous la racine, …) : chaque décision d’un kit
+   de test est jugée sur sa vraie lignée, et l’étage prend le τ de plus faible erreur logarithmique ; il faut au moins 300 décisions pour
+   avoir son propre τ, et un étage n’est jamais moins freiné que celui du dessus. Le fichier du modèle porte `params.tauLevels`.
+   **Chemin probable (V0.8.118).** Sous le chemin sûr, la branche la plus probable étage après étage tant qu’elle l’emporte sur ses sœurs
+   (≥ 50 %) et que tout le chemin garde au moins 30 % ; présenté comme « probable, sans certitude ».
 5. **Explication.** Pour chaque résultat : branche, pourcentage, deuxième hypothèse, nombre de marqueurs comparés, marqueurs qui ont le plus
    pesé (ex. « DYS388 = 15 : fort en faveur de J-L192 »).
 
@@ -105,14 +111,20 @@ log a priori ((n + 1) / (total + k)) + τ × log-vraisemblance ; descente tant q
 1. « Construire une nouvelle version » : calcul à partir des données du moment, évaluation, rapport.
 2. Comparaison avec la version en service.
 3. Publication par l’administrateur : version figée, ajoutée à l’historique ; anciennes versions téléchargeables.
-4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.118.
+4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.119.
 
 V0.8.116 : Administration → **Prédiction STR** (administrateurs) ; routes `GET /api/phylo/predict`, `POST /api/phylo/predict/build`
 (`{ tree, minConfidence, note }`), `GET /api/phylo/predict/:id`, `GET /api/phylo/predict/:id/model.json`,
 `POST /api/phylo/predict/:id/publish` (`{ force }`, 409 si moins bonne), `DELETE /api/phylo/predict/:id` (brouillon seulement),
 `GET /api/phylo/predict/predict.js` ; journal `predict-build`, `predict-publish`, `predict-delete`.
 
+V0.8.118 : la construction est une tâche : `POST /api/phylo/predict/build` répond 202 `{ job }` (409 si une autre tourne ; `wait: true`
+attend la fin), `GET /api/phylo/predict/build/status` donne `{ pct, step: read|evaluate|check|model|save|done, elapsedMs, error, result }`.
+Le calcul tourne dans un processus séparé (`server/phylo/predictWorker.js`) : mesure locale J2 ≈ 70 s, retard du serveur ≤ 20 ms.
+`predict()` rend aussi `steps` (choix de chaque étage, pour les graphiques) et `probable`.
+
 ## Étapes
 - **V0.8.116** ✅ : construction du modèle, évaluation, versions et historique dans l’administration.
 - **V0.8.117** ✅ : STR importés d’articles scientifiques (lot relié à un article, marqueurs de la première ligne, préfixe des codes) ; le rapport d’une version compte les haplotypes venus d’articles.
-- **V0.8.118** : module exportable et page publique sur le site dna (5 langues ; dépôt dna publié avant ydna).
+- **V0.8.118** ✅ : frein par étage, chemin probable, graphiques et fiche SVG/PNG, construction en tâche de fond avec progression.
+- **V0.8.119** : page publique sur le site dna avec le fichier de modèle allégé, nom et logo du prédicteur (5 langues ; dépôt dna publié avant ydna).

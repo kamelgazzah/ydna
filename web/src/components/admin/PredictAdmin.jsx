@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
-import { predict } from "../../../../shared/predict.js";
+import { predict, routedPredict, ROUTER } from "../../../../shared/predict.js";
 import PredictResult from "../predict/PredictResult.jsx";
 
 // V0.8.116 — Administration → Prédiction STR: versions of the model that predicts the haplogroup from Y-STR values
@@ -12,6 +12,9 @@ const fmt = d => (d ? new Date(d).toLocaleString(locale(), { dateStyle: "short",
 const pc = x => (x == null ? "—" : `${String(x).replace(".", locale().startsWith("fr") ? "," : ".")} %`);
 const ko = n => (n == null ? "—" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.round(n / 1024)} ko`);
 const STATUS = { draft: "Brouillon", published: "En service", archived: "Archivée" };
+const ROUTER_KEY = "__router";
+/** name of a zone; « * » = the aiguillage (V0.8.119) */
+const zn = (z, t) => (z === ROUTER ? t("Aiguillage") : z);
 
 function Report({ v, live }) {
   const { t } = useTranslation();
@@ -26,12 +29,15 @@ function Report({ v, live }) {
     <div className="pred-report">
       <p className="muted small">{t("Chaque kit est prédit par un modèle construit sans sa famille (validation croisée en {{n}} parts) : les haplotypes presque identiques d’une même famille ne gonflent pas les résultats.", { n: e.folds ?? 5 })}</p>
       <ul className="pred-kpi">
+        {v.zone === ROUTER && <li><b>{pc(e.zone?.consistent)}</b> {t("bonne zone choisie (zones : {{z}} ; autre haplogroupe)", { z: (v.stats?.zones || []).join(", ") })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>}
+        {v.zone !== ROUTER && <>
         <li><b>{pc(e.root?.right)}</b> {t("bonne réponse « {{zone}} / non {{zone}} »", { zone: v.zone })}{le && delta(e.root?.right, le.root?.right, t("vs version en service"))}</li>
         <li><b>{pc(e.zone?.consistent)}</b> {t("des kits {{zone}} : branche prédite sur la bonne lignée", { zone: v.zone })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>
         <li><b>{pc(e.zone?.wrong)}</b> {t("branche prédite hors de la lignée du kit")}</li>
         <li><b>{pc(e.zone?.precise)}</b> {t("prédiction aussi précise que la branche connue du kit")}</li>
         <li><b>{e.zone?.meanDepth ?? "—"}</b> {t("niveaux descendus en moyenne sous {{zone}}", { zone: v.zone })}</li>
         <li><b>{pc(e.nonZone?.right)}</b> {t("des kits hors {{zone}} reconnus « non {{zone}} »", { zone: v.zone })} <small className="muted">({e.nonZone?.n ?? 0} {t("kits")})</small></li>
+        </>}
         <li><b>{pc(e.zone?.unknown)}</b> {t("indéterminé (haplotype loin de tous les kits)")} · <b>{pc(e.zone?.few)}</b> {t("trop peu de marqueurs")}</li>
       </ul>
       <div className="pred-cols">
@@ -92,32 +98,100 @@ function TryBox({ versions }) {
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState(null);
   const pickId = id || versions.find(v => v.status === "published")?.id || versions[0]?.id || "";
+  const [zoneModel, setZoneModel] = useState(null);
+  const load = async id => {
+    if (models[id]) return models[id];
+    const r = await fetch(`/api/phylo/predict/${id}/model.json`, { credentials: "include" });
+    if (!r.ok) throw new Error(t("Modèle introuvable"));
+    const m = await r.json();
+    setModels(x => ({ ...x, [id]: m }));
+    return m;
+  };
   const run = async () => {
     setError(""); setOut(null); setBusy(true);
     try {
-      let m = models[pickId];
-      if (!m) {
-        const r = await fetch(`/api/phylo/predict/${pickId}/model.json`, { credentials: "include" });
-        if (!r.ok) throw new Error(t("Modèle introuvable"));
-        m = await r.json();
-        setModels(x => ({ ...x, [pickId]: m }));
+      const v = versions.find(x => String(x.id) === String(pickId));
+      if (v?.zone === ROUTER) {
+        // aiguillage: the zone first, then the model in service of that zone (as on the public site)
+        const router = await load(pickId);
+        const live = versions.filter(x => x.status === "published" && x.zone !== ROUTER);
+        const zoneModels = {};
+        for (const z of live) zoneModels[z.zone] = await load(z.id);
+        const r = routedPredict(text, router, zoneModels);
+        if (r.outside || !r.result) { setOut({ routed: r }); setZoneModel(null); }
+        else { setOut(r.result); setZoneModel(zoneModels[r.zone]); }
+      } else {
+        const m = await load(pickId);
+        setOut(predict(text, m)); setZoneModel(m);
       }
-      setOut(predict(text, m)); setAt(new Date());
+      setAt(new Date());
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
+  const pctR = p => `${String(Math.round(p * 1000) / 10).replace(".", locale().startsWith("fr") ? "," : ".")} %`;
   return (
     <div className="pred-try">
       <h3>{t("Essayer")}</h3>
       <p className="muted small">{t("Collez un haplotype : « DYS393=13, DYS390=23, … » ou les valeurs dans l’ordre FTDNA séparées par des virgules. Le calcul se fait dans le navigateur, avec le fichier du modèle, sans la base de données.")}</p>
       <div className="pred-row">
         <select value={pickId} onChange={e => { setId(e.target.value); setOut(null); }}>
-          {versions.map(v => <option key={v.id} value={v.id}>{v.zone} v{v.version} — {t(STATUS[v.status])}</option>)}
+          {versions.map(v => <option key={v.id} value={v.id}>{zn(v.zone, t)} v{v.version} — {t(STATUS[v.status])}</option>)}
         </select>
         <button type="button" className="btn btn-primary btn-sm" disabled={!pickId || !text.trim() || busy} onClick={run}>{busy ? "…" : t("Prédire")}</button>
       </div>
       <textarea rows={3} value={text} onChange={e => setText(e.target.value)} placeholder="DYS393=13, DYS390=23, DYS19=14, …" />
       {error && <p className="error">{error}</p>}
-      {out && <PredictResult out={out} model={models[pickId]} input={text} at={at} />}
+      {out?.routed && <div className="pred-out">
+        {out.routed.status !== "ok" ? <p>{t("Indéterminé : cet haplotype est loin de tous les kits utilisés par le modèle ({{n}} marqueurs comparés).", { n: out.routed.compared ?? 0 })}</p>
+          : <p><b>{t("Autre haplogroupe")}</b> — {t("aucune des zones en service : {{z}}", { z: out.routed.router.classes.filter(c => !c.non).map(c => `${c.name} ${pctR(c.p)}`).join(" · ") })}</p>}
+      </div>}
+      {out && !out.routed && <PredictResult out={out} model={zoneModel} input={text} at={at} />}
+    </div>
+  );
+}
+
+// V0.8.119: the zones in service, the aiguillage, the prediction module and the drawings, published on the public site (dna)
+function SitePublish({ data, reload }) {
+  const { t } = useTranslation();
+  const [prev, setPrev] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const live = (data?.versions || []).filter(v => v.status === "published");
+  const preview = async () => {
+    setBusy(true); setError(""); setDone("");
+    try { setPrev(await api("/api/phylo/predict/site", { method: "POST", body: {} })); } catch (e) { setError(e.message); setPrev(null); } finally { setBusy(false); }
+  };
+  const publish = async () => {
+    if (!confirm(t("Publier sur le site public les modèles en service ({{z}}) ? Ces fichiers ne contiennent que des fréquences par branche (au moins 5 kits), aucun kit ni nom.", { z: live.map(v => `${zn(v.zone, t)} v${v.version}`).join(", ") }))) return;
+    setBusy(true); setError("");
+    try {
+      const r = await api("/api/phylo/predict/site", { method: "POST", body: { commit: true } });
+      setDone(r.unchanged ? t("Rien n’a changé : le site est déjà à jour.") : r.commit ? t("Publié sur le site (commit {{c}}). La page se met à jour en quelques minutes.", { c: String(r.commit).slice(0, 7) }) : t("Publié dans le dossier local du site."));
+      setPrev(null); reload();
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const target = data?.target;
+  return (
+    <div className="pred-site">
+      <h3>{t("Site public")}</h3>
+      <p className="muted small">{t("La page « Prédiction d’haplogroupe » du site public calcule dans le navigateur du visiteur avec les fichiers publiés ici : la liste des zones, l’aiguillage, les modèles en service, le module de calcul. Rien de ce que le visiteur saisit n’est envoyé.")}</p>
+      <p className="small">{t("Destination :")} <b>{target?.mode === "local" ? t("dossier local") : "GitHub"}</b> <span className="muted">{target?.where}</span>
+        {data?.site && <> · {t("dernière publication : {{d}} par {{w}} ({{z}})", { d: fmt(data.site.at), w: data.site.by, z: (data.site.changes?.zones || []).join(", ") })}</>}</p>
+      {error && <p className="error">{error}</p>}
+      {done && <p className="success-text">{done}</p>}
+      <div className="pred-row">
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !live.length || !target?.ready} onClick={preview}>{t("Aperçu de la publication")}</button>
+        {prev && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={publish}>{t("Publier sur le site")}</button>}
+        {!live.length && <span className="muted small">{t("Aucune version en service.")}</span>}
+        {target && !target.ready && <span className="muted small">{t("Publication impossible : le jeton GitHub du site n’est pas réglé sur le serveur.")}</span>}
+      </div>
+      {prev && <>
+        {prev.warnings?.map(w => <p key={w} className="pred-worse small">⚠ {w}</p>)}
+        <table className="table small">
+          <thead><tr><th>{t("Fichier")}</th><th>{t("Taille")}</th><th>{t("État")}</th></tr></thead>
+          <tbody>{prev.files.map(f => <tr key={f.path}><td><code>{f.path}</code></td><td>{ko(f.size)}</td><td>{f.changed ? <b>{t("nouveau ou modifié")}</b> : <span className="muted">{t("inchangé")}</span>}</td></tr>)}</tbody>
+        </table>
+      </>}
     </div>
   );
 }
@@ -150,7 +224,7 @@ export default function PredictAdmin() {
     if (j.error) { setError(j.error); return; }
     const r = j.result;
     if (!r) return;
-    setMsg(t("Version {{zone}} v{{v}} construite (brouillon).", { zone: r.version.zone, v: r.version.version }) + (r.worse.length ? " " + t("Attention : moins bonne que la version en service.") : ""));
+    setMsg(t("Version {{zone}} v{{v}} construite (brouillon).", { zone: zn(r.version.zone, t), v: r.version.version }) + (r.worse.length ? " " + t("Attention : moins bonne que la version en service.") : ""));
     load();
     setOpenId(r.version.id); setDetail(r);
   };
@@ -180,7 +254,7 @@ export default function PredictAdmin() {
   };
   const busy = Boolean(job?.running);
   const publish = async v => {
-    if (!confirm(t("Mettre en service {{zone}} v{{v}} ? La version en service actuelle sera archivée.", { zone: v.zone, v: v.version }))) return;
+    if (!confirm(t("Mettre en service {{zone}} v{{v}} ? La version en service actuelle sera archivée.", { zone: zn(v.zone, t), v: v.version }))) return;
     try { await api(`/api/phylo/predict/${v.id}/publish`, { method: "POST", body: {} }); }
     catch (e) {
       if (e.status !== 409) { setError(e.message); return; }
@@ -191,7 +265,7 @@ export default function PredictAdmin() {
     load(); if (openId === v.id) setDetail(await api(`/api/phylo/predict/${v.id}`));
   };
   const remove = async v => {
-    if (!confirm(t("Supprimer le brouillon {{zone}} v{{v}} ?", { zone: v.zone, v: v.version }))) return;
+    if (!confirm(t("Supprimer le brouillon {{zone}} v{{v}} ?", { zone: zn(v.zone, t), v: v.version }))) return;
     try { await api(`/api/phylo/predict/${v.id}`, { method: "DELETE" }); if (openId === v.id) setOpenId(null); load(); } catch (e) { setError(e.message); }
   };
 
@@ -204,6 +278,7 @@ export default function PredictAdmin() {
         <label>{t("Zone (arbre Y-SNP)")}
           <select value={zoneTree} onChange={e => setTree(e.target.value)}>
             {(data?.trees || []).map(x => <option key={x.slug} value={x.slug}>{x.name} — {x.slug} ({t("{{n}} branches", { n: x.size })})</option>)}
+            <option value={ROUTER_KEY}>{t("Aiguillage — choix de la zone parmi les zones en service")}</option>
           </select>
         </label>
         <label>{t("Confiance minimale pour descendre")}
@@ -221,7 +296,7 @@ export default function PredictAdmin() {
           {versions.map(v => (
             <Fragment key={v.id}>
               <tr className={openId === v.id ? "open" : ""}>
-                <td><b>{v.zone} v{v.version}</b>{v.note && <div className="muted small">{v.note}</div>}</td>
+                <td><b>{zn(v.zone, t)} v{v.version}</b>{v.note && <div className="muted small">{v.note}</div>}</td>
                 <td><span className={`pred-st pred-st-${v.status}`}>{t(STATUS[v.status])}</span>{v.publishedAt && <div className="muted small">{fmt(v.publishedAt)}</div>}</td>
                 <td>{fmt(v.createdAt)}<div className="muted small">{v.createdBy}</div></td>
                 <td>{v.stats?.haplotypes}<div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div>
@@ -247,6 +322,7 @@ export default function PredictAdmin() {
       </table></div>
       <p className="small"><a href="/api/phylo/predict/predict.js" download>{t("Télécharger la fonction de prédiction (predict.js)")}</a> <span className="muted">— {t("sans dépendance ; avec un fichier de modèle, elle prédit dans n’importe quelle page, sans base de données.")}</span></p>
       {versions.length > 0 && <TryBox versions={versions} />}
+      {versions.length > 0 && <SitePublish data={data} reload={load} />}
     </div>
   );
 }

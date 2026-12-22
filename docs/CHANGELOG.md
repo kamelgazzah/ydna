@@ -7,6 +7,13 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.119] — 2026-12-22
+
+### Ajouté
+- Prédiction STR : **aiguillage** entre les zones (J2 d’abord, puis J1, E, R…) : modèle à un étage « quelle zone ? » (zones en service + autre haplogroupe), construit et versionné comme une zone (choix « Aiguillage » dans la liste des zones, nom de zone `*`, fichier `predict-router-vN.json`), appris sur les kits de chaque zone en service (un kit présent dans deux zones est écarté) ; `routedPredict()` enchaîne l’aiguillage et le modèle de la zone (sans aiguillage : la zone la plus sûre). Essai avec l’aiguillage dans « Essayer ».
+- Publication sur le site public (administrateur) : « Aperçu de la publication » puis « Publier sur le site » écrit en un commit `predict/index.json` (zones en service, aiguillage, résumé de leur évaluation), un fichier par modèle en service (agrégats seulement, évaluation résumée), `js/predict-core.js` et `js/predict-svg.js` ; rien n’est écrit si rien n’a changé ; avertissement si l’aiguillage ne connaît pas une zone en service ou s’il manque ; journal `predict-site`.
+- Site dna : page « Prédiction d’haplogroupe (STR) » en 5 langues (`predict_<langue>.html`, `tools/gen_predict.py`, `js/predict-page.js`, `predict.css`), menu Ressources, plan du site : liste des zones, saisie en paires ou dans l’ordre FTDNA, exemple = haplotype modal de la zone, résultat, chemin probable, graphiques et fiche SVG/PNG ; calcul dans le navigateur, rien n’est envoyé ; prête pour J1, E, R.
+
 ## [0.8.118] — 2026-12-22
 
 ### Ajouté

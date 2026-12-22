@@ -111,7 +111,14 @@ log a priori ((n + 1) / (total + k)) + τ × log-vraisemblance ; descente tant q
 1. « Construire une nouvelle version » : calcul à partir des données du moment, évaluation, rapport.
 2. Comparaison avec la version en service.
 3. Publication par l’administrateur : version figée, ajoutée à l’historique ; anciennes versions téléchargeables.
-4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.119.
+4. Le fichier de la version publiée est déposé sur le site dna (page de prédiction, sans base ni connexion) — V0.8.119 : bouton
+   « Publier sur le site » (un commit : `predict/index.json`, `predict/predict-<zone>-v<n>.json`, `predict/predict-router-v<n>.json`,
+   `js/predict-core.js`, `js/predict-svg.js`). L’évaluation détaillée n’est pas publiée, seulement son résumé.
+
+**Aiguillage (V0.8.119).** Quand plusieurs zones ont un modèle (J2, J1, E, R…), un modèle à un étage choisit la zone : racine « Y »,
+une classe par zone en service, plus « autre haplogroupe » (kits hors de toutes les zones). Appris sur les kits de chaque zone tels que
+les étiquette le modèle de cette zone ; un kit présent dans deux zones (arbres emboîtés) est écarté. Sa probabilité remplace l’étape
+« zone / non zone » du modèle de la zone choisie. Sans aiguillage, la page prend la zone dont le modèle est le plus sûr.
 
 V0.8.116 : Administration → **Prédiction STR** (administrateurs) ; routes `GET /api/phylo/predict`, `POST /api/phylo/predict/build`
 (`{ tree, minConfidence, note }`), `GET /api/phylo/predict/:id`, `GET /api/phylo/predict/:id/model.json`,
@@ -127,4 +134,6 @@ Le calcul tourne dans un processus séparé (`server/phylo/predictWorker.js`) : 
 - **V0.8.116** ✅ : construction du modèle, évaluation, versions et historique dans l’administration.
 - **V0.8.117** ✅ : STR importés d’articles scientifiques (lot relié à un article, marqueurs de la première ligne, préfixe des codes) ; le rapport d’une version compte les haplotypes venus d’articles.
 - **V0.8.118** ✅ : frein par étage, chemin probable, graphiques et fiche SVG/PNG, construction en tâche de fond avec progression.
-- **V0.8.119** : page publique sur le site dna avec le fichier de modèle allégé, nom et logo du prédicteur (5 langues ; dépôt dna publié avant ydna).
+- **V0.8.119** ✅ : aiguillage entre les zones, publication sur le site dna, page publique en 5 langues (J2 d’abord, prête pour J1, E, R).
+- **V0.8.120** : prérequis vérifiés avant chaque construction, contrôles avant mise en service, méthode affichée, pistes d’amélioration.
+- Plus tard : nom et logo définitifs du prédicteur (« … by SmartDNA »).

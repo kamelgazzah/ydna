@@ -2540,3 +2540,5 @@ button.hpg-lot { font: inherit; }
 .pred-chart { background: #12263b; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; overflow-x: auto; }
 .pred-chart svg { display: block; max-width: 100%; height: auto; }
 .pred-probable { color: var(--gold); }
+.pred-site { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+.pred-site code { font-size: .85em; }

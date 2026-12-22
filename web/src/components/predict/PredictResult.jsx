@@ -20,6 +20,7 @@ export default function PredictResult({ out, model, input, at }) {
     sure: t("sûr"), probable: t("probable"), probableLong: t("probable, sans certitude"), threshold: t("seuil"), thresholdLong: t("seuil pour être sûr"),
     notZone: t("non {{zone}}", { zone }), others: t("autres"), otherBranches: t("autres branches"), zoneOrNot: t("{{zone}} ou non ?", { zone }),
     aria: t("Graphique de la prédiction"),
+    which: t("Quel haplogroupe ?"), otherHaplo: t("autre haplogroupe"),
   };
   const minConfidence = model?.params?.minConfidence ?? 0.9;
   const ok = out.status === "ok" && out.inZone;

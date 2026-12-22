@@ -1529,4 +1529,7 @@ export default {
   "« vides seulement » remplit les kits où l’information manque ; « remplacer » l’écrit pour tous les kits du lot (un champ vide efface). La ville et la tribu sont reliées à la Bibliothèque quand le nom y est trouvé.": "「仅空白」填写缺少该信息的套件；「替换」为批次所有套件写入（空字段即清除）。城市和部落在图书馆中找到名称时会关联。",
   "Rien à modifier": "没有需要修改的内容",
   "Une construction est déjà en cours": "已有一个构建正在进行",
+  "Aucune zone en service : mettez d’abord en service une version": "没有在用区域：请先启用一个版本",
+  "Mettez d’abord en service le modèle d’au moins une zone : l’aiguillage choisit entre les zones en service": "请先启用至少一个区域的模型：分流在已启用的区域之间进行选择",
+  "Prédiction publiée sur le site public": "预测已发布到公共网站",
 };

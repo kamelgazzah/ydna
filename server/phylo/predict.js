@@ -6,7 +6,8 @@ import { requireAdmin } from "../roles.js";
 import { Bad, log, tx } from "./common.js";
 import { reference } from "./str.js";
 import { ensurePositions, resolverOf } from "./position.js";
-import { buildModel, evaluate, DEFAULTS } from "../../shared/predict.js";
+import { buildModel, evaluate, DEFAULTS, ROUTER, routerTree } from "../../shared/predict.js";
+import { targetInfo, readFiles, writeFiles, PublishError } from "../site/target.js";
 import { VERSION } from "../version.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -99,6 +100,40 @@ export async function trainingSet(db, zoneTree) {
            counts: { rows: rows.length, articles: kits.filter(k => k.paper).length, zone: kits.filter(k => !k.nonZone).length, nonZone: kits.filter(k => k.nonZone).length, conflicts } };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.119 — « aiguillage » (router) between the zones that have a model in service: the kits of each zone (labelled by
+// the zone's own training set), and « other » for the kits outside every zone. A kit found in two zones (nested trees)
+// is left out. Built and versioned like a zone, under the zone name « * ».
+// ---------------------------------------------------------------------------------------------------------------
+export const ROUTER_KEY = "__router";
+export const fileOf = (zone, version) => (zone === ROUTER ? `predict-router-v${version}.json` : `predict-${String(zone).replace(/[^A-Za-z0-9-]/g, "")}-v${version}.json`);
+export async function routerSet(db) {
+  const zones = (await db.query(`SELECT m.zone, m.tree_id, t.slug, t.root_name FROM phylo.predict_model m JOIN phylo.tree t ON t.id = m.tree_id
+                                  WHERE m.status = 'published' AND m.zone <> $1 ORDER BY m.zone`, [ROUTER])).rows;
+  if (!zones.length) throw new Bad(400, "Mettez d’abord en service le modèle d’au moins une zone : l’aiguillage choisit entre les zones en service");
+  const tree = routerTree(zones.map(z => z.zone));
+  const byKit = new Map(), outside = new Map();
+  let rows = 0, conflicts = 0, articles = 0;
+  for (const [i, z] of zones.entries()) {
+    const s = await trainingSet(db, { id: z.tree_id, slug: z.slug, root_name: z.root_name });
+    rows = Math.max(rows, s.counts.rows); conflicts += s.counts.conflicts;
+    for (const k of s.kits) {
+      if (k.nonZone) { outside.set(k.id, { ...k, n: (outside.get(k.id)?.n || 0) + 1 }); continue; }
+      if (byKit.has(k.id)) byKit.get(k.id).zones.add(i + 1); else byKit.set(k.id, { k, zones: new Set([i + 1]) });
+    }
+  }
+  const kits = [];
+  let ambiguous = 0;
+  for (const { k, zones: zs } of byKit.values()) {
+    if (zs.size > 1) { ambiguous++; continue; }
+    kits.push({ id: k.id, values: k.values, label: [...zs][0], exact: false, nonZone: false, group: k.group, paper: k.paper });
+  }
+  const otherId = zones.length + 1;
+  for (const k of outside.values()) if (k.n === zones.length && !byKit.has(k.id)) kits.push({ id: k.id, values: k.values, label: otherId, exact: false, nonZone: false, group: k.group, paper: k.paper });
+  articles = kits.filter(k => k.paper).length;
+  return { tree, kits, counts: { rows, articles, zone: kits.length, nonZone: 0, conflicts, ambiguous, zones: zones.map(z => z.zone) } };
+}
+
 const pick = r => ({ id: r.id, zone: r.zone, tree: r.tree, version: r.version, status: r.status, note: r.note, stats: r.stats, evaluation: r.evaluation, params: r.params,
                      size: r.size, createdAt: r.created_at, createdBy: r.created_by, publishedAt: r.published_at, publishedBy: r.published_by });
 const SEL = `SELECT m.id, m.zone, t.slug AS tree, m.version, m.status, m.note, m.stats, m.evaluation, m.params, m.size, m.created_at, m.created_by, m.published_at, m.published_by
@@ -119,7 +154,8 @@ predictAdmin.use("/phylo/predict", requireAdmin);
 predictAdmin.get("/phylo/predict", tx(async db => {
   const versions = (await db.query(`${SEL} WHERE m.status <> 'deleted' ORDER BY m.zone, m.version DESC`)).rows.map(pick);
   const trees = (await db.query(`SELECT t.slug, t.root_name AS name, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t ORDER BY 3 DESC, 1`)).rows;
-  return { versions, trees, defaults: DEFAULTS };
+  const site = (await db.query(`SELECT at, user_email AS by, changes FROM phylo.change_log WHERE action = 'predict-site' ORDER BY id DESC LIMIT 1`)).rows[0] || null;
+  return { versions, trees, defaults: DEFAULTS, site, target: targetInfo() };
 }));
 
 /** V0.8.118 — a build runs as a « job »: reading the kits (0–5 %), evaluation and final model in a worker thread (5–95 %),
@@ -152,10 +188,16 @@ async function runBuild(j, body, email) {
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
-      t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
-      if (!t) throw new Bad(404, "Arbre introuvable");
-      j.zone = t.root_name;
-      set = await trainingSet(db, t);
+      if (String(body?.tree || "") === ROUTER_KEY) {                       // V0.8.119: the « aiguillage » between the zones
+        t = { id: null, slug: ROUTER_KEY, root_name: ROUTER };
+        j.zone = ROUTER;
+        set = await routerSet(db);
+      } else {
+        t = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
+        if (!t) throw new Bad(404, "Arbre introuvable");
+        j.zone = t.root_name;
+        set = await trainingSet(db, t);
+      }
       order = (await reference(db)).markers.filter(x => x.kind !== "computed").map(x => x.name);
       await db.query("COMMIT");
     } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
@@ -173,7 +215,8 @@ async function runBuild(j, body, email) {
       model.app = `SmartDNA ${VERSION}`;
       model.evaluation = ev;
       const text = JSON.stringify(model);
-      const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - j.startedAt };
+      const stats = { ...model.stats, conflicts: set.counts.conflicts, rows: set.counts.rows, articles: set.counts.articles, ms: Date.now() - j.startedAt,
+                      ...(set.counts.zones ? { zones: set.counts.zones, ambiguous: set.counts.ambiguous } : {}) };
       const r = (await db2.query(`INSERT INTO phylo.predict_model (tree_id, zone, version, note, stats, evaluation, params, model, size, created_by)
                                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [t.id, model.zone, model.version, String(body?.note ?? "").trim().slice(0, 1000) || null, stats, ev, model.params, text, Buffer.byteLength(text), email])).rows[0];
@@ -206,6 +249,70 @@ predictAdmin.post("/phylo/predict/build", async (req, res) => {
 /** GET /api/phylo/predict/build/status — the build in progress, or the last one (null when none since the server started) */
 predictAdmin.get("/phylo/predict/build/status", (_req, res) => res.json({ job: jobView(job) }));
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.119 — publication on the public site (dna): predict/index.json (the zones in service and the aiguillage), one file
+// per model in service (aggregates only; the detailed evaluation is left out, its summary kept), the prediction module
+// (js/predict-core.js = shared/predict.js) and the drawings (js/predict-svg.js). One commit, by the administrator.
+// ---------------------------------------------------------------------------------------------------------------
+const publicModel = text => {
+  const m = JSON.parse(text);
+  const e = m.evaluation || {};
+  m.evaluation = { folds: e.folds, tauLevels: e.tauLevels, tested: e.tested, root: e.root, zone: e.zone, nonZone: e.nonZone, calibration: e.calibration };
+  return JSON.stringify(m);
+};
+async function siteFiles(db) {
+  const rows = (await db.query(`SELECT id, zone, version, model, stats, evaluation, created_at FROM phylo.predict_model WHERE status = 'published' ORDER BY zone`)).rows;
+  const zones = rows.filter(r => r.zone !== ROUTER), router = rows.find(r => r.zone === ROUTER) || null;
+  if (!zones.length) throw new Bad(400, "Aucune zone en service : mettez d’abord en service une version");
+  const files = {}, warnings = [];
+  const day = d => new Date(d).toISOString().slice(0, 10);
+  for (const r of rows) files[`predict/${fileOf(r.zone, r.version)}`] = publicModel(r.model);
+  if (router) {
+    const known = router.stats?.zones || [];
+    const missing = zones.map(z => z.zone).filter(z => !known.includes(z));
+    if (missing.length) warnings.push(`L’aiguillage en service ne connaît pas : ${missing.join(", ")} — construisez une nouvelle version de l’aiguillage`);
+  } else if (zones.length > 1) warnings.push("Plusieurs zones sans aiguillage : la page choisira la zone dont le modèle est le plus sûr ; construisez l’aiguillage");
+  const index = {
+    format: "smartdna-predict-index", formatVersion: 1, updated: new Date().toISOString(), app: `SmartDNA ${VERSION}`,
+    router: router ? { version: router.version, date: day(router.created_at), file: fileOf(ROUTER, router.version), zones: router.stats?.zones || [] } : null,
+    zones: zones.map(z => ({ zone: z.zone, version: z.version, date: day(z.created_at), file: fileOf(z.zone, z.version), haplotypes: z.stats?.haplotypes ?? null,
+                             branches: z.stats?.branches ?? null, markers: z.stats?.markers ?? null, lineage: z.evaluation?.zone?.consistent ?? null, zoneRight: z.evaluation?.root?.right ?? null })),
+  };
+  files["predict/index.json"] = JSON.stringify(index, null, 1);
+  files["js/predict-core.js"] = readFileSync(new URL("../../shared/predict.js", import.meta.url), "utf8");
+  files["js/predict-svg.js"] = readFileSync(new URL("../../web/src/lib/predictSvg.js", import.meta.url), "utf8");
+  return { files, warnings, index };
+}
+
+/** POST /api/phylo/predict/site { commit } — commit = false: the files that would change; true: one commit on the dna site */
+predictAdmin.post("/phylo/predict/site", async (req, res) => {
+  const db = await pool.connect();
+  try {
+    const { files, warnings, index } = await siteFiles(db);
+    const target = targetInfo();
+    const paths = Object.keys(files);
+    const cur = await readFiles(paths);
+    const list = paths.map(p => ({ path: p, size: Buffer.byteLength(files[p]), changed: cur.files[p] !== files[p] && !(p === "predict/index.json" && sameIndex(cur.files[p], files[p])) }));
+    const changed = Object.fromEntries(list.filter(f => f.changed).map(f => [f.path, files[f.path]]));
+    if (!req.body?.commit) return res.json({ target, files: list, warnings, index });
+    if (!Object.keys(changed).length) return res.json({ ok: true, unchanged: true, target, files: list });
+    const zonesTxt = index.zones.map(z => `${z.zone} v${z.version}`).join(", ") + (index.router ? `, aiguillage v${index.router.version}` : "");
+    const sha = await writeFiles(cur.head, changed, `Prediction (SmartDNA): ${zonesTxt}`);
+    await db.query("BEGIN");
+    await log(db, null, null, "predict-site", { files: Object.keys(changed), zones: index.zones.map(z => `${z.zone} v${z.version}`), router: index.router?.version ?? null, commit: sha, where: target.mode }, req.user.email);
+    await db.query("COMMIT");
+    res.json({ ok: true, commit: sha, target, files: list });
+  } catch (e) {
+    await db.query("ROLLBACK").catch(() => {});
+    if (e instanceof Bad || e instanceof PublishError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  } finally { db.release(); }
+});
+/** the index differs only by its date: no new commit */
+function sameIndex(a, b) {
+  try { const x = JSON.parse(a), y = JSON.parse(b); delete x.updated; delete y.updated; return JSON.stringify(x) === JSON.stringify(y); } catch { return false; }
+}
+
 /** GET /api/phylo/predict/predict.js — the prediction function (shared/predict.js), to use in another page or application */
 predictAdmin.get("/phylo/predict/predict.js", (_req, res) => {
   res.setHeader("Content-Type", "text/javascript; charset=utf-8");
@@ -226,7 +333,7 @@ predictAdmin.get("/phylo/predict/:id/model.json", tx(async (db, req, res) => {
   const r = (await db.query(`SELECT zone, version, model FROM phylo.predict_model WHERE id = $1 AND status <> 'deleted'`, [Number(req.params.id) || 0])).rows[0];
   if (!r) throw new Bad(404, "Version introuvable");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="predict-${r.zone.replace(/[^A-Za-z0-9-]/g, "")}-v${r.version}.json"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${fileOf(r.zone, r.version)}"`);
   res.send(r.model);
 }));
 

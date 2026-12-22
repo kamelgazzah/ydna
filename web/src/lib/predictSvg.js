@@ -22,7 +22,7 @@ function pathRows(out) {
   for (const x of out.probable || []) rows.push({ name: x.name + (x.rest ? " *" : ""), p: x.p, cum: x.cum, sure: false });
   return rows;
 }
-const className = (c, L) => (c.non ? L.notZone : `${c.name}${c.rest ? " *" : ""}`);
+const className = (c, L) => (c.non ? (c.other ? L.otherHaplo || L.notZone : L.notZone) : `${c.name}${c.rest ? " *" : ""}`);
 
 /**
  * chart(out, opts) → { svg: inner SVG text (no <svg> element), height }
@@ -55,7 +55,7 @@ export function chart(out, { mode = "bars", width = 640, theme = THEMES.dark, L,
     const top = y0 + 6;
     steps.forEach((s, i) => {
       const y = top + i * rh;
-      const parent = s.node == null ? L.zoneOrNot : `${(out.path.find(x => x.id === s.node) || (out.probable || []).find(x => x.id === s.node) || { name: "" }).name} ›`;
+      const parent = s.node == null ? (s.router ? L.which || L.zoneOrNot : L.zoneOrNot) : `${(out.path.find(x => x.id === s.node) || (out.probable || []).find(x => x.id === s.node) || { name: "" }).name} ›`;
       parts.push(text(x0, y + 15, parent, { weight: s.certain ? 600 : 400, fill: s.certain ? T.ink : T.muted }));
       const cls = [...s.classes];
       const rest = 1 - cls.reduce((a, c) => a + c.p, 0);
@@ -87,6 +87,8 @@ export function chart(out, { mode = "bars", width = 640, theme = THEMES.dark, L,
     let y = y0 + 16;
     parts.push(`<circle cx="${cx}" cy="${y}" r="7" fill="${T.accent}"/>`);
     parts.push(text(cx + 14, y + 4, `${root?.name || ""} ${pct(out.pZone ?? 1)}`, { weight: 600 }));
+    const z = (out.steps || []).find(s => s.node == null), zs = z ? z.classes.filter(c => c.key !== z.chosen && c.p >= 0.005).slice(0, 3) : [];
+    if (zs.length) parts.push(text(x0 + 250, y + 4, zs.map(c => `${className(c, L)} ${pct(c.p)}`).join(" · "), { size: 11, fill: T.muted }));
     for (const s of steps) {
       const ny = y + rh;
       const ch = s.classes.find(c => c.key === s.chosen);

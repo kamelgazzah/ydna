@@ -220,7 +220,11 @@ export function predict(input, model, options = {}) {
   }
   let pZone = 1, why = [];
   const steps = [];
-  if (hasNon) {
+  if (options.zoneStep) {
+    // V0.8.119: the zone was chosen by the « aiguillage » (router): its step replaces the zone / not zone one
+    pZone = options.zoneStep.p;
+    steps.push({ node: null, level: 0, certain: pZone >= p.minConfidence, router: true, chosen: options.zoneStep.chosen, classes: options.zoneStep.classes });
+  } else if (hasNon) {
     const d = decide(model, idx, [rootKey, NON], hap, marks, tauAt(model, options, 0));
     pZone = d.find(x => x.key === rootKey).p;
     trace.push({ node: null, classes: d.map(x => ({ key: x.key, p: x.p })) });
@@ -439,4 +443,40 @@ function score(k, r, model, idx, T) {
   row.precise = consistent && (pred === k.label || (below && !k.exact));
   row.depth = predUp.length - 1;
   return row;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.119 — « aiguillage » (router): which zone (J1, J2, E, R…) before the model of that zone. The router is a model of the
+// same kind with one level: a root « Y » whose children are the zones that have a model in service, plus « other »
+// (kits of another haplogroup). zoneTree() builds that tree; routedPredict() chains the router and the zone model.
+// ---------------------------------------------------------------------------------------------------------------
+export const ROUTER = "*", OTHER = "other";
+/** the tree of a router: root 0 « Y », zones 1…n, « other » (id n + 1) */
+export function routerTree(zones) {
+  return { root: 0, nodes: [{ id: 0, name: "Y", parent: null }, ...zones.map((z, i) => ({ id: i + 1, name: z, parent: 0 })), { id: zones.length + 1, name: OTHER, parent: 0 }] };
+}
+/**
+ * input → { status, zone, router: { p, classes } | null, result (predict() of the zone model) | null, outside: bool }
+ * router: router model or null; models: { zoneName: model }. Without router: one zone → its own « zone / not zone »;
+ * several zones → the zone whose model gives the highest probability of being in it.
+ */
+export function routedPredict(input, router, models, options = {}) {
+  const names = Object.keys(models);
+  if (!names.length) return { status: "none", zone: null, router: null, result: null, outside: false };
+  if (router) {
+    const r = predict(input, router, { ...options, minConfidence: 0 });
+    if (r.status !== "ok") return { status: r.status, compared: r.compared, zone: null, router: null, result: null, outside: false };
+    const step = r.steps.find(s => s.level === 1) || r.steps[0];
+    const classes = step.classes.map(c => (c.name === OTHER ? { ...c, non: true, other: true, name: null } : c));
+    const best = classes[0];
+    const routerInfo = { p: best.p, classes, chosen: best.key, version: router.version };
+    if (best.non || !models[best.name]) return { status: "ok", zone: null, router: routerInfo, result: null, outside: true };
+    const result = predict(input, models[best.name], { ...options, zoneStep: { p: best.p, chosen: best.key, classes } });
+    return { status: result.status, zone: best.name, router: routerInfo, result, outside: false };
+  }
+  const all = names.map(z => ({ z, r: predict(input, models[z], options) }));
+  const ok = all.filter(x => x.r.status === "ok");
+  if (!ok.length) return { status: all[0].r.status, compared: all[0].r.compared, zone: null, router: null, result: all[0].r, outside: false };
+  const best = ok.reduce((a, x) => ((x.r.pZone ?? 0) > (a.r.pZone ?? 0) ? x : a));
+  return { status: "ok", zone: best.z, router: null, result: best.r, outside: best.r.inZone === false };
 }

@@ -1,4 +1,4 @@
-# Position des haplogroupes importés dans l’arbre Y-SNP (V0.8.113)
+# Position des haplogroupes importés dans l’arbre Y-SNP (V0.8.113, arbre de référence V0.8.114)
 
 Code : `server/phylo/position.js` (calcul) et `server/phylo/haplotypes.js` (filtre de la page 🧬 STR).
 
@@ -60,7 +60,30 @@ marqueurs est comparé sur les marqueurs communs (12 au moins, ou tous ceux sais
 Calcul en une passe sur les valeurs des marqueurs saisis (index sur le marqueur), groupées par kit : marqueurs communs, marqueurs dans la
 tolérance, écart total (somme des différences). La liste est triée par écart.
 
-## Mesures (base locale, 7 589 kits, 2 646 écritures)
+## G. Arbre de référence (V0.8.114)
+Un petit arbre (J-SK1382, 91 branches) ne connaît pas les haplogroupes plus anciens ou voisins (J-Z435, J-L25, J2) ; un grand arbre
+YFull importé ensuite (J2, 6 467 branches) les connaît.
+- **Choix** (`phylo.tree.host_mode` : `auto` | `none` | `manual` + `host_id`) : en automatique, le plus grand autre arbre qui contient une
+  branche du même nom que la racine, et plus grand que l’arbre lui-même. Un seul niveau : la référence d’une référence n’est pas suivie.
+  Route `PATCH /phylo/trees/:slug/host` (administrateur, journal `tree-host`).
+- **Ancrage** (`phylo.node.anchor_id`) : chaque branche du petit arbre est reliée à la branche de même nom de l’arbre de référence,
+  sinon à l’ancre de son plus proche ancêtre. `phylo.tree.ref_tree_id / ref_pre / ref_post` gardent l’intervalle de la racine dans
+  l’arbre de référence.
+- **Résolution** d’une écriture : d’abord le petit arbre (ancre de la branche trouvée), puis l’arbre de référence : sous l’intervalle de
+  la racine → `node` (« ≥ branche (J2) ») ; ancêtre de la racine → `upstream` (« ↑ au-dessus de la racine (J-L25) ») ; ailleurs →
+  `outside` (« ⤳ autre lignée »), puis la chaîne des ancêtres, puis `unknown`. `phylo.haplo_resolve.anchor_id` garde la branche trouvée.
+- **Filtre** X : cherché dans les arbres affichés et dans leur arbre de référence ; les positions sont comparées sur les ancres
+  (un seul arbre, donc une comparaison d’intervalles). Un kit d’une autre lignée n’est jamais certain ni compatible pour J-L192.
+- **Recalcul** : un changement de forme de n’importe quel arbre (déplacement, import YFull) ou du choix de référence marque tous les arbres ;
+  ancrage et résolution sont refaits au premier affichage suivant.
+
+## Mesures V0.8.114 (base locale, 8 808 kits, 3 046 écritures, J2 = 6 467 branches)
+- calcul complet (ancrage + résolution, les deux arbres) : 810 ms, une fois après un changement d’arbre ; sans changement : 1 ms ;
+- page de 50 lignes : 280 à 340 ms avec ou sans filtre d’haplogroupe, comme en V0.8.113 sur les mêmes données ;
+- écritures : 39 placées dans le petit arbre ou sous sa racine, 11 au-dessus, 1 432 sur une autre lignée, 1 564 inconnues même de J2 ;
+- kits trouvés par le filtre : J-Z435 271 (58 par le texte seul en V0.8.113), J-L25 1 120 (83), J2 6 809 (0).
+
+## Mesures V0.8.113 (base locale, 7 589 kits, 2 646 écritures)
 - haplotype saisi de 11 marqueurs : ≈ 75 ms ; de 30 marqueurs à ± 1 : ≈ 120 ms ;
 - calcul complet : 152 ms (une fois) ; sans changement : 2 ms ;
 - filtre J-L192 : ≈ 80 ms ; filtre sur deux marqueurs : 16 ms.

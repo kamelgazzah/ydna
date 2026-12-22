@@ -34,6 +34,13 @@ const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tag
 export default function HaplotypesPage() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
+  // V0.8.114 the last choices (filters, options, sort, page size) come back when the page opens without any in its address
+  const [restored] = useState(() => {
+    if ([...params.keys()].length) return false;
+    try { const last = localStorage.getItem("hpg.last"); if (last) { setTimeout(() => setParams(new URLSearchParams(last), { replace: true }), 0); return true; } } catch { /* private mode */ }
+    return false;
+  });
+  const ui0 = (() => { try { return JSON.parse(localStorage.getItem("hpg.ui") || "{}"); } catch { return {}; } })();
   const f = Object.fromEntries(KEYS.map(k => [k, params.get(k) || ""]));
   const page = Math.max(1, Number(f.page) || 1);
   const [meta, setMeta] = useState(null);
@@ -44,14 +51,14 @@ export default function HaplotypesPage() {
   const [m, setM] = useState(0);                     // reload the batches, tags, places
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
-  const [lots, setLots] = useState(false);
-  const [mkOpen, setMkOpen] = useState(false);       // V0.8.113 marker values
-  const [mkTab, setMkTab] = useState("hap");          // « hap » typed haplotype | « cond » conditions
-  const [cols, setCols] = useState(false);            // V0.8.113 the « Colonnes » chooser
+  const [lots, setLots] = useState(Boolean(ui0.lots));
+  const [mkOpen, setMkOpen] = useState(Boolean(ui0.mk));   // V0.8.113 marker values
+  const [mkTab, setMkTab] = useState(ui0.tab === "cond" ? "cond" : "hap");          // « hap » typed haplotype | « cond » conditions
+  const [cols, setCols] = useState(Boolean(ui0.cols));            // V0.8.113 the « Colonnes » chooser
   const [hidden, setHidden] = useState(() => { try { return JSON.parse(localStorage.getItem("hpg.cols") || "[]"); } catch { return []; } });
   const show = k => !hidden.includes(k);
   const toggleCol = k => setHidden(h => { const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; localStorage.setItem("hpg.cols", JSON.stringify(n)); return n; });
-  const [posOpen, setPosOpen] = useState(false);     // V0.8.113 positions of the written haplogroups
+  const [posOpen, setPosOpen] = useState(Boolean(ui0.pos));   // V0.8.113 positions of the written haplogroups
   // V0.8.109b: « ⇪ Importer des STR » from this page, into the chosen tree (lines without a known haplogroup: « à classer »)
   const [impSlug, setImpSlug] = useState("");
   const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
@@ -70,16 +77,23 @@ export default function HaplotypesPage() {
     window.addEventListener("ysnp:classify", o); return () => window.removeEventListener("ysnp:classify", o);
   });
   const num = x => Number(x || 0).toLocaleString(locale());
-  const set = next => {
-    const p = new URLSearchParams(params);
+  const set = next => {                               // V0.8.114 from the address as it is now (a delayed typing must not bring back cleared filters)
+    const p = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(next)) { if (v === null || v === "" || v === undefined) p.delete(k); else p.set(k, String(v)); }
     if (!("page" in next)) p.delete("page");
     setParams(p, { replace: true });
   };
   const query = (extra = {}) => { const q = new URLSearchParams(); for (const k of KEYS) if (f[k]) q.set(k, f[k]); for (const [k, v] of Object.entries(extra)) q.set(k, v); return q; };
   const qs = query().toString();
+  useEffect(() => {                                   // V0.8.114 remember the choices (not the page number)
+    try { const q = query(); q.delete("page"); localStorage.setItem("hpg.last", q.toString()); } catch { /* private mode */ }
+  }, [qs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    try { localStorage.setItem("hpg.ui", JSON.stringify({ lots, mk: mkOpen, tab: mkTab, cols, pos: posOpen })); } catch { /* private mode */ }
+  }, [lots, mkOpen, mkTab, cols, posOpen]);
   useEffect(() => { api("/api/phylo/haplotypes/meta").then(setMeta).catch(e => setError(e.message)); }, [m]);
   useEffect(() => {
+    if (restored && !qs && !params.toString()) return;  // V0.8.114 the saved choices are being put back: no request for the empty list
     let live = true;
     setLoading(true);
     api(`/api/phylo/haplotypes?${qs}`).then(r => { if (live) { setD(r); setError(""); setLoading(false); } }).catch(e => { if (live) { setError(e.message); setLoading(false); } });
@@ -493,9 +507,14 @@ function Kin({ x, admin, onChanged }) {
 function Position({ x }) {
   const { t } = useTranslation();
   return (<>
-    {x.posKind === "declared" && <> <Link className="link hpg-pos" to={`/ysnp/${encodeURIComponent(x.tree)}?n=${x.posId}`}
-      title={t("Haplogroupe déclaré : au moins cette branche (le test n’a peut-être pas été affiné)")}>≥ <bdi dir="ltr">{x.posName}</bdi></Link></>}
-    {x.posKind === "upstream" && <> <small className="hp-origin hpg-pos-up" title={t("Haplogroupe de la chaîne des ancêtres, au-dessus de la racine de l’arbre")}>↑ {t("au-dessus de la racine")}</small></>}
+    {x.posKind === "declared" && <> <Link className="link hpg-pos" to={`/ysnp/${encodeURIComponent(x.posTree || x.tree)}?n=${x.posId}`}
+      title={t("Haplogroupe déclaré : au moins cette branche (le test n’a peut-être pas été affiné)")}>≥ <bdi dir="ltr">{x.posName}</bdi>
+      {x.posTree && x.posTree !== x.tree && <small className="muted"> ({x.posTreeName || x.posTree})</small>}</Link></>}
+    {x.posKind === "upstream" && <> <small className="hp-origin hpg-pos-up" title={t("Haplogroupe au-dessus de la racine de l’arbre (chaîne des ancêtres ou arbre de référence) : le kit peut appartenir à cet arbre sans que ce soit prouvé")}>
+      ↑ {t("au-dessus de la racine")}{x.posName && <> (<bdi dir="ltr">{x.posName}</bdi>)</>}</small></>}
+    {x.posKind === "outside" && <> <Link className="hp-origin hpg-pos-out" to={`/ysnp/${encodeURIComponent(x.posTree)}?n=${x.posId}`}
+      title={t("D’après l’arbre de référence, cet haplogroupe est sur une autre lignée que la racine de cet arbre : le kit n’en fait pas partie")}>
+      ⤳ {t("autre lignée : {{b}} ({{t}})", { b: x.posName, t: x.posTreeName || x.posTree })}</Link></>}
     {x.posKind === "unknown" && <> <small className="hp-origin hpg-pos-unk" title={t("Haplogroupe introuvable dans l’arbre et dans la chaîne des ancêtres : choisissez sa branche dans « Positions des haplogroupes »")}>? {t("non reconnu")}</small></>}
     {x.conflict && <> <small className="hp-origin hpg-pos-conf" title={t("L’haplogroupe déclaré ({{h}}) n’est ni au-dessus ni en dessous de la branche où le kit est placé", { h: x.declaredBranch || x.declared })}>⚠ {t("incohérent")}</small></>}
     {x.compat && <> <small className="hp-origin hpg-pos-compat" title={t("Haplogroupe moins précis : ce kit peut appartenir à la branche cherchée sans que ce soit prouvé")}>{t("compatible, non affiné")}</small></>}
@@ -537,8 +556,8 @@ function Markers({ value, names, total, onApply }) {
     </section>);
 }
 
-const HOW = { alias: "alias choisi", name: "nom de branche", snp: "SNP ou synonyme", chain: "chaîne des ancêtres" };   // i18n
-const KIND = { node: "Placés dans l’arbre (au moins cette branche)", upstream: "Au-dessus de la racine", unknown: "Non reconnus" };   // i18n
+const HOW = { alias: "alias choisi", name: "nom de branche", snp: "SNP ou synonyme", chain: "chaîne des ancêtres", host: "arbre de référence" };   // i18n
+const KIND = { node: "Placés dans l’arbre (au moins cette branche)", upstream: "Au-dessus de la racine", outside: "Autre lignée", unknown: "Non reconnus" };   // i18n
 
 /** V0.8.113 « 📍 Positions des haplogroupes »: the chain of ancestors of a tree (administrator), how the written
  *  haplogroups were resolved (counts) and the unknown ones, each given a branch in one click (alias, as « à classer ») */
@@ -560,6 +579,11 @@ function Positions({ trees, current, onChanged }) {
     try { await api(`/api/phylo/trees/${encodeURIComponent(slug)}/ancestors`, { method: "PATCH", body: { ancestors: chain } }); setMsg(t("Chaîne des ancêtres enregistrée.")); setN(k => k + 1); onChanged(); }
     catch (e) { setError(e.message); }
   };
+  const saveHost = async host => {
+    setError(""); setMsg("");
+    try { await api(`/api/phylo/trees/${encodeURIComponent(slug)}/host`, { method: "PATCH", body: { host } }); setMsg(t("Arbre de référence enregistré.")); setN(k => k + 1); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
   const num = x => Number(x || 0).toLocaleString(locale());
   return (
     <section className="hpg-posp card-lite">
@@ -567,6 +591,15 @@ function Positions({ trees, current, onChanged }) {
       {trees.length > 1 && <select value={slug} onChange={e => setSlug(e.target.value)} aria-label={t("Arbre Y-SNP")}>{trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}</select>}
       {error && <p className="error">{t(error)}</p>}
       {p && <>
+        <div className="hpg-ref small">
+          <strong>{t("Arbre de référence")}</strong>{" : "}
+          {p.reference.slug ? <Link className="link" to={`/ysnp/${encodeURIComponent(p.reference.slug)}`}><bdi dir="ltr">{p.reference.name || p.reference.slug}</bdi></Link> : <span className="muted">{t("aucun")}</span>}
+          {" "}<span className="muted">({t(p.reference.mode === "auto" ? "automatique" : p.reference.mode === "none" ? "désactivé" : "choisi")})</span>
+          {p.admin && <select value={p.reference.mode === "manual" ? p.reference.manual : p.reference.mode} onChange={e => saveHost(e.target.value)} aria-label={t("Arbre de référence")}>
+            <option value="auto">{t("Automatique")}</option><option value="none">{t("Aucun")}</option>
+            {p.others.map(o => <option key={o.slug} value={o.slug}>{o.name || o.slug}</option>)}</select>}
+          <p className="muted">{t("Un arbre plus grand qui contient la racine de cet arbre (par exemple J2 pour J-SK1382) : les haplogroupes absents de cet arbre y sont cherchés, pour savoir s’ils sont au-dessus de la racine, en dessous, ou sur une autre lignée.")}</p>
+        </div>
         <label className="hpg-chain">{t("Chaîne des ancêtres au-dessus de la racine {{r}}, du plus ancien au parent de la racine", { r: p.root })}
           <textarea dir="ltr" rows={2} value={chain} readOnly={!p.admin} onChange={e => setChain(e.target.value)} placeholder={`J-M172 > … > ${p.upstream || "…"}`} /></label>
         {p.admin && <div className="actions"><button type="button" className="btn btn-primary btn-sm" onClick={saveChain}>{t("Enregistrer la chaîne")}</button>{msg && <span className="small ok">{msg}</span>}</div>}
@@ -574,6 +607,11 @@ function Positions({ trees, current, onChanged }) {
         <table className="hpg-pos-kinds small"><thead><tr><th>{t("Résultat")}</th><th>{t("Trouvé par")}</th><th>{t("Écritures")}</th><th>{t("Kits")}</th></tr></thead>
           <tbody>{p.kinds.map(k => <tr key={k.kind + k.how}><td>{t(KIND[k.kind])}</td><td>{k.how ? t(HOW[k.how]) : "—"}</td><td className="num">{num(k.writings)}</td><td className="num">{num(k.kits)}</td></tr>)}
             {p.none > 0 && <tr><td>{t("Sans haplogroupe écrit, non placés")}</td><td>—</td><td /><td className="num">{num(p.none)}</td></tr>}</tbody></table>
+        {p.outside.length > 0 && <>
+          <h3 className="small">{t("Autres lignées d’après l’arbre de référence ({{n}})", { n: num(p.outside.length) })}</h3>
+          <ul className="plain hpg-unk">{p.outside.map(u => <li key={u.haplo}><bdi dir="ltr">{u.haplo}</bdi> <small className="muted">({t("{{n}} kit(s)", { n: u.n })})</small>
+            {u.nodeId && <> → <Link className="link" to={`/ysnp/${encodeURIComponent(p.reference.slug)}?n=${u.nodeId}`}><bdi dir="ltr">{u.branch}</bdi></Link></>}</li>)}</ul>
+        </>}
         {p.unknown.length > 0 && <>
           <h3 className="small">{t("Haplogroupes non reconnus ({{n}})", { n: num(p.unknown.length) })}</h3>
           <ul className="plain hpg-unk">{p.unknown.map(u => <UnknownRow key={u.haplo} u={u} slug={slug} onDone={() => { setN(k => k + 1); onChanged(); }} />)}</ul>

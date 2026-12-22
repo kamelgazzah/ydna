@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.114] — 2026-12-22
+
+### Ajouté
+- Haplotypes STR : arbre de référence. Un plus grand arbre Y-SNP qui contient la racine de l’arbre d’un kit (ex. YFull J2 pour J-SK1382) sert à placer les haplogroupes absents du petit arbre : sous la racine (« ≥ branche (J2) »), au-dessus (« ↑ au-dessus de la racine (J-L25) »), ou sur une autre lignée (« ⤳ autre lignée : J-Z435 (J2) », jamais comptée sous J-L192). Choix automatique, modifiable ou désactivable par l’administrateur dans « 📍 Positions des haplogroupes » (journal) ; liste des autres lignées ; ancrage des branches par nom (`phylo.node.anchor_id`, `phylo.tree.host_mode / host_id / ref_tree_id / ref_pre / ref_post`), recalcul paresseux après un changement d’arbre.
+- Le filtre Haplogroupe accepte une branche de l’arbre de référence (J-Z435, J-L25, J2) et compare les positions sur les ancres.
+- Page STR : filtres, options, tri, taille de page, colonnes et panneaux ouverts retenus et rétablis à l’ouverture.
+
+### Corrigé
+- Page STR : après « ↺ Effacer les filtres », la recherche saisie juste avant pouvait remettre les anciens filtres dans l’adresse.
+
 ## [0.8.113] — 2026-12-22
 
 ### Ajouté

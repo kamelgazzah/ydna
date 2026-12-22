@@ -2476,3 +2476,7 @@ span.ph-badge.ph-rec { cursor: default; }
 .hpg-hap-opts select, .hpg-hap-opts input:not([type=checkbox]) { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: .2rem .4rem; }
 .hpg-dist { font-weight: 700; }
 .hpg-now { align-self: center; font-weight: 600; color: var(--teal-2); }
+.hpg-pos-out { color: #c9b6ff; border-color: rgba(180, 160, 255, .5); text-decoration: none; }
+.hpg-ref { margin: .3rem 0 .6rem; }
+.hpg-ref select { margin-inline-start: .5rem; }
+.hpg-ref p { margin: .3rem 0 0; }

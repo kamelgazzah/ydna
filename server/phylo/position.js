@@ -38,6 +38,15 @@ export async function migratePositions() {
       depth    INT,                                        -- upstream: rank in the chain of ancestors (0 = top)
       PRIMARY KEY (tree_id, declared));
     CREATE INDEX IF NOT EXISTS phylo_str_value_marker ON phylo.str_value (marker, value);
+    -- V0.8.114 reference tree (« host »): a bigger tree that holds this tree's root (J2 holds J-SK1382); positions are
+    -- compared in the reference tree, so a writing missing from the small tree is still placed (or seen as another lineage)
+    ALTER TABLE phylo.node ADD COLUMN IF NOT EXISTS anchor_id INT;          -- the same branch in the reference tree (or itself)
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS host_mode TEXT NOT NULL DEFAULT 'auto';   -- auto | none | manual
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS host_id   INT;          -- manual reference tree
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS ref_tree_id INT;        -- computed: the reference tree (or itself)
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS ref_pre  INT;           -- computed: interval of the root in the reference tree
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS ref_post INT;
+    ALTER TABLE phylo.haplo_resolve ADD COLUMN IF NOT EXISTS anchor_id INT; -- the branch in the reference tree
     CREATE OR REPLACE FUNCTION phylo.mark_shape() RETURNS trigger LANGUAGE plpgsql AS $f$
       BEGIN UPDATE phylo.tree SET shape_dirty = true WHERE NOT shape_dirty; RETURN NULL; END $f$;
     CREATE OR REPLACE FUNCTION phylo.mark_keys() RETURNS trigger LANGUAGE plpgsql AS $f$
@@ -84,48 +93,134 @@ async function numberTree(db, treeId) {
                                   [list.map(n => n.id), list.map(n => pre.get(n.id)), list.map(n => post.get(n.id))]);
 }
 
-/** A: what the tree knows to resolve writings: aliases, branch names, SNPs and synonyms, chain of ancestors */
-async function resolverOf(db, tree) {
-  const alias = new Map((await db.query(`SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1`, [tree.id])).rows.map(r => [r.alias, r.node_id]));
-  const byName = new Map((await db.query(`SELECT id, lower(name) AS name FROM phylo.node WHERE tree_id = $1`, [tree.id])).rows.map(r => [r.name, r.id]));
+/** A: what a tree knows to resolve writings: aliases, branch names, SNPs and synonyms (and its chain of ancestors) */
+async function resolverOf(db, treeId, ancestors = []) {
+  const alias = new Map((await db.query(`SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1`, [treeId])).rows.map(r => [r.alias, r.node_id]));
+  const byName = new Map((await db.query(`SELECT id, lower(name) AS name FROM phylo.node WHERE tree_id = $1`, [treeId])).rows.map(r => [r.name, r.id]));
   const bySnp = new Map();
-  for (const r of (await db.query(`SELECT node_id, name, aliases FROM phylo.snp WHERE tree_id = $1 AND node_id IS NOT NULL ORDER BY id`, [tree.id])).rows)
-    for (const s of [r.name, ...(r.aliases || [])]) { const k = snpKey(s); if (k && !bySnp.has(k)) bySnp.set(k, r.node_id); }
-  const chain = (tree.ancestors || []).map(a => formsOf(a));
-  return h => {
-    const a = alias.get(haploKey(h));
-    if (a) return { node_id: a, kind: "node", how: "alias" };
-    const f = formsOf(h);
-    for (const nm of f.names) if (byName.has(nm)) return { node_id: byName.get(nm), kind: "node", how: "name" };
-    if (f.key && bySnp.has(f.key)) return { node_id: bySnp.get(f.key), kind: "node", how: "snp" };
-    for (let i = chain.length - 1; i >= 0; i--)
-      if (chain[i].names.some(n => f.names.includes(n)) || (f.key && chain[i].key === f.key)) return { node_id: null, kind: "upstream", how: "chain", depth: i };
-    return { node_id: null, kind: "unknown", how: null };
+  for (const r of (await db.query(`SELECT node_id, name, aliases FROM phylo.snp WHERE tree_id = $1 AND node_id IS NOT NULL ORDER BY id`, [treeId])).rows)
+    for (const x of [r.name, ...(r.aliases || [])]) { const k = snpKey(x); if (k && !bySnp.has(k)) bySnp.set(k, r.node_id); }
+  const chain = (ancestors || []).map(a => formsOf(a));
+  return {
+    node(h) {
+      const a = alias.get(haploKey(h));
+      if (a) return { node_id: a, how: "alias" };
+      const f = formsOf(h);
+      for (const nm of f.names) if (byName.has(nm)) return { node_id: byName.get(nm), how: "name" };
+      if (f.key && bySnp.has(f.key)) return { node_id: bySnp.get(f.key), how: "snp" };
+      return null;
+    },
+    chain(h) {
+      const f = formsOf(h);
+      for (let i = chain.length - 1; i >= 0; i--)
+        if (chain[i].names.some(n => f.names.includes(n)) || (f.key && chain[i].key === f.key)) return { depth: i };
+      return null;
+    },
   };
 }
 
-async function resolveTree(db, tree, onlyNew) {
-  const rows = (await db.query(`SELECT DISTINCT s.haplo_declared AS h FROM phylo.sample s WHERE s.tree_id = $1 AND s.haplo_declared IS NOT NULL AND s.haplo_declared <> ''
-                                 ${onlyNew ? "AND NOT EXISTS (SELECT 1 FROM phylo.haplo_resolve r WHERE r.tree_id = s.tree_id AND r.declared = s.haplo_declared)" : ""}`, [tree.id])).rows;
-  if (!onlyNew) await db.query(`DELETE FROM phylo.haplo_resolve WHERE tree_id = $1`, [tree.id]);
-  if (!rows.length) return;
-  const resolve = await resolverOf(db, tree);
-  const out = rows.map(r => ({ declared: r.h, ...resolve(r.h) }));
-  await db.query(`INSERT INTO phylo.haplo_resolve (tree_id, declared, node_id, kind, how, depth)
-                  SELECT $1, x.declared, x.node_id, x.kind, x.how, x.depth FROM jsonb_to_recordset($2::jsonb) AS x(declared text, node_id int, kind text, how text, depth int)
-                  ON CONFLICT (tree_id, declared) DO UPDATE SET node_id = EXCLUDED.node_id, kind = EXCLUDED.kind, how = EXCLUDED.how, depth = EXCLUDED.depth`,
-                 [tree.id, JSON.stringify(out)]);
+/** V0.8.114 the reference tree of each tree: « auto » = the biggest other tree that has a branch named like this tree's
+ *  root (and is bigger); « none »; « manual » = host_id. A reference tree is never itself referred to another one. */
+function hostsOf(trees, rootsIn) {
+  const byId = new Map(trees.map(t => [t.id, t]));
+  for (const t of trees) {
+    let h = null;
+    if (t.host_mode === "manual" && t.host_id && t.host_id !== t.id) h = byId.get(t.host_id) || null;
+    else if (t.host_mode !== "none") h = (rootsIn.get(t.id) || []).map(id => byId.get(id)).filter(x => x && x.size > t.size).sort((a, b) => b.size - a.size)[0] || null;
+    t.host = h;
+  }
+  for (const t of trees) if (t.host && t.host.host) t.host = null;      // one level only: no chains of references
 }
 
-/** C: before a search: brings the numbers and the resolved writings of these trees up to date (only when flagged) */
-export async function ensurePositions(db, ids) {
-  const trees = (await db.query(`SELECT id, ancestors, shape_dirty AS shape, keys_dirty AS keys FROM phylo.tree
-                                  WHERE id = ANY($1::int[]) AND (shape_dirty OR keys_dirty) ORDER BY id FOR UPDATE`, [ids])).rows;
-  for (const t of trees) {
-    if (t.shape) await numberTree(db, t.id);
-    await resolveTree(db, t, !t.shape);
-    await db.query(`UPDATE phylo.tree SET shape_dirty = false, keys_dirty = false WHERE id = $1`, [t.id]);
+/** anchors: every branch of a referred tree → the branch of the same name in the reference tree, else its nearest
+ *  ancestor's; the branches of the other trees are their own anchor. The root's interval in the reference tree is kept. */
+async function anchorTree(db, t) {
+  if (!t.host) {
+    await db.query(`UPDATE phylo.node SET anchor_id = id WHERE tree_id = $1 AND anchor_id IS DISTINCT FROM id`, [t.id]);
+    const r = (await db.query(`SELECT pre, post FROM phylo.node WHERE tree_id = $1 AND lower(name) = lower($2)`, [t.id, t.root_name])).rows[0];
+    await db.query(`UPDATE phylo.tree SET ref_tree_id = id, ref_pre = $2, ref_post = $3 WHERE id = $1`, [t.id, r?.pre ?? null, r?.post ?? null]);
+    return;
   }
+  const own = (await db.query(`SELECT id, parent_id AS p, lower(name) AS name FROM phylo.node WHERE tree_id = $1`, [t.id])).rows;
+  const host = new Map((await db.query(`SELECT lower(name) AS name, id FROM phylo.node WHERE tree_id = $1`, [t.host.id])).rows.map(r => [r.name, r.id]));
+  const byId = new Map(own.map(n => [n.id, n])), anchor = new Map();
+  const of = n => {
+    const seen = [];
+    let x = n;
+    while (x && !anchor.has(x.id)) { if (host.has(x.name)) { anchor.set(x.id, host.get(x.name)); break; } seen.push(x); x = byId.get(x.p); }
+    const a = x ? anchor.get(x.id) ?? null : null;
+    for (const y of seen) anchor.set(y.id, a);
+    return anchor.get(n.id);
+  };
+  for (const n of own) of(n);
+  await db.query(`UPDATE phylo.node n SET anchor_id = x.a FROM unnest($1::int[], $2::int[]) AS x(id, a) WHERE n.id = x.id`, [own.map(n => n.id), own.map(n => anchor.get(n.id) ?? null)]);
+  const r = (await db.query(`SELECT pre, post FROM phylo.node WHERE tree_id = $1 AND lower(name) = lower($2)`, [t.host.id, t.root_name])).rows[0];
+  await db.query(`UPDATE phylo.tree SET ref_tree_id = $2, ref_pre = $3, ref_post = $4 WHERE id = $1`, [t.id, t.host.id, r?.pre ?? null, r?.post ?? null]);
+}
+
+/** resolution of the writings of a tree: its own branches first, then its reference tree, then its chain of ancestors */
+async function resolveTree(db, t, onlyNew, cache) {
+  const rows = (await db.query(`SELECT DISTINCT s.haplo_declared AS h FROM phylo.sample s WHERE s.tree_id = $1 AND s.haplo_declared IS NOT NULL AND s.haplo_declared <> ''
+                                 ${onlyNew ? "AND NOT EXISTS (SELECT 1 FROM phylo.haplo_resolve r WHERE r.tree_id = s.tree_id AND r.declared = s.haplo_declared)" : ""}`, [t.id])).rows;
+  if (!onlyNew) await db.query(`DELETE FROM phylo.haplo_resolve WHERE tree_id = $1`, [t.id]);
+  if (!rows.length) return;
+  const own = await resolverOf(db, t.id, t.ancestors);
+  const anchorOf = new Map((await db.query(`SELECT id, anchor_id FROM phylo.node WHERE tree_id = $1`, [t.id])).rows.map(r => [r.id, r.anchor_id]));
+  const root = (await db.query(`SELECT ref_pre AS pre, ref_post AS post FROM phylo.tree WHERE id = $1`, [t.id])).rows[0];
+  let host = null, hostPos = null;
+  const out = [];
+  for (const { h } of rows) {
+    const o = own.node(h);
+    if (o) { out.push({ declared: h, node_id: o.node_id, anchor_id: anchorOf.get(o.node_id) ?? null, kind: "node", how: o.how }); continue; }
+    if (t.host) {
+      if (!host) {
+        if (!cache.has(t.host.id)) cache.set(t.host.id, { r: await resolverOf(db, t.host.id),
+          pos: new Map((await db.query(`SELECT id, pre, post FROM phylo.node WHERE tree_id = $1`, [t.host.id])).rows.map(r => [r.id, r])) });
+        ({ r: host, pos: hostPos } = cache.get(t.host.id));
+      }
+      const x = host.node(h);
+      if (x) {
+        const p = hostPos.get(x.node_id), under = p && root.pre != null && p.pre >= root.pre && p.pre <= root.post;
+        const above = p && root.pre != null && p.pre < root.pre && p.post >= root.post;
+        out.push({ declared: h, node_id: null, anchor_id: x.node_id, kind: under ? "node" : above ? "upstream" : "outside", how: "host" });
+        continue;
+      }
+    }
+    const c = own.chain(h);
+    out.push(c ? { declared: h, node_id: null, anchor_id: null, kind: "upstream", how: "chain", depth: c.depth } : { declared: h, node_id: null, anchor_id: null, kind: "unknown", how: null });
+  }
+  await db.query(`INSERT INTO phylo.haplo_resolve (tree_id, declared, node_id, anchor_id, kind, how, depth)
+                  SELECT $1, x.declared, x.node_id, x.anchor_id, x.kind, x.how, x.depth
+                    FROM jsonb_to_recordset($2::jsonb) AS x(declared text, node_id int, anchor_id int, kind text, how text, depth int)
+                  ON CONFLICT (tree_id, declared) DO UPDATE SET node_id = EXCLUDED.node_id, anchor_id = EXCLUDED.anchor_id, kind = EXCLUDED.kind, how = EXCLUDED.how, depth = EXCLUDED.depth`,
+                 [t.id, JSON.stringify(out)]);
+}
+
+/** C: before a search: brings numbers, references, anchors and resolved writings up to date (only when a tree is flagged;
+ *  the triggers flag every tree, since a reference tree's change concerns the trees referred to it) */
+export async function ensurePositions(db) {
+  const dirty = (await db.query(`SELECT id FROM phylo.tree WHERE shape_dirty OR keys_dirty ORDER BY id FOR UPDATE`)).rows;
+  if (!dirty.length) return;
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, t.host_mode, t.host_id, t.shape_dirty AS shape, t.keys_dirty AS keys,
+                                        (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t ORDER BY t.id`)).rows;
+  const shape = trees.some(t => t.shape);
+  if (shape) {
+    for (const t of trees) if (t.shape) await numberTree(db, t.id);
+    const rootsIn = new Map();
+    for (const r of (await db.query(`SELECT t.id AS tree, n.tree_id AS other FROM phylo.tree t JOIN phylo.node n ON lower(n.name) = lower(t.root_name) AND n.tree_id <> t.id`)).rows) {
+      if (!rootsIn.has(r.tree)) rootsIn.set(r.tree, []);
+      rootsIn.get(r.tree).push(r.other);
+    }
+    hostsOf(trees, rootsIn);
+    for (const t of trees) await anchorTree(db, t);
+  } else {
+    const ref = new Map((await db.query(`SELECT id, ref_tree_id FROM phylo.tree`)).rows.map(r => [r.id, r.ref_tree_id]));
+    const byId = new Map(trees.map(t => [t.id, t]));
+    for (const t of trees) { const h = ref.get(t.id); t.host = h && h !== t.id ? byId.get(h) || null : null; }
+  }
+  const cache = new Map();
+  for (const t of trees) if (shape || t.keys) await resolveTree(db, t, !shape, cache);
+  await db.query(`UPDATE phylo.tree SET shape_dirty = false, keys_dirty = false WHERE shape_dirty OR keys_dirty`);
 }
 
 /** The chain of ancestors written by the administrator: « J-M172 > J-M410 > … » (top first), up to the root's parent */
@@ -143,7 +238,7 @@ positions.get("/phylo/haplotypes/positions", tx(async (db, req) => {
     const ok = (await db.query(`SELECT 1 FROM phylo.member_access WHERE tree_id = $1 AND user_id = $2 AND role = 'contributor'`, [t.id, req.user.id])).rowCount;
     if (!ok) throw new Bad(403, "Réservé à l’administrateur et aux contributeurs");
   }
-  await ensurePositions(db, [t.id]);
+  await ensurePositions(db);
   const kinds = (await db.query(`
     SELECT r.kind, r.how, count(DISTINCT r.declared)::int AS writings, count(s.id)::int AS kits
       FROM phylo.haplo_resolve r JOIN phylo.sample s ON s.tree_id = r.tree_id AND s.haplo_declared = r.declared
@@ -152,7 +247,16 @@ positions.get("/phylo/haplotypes/positions", tx(async (db, req) => {
     SELECT r.declared AS haplo, count(s.id)::int AS n FROM phylo.haplo_resolve r JOIN phylo.sample s ON s.tree_id = r.tree_id AND s.haplo_declared = r.declared
      WHERE r.tree_id = $1 AND r.kind = 'unknown' GROUP BY r.declared ORDER BY count(s.id) DESC, r.declared LIMIT 100`, [t.id])).rows;
   const none = (await db.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id = $1 AND node_id IS NULL AND (haplo_declared IS NULL OR haplo_declared = '')`, [t.id])).rows[0].n;
-  return { tree: t.slug, root: t.root, upstream: t.upstream, ancestors: t.ancestors, kinds, unknown, none, admin: isAdmin(req.user) };
+  // V0.8.114 the reference tree, and the writings found there in another lineage (counts only)
+  const ref = (await db.query(`SELECT t.host_mode AS mode, h.slug, h.root_name AS name, (SELECT slug FROM phylo.tree WHERE id = t.host_id) AS manual
+                                 FROM phylo.tree t LEFT JOIN phylo.tree h ON h.id = t.ref_tree_id AND h.id <> t.id WHERE t.id = $1`, [t.id])).rows[0];
+  const outside = (await db.query(`
+    SELECT r.declared AS haplo, n.name AS branch, n.id AS "nodeId", count(s.id)::int AS n
+      FROM phylo.haplo_resolve r JOIN phylo.sample s ON s.tree_id = r.tree_id AND s.haplo_declared = r.declared LEFT JOIN phylo.node n ON n.id = r.anchor_id
+     WHERE r.tree_id = $1 AND r.kind = 'outside' GROUP BY r.declared, n.name, n.id ORDER BY count(s.id) DESC, r.declared LIMIT 100`, [t.id])).rows;
+  const others = (await db.query(`SELECT slug, root_name AS name FROM phylo.tree WHERE id <> $1 ORDER BY slug`, [t.id])).rows;
+  return { tree: t.slug, root: t.root, upstream: t.upstream, ancestors: t.ancestors, kinds, unknown, outside, none, admin: isAdmin(req.user),
+           reference: { mode: ref.mode, slug: ref.slug, name: ref.name, manual: ref.manual }, others };
 }));
 
 /** PATCH /api/phylo/trees/:slug/ancestors { ancestors: "J-M172 > … " | [..] } — administrator; logged */
@@ -164,4 +268,22 @@ positions.patch("/phylo/trees/:slug/ancestors", tx(async (db, req) => {
   await db.query(`UPDATE phylo.tree SET ancestors = $2, shape_dirty = true WHERE id = $1`, [t.id, chain]);
   await log(db, t.id, null, "tree-ancestors", { from: t.ancestors, to: chain }, req.user.email);
   return { ok: true, ancestors: chain };
+}));
+
+/** V0.8.114 PATCH /api/phylo/trees/:slug/host { host: "auto" | "none" | <slug of another tree> } — administrator; logged */
+positions.patch("/phylo/trees/:slug/host", tx(async (db, req) => {
+  if (!isAdmin(req.user)) throw new Bad(403, "Réservé à l’administrateur");
+  const t = (await db.query(`SELECT id, host_mode, host_id FROM phylo.tree WHERE slug = $1 FOR UPDATE`, [req.params.slug])).rows[0];
+  if (!t) throw new Bad(404, "Arbre introuvable");
+  const v = String(req.body?.host || "auto");
+  let mode = v, hostId = null;
+  if (!["auto", "none"].includes(v)) {
+    const h = (await db.query(`SELECT id FROM phylo.tree WHERE slug = $1 AND id <> $2`, [v, t.id])).rows[0];
+    if (!h) throw new Bad(400, "Arbre de référence introuvable");
+    mode = "manual"; hostId = h.id;
+  }
+  await db.query(`UPDATE phylo.tree SET host_mode = $2, host_id = $3 WHERE id = $1`, [t.id, mode, hostId]);
+  await db.query(`UPDATE phylo.tree SET shape_dirty = true`);
+  await log(db, t.id, null, "tree-host", { from: { mode: t.host_mode, host: t.host_id }, to: { mode, host: hostId } }, req.user.email);
+  return { ok: true, mode };
 }));

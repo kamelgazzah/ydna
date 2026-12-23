@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.134] — 2026-12-23
+
+### Ajouté
+- **Haplogroupe prédit des kits STR** (page 🧬 STR, administrateur) : bouton « 🔮 Prédire l’haplogroupe » → choix d’un projet et de l’arbre (par défaut celui qui contient le plus de kits du projet), tableau des branches où sont ses kits avec le nombre de niveaux de branches connues sous chacune (sont cochées celles qui en ont au moins n, 3 par défaut : J2, J-M172…), options (kits sans position, kits testés SNP laissés, prédictions encore à jour refaites ou non), calcul en tâche de fond avec le prédicteur en service (aiguillage + zones, Administration → Prédiction STR). La dernière prédiction de chaque kit est gardée (tables phylo.predict_run, phylo.sample_predict) avec l’empreinte de ses valeurs STR : elle devient « périmée » si les valeurs ou le modèle changent. L’haplogroupe écrit n’est jamais modifié.
+- **Colonne « Haplogroupe prédit »** (masquable) : branche prédite (lien vers l’arbre Y-SNP), probabilité, chemin probable, comparaison avec la position (✓ affine, = identique, ↑ moins précise, ✗ contraire, ＋ kit sans position) ; filtre « Haplogroupe prédit » (avec / sans prédiction, affine, contraire, hors des zones, impossible, périmée, adoptée) ; colonnes dans le CSV.
+- **Adopter la prédiction** (administrateur) : un kit ou plusieurs cochés (seulement les prédictions qui affinent ou placent un kit sans position) vont sur la branche prédite, origine « Prédit (STR) » ; refus expliqués (kit testé SNP, branche plus précise, valeurs changées…) ; journal « Haplogroupe prédit adopté » et ↶ Annuler.
+- **Sous-groupes** : case « 🔮 Utiliser l’haplogroupe prédit » : un kit dont la prédiction est plus basse que sa branche (ou sans position) est rangé sur la branche prédite, marqué 🔮 ; CSV « predicted (STR) ».
+- Aide : section « Haplogroupe prédit des kits » de la rubrique Sous-groupes (fr, en, ar).
+
+### Modifié
+- Page Sous-groupes : sans arbre choisi, l’arbre proposé est celui qui contient le plus de kits du projet (arbres qui le prennent pour référence compris), puis le plus grand.
+
 ## [0.8.133] — 2026-12-23
 
 ### Ajouté

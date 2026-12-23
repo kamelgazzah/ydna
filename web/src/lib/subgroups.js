@@ -1,11 +1,19 @@
 // V0.8.133 — sub-groups of a project after the Y-SNP phylogeny (page « 👥 Sous-groupes », web/src/pages/SubgroupsPage.jsx):
 // pure functions, without React, so that they can be tested alone.
 
-/** the tree of the branches sent and, for each placed kit, its branch; the lowest branch holding every placed kit */
-export function prepare(d) {
+/** the tree of the branches sent and, for each placed kit, its branch; the lowest branch holding every placed kit.
+ *  V0.8.134 usePred: a kit whose predicted haplogroup is below its branch (or that had none) goes on the predicted branch */
+export function prepare(d, { usePred = false } = {}) {
   const byId = new Map(d.nodes.map((n, i) => [n.id, { ...n, order: i, kids: [] }]));
   for (const n of byId.values()) byId.get(n.parent)?.kids.push(n);
-  const placed = d.kits.filter(k => k.kind === "placed" && byId.has(k.node));
+  const kits = !usePred ? d.kits : d.kits.map(k => {
+    const pn = k.pred && byId.has(k.pred.node) ? k.pred.node : null;
+    if (!pn) return k;
+    const here = k.kind === "placed" && byId.has(k.node);
+    if (here && (pn === k.node || !isUnder(byId, pn, k.node))) return k;
+    return { ...k, node: pn, kind: "placed", predicted: true, was: here ? k.node : null };
+  });
+  const placed = kits.filter(k => k.kind === "placed" && byId.has(k.node));
   let mrca = null;
   for (const k of placed) {
     if (!mrca) { mrca = byId.get(k.node); continue; }
@@ -15,7 +23,7 @@ export function prepare(d) {
     while (a && b && a.id !== b.id) { a = byId.get(a.parent); b = byId.get(b.parent); }
     mrca = a || mrca;
   }
-  return { byId, placed, mrca: mrca?.id ?? null };
+  return { byId, placed, kits, mrca: mrca?.id ?? null };
 }
 
 /** the ancestor of a branch at a depth (or the branch itself when it is not as deep) */

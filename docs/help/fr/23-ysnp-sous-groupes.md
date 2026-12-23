@@ -1,11 +1,11 @@
 ---
 id: ysnp-sous-groupes
-title: Phylogénie Y-SNP — sous-groupes d’un projet et noms FTDNA
+title: Phylogénie Y-SNP — sous-groupes d’un projet, noms FTDNA et haplogroupe prédit
 audience: member
 page: ysnp
 order: 26
-keywords: sous-groupe | sous-groupes | subgroup | subgrouping | member subgrouping | regroupement | grouper | projet | projet ftdna | administrateur de projet | niveau | niveaux | branche de départ | branche commune | taille minimale | automatique | non affiné | remonté | autres | ftdna | yfull | nom ftdna | nomenclature | équivalent | snp équivalent | j-ft | recherche | adopter | csv | export
-questions: Comment répartir les kits d’un projet en sous-groupes ? | Quel niveau de sous-groupes choisir ? | Que veut dire « Automatique » ? | Que sont les kits « restés plus haut » ? | Pourquoi une branche porte-t-elle deux noms, YFull et FTDNA ? | D’où vient le nom FTDNA d’une branche ? | Pourquoi la recherche de J-FT… trouve-t-elle une branche au nom différent ? | Comment corriger le nom FTDNA d’une branche ?
+keywords: sous-groupe | sous-groupes | subgroup | subgrouping | member subgrouping | regroupement | grouper | projet | projet ftdna | administrateur de projet | niveau | niveaux | branche de départ | branche commune | taille minimale | automatique | non affiné | remonté | autres | ftdna | yfull | nom ftdna | nomenclature | équivalent | snp équivalent | j-ft | recherche | adopter | csv | export | prédiction | prédire | haplogroupe prédit | prédit | adopter la prédiction | périmée | affine | contraire | probable
+questions: Comment répartir les kits d’un projet en sous-groupes ? | Quel niveau de sous-groupes choisir ? | Que veut dire « Automatique » ? | Que sont les kits « restés plus haut » ? | Pourquoi une branche porte-t-elle deux noms, YFull et FTDNA ? | D’où vient le nom FTDNA d’une branche ? | Pourquoi la recherche de J-FT… trouve-t-elle une branche au nom différent ? | Comment corriger le nom FTDNA d’une branche ? | Comment prédire l’haplogroupe des kits d’un projet ? | Que veut dire une prédiction « périmée » ? | Comment adopter un haplogroupe prédit ?
 ---
 
 ## Sous-groupes d’un projet
@@ -38,3 +38,12 @@ D’où vient-il ? 1) le nom donné par l’administrateur dans la fiche de la b
 
 ## Chercher J-SNP dans l’arbre
 La recherche de l’arbre Y-SNP accepte un haplogroupe écrit à la façon de FTDNA : **J-FT12345** trouve la branche qui porte le SNP FT12345, même si YFull l’appelle d’après un autre SNP (le préfixe J-, J2a-… est ignoré pour comparer aux SNP et à leurs alias). Le résultat indique « via FT12345 ». Le nom FTDNA d’une branche se cherche aussi. Les kits importés suivent la même règle depuis V0.8.113.
+
+## Haplogroupe prédit des kits
+Sur la page 🧬 STR, l’administrateur peut faire **prédire l’haplogroupe** des kits d’un projet encore loin des branches finales (J2, J-M172, J-Z7700…). Bouton **🔮 Prédire l’haplogroupe** : choisissez le **projet** ; le tableau donne, pour chaque haplogroupe (position) de ses kits, le nombre de **niveaux de branches connues dessous** (0 = branche finale), le nombre de kits, ceux testés SNP et ceux déjà prédits. Sont cochés ceux qui ont au moins **n niveaux** dessous (3 par défaut, modifiable, cases à cocher une à une). Options : kits à haplogroupe inconnu ou sans haplogroupe, laisser les kits testés SNP (par défaut), refaire les prédictions encore à jour. Le calcul utilise les **modèles en service** (Administration → Prédiction STR), en tâche de fond.
+
+La colonne **Haplogroupe prédit** donne la branche (lien vers l’arbre), sa probabilité, le chemin **probable** plus bas (jamais donné pour sûr) et la comparaison avec la position du kit : **✓** affine (plus bas, dans la même lignée), **=** identique, **↑** moins précise, **✗** contraire (à vérifier), **＋** le kit n’avait pas de position. Une prédiction est **périmée** quand les valeurs STR du kit ou le modèle en service ont changé. Le filtre « prédiction » isole chaque cas ; l’export CSV donne aussi la prédiction.
+
+**Adopter** (administrateur) range le kit sur la branche prédite, origine **Prédit (STR)** avec la probabilité ; l’haplogroupe écrit ne change jamais. Un par un dans la colonne, ou en cochant les kits avec le filtre « prédiction » puis **Adopter la prédiction (n)**. Refusé pour un kit testé SNP, une prédiction périmée ou moins précise que la position, ou une branche absente de l’arbre du kit. Noté dans le journal ; **↶ Annuler** remet les kits à leur place.
+
+Dans **👥 Sous-groupes**, la case **🔮 Utiliser l’haplogroupe prédit** range sur la branche prédite les kits restés plus haut (ou sans position) ; ils sont marqués 🔮.

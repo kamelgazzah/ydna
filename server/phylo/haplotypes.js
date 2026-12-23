@@ -91,6 +91,21 @@ const SORTS = {
   lot: "(SELECT lower(min(b.title)) FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id)",
   date: "s.created_at", dist: "hapd.dist",
 };
+// V0.8.134 the last prediction of a kit (phylo.sample_predict) and how it stands against the kit's position, compared in the
+// tree of the prediction (the zone tree, J2): same | finer (below: it refines) | coarser | conflict (elsewhere) | new (the kit
+// had no position there) | outside | few | unknown | none | gone (predicted branch deleted since)
+const PRED_HASH = `(SELECT md5(string_agg(v.marker || '=' || v.value, ';' ORDER BY v.marker)) FROM phylo.str_value v WHERE v.sample_id = s.id)`;
+const PRED_STALE = `(spx.values_hash IS DISTINCT FROM ${PRED_HASH} OR NOT EXISTS (SELECT 1 FROM phylo.predict_model m WHERE m.id = spx.model_id AND m.status = 'published'))`;
+const PRED_JOIN = `LEFT JOIN phylo.sample_predict spx ON spx.sample_id = s.id LEFT JOIN phylo.node pnx ON pnx.id = spx.node_id
+    LEFT JOIN LATERAL (SELECT CASE WHEN spx.sample_id IS NULL THEN NULL WHEN spx.status <> 'ok' THEN spx.status WHEN pnx.id IS NULL THEN 'gone'
+        WHEN kq.pre IS NULL THEN 'new' WHEN pnx.id = kq.id THEN 'same' WHEN pnx.pre > kq.pre AND pnx.pre <= kq.post THEN 'finer'
+        WHEN kq.pre > pnx.pre AND kq.pre <= pnx.post THEN 'coarser' ELSE 'conflict' END AS rel
+      FROM (SELECT CASE WHEN pos.tree_id = pnx.tree_id THEN pid.id WHEN pos.atree = pnx.tree_id THEN pos.aid END AS id,
+                   CASE WHEN pos.tree_id = pnx.tree_id THEN pos.pre WHEN pos.atree = pnx.tree_id THEN pos.apre END AS pre,
+                   CASE WHEN pos.tree_id = pnx.tree_id THEN pos.post WHEN pos.atree = pnx.tree_id THEN pos.apost END AS post) kq) prx ON true`;
+const PRED_FILTER = { finer: "prx.rel = 'finer'", same: "prx.rel = 'same'", coarser: "prx.rel = 'coarser'", conflict: "prx.rel = 'conflict'", new: "prx.rel = 'new'",
+  outside: "prx.rel = 'outside'", fail: "prx.rel IN ('few', 'unknown', 'none', 'gone')", done: "spx.sample_id IS NOT NULL", todo: "spx.sample_id IS NULL",
+  stale: `spx.sample_id IS NOT NULL AND ${PRED_STALE}`, adopted: "s.assign_source = 'predicted' AND s.evidence = 'str'" };
 const TAG_OF = (x, arg) => `(EXISTS (SELECT 1 FROM unnest(s.tags) g WHERE lower(g) = lower(${arg}))
   OR EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id, unnest(b.tags) g WHERE sb.sample_id = s.id AND lower(g) = lower(${arg})))`;
 
@@ -214,6 +229,7 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, kits
     where.push(`(EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${pa}))
                  OR EXISTS (SELECT 1 FROM phylo.sample_project sp WHERE sp.sample_id = s.id AND lower(sp.project) = lower(${pa})))`); }
   if (q.tag) where.push(TAG_OF("s", arg(String(q.tag))));
+  if (PRED_FILTER[q.pred]) where.push(PRED_FILTER[q.pred]);              // V0.8.134
   // V0.8.124 projects of a kit: the « project » of each of its import batches (the batch title when it has none), the same kit
   // code imported several times counting once (code without case, spaces, dots, dashes). CTE kp, joined only when needed:
   // « absent » = kits found in at least one project but not in this one; the synthesis by branch counts kits per project.
@@ -260,6 +276,7 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, kits
     LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id IN (nd.id, nda.id) THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind,
                                 pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact, pa.id AS aid
                          FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
+    ${PRED_JOIN}
     LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
   // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
   const panels = all || !ref || branchOn || kitsOn ? null : await panelStats(db, sub, FROM(where), args, ref);
@@ -290,6 +307,10 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, kits
            f.first_name_lat AS "fatherLat", f.first_name_ar AS "fatherAr", p.birth_year AS "birthYear",
            (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = p.id ORDER BY fm.id LIMIT 1) AS "personTree",
            s.tags, s.created_at AS "createdAt",
+           CASE WHEN spx.sample_id IS NOT NULL THEN json_build_object('status', spx.status, 'name', coalesce(pnx.name, spx.name), 'nodeId', pnx.id,
+             'tree', (SELECT slug FROM phylo.tree WHERE id = pnx.tree_id), 'p', spx.p, 'probable', spx.probable, 'zone', spx.zone, 'compared', spx.compared,
+             'rel', prx.rel, 'at', spx.created_at, 'stale', ${PRED_STALE}) END AS predicted,
+           (s.assign_source = 'predicted' AND s.evidence = 'str') AS adopted,
            coalesce((SELECT json_agg(json_build_object('id', kp.id, 'personLat', kp.first_name_lat, 'personAr', kp.first_name_ar, 'familyLat', kp.family_name_lat,
                        'familyAr', kp.family_name_ar, 'fatherLat', kf.first_name_lat, 'fatherAr', kf.first_name_ar, 'birthYear', kp.birth_year,
                        'tree', (SELECT fm.slug FROM tree.family_person fp JOIN tree.family fm ON fm.id = fp.family_id WHERE fp.person_id = kp.id ORDER BY fm.id LIMIT 1)) ORDER BY k.created_at)
@@ -307,8 +328,9 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, kits
           ELSE CASE WHEN onn.id IS NOT NULL AND (nd.id IS NULL OR onn.pre > nd.pre AND onn.pre <= nd.post) THEN onn.id ELSE nd.id END END AS id,
           coalesce(hr.how = 'host', false) AS host) pid ON true
     LEFT JOIN LATERAL (SELECT p2.pre, p2.post, p2.name, p2.tree_id, CASE WHEN p2.id IN (nd.id, nda.id) THEN s.evidence WHEN p2.id IS NOT NULL THEN 'declared' END AS kind,
-                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact
+                                pa.tree_id AS atree, pa.pre AS apre, pa.post AS apost, lower(pa.name) = lower(p2.name) AS aexact, pa.id AS aid
                          FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
+      ${PRED_JOIN}
       LEFT JOIN phylo.tree pt ON pt.id = pos.tree_id
       LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id LEFT JOIN tree.person f ON f.id = p.father_id
      WHERE ${where.join(" AND ")}
@@ -431,7 +453,17 @@ export async function kitsOnTree(db, user, q, on) {
                                   WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY 5 DESC, 2`, [ids])).rows;
   const offered = trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size }));
   if (!trees.length || !q) return { tree: null, trees: offered, kits: [] };
-  const tree = trees.find(x => x.slug === on) || trees[0];
+  let tree = trees.find(x => x.slug === on);
+  if (!tree && q.project) {                                               // V0.8.134 by default the tree holding most kits of the project
+    const n = new Map((await db.query(`
+      SELECT t.id, count(*)::int AS n FROM phylo.sample s JOIN phylo.tree k ON k.id = s.tree_id JOIN phylo.tree t ON t.id IN (k.id, k.ref_tree_id)
+       WHERE s.tree_id = ANY($1::int[])
+         AND (EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower($2))
+              OR EXISTS (SELECT 1 FROM phylo.sample_project sp WHERE sp.sample_id = s.id AND lower(sp.project) = lower($2)))
+       GROUP BY t.id`, [ids, String(q.project)])).rows.map(x => [x.id, x.n]));
+    tree = [...trees].sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0))[0];   // stable: the biggest first among equals
+  }
+  tree ||= trees[0];
   return { tree, trees: offered, kits: await list(db, ids, q, { ref: await reference(db), kitsOn: tree }) };
 }
 
@@ -890,8 +922,10 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   const { rows } = await list(db, ids, req.query, { all: true, ref });
   const used = ref.markers.filter(m => m.kind !== "computed" && rows.some(x => x.values[m.name] != null));
   const person = x => [x.personLat || x.personAr, (x.fatherLat || x.fatherAr) && `ben ${x.fatherLat || x.fatherAr}`, x.familyLat || x.familyAr].filter(Boolean).join(" ");
-  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Position", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
-  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.posName ? (x.posKind === "declared" ? `>= ${x.posName}` : x.posName) : x.posKind || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
+  const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Position", "Predicted haplogroup", "Prediction probability", "Prediction vs position", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
+  for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.posName ? (x.posKind === "declared" ? `>= ${x.posName}` : x.posName) : x.posKind || "",
+    x.predicted?.name || x.predicted?.status || "", x.predicted?.p != null ? Math.round(x.predicted.p * 1000) / 10 : "", x.predicted ? `${x.predicted.rel || ""}${x.predicted.stale ? " (stale)" : ""}` : "",
+    x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
     x.lots.map(l => l.title).filter(Boolean).join(" | "), [...new Set(x.lots.map(l => l.origin).filter(Boolean))].join(" | "),
     [...new Set([...x.lots.map(l => l.project), ...(x.joined || []).map(j => j.project)].filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
     Object.keys(x.values).length, panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));

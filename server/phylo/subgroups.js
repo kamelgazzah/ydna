@@ -58,13 +58,21 @@ subgroups.get("/phylo/subgroups", tx(async (db, req) => {
     if (!had || d > had.d) best.set(k.key, { k, d });
   }
   const kits = [...best.values()].map(x => x.k);
+  // V0.8.134 the predicted haplogroup of the kits (option of the page: kits left higher grouped after it), on this tree:
+  // the same branch, else the branch of the same name
+  const byName = new Map(all.map(n => [n.name.toLowerCase(), n.id])), predOf = new Map();
+  for (const x of (await db.query(`SELECT sp.sample_id AS id, sp.node_id, coalesce(pn.name, sp.name) AS name, sp.p FROM phylo.sample_predict sp
+                                     LEFT JOIN phylo.node pn ON pn.id = sp.node_id WHERE sp.sample_id = ANY($1::int[]) AND sp.status = 'ok'`, [kits.map(k => k.id)])).rows) {
+    const id = byId.has(x.node_id) ? x.node_id : byName.get(String(x.name || "").toLowerCase());
+    if (id) predOf.set(x.id, { node: id, p: x.p });
+  }
   const keep = new Set();
-  for (const k of kits) for (let x = byId.get(k.node); x && !keep.has(x.id); x = byId.get(x.parent)) keep.add(x.id);
+  for (const k of kits) for (const start of [k.node, predOf.get(k.id)?.node]) for (let x = byId.get(start); x && !keep.has(x.id); x = byId.get(x.parent)) keep.add(x.id);
   const ft = await ftdnaNames(db, r.tree.id, { auto: true });
   const nodes = all.filter(n => keep.has(n.id)).map(n => ({ id: n.id, name: n.name, parent: keep.has(n.parent) ? n.parent : null, depth: depthOf(n.id),
     tmrca: n.tmrca, formed: n.formed, subs: subs.get(n.id) || 0, ftdna: ft.get(n.id) || null }));
   return { tree: { slug: r.tree.slug, name: r.tree.root_name }, trees: r.trees, nodes, dupes: r.kits.length - kits.length, admin: isAdmin(req.user),
-           kits: kits.map(k => ({ id: k.id, kit: k.kit, declared: k.declared, cc: k.cc, tree: k.tree, node: k.node, ev: k.ev, kind: k.kind })), ms: Date.now() - t0 };
+           kits: kits.map(k => ({ id: k.id, kit: k.kit, declared: k.declared, cc: k.cc, tree: k.tree, node: k.node, ev: k.ev, kind: k.kind, pred: predOf.get(k.id) || null })), ms: Date.now() - t0 };
 }));
 
 /** POST /api/phylo/subgroups/export { project, tree, mode, groups, kits } — the CSV is made in the browser; the export

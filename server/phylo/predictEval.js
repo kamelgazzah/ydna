@@ -55,7 +55,7 @@ export async function migratePredictEval() {
   `);
 }
 
-const FILTER_KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "q", "after", "absent", "country"];
+const FILTER_KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "q", "after", "absent", "country", "pred"];
 const filtersOf = f => Object.fromEntries(FILTER_KEYS.filter(k => f?.[k] != null && String(f[k]) !== "").map(k => [k, String(f[k]).slice(0, 2000)]));
 const optionsOf = b => ({ fresh: Boolean(b?.fresh), sample: Math.max(0, Math.min(100000, Math.floor(Number(b?.sample)) || 0)), seed: String(b?.seed ?? "1").slice(0, 40) || "1", viaRouter: Boolean(b?.viaRouter) });
 

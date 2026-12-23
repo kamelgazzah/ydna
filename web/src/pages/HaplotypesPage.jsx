@@ -15,6 +15,7 @@ import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
 import BranchSynth from "../components/ysnp/BranchSynth.jsx";
 import PredictEval from "../components/ysnp/PredictEval.jsx";
+import PredictKits, { PredCell, AdoptBar, PRED_OPTS } from "../components/ysnp/PredictKits.jsx";
 import { flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { buildTree } from "./Ysnp.jsx";
@@ -34,9 +35,9 @@ const ORIGINS = [
 ];
 const ORIGIN_LABEL = { snp: "Test SNP", declared: "Déclaré", str: "Prédit (STR)", unassigned: "À classer" };
 const MINS = [0, 12, 25, 37, 67, 111];
-const COLS = [["origin", "Origine"], ["place", "Lieu"], ["person", "Personne de l’arbre"], ["lots", "Lots et étiquettes"]];   // i18n: the labels exist
+const COLS = [["origin", "Origine"], ["pred", "Haplogroupe prédit"], ["place", "Lieu"], ["person", "Personne de l’arbre"], ["lots", "Lots et étiquettes"]];   // i18n: the labels exist
 const SIZES = [25, 50, 100, 200];
-const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "after", "absent", "country", "q", "sort", "dir", "size", "page"];
+const KEYS = ["tree", "haplo", "kids", "compat", "mk", "hap", "tol", "gd", "miss", "origin", "min", "person", "place", "lot", "src", "project", "article", "artfull", "tag", "after", "absent", "country", "pred", "q", "sort", "dir", "size", "page"];
 const tagsOf = x => [...new Set([...(x.tags || []), ...x.lots.flatMap(l => l.tags || [])])];
 
 export default function HaplotypesPage() {
@@ -56,7 +57,8 @@ export default function HaplotypesPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [n, setN] = useState(0);                     // reload the rows
-  const [sel, setSel] = useState(() => new Set());   // V0.8.132 kits ticked in the list « Absents du projet … »
+  const [sel, setSel] = useState(() => new Set());   // V0.8.132 kits ticked in the list « Absents du projet … » (V0.8.134: or to adopt their prediction)
+  const [pk, setPk] = useState(false);               // V0.8.134 dialog « 🔮 Prédire l’haplogroupe »
   const [m, setM] = useState(0);                     // reload the batches, tags, places
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
@@ -185,6 +187,9 @@ export default function HaplotypesPage() {
         {f.absent && <span className="hpg-absent-chip small">{t("Absents du projet {{p}} (présents dans un autre)", { p: f.absent })}{" "}
           <button type="button" className="link-btn" aria-label={t("Retirer ce filtre")} title={t("Retirer ce filtre")} onClick={() => set({ absent: "" })}>✕</button></span>}
         {f.absent && d && <JoinBar project={f.absent} rows={d.rows} sel={sel} setSel={setSel} onDone={() => { setSel(new Set()); setN(k => k + 1); setM(k => k + 1); }} />}
+        {(show("pred") || f.pred) && <select value={f.pred} onChange={e => set({ pred: e.target.value })} aria-label={t("Haplogroupe prédit")}>
+          {PRED_OPTS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select>}
+        {f.pred && !f.absent && d?.admin && <AdoptBar rows={d.rows} sel={sel} setSel={setSel} onDone={() => { setSel(new Set()); setN(k => k + 1); }} />}
         <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
       </div>
@@ -208,6 +213,8 @@ export default function HaplotypesPage() {
         <label className="small">{t("Par page")} <select value={f.size || 50} onChange={e => set({ size: e.target.value === "50" ? "" : e.target.value })}>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
         {d?.admin && d.total > 0 && <button type="button" className="btn btn-ghost btn-sm hpg-eval" onClick={() => setEv({})}
           title={t("Prédire l’haplogroupe de ces kits avec une version du prédicteur et comparer avec leur haplogroupe enregistré ; l’évaluation est enregistrée avec sa note sur 10")}>🧪 {t("Évaluer un prédicteur sur ces {{n}} kits", { n: num(d.total) })}</button>}
+        {d?.admin && <button type="button" className="btn btn-ghost btn-sm hpg-predict" onClick={() => setPk(true)}
+          title={t("Prédire l’haplogroupe des kits d’un projet encore loin des branches finales de l’arbre")}>🔮 {t("Prédire l’haplogroupe")}</button>}
         {d?.admin && <a className="btn btn-ghost btn-sm" href={`/api/phylo/haplotypes.csv?${query()}`} download
           title={t("Les lignes filtrées, avec noms, lieux, personnes, lots et valeurs ; l’export est noté dans le journal")}>⤓ {t("Exporter (CSV)")}</a>}
       </div>
@@ -232,6 +239,7 @@ export default function HaplotypesPage() {
       {meta && <BranchSynth qs={qsFilters} onPick={name => { setHaplo(name); set({ haplo: name, kids: "" }); }} onEvaluate={meta.admin ? name => setEv({ branch: name }) : null}
         onCountry={(name, cc) => { setHaplo(name); set({ haplo: name, kids: "", country: cc }); setTimeout(() => document.querySelector(".hp-table")?.scrollIntoView({ block: "start", behavior: "smooth" }), 400); }}
         onAbsent={(name, p) => { setHaplo(name); set({ haplo: name, kids: "", absent: p }); setTimeout(() => document.querySelector(".hp-table")?.scrollIntoView({ block: "start", behavior: "smooth" }), 400); }} />}
+      {pk && <PredictKits project={f.project} onClose={() => setPk(false)} onShow={p => { setPk(false); if (!show("pred")) toggleCol("pred"); set({ project: p, pred: "done" }); setN(k => k + 1); }} />}
       {ev && <PredictEval filters={Object.fromEntries(new URLSearchParams(qsFilters))} branch={ev.branch} onClose={() => setEv(null)} />}
       {(d?.projects || meta?.projectStats)?.length > 0 && <Projects rows={d?.projects || meta.projectStats} matches={filtered} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
@@ -245,7 +253,7 @@ export default function HaplotypesPage() {
                 <H k="kit">{t("Identifiant")}</H>
                 {many && <H k="tree">{t("Arbre")}</H>}
                 {f.hap && <H k="dist" title={t("Somme des écarts avec l’haplotype saisi")}>{t("Écart")}</H>}
-                <H k="haplo">{t("Haplogroupe")}</H>{show("origin") && <th>{t("Origine")}</th>}
+                <H k="haplo">{t("Haplogroupe")}</H>{show("origin") && <th>{t("Origine")}</th>}{show("pred") && <th>{t("Haplogroupe prédit")}</th>}
                 {show("place") && <H k="place">{t("Lieu")}</H>}{show("person") && <H k="person">{t("Personne de l’arbre")}</H>}
                 {show("lots") && <H k="lot">{t("Lots et étiquettes")}</H>}<H k="markers">{t("Marqueurs")}</H>
                 {d.used.map(x => <th key={x} className="str-mk">{x}</th>)}
@@ -256,7 +264,7 @@ export default function HaplotypesPage() {
               </tr>
             </thead>
             <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []} projectNames={meta?.projectNames || []}
-              pick={f.absent ? { on: sel.has(x.id), toggle: () => setSel(s => { const o = new Set(s); o.has(x.id) ? o.delete(x.id) : o.add(x.id); return o; }) } : null}
+              pick={f.absent || (f.pred && d.admin) ? { on: sel.has(x.id), toggle: () => setSel(s => { const o = new Set(s); o.has(x.id) ? o.delete(x.id) : o.add(x.id); return o; }) } : null}
               onLike={hap => { set({ hap }); setMkTab("hap"); setMkOpen(true); }} names={(d.markerList || []).map(m => m.name)} show={show} hap={Boolean(f.hap)}
               onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
           </table>
@@ -283,6 +291,7 @@ function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged,
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>
       {show("origin") && <td className="small"><span className={`hp-origin hp-${origin}`}>{t(ORIGIN_LABEL[origin] || origin)}</span>
         {origin === "str" && x.assignScore != null && <small className="muted"> {Math.round(x.assignScore * 100)} %</small>}</td>}
+      {show("pred") && <td className="small hpg-cell"><PredCell x={x} admin={admin} onChanged={onChanged} /></td>}
       {show("place") && <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>}
       {show("person") && <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} />{x.personId && <small className="muted"> ({t("testé")})</small>}
         <Kin x={x} admin={admin} onChanged={onChanged} /></td>}

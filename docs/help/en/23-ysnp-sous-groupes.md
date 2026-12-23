@@ -1,11 +1,11 @@
 ---
 id: ysnp-sous-groupes
-title: Y-SNP phylogeny — sub-groups of a project and FTDNA names
+title: Y-SNP phylogeny — sub-groups of a project, FTDNA names and predicted haplogroup
 audience: member
 page: ysnp
 order: 26
-keywords: sub-group | sub-groups | subgroup | subgrouping | member subgrouping | grouping | project | ftdna project | project administrator | level | levels | starting branch | common branch | minimum size | automatic | not refined | raised | others | ftdna | yfull | ftdna name | nomenclature | equivalent | equivalent snp | j-ft | search | adopt | csv | export
-questions: How do I split the kits of a project into sub-groups? | Which level of sub-groups should I choose? | What does « Automatic » mean? | What are the kits « left higher »? | Why does a branch have two names, YFull and FTDNA? | Where does the FTDNA name of a branch come from? | Why does a search for J-FT… find a branch with another name? | How do I correct the FTDNA name of a branch?
+keywords: sub-group | sub-groups | subgroup | subgrouping | member subgrouping | grouping | project | ftdna project | project administrator | level | levels | starting branch | common branch | minimum size | automatic | not refined | raised | others | ftdna | yfull | ftdna name | nomenclature | equivalent | equivalent snp | j-ft | search | adopt | csv | export | prediction | predict | predicted haplogroup | predicted | adopt the prediction | stale | refines | contrary | probable
+questions: How do I split the kits of a project into sub-groups? | Which level of sub-groups should I choose? | What does « Automatic » mean? | What are the kits « left higher »? | Why does a branch have two names, YFull and FTDNA? | Where does the FTDNA name of a branch come from? | Why does a search for J-FT… find a branch with another name? | How do I correct the FTDNA name of a branch? | How do I predict the haplogroup of the kits of a project? | What does a « stale » prediction mean? | How do I adopt a predicted haplogroup?
 ---
 
 ## Sub-groups of a project
@@ -38,3 +38,12 @@ Where does it come from? 1) the name given by the administrator in the card of t
 
 ## Searching J-SNP in the tree
 The search of the Y-SNP tree accepts a haplogroup written the FTDNA way: **J-FT12345** finds the branch that carries the SNP FT12345, even when YFull names it after another SNP (the prefix J-, J2a-… is left out to compare with the SNPs and their aliases). The result says « via FT12345 ». The FTDNA name of a branch can be searched too. Imported kits follow the same rule since V0.8.113.
+
+## Predicted haplogroup of the kits
+On the 🧬 STR page, the administrator may have the **haplogroup predicted** for the kits of a project still far from the final branches (J2, J-M172, J-Z7700…). Button **🔮 Predict the haplogroup**: choose the **project**; the table gives, for each haplogroup (position) of its kits, the number of **levels of known branches below** (0 = final branch), the number of kits, those SNP-tested and those already predicted. Those with at least **n levels** below are ticked (3 by default, editable, boxes one by one). Options: kits with an unknown haplogroup or without haplogroup, leave the SNP-tested kits (default), redo predictions still up to date. The computation uses the **models in service** (Administration → STR prediction), in the background.
+
+The **Predicted haplogroup** column gives the branch (link to the tree), its probability, the **probable** path lower down (never given as sure) and the comparison with the position of the kit: **✓** refines (lower, same lineage), **=** same, **↑** less precise, **✗** contrary (to be checked), **＋** the kit had no position. A prediction is **stale** when the STR values of the kit or the model in service changed. The « prediction » filter isolates each case; the CSV export gives the prediction too.
+
+**Adopt** (administrator) puts the kit on the predicted branch, origin **Predicted (STR)** with the probability; the written haplogroup never changes. One at a time in the column, or by ticking the kits with the « prediction » filter then **Adopt the prediction (n)**. Refused for an SNP-tested kit, a stale prediction or one less precise than the position, or a branch missing from the kit's tree. Written in the journal; **↶ Undo** puts the kits back.
+
+In **👥 Sub-groups**, the box **🔮 Use the predicted haplogroup** puts the kits left higher (or without position) on their predicted branch; they are marked 🔮.

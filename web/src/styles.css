@@ -2726,3 +2726,20 @@ button.hpg-lot { font: inherit; }
 .sg-kits { font-size: .88em; margin: 0; }
 .sg-kits .flag { width: 16px; vertical-align: -2px; }
 @media (max-width: 1700px) { .nav-sg-txt { display: none; } }   /* the menu keeps its width: icon only, name in the tooltip */
+/* V0.8.134 predicted haplogroup of the kits */
+.hpg-pred { white-space: nowrap; }
+.hpg-pred-rel.ok { color: var(--teal); font-weight: 700; }
+.hpg-pred-rel.same { color: var(--muted); }
+.hpg-pred-rel.bad { color: #e07a6a; font-weight: 700; }
+.hpg-pred-prob { font-style: italic; }
+.hpg-pred-stale { color: #d9a441; }
+.hpg-pred-adopted { color: var(--teal); }
+.pk-dialog { width: min(760px, calc(100vw - 1.6rem)); }
+.pk-scroll { max-height: 42vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: .4rem 0; }
+.pk-groups { margin: 0; font-size: .9em; }
+.pk-groups tr.sel td { background: rgba(20, 160, 150, .10); }
+.pk-groups td.num, .pk-groups th { white-space: nowrap; }
+.pk-opts { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .4rem 0; font-size: .9em; }
+.pk-min { width: 5rem; }
+.sg-pred { color: var(--teal); }
+.sg-bar .sg-usepred { align-self: center; flex-direction: row; align-items: center; gap: .35rem; }

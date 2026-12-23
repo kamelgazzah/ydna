@@ -33,7 +33,7 @@ function Kits({ kits, byId, t, loc }) {
       <thead><tr><th>{t("Kit")}</th><th>{t("Haplogroupe écrit")}</th><th>{t("Position")}</th><th>{t("Origine")}</th><th>{t("Pays")}</th></tr></thead>
       <tbody>{kits.map(k => (
         <tr key={k.id}>
-          <td><bdi dir="ltr">{k.kit || `s${k.id}`}</bdi></td>
+          <td><bdi dir="ltr">{k.kit || `s${k.id}`}</bdi>{k.predicted && <span className="sg-pred" title={t("Placé d’après son haplogroupe prédit")}> 🔮</span>}</td>
           <td><bdi dir="ltr">{k.declared || "—"}</bdi></td>
           <td>{k.node && byId.get(k.node) ? <bdi dir="ltr">{byId.get(k.node).name}</bdi> : "—"}</td>
           <td>{k.ev ? t(EV[k.ev] || k.ev) : "—"}</td>
@@ -78,7 +78,9 @@ export default function SubgroupsPage() {
   }, [project, on]);
   useEffect(() => { put("sg.min", String(min)); }, [min]);
 
-  const P = useMemo(() => (d ? prepare(d) : null), [d]);
+  const usePred = sp.get("pred") === "1";                    // V0.8.134 kits left higher grouped after their predicted haplogroup
+  const P = useMemo(() => (d ? prepare(d, { usePred }) : null), [d, usePred]);
+  const nPred = d ? d.kits.filter(k => k.pred).length : 0;
   const startId = useMemo(() => {
     if (!P) return null;
     const want = sp.get("start");
@@ -104,9 +106,9 @@ export default function SubgroupsPage() {
   const outside = useMemo(() => {
     if (!d || !cur) return [];
     const by = { away: cur.away, upstream: [], unknown: [], none: [], other: [] };
-    for (const k of d.kits) if (k.kind !== "placed" && by[k.kind]) by[k.kind].push(k);
+    for (const k of P.kits) if (k.kind !== "placed" && by[k.kind]) by[k.kind].push(k);
     return OUT.map(([k, label]) => ({ key: k, label, kits: by[k] })).filter(x => x.kits.length);
-  }, [d, cur]);
+  }, [d, P, cur]);
   const total = d ? d.kits.length : 0;
   const toggle = id => setOpenG(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const modeName = m => (m === "auto" ? t("Automatique") : t("Niveau {{n}}", { n: m }));
@@ -117,7 +119,7 @@ export default function SubgroupsPage() {
     try {
       await api("/api/phylo/subgroups/export", { method: "POST", body: { project, tree: d.tree.slug, mode: String(mode), groups: cur.groups.length, kits: total } });
       const lines = [["Project", "Proposal", "Group", "Group FTDNA", "Group TMRCA", "Kit", "Haplogroup written", "Branch", "Evidence", "Country"].map(csvCell).join(",")];
-      const row = (g, gf, age, k) => lines.push([project, modeName(mode), g, gf, age, k.kit || `s${k.id}`, k.declared, k.node && P.byId.get(k.node)?.name, k.ev, k.cc].map(csvCell).join(","));
+      const row = (g, gf, age, k) => lines.push([project, modeName(mode), g, gf, age, k.kit || `s${k.id}`, k.declared, k.node && P.byId.get(k.node)?.name, k.predicted ? "predicted (STR)" : k.ev, k.cc].map(csvCell).join(","));
       for (const g of cur.groups) for (const k of g.kits) row(g.node.name + (g.rest ? ` (others)` : ""), g.node.ftdna?.name, g.node.tmrca, k);
       for (const o of outside) for (const k of o.kits) row(t(o.label), "", "", k);
       const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
@@ -150,6 +152,8 @@ export default function SubgroupsPage() {
         <label title={t("Un groupe plus petit remonte dans sa branche mère")}>{t("Taille minimale d’un groupe")}
           <input type="number" min={1} max={100} value={min} onChange={e => set({ min: Math.min(100, Math.max(1, Number(e.target.value) || 1)) })} className="sg-min" /></label>
         {d?.admin && cur && <button type="button" className="btn btn-ghost btn-sm" onClick={exportCsv}>⇩ CSV</button>}
+        {nPred > 0 && <label className="check sg-usepred" title={t("Un kit dont l’haplogroupe prédit est plus bas que sa branche (ou qui n’en avait pas) est rangé sur la branche prédite ; il est marqué 🔮")}>
+          <input type="checkbox" checked={usePred} onChange={e => set({ pred: e.target.checked ? 1 : "" })} /> 🔮 {t("Utiliser l’haplogroupe prédit ({{n}} kit(s))", { n: num(nPred) })}</label>}
       </div>
       {msg && <p className="error">{msg}</p>}
       {meta && !meta.projects.length && <p className="muted">{t("Aucun projet : indiquez le projet d’un lot d’import, ou ajoutez des kits à un projet, dans le menu 🧬 STR.")}</p>}
@@ -208,7 +212,8 @@ function SgRow({ g, total, open, onToggle, t, num, pct, slug, strLink, byId, loc
         <td>{n.tmrca > 0 ? t("≈ {{n}} ans", { n: num(Math.round(n.tmrca / 100) * 100) }) : "—"}</td>
         <td><b>{num(g.kits.length)}</b> <span className="muted small">{pct(g.kits.length, total)}</span></td>
         <td className="small">{g.here > 0 && <span>{t("{{n}} sur la branche même", { n: num(g.here) })}</span>}
-          {g.here > 0 && g.kits.length > g.here && " · "}{g.kits.length > g.here && <span>{t("{{n}} plus bas", { n: num(g.kits.length - g.here) })}</span>}</td>
+          {g.here > 0 && g.kits.length > g.here && " · "}{g.kits.length > g.here && <span>{t("{{n}} plus bas", { n: num(g.kits.length - g.here) })}</span>}
+          {g.kits.some(k => k.predicted) && <span className="sg-pred"> · 🔮 {t("{{n}} d’après la prédiction", { n: num(g.kits.filter(k => k.predicted).length) })}</span>}</td>
         <td className="sg-act">
           <button type="button" className="link-btn" onClick={onToggle} aria-expanded={open}>{open ? "▾" : "▸"} {t("Kits")}</button>
           {" · "}<Link className="link" to={`/ysnp/${slug}?n=${n.id}`}>{t("Arbre Y-SNP")}</Link>

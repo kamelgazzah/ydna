@@ -7,6 +7,19 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.138] — 2026-12-23
+
+### Ajouté
+- **🧭 Arbre FTDNA** (Administration → Phylogénie) : un seul arbre « ftdna », créé puis agrandi à chaque balayage FTDNA, **sans arbre YFull** à comparer. Départ = nom ou adresse d’une branche FTDNA ; mêmes garde-fous que le balayage (confirmation, un fichier par seconde au plus, arrêt si FTDNA refuse, reprise). Les branches lues sous le départ s’ajoutent ou se mettent à jour ; la chaîne de ses ancêtres (donnée par FTDNA) les rattache à la racine de FTDNA (A-PR2921), les ancêtres pas encore lus étant des branches sans SNP.
+- Mise à jour automatique à la fin du balayage (case « Mettre à jour l’arbre FTDNA à la fin du balayage », cochée par défaut, aussi depuis la fiche d’une branche d’un autre arbre) ; **Aperçu de la mise à jour** puis **Appliquer** à la main. Règles des imports YFull : modifications faites à la main gardées, branche que FTDNA n’a plus signalée (jamais supprimée).
+- **Âges FTDNA** gardés (formation, TMRCA, intervalles), convertis en années avant le présent (1950).
+- Arbre lu par l’administrateur et les contributeurs, modifié par l’administrateur ; pas l’arbre de référence (YFull le reste) ; affichage par fenêtre et recherche sur le serveur quand il est grand.
+- Aide (fr, en, ar) « L’arbre FTDNA » ; docs/BALAYAGE_FTDNA.md (dont l’examen du sitemap FTDNA : liste de noms seulement, non utilisée).
+
+### Corrigé
+- Balayage FTDNA, « Estimer » : la branche de départ, toujours relue, n’est plus comptée parmi les branches déjà lues (la limite proposée manquait d’un fichier et la lecture s’arrêtait sur « limite atteinte »).
+- Avertissement de lecture et aide : « seuls la structure et les âges sont gardés ».
+
 ## [0.8.137] — 2026-12-23
 
 ### Ajouté

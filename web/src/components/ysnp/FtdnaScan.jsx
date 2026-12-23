@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { HelpLink } from "../help/Help.jsx";
@@ -70,6 +71,7 @@ export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReloa
         {error && <p className="error">{error}</p>}
         {msg && <p className="fx-msg small" role="status">{msg}</p>}
         {busy && <Progress job={job} admin={admin} />}
+        {!busy && <Built job={job} />}
         {tab === "synth" && d && <Synth d={d} admin={admin} busy={busy} onDrill={k => setStack([...stack, k])} onProps={() => setTab("props")} onFocus={onFocus}
                                         slug={slug} onDone={m => { setMsg(m); load(); onReload?.(); }} />}
         {tab === "props" && d && <Proposals slug={slug} at={at} admin={admin} busy={busy} onFocus={onFocus} onDone={m => { setMsg(m); load(); onReload?.(); }} />}
@@ -79,18 +81,28 @@ export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReloa
   );
 }
 
-function Progress({ job, admin }) {
+export function Progress({ job, admin }) {
   const { t } = useTranslation();
   const p = job.announced ? Math.min(100, pct(job.done, job.announced)) : 0;
   return (
     <div className="fx-progress" role="status">
       <div className="pred-progress-bar" role="progressbar" aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100} aria-label={t("Lecture FTDNA")}><span style={{ width: `${p}%` }} /></div>
-      <p className="small">{job.matching ? t("Comparaison avec l’arbre…") : t("{{done}} / {{n}} branches FTDNA · {{f}} lues · {{r}} déjà connues · {{m}} introuvables · {{e}} erreurs",
+      <p className="small">{job.building ? t("Mise à jour de l’arbre FTDNA…") : job.matching ? t("Comparaison avec l’arbre…") : t("{{done}} / {{n}} branches FTDNA · {{f}} lues · {{r}} déjà connues · {{m}} introuvables · {{e}} erreurs",
         { done: nf(job.done), n: nf(job.announced), f: nf(job.fetched), r: nf(job.reused), m: nf(job.missing), e: nf(job.failed) })}
         {job.current && <> · <bdi dir="ltr">{job.current}</bdi></>}</p>
       {admin && job.running && <button type="button" className="btn btn-ghost btn-sm" onClick={() => api("/api/admin/phylo/ftdna/stop", { method: "POST", body: {} })}>{t("Arrêter")}</button>}
     </div>
   );
+}
+
+/** V0.8.138: the update of the FTDNA tree at the end of the scan */
+export function Built({ job }) {
+  const { t } = useTranslation();
+  if (!job || job.running || !job.built) return null;
+  const b = job.built;
+  return b.error ? <p className="error small">{t("Arbre FTDNA non mis à jour : {{e}}", { e: t(b.error) })}</p>
+    : <p className="success small fx-built">✓ {t("Arbre FTDNA mis à jour : {{n}} branches, dont {{k}} nouvelle(s) · {{a}} absente(s) de FTDNA (gardées, signalées)", { n: nf(b.nodes), k: nf(b.newNodes), a: nf(b.absent) })}
+        {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(b.slug || "ftdna")}`}>{t("Voir l’arbre")}</Link></p>;
 }
 
 function Synth({ d, admin, busy, onDrill, onProps, onFocus, slug, onDone }) {
@@ -157,7 +169,7 @@ function Synth({ d, admin, busy, onDrill, onProps, onFocus, slug, onDone }) {
           title={t("Refaire la comparaison avec l’arbre tel qu’il est maintenant (sans lire FTDNA)")}>↻ {t("Recomparer")}</button>
       </div>}
       {err && <p className="error">{err}</p>}
-      <p className="muted small fx-src">{t("Source : FamilyTreeDNA Discover — seule la structure (noms, SNP, sous-branches) est gardée.")}</p>
+      <p className="muted small fx-src">{t("Source : FamilyTreeDNA Discover — seuls la structure (noms, SNP, sous-branches) et les âges sont gardés.")}</p>
     </div>
   );
 }
@@ -249,45 +261,51 @@ function Proposals({ slug, at, admin, busy, onFocus, onDone }) {
   );
 }
 
-function Read({ slug, at, node, busy, onStarted }) {
+/** the reading of FTDNA from a branch; without slug (V0.8.138, « 🧭 Arbre FTDNA »): for the FTDNA tree only */
+export function Read({ slug, at, node, busy, onStarted }) {
   const { t } = useTranslation();
-  const [start, setStart] = useState(node.ftdna?.name || node.sourceName || node.name);
+  const [start, setStart] = useState(node ? node.ftdna?.name || node.sourceName || node.name : "");
   const [p, setP] = useState(null);
   const [max, setMax] = useState(2000);
   const [refresh, setRefresh] = useState(false);
+  const [build, setBuild] = useState(true);
   const [accept, setAccept] = useState(false);
   const [err, setErr] = useState("");
   const [wait, setWait] = useState(false);
+  const where = slug ? { tree: slug, node: at.id } : {};
   const probe = async () => {
     setErr(""); setP(null); setWait(true);
-    try { const r = await api("/api/admin/phylo/ftdna/probe", { method: "POST", body: { tree: slug, node: at.id, start } }); setP(r); setMax(Math.min(r.maxDefault, Math.max(1, r.toRead))); }
+    try { const r = await api("/api/admin/phylo/ftdna/probe", { method: "POST", body: { ...where, start } }); setP(r); setMax(Math.min(r.maxDefault, Math.max(1, r.toRead))); }
     catch (e) { setErr(e.message); }
     setWait(false);
   };
   const run = async () => {
     setErr("");
-    try { const r = await api("/api/admin/phylo/ftdna/scan", { method: "POST", body: { tree: slug, node: at.id, start: p.start, max, refresh, accept } }); onStarted(r.job); }
+    try { const r = await api("/api/admin/phylo/ftdna/scan", { method: "POST", body: { ...where, start: p.start, max, refresh, build: slug ? build : true, accept } }); onStarted(r.job); }
     catch (e) { setErr(e.message); }
   };
   const minutes = p ? Math.ceil((Math.min(max, refresh ? p.announced : p.toRead) * p.delayMs) / 60000) : 0;
   return (
     <div className="fx-read">
-      <p className="warn small">{t("FamilyTreeDNA demande aux programmes de ne pas lire ces fichiers (robots.txt) et ne publie pas son arbre sous licence libre. La lecture se fait à votre demande et sous votre responsabilité : un fichier par seconde au plus, sous le nom de l’application, arrêt immédiat si FTDNA refuse. Seule la structure est gardée (noms, SNP, sous-branches).")}</p>
+      <p className="warn small">{t("FamilyTreeDNA demande aux programmes de ne pas lire ces fichiers (robots.txt) et ne publie pas son arbre sous licence libre. La lecture se fait à votre demande et sous votre responsabilité : un fichier par seconde au plus, sous le nom de l’application, arrêt immédiat si FTDNA refuse. Seuls la structure et les âges sont gardés (noms, SNP, sous-branches, âges).")}</p>
       <label className="fx-start">{t("Branche FTDNA de départ (nom ou adresse)")}
         <input dir="ltr" value={start} onChange={e => { setStart(e.target.value); setP(null); }} placeholder="J-L192 · https://discover.familytreedna.com/y-dna/J-L192/story" disabled={busy} /></label>
-      <p className="muted small">{t("Elle doit correspondre à la branche {{name}} de cet arbre : la comparaison part d’elles deux.", { name: at.name })}</p>
+      <p className="muted small">{slug ? t("Elle doit correspondre à la branche {{name}} de cet arbre : la comparaison part d’elles deux.", { name: at.name })
+                                         : t("Les branches lues s’ajoutent à l’arbre FTDNA ; leurs ancêtres les rattachent à la racine de FTDNA.")}</p>
       <button type="button" className="btn btn-ghost btn-sm" onClick={probe} disabled={busy || wait || !start.trim()}>{wait ? "…" : t("Estimer (1 fichier lu)")}</button>
       {p && <div className="fx-probe">
         <p><bdi dir="ltr"><b>{p.start}</b></bdi>{p.parent && <span className="muted"> ({t("sous")} <bdi dir="ltr">{p.parent}</bdi>)</span>} · {t("arbre FTDNA {{v}}", { v: p.version || "?" })}</p>
         <ul className="small">
           <li>{t("{{n}} branches annoncées (elle comprise), {{k}} sous-branches directes", { n: nf(p.announced), k: nf(p.children) })}</li>
           <li>{t("Déjà lues dans cette version : {{n}} · à lire : ≈ {{r}}", { n: nf(p.reusable), r: nf(p.toRead) })}</li>
-          <li className={p.sharedWithNode ? "" : "error"}>{p.sharedWithNode ? t("{{n}} SNP en commun avec {{name}}", { n: p.sharedWithNode, name: p.node.name })
+          {p.node ? <li className={p.sharedWithNode ? "" : "error"}>{p.sharedWithNode ? t("{{n}} SNP en commun avec {{name}}", { n: p.sharedWithNode, name: p.node.name })
                                                                           : t("Aucun SNP en commun avec {{name}} : vérifiez que c’est bien la même branche.", { name: p.node.name })}</li>
+                  : <li>{t("{{n}} ancêtre(s) jusqu’à la racine de FTDNA", { n: nf(p.ancestors) })}</li>}
         </ul>
         <div className="fx-row">
           <label>{t("Fichiers à lire au plus")} <input type="number" min={1} max={p.maxLimit} value={max} onChange={e => setMax(Math.max(1, Math.min(p.maxLimit, Number(e.target.value) || 1)))} disabled={busy} /></label>
           <label className="check"><input type="checkbox" checked={refresh} onChange={e => setRefresh(e.target.checked)} disabled={busy} /> {t("Relire aussi les branches déjà lues")}</label>
+          <label className="check fx-build"><input type="checkbox" checked={slug ? build : true} onChange={e => setBuild(e.target.checked)} disabled={busy || !slug} /> {t("Mettre à jour l’arbre FTDNA à la fin du balayage")}</label>
         </div>
         <p className="small">{t("Durée estimée : ≈ {{m}} min. Au-delà de la limite, la lecture s’arrête et reprend plus tard là où elle s’est arrêtée.", { m: nf(minutes) })}</p>
         <label className="check"><input type="checkbox" checked={accept} onChange={e => setAccept(e.target.checked)} disabled={busy} /> {t("J’ai lu l’avertissement ci-dessus et je décide de lire FTDNA")}</label>

@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — FTDNA scan
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt
-questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed?
+keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors
+questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree?
 ---
 
 ## Start a scan
@@ -17,7 +17,7 @@ On the card of a branch, **🧭 FTDNA scan** opens the comparison of this branch
 
 A stopped or limited reading **resumes where it stopped**: branches already read in the same version of the FTDNA tree are not asked for again.
 
-**Warning.** FTDNA asks programs not to read these files (robots.txt file) and does not publish its tree under an open licence. The reading is done at the administrator's request and under their responsibility, under the app's own name; it stops as soon as FTDNA refuses. Only the structure is kept: names, parent branch, sub-branches, SNPs and aliases, version of the FTDNA tree. Nothing from the database is sent to FTDNA.
+**Warning.** FTDNA asks programs not to read these files (robots.txt file) and does not publish its tree under an open licence. The reading is done at the administrator's request and under their responsibility, under the app's own name; it stops as soon as FTDNA refuses. Only the structure and the ages are kept: names, parent branch, sub-branches, SNPs and aliases, ages (formation, TMRCA), chain of ancestors, version of the FTDNA tree. Nothing from the database is sent to FTDNA.
 
 ## Read the synthesis
 The **Synthesis** tab shows, for the branch chosen:
@@ -47,3 +47,16 @@ Each branch added is one operation of the **journal of the tree**: **↶ Undo** 
 - **↻ Compare again** redoes the comparison with the tree as it is now, without reading FTDNA.
 - One scan at a time; the journal keeps each scan (branch, state, number of files read, version).
 - The synthesis and the proposals are visible to the contributors of the tree; the reading and the decisions are for the administrator only.
+
+## The FTDNA tree
+**Administration → Phylogeny → 🧭 FTDNA tree** keeps **a single « ftdna » tree**, built from all the branches read at FTDNA. It needs **no YFull tree**:
+
+1. **Scan FTDNA from a branch**: name or address of the start branch, **Estimate**, then **Start the scan** (same rules and same warning as above).
+2. At the end of the scan, the FTDNA tree is **created or updated**: the branches read under the start branch are added or updated, and its **chain of ancestors** (given by FTDNA) hangs them on the FTDNA root. An ancestor not read yet is a branch without SNPs, with its age.
+3. Each new scan, from another branch, **grows** the same tree.
+
+From the card of a branch of another tree (**🧭 FTDNA scan**), the box **Update the FTDNA tree at the end of the scan** (checked by default) does the same on top of the comparison.
+
+Update rules, as for YFull: **changes made by hand are kept**; a branch FTDNA no longer has is **flagged** (missing from the source), never deleted. **Preview of the update** shows what would change, then **Apply the update**.
+
+FTDNA's **ages** (years of the era) are converted to **years before present** (1950), like YFull's. The FTDNA tree is read by the administrator and the contributors and changed by the administrator; it is shown by window when it is big, and searched on the server. **YFull stays the reference tree** of the other trees.

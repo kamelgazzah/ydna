@@ -1,4 +1,4 @@
-# Balayage FTDNA (V0.8.137)
+# Balayage FTDNA (V0.8.137) et arbre FTDNA (V0.8.138)
 
 Comparer une branche d’un arbre Y-SNP (J2, J-SK1382, YFull complet…) avec la phylogénie de FamilyTreeDNA (FTDNA Discover), pour trouver les branches que FTDNA connaît et que l’arbre n’a pas, et voir quelle part de l’arbre a déjà été comparée.
 
@@ -7,7 +7,7 @@ Comparer une branche d’un arbre Y-SNP (J2, J-SK1382, YFull complet…) avec la
 - Un fichier JSON par branche : `https://discover.familytreedna.com/resources/y-dna/<branche>.json`. Il donne le nom, la branche parente (`haplogroup.parent_name`), les sous-branches directes (`descendants.children`), les SNP et leurs alias (`variants`), la version de l’arbre (`tree.version_*`) et le nombre de branches en dessous (`upgrades.bigy.subclades`). Le fichier de la racine (A-PR2921) a le même format : il n’existe pas de fichier de l’arbre entier ; il faut un fichier par branche.
 - Le `robots.txt` du site interdit `/resources/y-dna/` à tout programme, et le contenu n’a pas de licence libre (contrairement à YFull, CC BY 4.0). La lecture est **une décision de l’administrateur**, confirmée à chaque lancement (case à cocher, `accept: true` exigé par le serveur), sous sa responsabilité.
 - Garde-fous : lecture lancée à la main seulement ; au plus une requête par seconde (`FTDNA_DELAY_MS`, 1000 par défaut) ; nom honnête (`SmartDNA/<version> …`, jamais celui d’un navigateur) ; arrêt immédiat sur 401, 403 ou 429 ; deux nouveaux essais espacés (×5, ×15) sur 5xx ou réseau, arrêt après 5 erreurs de suite ; fichier de 3 Mo au plus ; aucune redirection ; nom de branche vérifié (`FT_NAME`) avant d’entrer dans l’adresse ; seule l’adresse FTDNA est acceptée au départ. `FTDNA_BASE` ne sert qu’aux tests (faux serveur local).
-- Gardé : la structure seulement (nom, parent, sous-branches, SNP + alias, nombre annoncé, version). Jamais les textes, âges, échantillons anciens, pays, projets, célébrités. Rien de la base n’est envoyé à FTDNA.
+- Gardé : la structure (nom, parent, sous-branches, SNP + alias, nombre annoncé, version) et, depuis V0.8.138, les âges (`time.formed`, `time.tmrca`) et la chaîne des ancêtres (`ancestors`). Jamais les textes, échantillons anciens, pays, projets, célébrités, carte des migrations. Rien de la base n’est envoyé à FTDNA.
 
 ## Lecture (`server/phylo/ftdnaScan.js`)
 
@@ -50,3 +50,16 @@ S’y ajoutent : la lecture FTDNA depuis la branche FTDNA de X (lues / annoncée
 ## Tests
 
 `t137.mjs` (serveur, faux FTDNA local, arbre et branches fictifs ZZ… / Z-…) et `t137ui.mjs` (fr, ar). Aucun test n’appelle FTDNA.
+
+## Arbre FTDNA (V0.8.138, `server/phylo/ftdnaTree.js`)
+
+Un seul arbre Y-SNP, slug `ftdna` (`phylo.tree.ftdna_source = true`, titre « FTDNA »), construit avec **toutes** les branches FTDNA lues (`phylo.ftdna_branch`), avec ou sans arbre de l’application à comparer.
+
+- **Balayage sans arbre** : `POST /api/admin/phylo/ftdna/probe` et `/scan` acceptent l’absence de `tree` / `node` (`phylo.ftdna_scan.tree_id` peut être nul). Sans arbre, le balayage sert seulement à l’arbre FTDNA (`build: false` refusé). Avec un arbre, `build` vaut `true` par défaut : comparaison **et** mise à jour de l’arbre FTDNA. Carte « 🧭 Arbre FTDNA » dans Administration → Phylogénie (`web/src/components/admin/FtdnaTreeCard.jsx`) ; case « Mettre à jour l’arbre FTDNA à la fin du balayage » dans l’onglet Lecture FTDNA.
+- **Âges** : FTDNA donne des années de l’ère (négatives avant elle) ; converties en années avant le présent comme YFull : `bp = 1950 − année` (`yearToBp`), arrondi, `null` hors de [0, 1 000 000[. `formed` / `formed_low` / `formed_high` = moyenne / plus jeune / plus ancien de `time.formed` ; idem pour `tmrca`.
+- **Ancêtres** : la liste `ancestors` du fichier (du haut vers le bas) sans les divergences archaïques au-dessus de la racine (sans `id`) ni la branche elle-même, stockée `[[nom, tmrca, bas, haut], …]` ; si son dernier élément n’est pas la parente, la parente est ajoutée.
+- **Construction** (`buildFromCache`) : (1) chaque branche lue (`status = 'ok'`) est gardée, sauf si sa parente, lue, ne la liste plus parmi ses sous-branches, ou si le fichier de sa parente est introuvable (branche « disparue ») ; (2) les ancêtres pas encore lus deviennent des branches sans SNP, avec leur TMRCA ; (3) racine = la branche sans parente qui porte le plus de branches (les autres parties, non rattachées, sont laissées de côté et signalées) ; (4) parcours depuis la racine, un SNP présent sur deux branches gardé sur la première (avertissement).
+- **Écriture** : `importer.js` `analyse` / `commitImport` (règles V0.8.108 : branches, déplacements, SNP et notes faits à la main gardés ; branche absente marquée `in_source = false`, jamais supprimée ; branches supprimées à la main non remises), source des branches `node_source.source = 'ftdna'` avec l’adresse de la page FTDNA (paramètres `meta.sourceKey`, `meta.urlOf`), puis positions des haplogroupes. Dans un worker (`ftdnaTreeWorker.js`, mémoire limitée par `FTDNA_WORKER_MB`, 288 Mo par défaut), un travail à la fois : `GET /api/admin/phylo/ftdna-tree` (état, branches lues, derniers balayages), `POST …/check` (aperçu), `POST …/commit` (mise à jour), `GET …/status`.
+- **Droits** : lu par l’administrateur et par tout contributeur d’un arbre Y-SNP (rôle lecteur, comme YFull complet), modifié par l’administrateur. Ce n’est pas l’arbre de référence ; le 🧭 Balayage FTDNA et ses anneaux ne s’affichent pas sur l’arbre FTDNA lui-même. Au-delà de `PHYLO_BIG_TREE` branches, affichage par fenêtre et recherche sur le serveur (comme YFull complet).
+- **Sitemap** : `https://discover.familytreedna.com/resources/sitemap/index.xml` (autorisé par le robots.txt) renvoie à 31 listes par lettre (A.xml, J.xml…) d’adresses de pages `…/y-dna/<branche>/` : J.xml compte 16 256 noms, sans parent, sans SNP, et la même date `lastmod` pour toutes (régénération hebdomadaire). Il ne remplace pas les fichiers JSON et n’indique pas ce qui a changé : il n’est pas utilisé.
+- Tests : `t138.mjs` (faux FTDNA local, branches fictives Z-… : balayage sans arbre, ancêtres, âges, règles de mise à jour, second départ, aperçu et mise à jour, balayage avec arbre, droits) et `t138ui.mjs`.

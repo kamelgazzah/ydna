@@ -271,7 +271,7 @@ function PhyloTreePage({ slug, shared = null }) {
   }, [strOk, showStr, slug]);
   const flags0 = useFlagsValue(tree, showFlags, country, strOk && showStr ? strCc : null);
   // V0.8.137: rings of the FTDNA scan (found at FTDNA / known by the tree only / not swept yet), editors only, off by default
-  const fxOk = !shared && !!data?.canEdit;
+  const fxOk = !shared && !!data?.canEdit && !data?.tree?.ftdna;   // V0.8.138 not on the FTDNA tree itself
   const [showFx, setShowFx] = useState(() => store.get("ysnp.ftdnamarks") === "1");
   useEffect(() => { store.set("ysnp.ftdnamarks", showFx ? "1" : "0"); }, [showFx]);
   const [fx, setFx] = useState(null);
@@ -519,7 +519,7 @@ function PhyloTreePage({ slug, shared = null }) {
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
           {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} big={big} goTo={goTo} cut={cut(node)} fullTree={shared ? null : data.fullTree} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
-                                              onFtdna={() => setFtdnaAt(node)} onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
+                                              onFtdna={data.tree.ftdna ? null : () => setFtdnaAt(node)} onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>

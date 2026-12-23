@@ -2812,3 +2812,8 @@ button.hpg-lot { font: inherit; }
 [dir="rtl"] .ph-row.fx-same { box-shadow: inset -3px 0 0 #4caf7a; }
 [dir="rtl"] .ph-row.fx-only { box-shadow: inset -3px 0 0 #e0a03a; }
 [dir="rtl"] .ph-row.fx-todo { box-shadow: inset -3px 0 0 #7d8a96; }
+
+/* V0.8.138 « 🧭 Arbre FTDNA » (Administration → Phylogénie) */
+.fxt-card .fx-built { margin: .5rem 0; }
+.fxt-card .actions, .fxt-card .fxt-read > .btn { margin-top: .6rem; }
+.fxt-card .fxt-res { margin-top: .8rem; }

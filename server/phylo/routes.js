@@ -22,12 +22,12 @@ export async function treesFor(user) {
            t.license_url AS "licenseUrl", t.source_url AS "sourceUrl", t.repo_url AS "repoUrl", t.imported_at AS "importedAt",
            (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes,
            CASE WHEN $1 THEN 'admin' ELSE coalesce((SELECT m.role FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2),
-                                                   CASE WHEN t.full_source THEN 'reader' END) END AS role,
-           t.full_source AS "full"
+                                                   CASE WHEN t.full_source OR t.ftdna_source THEN 'reader' END) END AS role,
+           t.full_source AS "full", t.ftdna_source AS "ftdna"
       FROM phylo.tree t
      WHERE $1 OR EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2)
-        -- V0.8.135 the whole YFull tree: read by every contributor of a Y-SNP tree (changed by the administrator)
-        OR (t.full_source AND EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.user_id = $2 AND m.role = 'contributor'))
+        -- V0.8.135 the whole YFull tree (V0.8.138 and the FTDNA tree): read by every contributor of a Y-SNP tree (changed by the administrator)
+        OR ((t.full_source OR t.ftdna_source) AND EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.user_id = $2 AND m.role = 'contributor'))
      ORDER BY t.root_name`, [isAdmin(user), user.id]);
   return r.rows;
 }
@@ -187,7 +187,7 @@ phyloAdmin.get("/admin/phylo/overview", async (_req, res) => {
   const [trees, grants, batches] = await Promise.all([
     pool.query(`
       SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.source, t.source_version AS version, t.imported_at AS "importedAt", t.full_source AS "full",
-             count(n.id)::int AS nodes, count(n.id) FILTER (WHERE n.is_paragroup)::int AS paragroups,
+             t.ftdna_source AS "ftdna", count(n.id)::int AS nodes, count(n.id) FILTER (WHERE n.is_paragroup)::int AS paragroups,
              count(n.id) FILTER (WHERE NOT n.in_source AND NOT n.manual)::int AS absent,
              count(n.id) FILTER (WHERE n.manual)::int AS manual, count(n.id) FILTER (WHERE n.manual_parent)::int AS moved,
              (SELECT count(*)::int FROM phylo.snp s WHERE s.tree_id = t.id) AS snps,

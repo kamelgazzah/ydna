@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — balayage FTDNA
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt
-questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ?
+keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres
+questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ?
 ---
 
 ## Lancer un balayage
@@ -17,7 +17,7 @@ Sur la fiche d’une branche, **🧭 Balayage FTDNA** ouvre la comparaison de ce
 
 Une lecture arrêtée ou limitée **reprend là où elle s’est arrêtée** : les branches déjà lues dans la même version de l’arbre FTDNA ne sont pas redemandées.
 
-**Avertissement.** FTDNA demande aux programmes de ne pas lire ces fichiers (fichier robots.txt) et ne publie pas son arbre sous licence libre. La lecture se fait à la demande de l’administrateur et sous sa responsabilité, sous le nom de l’application ; elle s’arrête dès que FTDNA refuse. Seule la structure est gardée : noms, branche parente, sous-branches, SNP et alias, version de l’arbre FTDNA. Rien de ce qui est dans la base n’est envoyé à FTDNA.
+**Avertissement.** FTDNA demande aux programmes de ne pas lire ces fichiers (fichier robots.txt) et ne publie pas son arbre sous licence libre. La lecture se fait à la demande de l’administrateur et sous sa responsabilité, sous le nom de l’application ; elle s’arrête dès que FTDNA refuse. Seuls la structure et les âges sont gardés : noms, branche parente, sous-branches, SNP et alias, âges (formation, TMRCA), chaîne des ancêtres, version de l’arbre FTDNA. Rien de ce qui est dans la base n’est envoyé à FTDNA.
 
 ## Lire la synthèse
 L’onglet **Synthèse** montre, pour la branche choisie :
@@ -47,3 +47,16 @@ Chaque branche ajoutée est une opération du **journal de l’arbre** : **↶ A
 - **↻ Recomparer** refait la comparaison avec l’arbre tel qu’il est maintenant, sans lire FTDNA.
 - Un seul balayage à la fois ; le journal garde chaque balayage (branche, état, nombre de fichiers lus, version).
 - La synthèse et les propositions sont visibles des contributeurs de l’arbre ; la lecture et les décisions sont réservées à l’administrateur.
+
+## L’arbre FTDNA
+**Administration → Phylogénie → 🧭 Arbre FTDNA** tient **un seul arbre « ftdna »**, construit avec toutes les branches lues chez FTDNA. Il ne demande **aucun arbre YFull** :
+
+1. **Balayer FTDNA depuis une branche** : nom ou adresse de la branche de départ, **Estimer**, puis **Lancer le balayage** (mêmes règles et même avertissement que plus haut).
+2. À la fin du balayage, l’arbre FTDNA est **créé ou mis à jour** : les branches lues sous la branche de départ s’ajoutent ou se mettent à jour, et la **chaîne de ses ancêtres** (donnée par FTDNA) les rattache à la racine de FTDNA. Un ancêtre pas encore lu est une branche sans SNP, avec son âge.
+3. Chaque nouveau balayage, depuis une autre branche, **agrandit** le même arbre.
+
+Depuis la fiche d’une branche d’un autre arbre (**🧭 Balayage FTDNA**), la case **Mettre à jour l’arbre FTDNA à la fin du balayage** (cochée par défaut) fait de même en plus de la comparaison.
+
+Règles de mise à jour, comme pour YFull : les **modifications faites à la main sont gardées** ; une branche que FTDNA n’a plus est **signalée** (absente de la source), jamais supprimée. **Aperçu de la mise à jour** montre ce qui changerait, puis **Appliquer la mise à jour**.
+
+Les **âges** de FTDNA (années de notre ère) sont convertis en **années avant le présent** (1950), comme ceux de YFull. L’arbre FTDNA est lu par l’administrateur et les contributeurs, modifié par l’administrateur ; il s’affiche par fenêtre quand il est grand, et la recherche se fait sur le serveur. **YFull reste l’arbre de référence** des autres arbres.

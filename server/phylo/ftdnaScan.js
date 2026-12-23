@@ -4,6 +4,7 @@ import { requireUser, requireAdmin } from "../roles.js";
 import { Bad, log, tx, getNode, mayEdit, isAdmin } from "./common.js";
 import { snpHits, insertSnps, syncParagroups, dropManualStars } from "./routes.js";
 import { VERSION as APP_VERSION } from "../version.js";
+import { startTreeJob, treeJobRunning } from "./ftdnaTree.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.137 — « 🧭 Balayage FTDNA »: the FamilyTreeDNA Discover phylogeny read from a branch chosen by the administrator
@@ -12,8 +13,10 @@ import { VERSION as APP_VERSION } from "../version.js";
 // tree does not. Decided by the administrator: the app reads FTDNA only when asked to, at one request per second at
 // most, under its own name (never a browser's), and stops at once when FTDNA refuses (401, 403, 429). FTDNA's robots.txt
 // disallows /resources/y-dna/ and its content has no open licence: reading it is the administrator's decision.
-// Kept: the structure only (name, parent, sub-branches, SNPs and aliases, version of the FTDNA tree); never the texts,
-// ages, ancient samples, countries or projects. Nothing is written to a tree without the administrator's decision.
+// Kept: the structure (name, parent, sub-branches, SNPs and aliases, version of the FTDNA tree) and, since V0.8.138, the
+// ages (formed, TMRCA) and the chain of ancestors; never the texts, ancient samples, countries or projects. Nothing is
+// written to a tree of the app without the administrator's decision; the FTDNA tree « ftdna » (ftdnaTree.js) is updated
+// at the end of a scan when the administrator leaves that option checked. A scan may also be run without any tree.
 // ---------------------------------------------------------------------------------------------------------------
 
 const BASE = (() => {
@@ -67,6 +70,13 @@ export async function migrateFtdnaScan() {
       decided_by  TEXT, decided_at TIMESTAMPTZ,
       PRIMARY KEY (tree_id, ftdna)
     );
+    -- V0.8.138: ages (years before present, 1950) and chain of ancestors [[name, tmrca, low, high], …] (top first);
+    -- a scan without tree (only the FTDNA tree), and whether it updates the FTDNA tree at its end
+    ALTER TABLE phylo.ftdna_branch ADD COLUMN IF NOT EXISTS formed INT, ADD COLUMN IF NOT EXISTS formed_low INT, ADD COLUMN IF NOT EXISTS formed_high INT,
+      ADD COLUMN IF NOT EXISTS tmrca INT, ADD COLUMN IF NOT EXISTS tmrca_low INT, ADD COLUMN IF NOT EXISTS tmrca_high INT,
+      ADD COLUMN IF NOT EXISTS ancestors JSONB;
+    ALTER TABLE phylo.ftdna_scan ALTER COLUMN tree_id DROP NOT NULL;
+    ALTER TABLE phylo.ftdna_scan ADD COLUMN IF NOT EXISTS build BOOLEAN NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS built JSONB;
     UPDATE phylo.ftdna_scan SET status = 'interrupted', finished_at = now() WHERE status = 'running';
   `);
 }
@@ -132,15 +142,30 @@ export function parseBranch(d, asked) {
   const t = d.tree || {};
   const version = [t.version_major, t.version_minor, t.version_micro].every(x => Number.isInteger(x)) ? `${t.version_major}.${t.version_minor}.${t.version_micro}` : null;
   const sub = Number(d.upgrades?.bigy?.subclades);
-  return { name: h.name, parent: typeof h.parent_name === "string" && FT_NAME.test(h.parent_name) ? h.parent_name : null,
-           children: [...new Set(kids)].slice(0, 5000), snps, subclades: Number.isInteger(sub) && sub >= 0 ? sub : null, version };
+  const parent = typeof h.parent_name === "string" && FT_NAME.test(h.parent_name) ? h.parent_name : null;
+  // V0.8.138: ages (FTDNA gives years of the era, negative before it) and the chain of ancestors of the FTDNA tree (those
+  // with an id: the branches of the tree; the older divergences listed above its root are left out)
+  const [formed, formedLow, formedHigh] = ageOf(d.time?.formed), [tmrca, tmrcaLow, tmrcaHigh] = ageOf(d.time?.tmrca);
+  const ancestors = (Array.isArray(d.ancestors) ? d.ancestors : [])
+    .filter(a => a && a.id != null && typeof a.name === "string" && FT_NAME.test(a.name) && a.name.toUpperCase() !== h.name.toUpperCase())
+    .slice(0, 500).map(a => [a.name, ...ageOf(a.tmrca)]);
+  if (parent && ancestors.at(-1)?.[0] !== parent) ancestors.push([parent, null, null, null]);
+  return { name: h.name, parent, children: [...new Set(kids)].slice(0, 5000), snps, subclades: Number.isInteger(sub) && sub >= 0 ? sub : null, version,
+           formed, formedLow, formedHigh, tmrca, tmrcaLow, tmrcaHigh, ancestors };
 }
+/** a year of the era (-5244 = 5244 BCE) → years before present (1950); null when absent or out of range */
+export const yearToBp = y => { if (typeof y !== "number" || !Number.isFinite(y)) return null; const v = Math.round(1950 - y); return v >= 0 && v < 1e6 ? v : null; };
+const ageOf = a => (a && typeof a === "object" ? [yearToBp(a.mean), yearToBp(a.youngest), yearToBp(a.oldest)] : [null, null, null]);
 
 const store = (db, b) => db.query(`
-  INSERT INTO phylo.ftdna_branch (name, parent, children, snps, subclades, version, status, fetched_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+  INSERT INTO phylo.ftdna_branch (name, parent, children, snps, subclades, version, status, fetched_at, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high, ancestors)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8, $9, $10, $11, $12, $13, $14)
   ON CONFLICT (name) DO UPDATE SET parent = EXCLUDED.parent, children = EXCLUDED.children, snps = EXCLUDED.snps, subclades = EXCLUDED.subclades,
-                                   version = EXCLUDED.version, status = EXCLUDED.status, fetched_at = now()`,
-  [b.name, b.parent ?? null, b.children || [], JSON.stringify(b.snps || []), b.subclades ?? null, b.version ?? null, b.missing ? "missing" : "ok"]);
+                                   version = EXCLUDED.version, status = EXCLUDED.status, fetched_at = now(), formed = EXCLUDED.formed, formed_low = EXCLUDED.formed_low,
+                                   formed_high = EXCLUDED.formed_high, tmrca = EXCLUDED.tmrca, tmrca_low = EXCLUDED.tmrca_low, tmrca_high = EXCLUDED.tmrca_high,
+                                   ancestors = EXCLUDED.ancestors`,
+  [b.name, b.parent ?? null, b.children || [], JSON.stringify(b.snps || []), b.subclades ?? null, b.version ?? null, b.missing ? "missing" : "ok",
+   b.formed ?? null, b.formedLow ?? null, b.formedHigh ?? null, b.tmrca ?? null, b.tmrcaLow ?? null, b.tmrcaHigh ?? null, b.ancestors ? JSON.stringify(b.ancestors) : null]);
 
 // ---------------------------------------------------------------------------------------------------------------
 // the scan: one at a time, in the server (network bound: the files are small, one every DELAY ms)
@@ -149,7 +174,7 @@ let job = null;
 const view = j => j && { id: j.id, treeId: j.treeId, slug: j.slug, start: j.start, running: !j.finished, status: j.status, announced: j.announced,
   done: j.done, fetched: j.fetched, reused: j.reused, missing: j.missing, failed: j.failed, queue: j.queue?.length ?? 0, max: j.max,
   current: j.current || null, version: j.version || null, error: j.error || null, by: j.by, startedAt: j.startedAt, finishedAt: j.finishedAt || null,
-  matching: !!j.matching };
+  matching: !!j.matching, build: !!j.build, building: !!j.building, built: j.built || null };
 
 async function runScan(j) {
   const save = () => pool.query(`UPDATE phylo.ftdna_scan SET announced = $2, fetched = $3, reused = $4, missing = $5, failed = $6, version = $7 WHERE id = $1`,
@@ -206,13 +231,25 @@ async function runScan(j) {
   j.current = null;
   await save();
   // the comparison with the tree, also after a stop (what was read counts)
-  j.matching = true;
-  try { await matchTree(pool, j.treeId); } catch (e) { j.error = [j.error, `comparaison : ${e.message}`].filter(Boolean).join(" · "); }
-  j.matching = false;
+  if (j.treeId) {
+    j.matching = true;
+    try { await matchTree(pool, j.treeId); } catch (e) { j.error = [j.error, `comparaison : ${e.message}`].filter(Boolean).join(" · "); }
+    j.matching = false;
+  }
+  // V0.8.138: the FTDNA tree updated (or created) with the branches read, when asked and something was read
+  if (j.build && j.done > 0) {
+    j.building = true;
+    try {
+      const r = await startTreeJob("commit", j.by, { auto: true }).done;
+      j.built = r.error ? { error: r.error } : { nodes: r.result?.nodes, newNodes: r.result?.newNodes, absent: r.result?.absent, slug: r.result?.slug };
+    } catch (e) { j.built = { error: e.message }; }
+    j.building = false;
+  }
   j.finished = true; j.finishedAt = new Date().toISOString();
-  await pool.query(`UPDATE phylo.ftdna_scan SET status = $2, error = $3, finished_at = now() WHERE id = $1`, [j.id, j.status, j.error || null]).catch(() => {});
-  await log(pool, j.treeId, j.nodeId, "ftdna-scan", { start: j.start, status: j.status, announced: j.announced, fetched: j.fetched, reused: j.reused,
-                                                     missing: j.missing, failed: j.failed, version: j.version, error: j.error || null }, j.by).catch(() => {});
+  await pool.query(`UPDATE phylo.ftdna_scan SET status = $2, error = $3, built = $4, finished_at = now() WHERE id = $1`, [j.id, j.status, j.error || null, j.built || null]).catch(() => {});
+  if (j.treeId)
+    await log(pool, j.treeId, j.nodeId, "ftdna-scan", { start: j.start, status: j.status, announced: j.announced, fetched: j.fetched, reused: j.reused,
+                                                       missing: j.missing, failed: j.failed, version: j.version, error: j.error || null }, j.by).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -621,8 +658,9 @@ ftdnaScan.get("/admin/phylo/ftdna/status", (_req, res) => res.json({ job: view(j
  *  announced, version, already read (one request) */
 ftdnaScan.post("/admin/phylo/ftdna/probe", tx(async (db, req) => {
   if (job && !job.finished) throw new Bad(409, "Un balayage FTDNA est déjà en cours", { job: view(job) });
-  const t = await treeBySlug(db, req.body?.tree, req.user);
-  const x = await nodeIn(db, t, req.body?.node);
+  // V0.8.138: without tree (« 🧭 Arbre FTDNA »): the FTDNA tree only, nothing compared
+  const t = req.body?.tree ? await treeBySlug(db, req.body.tree, req.user) : null;
+  const x = t ? await nodeIn(db, t, req.body?.node) : null;
   const name = startName(req.body?.start);
   let b;
   try { b = await readBranch(name, null); } catch (e) { throw new Bad(e instanceof Stop ? 403 : 502, e.message); }
@@ -631,29 +669,34 @@ ftdnaScan.post("/admin/phylo/ftdna/probe", tx(async (db, req) => {
   const stored = (await db.query(`
     WITH RECURSIVE d AS (SELECT name, children, status FROM phylo.ftdna_branch WHERE name = $1
                          UNION SELECT x.name, x.children, x.status FROM phylo.ftdna_branch x JOIN d ON x.name = ANY(d.children) AND d.status = 'ok')
-    SELECT count(*)::int AS n, count(*) FILTER (WHERE (SELECT version FROM phylo.ftdna_branch y WHERE y.name = d.name) IS NOT DISTINCT FROM $2)::int AS same FROM d`, [b.name, b.version])).rows[0];
+    SELECT count(*)::int AS n, count(*) FILTER (WHERE d.name <> $1 AND (SELECT version FROM phylo.ftdna_branch y WHERE y.name = d.name) IS NOT DISTINCT FROM $2)::int AS same FROM d`,
+    [b.name, b.version])).rows[0];   // V0.8.138: the start is always read again by the scan: never counted as « already read »
   // does the start match the branch chosen in the tree? (shared SNPs)
   const keys = b.snps.flatMap(v => v.map(key));
-  const on = keys.length ? (await db.query(`SELECT count(*)::int AS n FROM phylo.snp WHERE node_id = $1 AND (upper(replace(replace(name, '-', ''), ' ', '')) = ANY($2::text[]) OR phylo.snp_keys(aliases) && $2::text[])`,
+  const on = keys.length && x ? (await db.query(`SELECT count(*)::int AS n FROM phylo.snp WHERE node_id = $1 AND (upper(replace(replace(name, '-', ''), ' ', '')) = ANY($2::text[]) OR phylo.snp_keys(aliases) && $2::text[])`,
                                            [x.id, keys])).rows[0].n : 0;
   const announced = (b.subclades ?? 0) + 1;
   return { start: b.name, parent: b.parent, children: b.children.length, announced, version: b.version, snps: b.snps.length, sharedWithNode: on,
-           node: { id: x.id, name: x.name }, stored: stored.n, reusable: stored.same, toRead: Math.max(0, announced - stored.same),
+           node: x ? { id: x.id, name: x.name } : null, ancestors: b.ancestors.length, stored: stored.n, reusable: stored.same, toRead: Math.max(0, announced - stored.same),
            delayMs: DELAY, maxDefault: MAX_DEFAULT, maxLimit: MAX_LIMIT };
 }));
 
-/** POST /api/admin/phylo/ftdna/scan { tree, node, start, max, refresh, accept: true } — 202, then /status */
+/** POST /api/admin/phylo/ftdna/scan { tree?, node?, start, max, refresh, build, accept: true } — 202, then /status. Without
+ *  tree: the FTDNA tree only (V0.8.138); build (default true): the FTDNA tree updated at the end */
 ftdnaScan.post("/admin/phylo/ftdna/scan", tx(async (db, req, res) => {
   if (job && !job.finished) throw new Bad(409, "Un balayage FTDNA est déjà en cours", { job: view(job) });
   const b = req.body || {};
   if (b.accept !== true) throw new Bad(400, "Confirmez d’abord la lecture de FTDNA (règles du site)");
-  const t = await treeBySlug(db, b.tree, req.user);
-  const x = await nodeIn(db, t, b.node);
+  const t = b.tree ? await treeBySlug(db, b.tree, req.user) : null;
+  const x = t ? await nodeIn(db, t, b.node) : null;
+  const build = b.build !== false;
+  if (!t && !build) throw new Bad(400, "Sans arbre à comparer, le balayage sert à l’arbre FTDNA : gardez « Mettre à jour l’arbre FTDNA »");
+  if (build && treeJobRunning()) throw new Bad(409, "Une mise à jour de l’arbre FTDNA est en cours : attendez sa fin");
   const start = startName(b.start);
   const max = Math.min(MAX_LIMIT, Math.max(1, Number(b.max) || MAX_DEFAULT));
-  const row = (await db.query(`INSERT INTO phylo.ftdna_scan (tree_id, node_id, start, max_n, started_by) VALUES ($1, $2, $3, $4, $5) RETURNING id, started_at`,
-                              [t.id, x.id, start, max, req.user.email])).rows[0];
-  job = { id: row.id, treeId: t.id, slug: t.slug, nodeId: x.id, start, max, refresh: !!b.refresh, status: "running", announced: null, done: 0, fetched: 0,
+  const row = (await db.query(`INSERT INTO phylo.ftdna_scan (tree_id, node_id, start, max_n, started_by, build) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, started_at`,
+                              [t?.id ?? null, x?.id ?? null, start, max, req.user.email, build])).rows[0];
+  job = { id: row.id, treeId: t?.id ?? null, slug: t?.slug ?? null, nodeId: x?.id ?? null, start, max, refresh: !!b.refresh, build, status: "running", announced: null, done: 0, fetched: 0,
           reused: 0, missing: 0, failed: 0, queue: [], by: req.user.email, startedAt: new Date(row.started_at).toISOString(), finished: false };
   res.status(202);
   setImmediate(() => runScan(job).catch(e => { job.status = "error"; job.error = e.message; job.finished = true; }));

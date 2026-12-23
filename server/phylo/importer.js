@@ -209,11 +209,13 @@ export async function commitImport(p, { filename, stats, userEmail }) {
       DELETE FROM phylo.snp_move m WHERE m.tree_id = $1
          AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.tree_id = $1 AND s.name = m.snp_name)
       RETURNING snp_name, from_node`, [tree.id]);
+    // V0.8.138: the source of each node: YFull, or FTDNA for the tree « ftdna » (meta.sourceKey, meta.urlOf)
+    const srcKey = m.sourceKey || "yfull", urlOf = m.urlOf || yfullUrl;
     await client.query(`
       INSERT INTO phylo.node_source (node_id, source, ext_name, url, version, retrieved_at)
-      SELECT x.id, 'yfull', x.name, x.url, $3, now() FROM unnest($1::int[], $2::text[], $4::text[]) AS x(id, name, url)
+      SELECT x.id, $5, x.name, x.url, $3, now() FROM unnest($1::int[], $2::text[], $4::text[]) AS x(id, name, url)
       ON CONFLICT (node_id, source) DO UPDATE SET ext_name = EXCLUDED.ext_name, url = EXCLUDED.url, version = EXCLUDED.version, retrieved_at = now()`,
-      [p.nodes.map(n => ids.get(n.name)), p.nodes.map(n => n.srcName ?? n.name), m.version, p.nodes.map(n => yfullUrl(n.srcName ?? n.name))]);
+      [p.nodes.map(n => ids.get(n.name)), p.nodes.map(n => n.srcName ?? n.name), m.version, p.nodes.map(n => urlOf(n.srcName ?? n.name)), srcKey]);
     await client.query(`INSERT INTO phylo.change_log (tree_id, action, changes, user_email) VALUES ($1, 'import', $2, $3)`,
       [tree.id, { batch: batch.id, version: m.version, nodes: p.nodes.length, flaggedAbsent: absent.rowCount,
                   keptSnpMoves: keptMoves.rowCount, droppedSnpMoves: droppedMoves.rows.map(x => x.snp_name), removedSkipped: pruned.skipped }, userEmail]);

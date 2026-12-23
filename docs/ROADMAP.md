@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.130**
+**Version actuelle : V0.8.131**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -194,6 +194,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.128 | Évaluations du prédicteur : filtres de la liste des kits par haplogroupe écrit (début ou exact), n° de kit et nom ; pourcentages des kits filtrés (note, bonne lignée, % par résultat) ; tableau par haplogroupe écrit ; CSV filtré | ✅ | Fait le 2026-12-22 | V0.8.127 |
 | V0.8.129 | Évaluations du prédicteur : schéma de chaque kit faux, moins précis ou plus fin (ancêtre commun, enregistré, prédit, probable, écrit) ; document de méthode pour un futur article (`docs/METHODOLOGIE_PREDICTION_STR.md`) | ✅ | Fait le 2026-12-23 | V0.8.128 |
 | V0.8.130 | Évaluations du prédicteur : fiabilité par branche finale (kits et haplotypes différents à n, n-1, n-2…, « fiable jusqu’à » : ≥ 10 haplotypes différents et ≥ 85 % de bonne lignée mesurée), recommandations chiffrées (ce qui existe et ce qu’il faut ajouter) ; document de méthode en français et en anglais lisible par les administrateurs | ✅ | Fait le 2026-12-23 | V0.8.129 |
+| V0.8.131 | Rapport d’import STR gardé avec le lot (totaux, nouveaux haplotypes par rapport à la base, tableau par haplogroupe écrit et position dans l’arbre), « 📊 Rapport » dans la liste des lots, reconstitution des anciens lots ; documents de méthode : discussion face aux prédicteurs existants | ✅ | Fait le 2026-12-23 | V0.8.130 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

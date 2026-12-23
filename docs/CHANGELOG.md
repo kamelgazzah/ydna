@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.131] — 2026-12-23
+
+### Ajouté
+- **Rapport d’import STR** : à la fin de chaque import (CSV, fichier projet FTDNA, texte collé), un rapport gardé avec le lot (`phylo.str_batch.report`, `server/phylo/strReport.js`) : lignes lues, haplotypes du fichier, kits créés / mis à jour / déjà présents / refusés ou ignorés, **nouveaux haplotypes** (un kit créé est jumeau d’un kit existant s’il a les mêmes valeurs sur tous les marqueurs communs, au moins 12 valeurs communes ; doublons dans le fichier), tableau **par haplogroupe écrit** (kits, créés, nouveaux haplotypes, jumeaux, doublons, position dans l’arbre Y-SNP avec lien ou « absent de l’arbre »), tri et CSV ; aucun nom. Affiché dans la fenêtre d’import et dans l’encadré de fin d’import (lien « Voir le rapport d’import » → `/haplotypes?rapport=<lot>`), puis **📊 Rapport** sur chaque lot d’import ; **Reconstituer le rapport** pour un lot plus ancien (approximatif, ≈). Routes `GET/POST /api/phylo/str-batches/:id/report`.
+- Documents de méthode (français et anglais) : nouvelle section 11 « Discussion » : apport par rapport aux prédicteurs existants (Athey, NevGen, sociétés de test, apprentissage automatique), points forts et points faibles, pistes d’amélioration, publics ; sections suivantes renumérotées.
+
 ## [0.8.130] — 2026-12-23
 
 ### Ajouté

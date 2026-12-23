@@ -6,6 +6,7 @@ import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { countryCode } from "./countries.js";
 import { wordsOf } from "../library.js";
 import { placeWritings, suggestTrees } from "./position.js";
+import { importReport, migrateStrReport } from "./strReport.js";
 
 // V0.8.7 — Y-STR values of the members of a Y-SNP tree.
 // • phylo.str_marker: the reference (FTDNA order up to Y-111, aliases, multi-copy and computed markers); markers
@@ -23,6 +24,7 @@ export async function migrateStrJobs() {
     CREATE INDEX IF NOT EXISTS phylo_str_batch_hash  ON phylo.str_batch (file_hash) WHERE file_hash IS NOT NULL;
     CREATE INDEX IF NOT EXISTS phylo_str_batch_job   ON phylo.str_batch (job_id) WHERE job_id IS NOT NULL;
   `);
+  await migrateStrReport(pool);                                 // V0.8.131 the import report
 }
 
 export async function migrateStr() {
@@ -643,10 +645,10 @@ str.get("/phylo/str/import-jobs", (req, res) => {
 str.get("/phylo/str/import-jobs/:id", async (req, res) => {
   const j = JOBS.get(String(req.params.id));
   if (ownJob(j, req.user)) return res.json(jobView(j));
-  const b = (await pool.query(`SELECT b.id, b.created, b.updated, b.unassigned, b.created_at AS at, t.slug FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id
+  const b = (await pool.query(`SELECT b.id, b.created, b.updated, b.unassigned, b.created_at AS at, b.report, t.slug FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id
                                 WHERE b.job_id = $1 AND (b.created_by = $2 OR $3)`, [String(req.params.id).slice(0, 60), req.user.email, isAdmin(req.user)])).rows[0];
   if (b) return res.json({ id: req.params.id, status: "done", recovered: true, slug: b.slug || NO_TREE, phase: "commit", done: 0, total: 0,
-                           result: { ok: true, batch: b.id, created: b.created, updated: b.updated, unassigned: b.unassigned, values: null } });
+                           result: { ok: true, batch: b.id, created: b.created, updated: b.updated, unassigned: b.unassigned, values: null, report: b.report || null } });
   res.status(404).json({ error: "Import interrompu : aucune donnée écrite. Relancez l’import.", lost: true });
 });
 /** POST /api/phylo/str/import-jobs/:id/cancel — stop a running import (rolled back: nothing written) */
@@ -1048,7 +1050,10 @@ async function importCore(db, req, job = null) {
     }
   }
   if (batch) await db.query(`UPDATE phylo.str_batch SET created = $2, updated = $3, unassigned = $4 WHERE id = $1`, [batch, created, updated, unassigned]);
-  return { ok: true, mode, batch, created, updated, values, infos, unassigned, persons, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
+  // V0.8.131 the report of the import (totals, new haplotypes compared with the database, by haplogroup), kept with the batch
+  step("report");
+  const report = body.memberId ? null : await importReport(db, { tree, plan: p, batch, kind: p.summary.kind, free: p.summary.free });
+  return { ok: true, mode, batch, report, created, updated, values, infos, unassigned, persons, refused: p.summary.refused, skipped: p.summary.skipped, existing: p.summary.existing, declined: p.summary.declined, kept: mode === "complete" ? p.summary.changed : 0 };
 }
 
 /** POST /api/phylo/trees/:slug/str/import — at once (as before), or with « async: true » as a followed job (V0.8.126):

@@ -5,6 +5,7 @@ import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle, kitPrefixOf, matchLib } from "./str.js";
 import { countryCode } from "./countries.js";
 import { ensurePositions, formsOf, suggestTrees, resolverOf } from "./position.js";
+import { rebuildReport } from "./strReport.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.109 — menu « 🧬 Haplotypes STR »: every kit with STR values of every Y-SNP tree the user may edit (the
@@ -411,7 +412,8 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
     SELECT b.id, t.slug AS tree, coalesce(b.title, b.file_name) AS title, b.file_name AS "fileName", b.origin, b.project, b.tags, b.note,
            b.rows, b.created, b.updated, b.created_by AS "by", b.created_at AS "at", b.updated_by AS "editedBy", b.updated_at AS "editedAt",
            (SELECT count(*)::int FROM phylo.sample_batch sb WHERE sb.batch_id = b.id) AS kits,
-           b.article_id AS "articleId", b.markers, b.kit_prefix AS "kitPrefix"
+           b.article_id AS "articleId", b.markers, b.kit_prefix AS "kitPrefix",
+           b.report IS NOT NULL AS "hasReport", coalesce((b.report->>'approx')::boolean, false) AS "reportApprox"
       FROM phylo.str_batch b LEFT JOIN phylo.tree t ON t.id = b.tree_id WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) ORDER BY b.id DESC LIMIT 500`, [ids])).rows;
   const tags = (await db.query(`
     SELECT g AS tag, count(DISTINCT sid)::int AS n FROM (
@@ -631,6 +633,22 @@ haplos.get("/phylo/str-batches/:id/edits", tx(async (db, req) => {
   const r = await db.query(`SELECT id, at, user_email AS "by", undone_at AS "undoneAt", undone_by AS "undoneBy", changes - 'before' AS changes, jsonb_array_length(coalesce(changes->'before', '[]')) AS kits
                               FROM phylo.change_log WHERE action = 'batch-kits-edit' AND (changes->>'batchId')::int = $1 ORDER BY id DESC LIMIT 50`, [b.id]);
   return { edits: r.rows };
+}));
+
+/** V0.8.131 GET /api/phylo/str-batches/:id/report — the report of the import, saved with the batch (null for a batch
+ *  imported before V0.8.131: « Reconstituer le rapport ») */
+haplos.get("/phylo/str-batches/:id/report", tx(async (db, req) => {
+  const b = await batchFor(db, req.user, req.params.id, false);
+  return { batch: { id: b.id, title: b.title || null, fileName: b.file_name || null, at: b.created_at }, report: b.report || null };
+}));
+
+/** V0.8.131 POST /api/phylo/str-batches/:id/report — rebuilds the report of an old batch: its kits, with their values of
+ *  today, compared with the kits created before it (approximate) */
+haplos.post("/phylo/str-batches/:id/report", tx(async (db, req) => {
+  const b = await batchFor(db, req.user, req.params.id);
+  if (b.report && !b.report.approx) throw new Bad(409, "Ce lot a déjà son rapport d’import");
+  const report = await rebuildReport(db, b);
+  return { batch: { id: b.id, title: b.title || null, fileName: b.file_name || null, at: b.created_at }, report };
 }));
 
 /** POST /api/phylo/str-batches/edits/:logId/undo — puts back the values before (latest change of the batch first) */

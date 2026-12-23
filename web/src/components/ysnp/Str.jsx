@@ -9,6 +9,7 @@ import { HelpLink } from "../help/Help.jsx";
 import { memberName, membersUnder } from "./Members.jsx";
 import ArticlePick, { ARTICLE_ORIGIN, prefixOf } from "./ArticlePick.jsx";
 import { ImportProgress, useImportJob, saveJob, savedJob, showInDialog, doneText } from "./ImportWatch.jsx";
+import ImportReport from "./ImportReport.jsx";
 
 // V0.8.7 — Y-STR values: grid of one member, STR table of a branch (modal value, differences), flexible import.
 // GENETIC DATA: values follow the visibility of the member (the server only sends what this account may see).
@@ -533,6 +534,7 @@ export function StrImport({ slug, tree, node, member, onClose, onDone, admin = f
           {done.existing > 0 && ` ${t("{{n}} kit(s) déjà présent(s) laissé(s) tel(s) quel(s).", { n: done.existing })}`}
           {done.unassigned > 0 && !free && <> {t("{{n}} membre(s) à classer.", { n: done.unassigned })} <button type="button" className="btn btn-primary btn-sm" onClick={() => { onDone(); openClassify(); }}>{t("Classer maintenant")}</button></>}
           {" "}<button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>{t("Fermer")}</button></p>}
+        {done?.report && <ImportReport report={done.report} name={done.batch} />}
         {prev && <div className="str-prev">
           {prev.sameFile?.length > 0 && !askSame && <div className="str-same str-same-note" role="note">
             <p className="small"><strong>⚠ {t("Ce fichier a déjà été importé")}</strong> — {t("une confirmation sera demandée avant l’import.")}</p>

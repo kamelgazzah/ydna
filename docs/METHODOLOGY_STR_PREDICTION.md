@@ -1,13 +1,13 @@
 # Predicting the Y-chromosome haplogroup from STR markers: method and evaluation
 
-*Method document, basis for a future paper. Software version described: SmartDNA V0.8.130 (2026-12-23).
+*Method document, basis for a future paper. Software version described: SmartDNA V0.8.131 (2026-12-23).
 Provisional name of the predictor: “Y-STR Predictor by SmartDNA”. French version: `METHODOLOGIE_PREDICTION_STR.md`.*
 
 *Access in SmartDNA (administrators): **Administration → Prédiction STR → 📄 Document de méthode** (French or English; read
 it or download the Markdown file). Direct link: `/admin?method=en#prediction` or `/admin?method=fr#prediction`.*
 
 > Status: working draft. The figures of section 9 are preliminary measurements on local data; they must be computed again on
-> the final dataset, frozen and described, before any submission. The references (section 13) are to be checked and completed.
+> the final dataset, frozen and described, before any submission. The references (section 14) are to be checked and completed.
 
 ---
 
@@ -364,7 +364,84 @@ and described, and results presented by panel (Y-12 to Y-111), by depth and by s
 
 ---
 
-## 11. Ethics and data protection
+## 11. Discussion: what the method adds to existing predictors
+
+### 11.1 Existing predictors
+Several tools already predict a haplogroup from a Y-STR haplotype. The descriptions below reflect our knowledge of these tools;
+they are **to be checked** with their authors and documentation before publication.
+- **Athey's predictor** (Athey 2005, 2006): Bayesian allele-frequency approach. For each haplogroup, the probability of the
+  haplotype is the product of the frequencies of its values (markers assumed independent), multiplied by a prior. It is the
+  historical reference; it mostly covers the main haplogroups and part of their subclades.
+- **NevGen**: online predictor widely used by genetic genealogists. To our knowledge, it also relies on allele frequencies per
+  subclade and often reaches deep subclades for many haplogroups. Its detailed method, training data and error rates per branch
+  are little documented publicly (to be checked).
+- **Predictions by testing companies** (FamilyTreeDNA in particular): a cautious estimate, usually at a fairly high level of
+  the tree, based on matches with SNP-tested kits (to be checked).
+- **Machine learning** (Schlecht et al. 2008 and later work): decision trees, support vector machines, Bayesian classifiers.
+  This work mostly deals with the main haplogroups, with a “flat” classification.
+
+### 11.2 What the method adds
+1. **A hierarchical “at least X” answer**: the model follows the full YFull tree of the zone, branch by branch, and stops when
+   the cumulative confidence of the path falls below the threshold (0.9). It thus gives the deepest branch it can **assert**,
+   rather than a single branch picked among all, at the risk of being wrong.
+2. **A calibrated and measured confidence**: the tempering parameter `τ` is estimated **level by level** of the tree, by
+   family-grouped cross-validation; the reliability of the announced probabilities is measured (announced / observed table) and
+   published with each version.
+3. **Separating certain from probable**: below the asserted branch, the **probable path** gives the most likely continuation,
+   marked as such. The user sees where certainty ends.
+4. **Explainability**: each decision breaks down into marker contributions; the score, the second hypothesis and the decisive
+   markers are shown.
+5. **An open evaluation protocol**: five-outcome scoring rule (exact, finer, coarser, undetermined, wrong), analysis of each
+   error through the most recent common ancestor (MRCA), SNP-placed kits kept apart from declared ones.
+6. **Reliability per final branch and data recommendations** (section 6.5): for each branch, the level down to which the
+   prediction is reliable, and the number of **different** haplotypes to add to go lower. To our knowledge, existing tools do
+   not publish this information.
+7. **Reproducible and controlled versions**: each version is rebuilt from the current data with the same method; it is put in
+   service only after prerequisites on the data and controls on its evaluation.
+8. **Privacy**: the public prediction runs in the browser; the typed haplotype never leaves the visitor's machine, and the
+   published model only holds aggregates.
+9. **A regional focus**: data from North Africa and the Near East (J2, J-SK1382 and its branch J-L192) are included and
+   followed, including haplotypes published in scientific articles.
+
+### 11.3 Strengths and weaknesses
+
+| Strengths | Weaknesses |
+|---|---|
+| Descent along the full YFull tree of the zone, “at least X” answer | Only one zone in service (J2); J1, E and R still to be built |
+| Confidence calibrated per level, reliability measured and published | Naive Bayes assumption (independent markers), corrected only globally by `τ` |
+| Abstention allowed (undetermined, outside the zone, atypical haplotype) | No marker-specific mutation rates |
+| Explainable: marker contributions, second hypothesis | Labels mostly declared: the training “truth” may be wrong |
+| Open evaluation, error analysis, reliability per branch | Public-project data: recruitment bias (families, regions) |
+| Quantified data recommendations | Branches with fewer than 5 kits cannot be predicted |
+| Runs locally in the browser, model without individual data | No head-to-head comparison with NevGen and Athey on a common test set yet |
+| Reproducible versions, prerequisites and controls before service | Narrower coverage than general-purpose tools |
+
+### 11.4 Ways to improve
+- **Common benchmark**: compare, on the same set of SNP-tested kits kept out of training, our predictor, NevGen and Athey's
+  predictor, with the same scoring rule (section 6.2) and per panel (Y-12 to Y-111).
+- **Dependence between markers**: model linked markers explicitly (DYS389i/ii, multi-copy markers), or move to a model on
+  pairs of markers.
+- **Mutation rates**: weight markers by their known mutation rate.
+- **Recalibration** of the probabilities from the announced / observed table.
+- **Second opinion by genetic distance** to the neighbouring kits of the database, set against the Bayesian result.
+- **SNP to test** where the descent stops, to go from “probable” to “certain” at the lowest cost.
+- **New zones** (J1, E, R) and routing between zones measured on kits outside the zone.
+- **Data**: follow the recommendations of section 6.5, and use the import reports (new haplotypes per haplogroup) to target
+  the poorly covered branches.
+
+### 11.5 Who can use it
+- **Genetic genealogists** with only an STR test: how far their haplotype places them, and which SNP to test next.
+- **Project administrators** (FTDNA, surname or regional projects): sort the kits not tested by SNP, spot doubtful declared
+  haplogroups, choose the members to test.
+- **Researchers** in population genetics, anthropology and history: give a probable branch, with a stated confidence, to the
+  STR haplotypes published in the literature, which often lack a precise haplogroup.
+- **Members of local projects** (such as the Msaken project): place their lineage in the J-SK1382 / J-L192 tree.
+- **Out of scope**: the method is not meant for forensic, medical or personal-identification use; it predicts a phylogenetic
+  branch, not kinship.
+
+---
+
+## 12. Ethics and data protection
 
 - Genetic data (special category under Article 9 of the GDPR): only haplotypes from **public sources** (public projects,
   published papers) are used for training.
@@ -375,18 +452,18 @@ and described, and results presented by panel (Y-12 to Y-111), by depth and by s
 
 ---
 
-## 12. Ongoing work and outlook
+## 13. Ongoing work and outlook
 
 - **Data recommendations** (V0.8.130, done, section 6.5): to be measured over time, by checking that a branch completed as
   recommended does become reliable at the next build.
 - Weighting markers by mutation rate; explicit modelling of linked markers; family weighting (`√n`); recalibration of
   probabilities from the announced / observed table; reliability per panel; second opinion by genetic distance; advice on the
   SNP to test where the descent stops; choice of prior (counts, uniform, population).
-- Extension to zones J1, E and R; comparison with existing predictors on a common test set.
+- Extension to zones J1, E and R; comparison with existing predictors on a common test set (section 11.4).
 
 ---
 
-## 13. References (to be checked and completed)
+## 14. References (to be checked and completed)
 
 - Athey T. W. (2005). Haplogroup prediction from Y-STR values using an allele-frequency approach. *Journal of Genetic Genealogy* 1:1–7.
 - Athey T. W. (2006). Haplogroup prediction from Y-STR values using a Bayesian-allele-frequency approach. *Journal of Genetic Genealogy* 2:34–39.
@@ -394,6 +471,8 @@ and described, and results presented by panel (Y-12 to Y-111), by depth and by s
 - YFull: phylogenetic tree of the Y chromosome (version and date to be given); Adamov D., Guryanov V., Karzhavin S., Tagankin V., Urasin V. (2015). Defining a new rate constant for Y-chromosome SNPs based on full sequencing data. *The Russian Journal of Genetic Genealogy* 7(1).
 - Guo C., Pleiss G., Sun Y., Weinberger K. Q. (2017). On calibration of modern neural networks. *ICML* (temperature scaling: a parallel with `τ`).
 - Kohavi R. (1995). A study of cross-validation and bootstrap for accuracy estimation and model selection. *IJCAI*.
+- NevGen Y-DNA Haplogroup Predictor: online tool (authors, address, version and method documentation to be specified).
+- FamilyTreeDNA: documentation of the haplogroup prediction from STR (to be specified).
 
 ---
 

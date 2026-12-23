@@ -1,13 +1,13 @@
 # Prédiction de l’haplogroupe du chromosome Y à partir des marqueurs STR : méthode et évaluation
 
-*Document de méthode, base d’un futur article. Version du logiciel décrite : SmartDNA V0.8.130 (2026-12-23).
+*Document de méthode, base d’un futur article. Version du logiciel décrite : SmartDNA V0.8.131 (2026-12-23).
 Nom du prédicteur provisoire : « Y-STR Predictor by SmartDNA ». Version anglaise : `METHODOLOGY_STR_PREDICTION.md`.*
 
 *Accès dans SmartDNA (administrateurs) : **Administration → Prédiction STR → 📄 Document de méthode** (français ou anglais,
 lecture et téléchargement du fichier Markdown). Lien direct : `/admin?method=fr#prediction` ou `/admin?method=en#prediction`.*
 
 > État : brouillon de travail. Les chiffres de la section 9 sont des mesures préliminaires sur les données locales ; ils devront
-> être recalculés sur le jeu de données final, figé et décrit, avant toute soumission. Les références (section 13) sont à
+> être recalculés sur le jeu de données final, figé et décrit, avant toute soumission. Les références (section 14) sont à
 > vérifier et à compléter.
 
 ---
@@ -380,7 +380,84 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 
 ---
 
-## 11. Éthique et protection des données
+## 11. Discussion : apport par rapport aux prédicteurs existants
+
+### 11.1 Les prédicteurs existants
+Plusieurs outils prédisent déjà un haplogroupe à partir d’un haplotype Y-STR. Les descriptions qui suivent reflètent notre
+connaissance de ces outils ; elles sont **à vérifier** auprès de leurs auteurs et de leur documentation avant publication.
+- **Prédicteur d’Athey** (Athey 2005, 2006) : approche bayésienne à fréquences alléliques. Pour chaque haplogroupe, la
+  probabilité de l’haplotype est le produit des fréquences de ses valeurs (marqueurs supposés indépendants), multiplié par un a
+  priori. C’est la référence historique ; il couvre surtout les grands haplogroupes et une partie de leurs sous-clades.
+- **NevGen** : prédicteur en ligne largement utilisé par les généalogistes génétiques. À notre connaissance, il repose aussi sur
+  des fréquences alléliques par sous-clade et descend souvent à des sous-clades profonds pour de nombreux haplogroupes. Sa méthode
+  détaillée, ses données d’apprentissage et ses taux d’erreur par branche sont peu documentés publiquement (à vérifier).
+- **Prédictions des sociétés de test** (FamilyTreeDNA notamment) : estimation prudente, en général à un niveau assez haut de
+  l’arbre, fondée sur les correspondances avec des kits testés par SNP (à vérifier).
+- **Apprentissage automatique** (Schlecht et al. 2008 et travaux suivants) : arbres de décision, machines à vecteurs de
+  support, classifieurs bayésiens. Ces travaux portent surtout sur les grands haplogroupes, avec une classification « à plat ».
+
+### 11.2 Ce que la méthode apporte
+1. **Une réponse hiérarchique, « au moins X »** : le modèle suit l’arbre YFull complet de la zone, branche par branche, et
+   s’arrête quand la confiance cumulée du chemin passe sous le seuil (0,9). Il donne donc la branche la plus profonde qu’il peut
+   **affirmer**, plutôt qu’une seule branche choisie parmi toutes, au risque d’être fausse.
+2. **Une confiance calibrée et mesurée** : le paramètre de tempérance `τ` est estimé **niveau par niveau** de l’arbre, par
+   validation croisée groupée par famille ; la fidélité des probabilités annoncées est mesurée (table annoncé / observé) et
+   publiée avec chaque version.
+3. **La séparation entre certain et probable** : sous la branche affirmée, le **chemin probable** donne la suite la plus
+   vraisemblable, marquée comme telle. L’utilisateur voit où s’arrête la certitude.
+4. **L’explicabilité** : chaque décision se décompose en contributions de marqueurs ; le score, la seconde hypothèse et les
+   marqueurs décisifs sont montrés.
+5. **Un protocole d’évaluation ouvert** : barème à cinq résultats (exact, plus fin, moins précis, indéterminé, faux), analyse de
+   chaque erreur par l’ancêtre commun le plus récent (MRCA), séparation des kits placés par SNP et des kits déclarés.
+6. **La fiabilité par branche finale et des recommandations de données** (section 6.5) : pour chaque branche, le niveau jusqu’où
+   la prédiction est fiable, et le nombre d’haplotypes **différents** à ajouter pour descendre plus bas. À notre connaissance,
+   les outils existants ne publient pas cette information.
+7. **Des versions reproductibles et contrôlées** : chaque version se reconstruit à partir des données à jour, selon la même
+   méthode ; elle n’est mise en service qu’après des prérequis sur les données et des contrôles sur son évaluation.
+8. **La confidentialité** : la prédiction publique s’exécute dans le navigateur ; l’haplotype saisi ne quitte pas la machine du
+   visiteur, et le modèle publié ne contient que des agrégats.
+9. **Un ancrage régional** : les données d’Afrique du Nord et du Proche-Orient (J2, J-SK1382 et sa branche J-L192) sont
+   intégrées et suivies, y compris des haplotypes publiés dans des articles scientifiques.
+
+### 11.3 Points forts et points faibles
+
+| Points forts | Points faibles |
+|---|---|
+| Descente sur l’arbre YFull complet de la zone, réponse « au moins X » | Une seule zone en service (J2) ; J1, E et R restent à construire |
+| Confiance calibrée par niveau, fidélité mesurée et publiée | Hypothèse bayésienne naïve (marqueurs indépendants), corrigée globalement par `τ` seulement |
+| Abstention possible (indéterminé, hors zone, haplotype atypique) | Pas de taux de mutation propres à chaque marqueur |
+| Explicable : contributions des marqueurs, seconde hypothèse | Étiquettes surtout déclarées : la « vérité » d’apprentissage peut être fausse |
+| Évaluation ouverte, analyse des erreurs, fiabilité par branche | Données de projets publics : biais de recrutement (familles, régions) |
+| Recommandations de données chiffrées | Branches de moins de 5 kits non prédictibles |
+| Exécution locale dans le navigateur, modèle sans données individuelles | Pas encore de comparaison directe avec NevGen et Athey sur un même jeu de test |
+| Versions reproductibles, prérequis et contrôles avant mise en service | Couverture plus étroite que celle des outils généralistes |
+
+### 11.4 Pistes d’amélioration
+- **Banc d’essai commun** : comparer, sur un même jeu de kits testés par SNP et absents de l’apprentissage, notre prédicteur,
+  NevGen et le prédicteur d’Athey, avec le même barème (section 6.2) et par panel (Y-12 à Y-111).
+- **Dépendance entre marqueurs** : modéliser explicitement les marqueurs liés (DYS389i/ii, copies multiples), ou passer à un
+  modèle à paires de marqueurs.
+- **Vitesse de mutation** : pondérer les marqueurs selon leur taux de mutation connu.
+- **Recalibrage** des probabilités à partir de la table annoncé / observé.
+- **Second avis par distance génétique** avec les kits voisins de la base, à confronter au résultat bayésien.
+- **Conseil de SNP à tester** là où la descente s’arrête, pour passer de « probable » à « certain » au moindre coût.
+- **Nouvelles zones** (J1, E, R) et aiguillage entre zones mesuré sur des kits hors zone.
+- **Données** : suivre les recommandations de la section 6.5, intégrer les rapports d’import (nouveaux haplotypes par
+  haplogroupe) pour cibler les branches pauvres.
+
+### 11.5 Publics
+- **Généalogistes génétiques** qui n’ont qu’un test STR : savoir jusqu’où leur haplotype les place, et quel SNP tester ensuite.
+- **Administrateurs de projets** (FTDNA, projets de famille ou régionaux) : trier les kits non testés par SNP, repérer les
+  haplogroupes déclarés douteux, cibler les membres à faire tester.
+- **Chercheurs** en génétique des populations, anthropologie et histoire : attribuer une branche probable aux haplotypes STR
+  publiés dans la littérature, qui n’ont souvent pas d’haplogroupe précis, avec une confiance chiffrée.
+- **Membres de projets locaux** (comme le projet de Msaken) : situer leur lignée dans l’arbre J-SK1382 / J-L192.
+- **Hors champ** : la méthode n’est pas destinée à un usage médico-légal, médical ou d’identification de personnes ; elle prédit
+  une branche phylogénétique, pas une parenté.
+
+---
+
+## 12. Éthique et protection des données
 
 - Données génétiques (catégorie particulière au sens de l’article 9 du RGPD) : seuls des haplotypes issus de **sources
   publiques** (projets publics, articles publiés) servent à l’apprentissage.
@@ -391,7 +468,7 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 
 ---
 
-## 12. Travaux en cours et perspectives
+## 13. Travaux en cours et perspectives
 
 - **Recommandations de données** (V0.8.130, faites, section 6.5) : à mesurer dans le temps, en vérifiant qu’une branche
   complétée selon la recommandation devient effectivement fiable à la construction suivante.
@@ -399,11 +476,11 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
   (`√n`) ; recalibrage des probabilités à partir de la table annoncé / observé ; fiabilité par panel ; second avis par
   distance génétique ; conseil de SNP à tester là où la descente s’arrête ; choix de l’a priori (effectifs, uniforme,
   population).
-- Extension aux zones J1, E et R ; comparaison avec les prédicteurs existants sur un même jeu de test.
+- Extension aux zones J1, E et R ; comparaison avec les prédicteurs existants sur un même jeu de test (section 11.4).
 
 ---
 
-## 13. Références (à vérifier et compléter)
+## 14. Références (à vérifier et compléter)
 
 - Athey T. W. (2005). Haplogroup prediction from Y-STR values using an allele-frequency approach. *Journal of Genetic Genealogy* 1:1–7.
 - Athey T. W. (2006). Haplogroup prediction from Y-STR values using a Bayesian-allele-frequency approach. *Journal of Genetic Genealogy* 2:34–39.
@@ -411,6 +488,8 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 - YFull : arbre phylogénétique du chromosome Y (version et date à préciser) ; Adamov D., Guryanov V., Karzhavin S., Tagankin V., Urasin V. (2015). Defining a new rate constant for Y-chromosome SNPs based on full sequencing data. *The Russian Journal of Genetic Genealogy* 7(1).
 - Guo C., Pleiss G., Sun Y., Weinberger K. Q. (2017). On calibration of modern neural networks. *ICML* (mise à l’échelle par température : parallèle avec `τ`).
 - Kohavi R. (1995). A study of cross-validation and bootstrap for accuracy estimation and model selection. *IJCAI*.
+- NevGen Y-DNA Haplogroup Predictor : outil en ligne (auteurs, adresse, version et documentation de la méthode à préciser).
+- FamilyTreeDNA : documentation de la prédiction d’haplogroupe à partir des STR (à préciser).
 
 ---
 

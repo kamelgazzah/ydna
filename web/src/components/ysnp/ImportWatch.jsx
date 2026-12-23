@@ -126,6 +126,8 @@ export function ImportWatch() {
       {lost && <p className="error small">{lost}</p>}
       {job?.status === "done" && <p className="ok small">{doneText(job.result || {}, t)}{" "}
         <Link className="link" to={`/haplotypes${job.result?.batch ? `?lot=${job.result.batch}` : ""}`} onClick={close}>{t("Voir dans la page STR")}</Link></p>}
+      {job?.status === "done" && job.result?.report && <p className="small">📊 {t("{{a}} nouveau(x) haplotype(s) sur {{c}} kit(s) créé(s) comparé(s).", { a: job.result.report.haplo.novel, c: job.result.report.haplo.compared })}{" "}
+        <Link className="link" to={`/haplotypes?rapport=${job.result.batch}`} onClick={close}>{t("Voir le rapport d’import")}</Link></p>}
       {(job?.status === "error" || job?.status === "stopped") && <p className="error small">{t(job.error || "Import arrêté : aucune donnée écrite")}</p>}
     </aside>
   );

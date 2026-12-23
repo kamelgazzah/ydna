@@ -23,6 +23,7 @@ const NO_TREE = "_none";                               // V0.8.115 the « tree �
 import { LinkSearch } from "../components/library/Stories.jsx";
 import ArticlePick, { citation } from "../components/ysnp/ArticlePick.jsx";
 import BatchKits from "../components/ysnp/BatchKits.jsx";
+import { BatchReport } from "../components/ysnp/ImportReport.jsx";
 
 const ORIGINS = [
   ["", "Toutes"], // i18n
@@ -60,6 +61,8 @@ export default function HaplotypesPage() {
   const [haplo, setHaplo] = useState(f.haplo);
   const [lots, setLots] = useState(Boolean(ui0.lots));
   const [lotEdit, setLotEdit] = useState(null);                         // V0.8.117 the batch whose form is open (from a kit's chip or the filter)
+  // V0.8.131 ?rapport=<batch> (link at the end of an import): the list of batches opens on that batch's report
+  const [lotReport] = useState(() => { const v = Number(new URLSearchParams(window.location.search).get("rapport")) || null; if (v) setTimeout(() => setLots(true)); return v; });
   useEffect(() => { const h = e => { setLots(true); setLotEdit(e.detail); }; window.addEventListener("hpg-open-lot", h); return () => window.removeEventListener("hpg-open-lot", h); }, []);
   const [mkOpen, setMkOpen] = useState(Boolean(ui0.mk));   // V0.8.113 marker values
   const [mkTab, setMkTab] = useState(ui0.tab === "cond" ? "cond" : "hap");          // « hap » typed haplotype | « cond » conditions
@@ -220,7 +223,7 @@ export default function HaplotypesPage() {
           : <Markers value={f.mk} names={d?.markerNames || d?.used || []} total={d?.total} onApply={mk => set({ mk })} />}
       </div>}
       {posOpen && meta && <Positions trees={meta.trees} current={f.tree} onChanged={() => setN(k => k + 1)} />}
-      {lots && meta && <Lots meta={meta} openId={lotEdit} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
+      {lots && meta && <Lots meta={meta} openId={lotEdit} reportId={lotReport} onFilter={id => { set({ lot: id }); setLots(false); }} onChanged={() => { setM(k => k + 1); setN(k => k + 1); }} />}
       {d && <p className="hpg-count" aria-live="polite">
         {filtered ? t("{{n}} haplotype(s) correspondent aux filtres, sur {{t}}", { n: num(d.total), t: num(d.kits) }) : t("{{n}} haplotype(s)", { n: num(d.total) })}
         {d.total > 0 && <span className="muted"> · {t("affichés : {{a}}–{{b}}", { a: num((d.page - 1) * d.size + 1), b: num(Math.min(d.total, d.page * d.size)) })}</span>}</p>}
@@ -423,9 +426,10 @@ function Tags({ x, all, onChanged }) {
 }
 
 /** The import batches: title, origin, project, tags, note (editable), kits, date and author; « Filtrer » shows its kits */
-function Lots({ meta, openId, onFilter, onChanged }) {
+function Lots({ meta, openId, reportId, onFilter, onChanged }) {
   const { t } = useTranslation();
   const [edit, setEdit] = useState(null);
+  const [rep, setRep] = useState(null);                                // V0.8.131 the batch whose import report is open
   const [error, setError] = useState("");
   const [shown, setShown] = useFold("hpg.fold.lots", false);           // V0.8.121: the table of batches folds, folded by default
   const loc = locale();
@@ -436,6 +440,10 @@ function Lots({ meta, openId, onFilter, onChanged }) {
     const b = openId && meta.batches.find(x => x.id === Number(openId));
     if (b) { setShown(true); setEdit(editOf(b)); setTimeout(() => document.getElementById(`hpg-lot-${b.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
   }, [openId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!reportId || !meta.batches.some(x => x.id === reportId)) return;
+    setShown(true); setRep(reportId); setTimeout(() => document.getElementById(`hpg-lot-${reportId}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+  }, [reportId, meta]);   // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setError("");
     try { await api(`/api/phylo/str-batches/${edit.id}`, { method: "PATCH", body: { title: edit.title, origin: edit.origin, project: edit.project, tags: edit.tags, note: edit.note,
@@ -469,8 +477,8 @@ function Lots({ meta, openId, onFilter, onChanged }) {
             {error && <p className="error small">{t(error)}</p>}
             <BatchKits batch={b} onChanged={onChanged} />
           </td></tr>
-        ) : (
-          <tr key={b.id}>
+        ) : [
+          <tr key={b.id} id={`hpg-lot-${b.id}`}>
             <td><bdi dir="auto">{b.title || t("Lot n° {{n}}", { n: b.id })}</bdi>{b.note && <small className="muted hpg-note"><bdi dir="auto">{b.note}</bdi></small>}
               {art(b) && <small className="hpg-art">📄 {art(b).url ? <a href={art(b).url} target="_blank" rel="noreferrer"><bdi dir="auto">{citation(art(b))}</bdi></a> : <bdi dir="auto">{citation(art(b))}</bdi>}
                 {b.kitPrefix && <span className="muted"> · {t("préfixe")} <bdi dir="ltr">{b.kitPrefix}</bdi></span>}</small>}</td>
@@ -480,9 +488,13 @@ function Lots({ meta, openId, onFilter, onChanged }) {
             <td className="small">{new Date(b.at).toLocaleDateString(loc)} · <bdi>{b.by}</bdi></td>
             <td className="nowrap">
               <button type="button" className="link-btn" onClick={() => onFilter(b.id)}>{t("Voir ses kits")}</button>{" · "}
-              <button type="button" className="link-btn" onClick={() => setEdit(editOf(b))}>✎ {t("Modifier")}</button>
+              <button type="button" className="link-btn" onClick={() => setEdit(editOf(b))}>✎ {t("Modifier")}</button>{" · "}
+              <button type="button" className="link-btn hpg-rep-btn" aria-expanded={rep === b.id} onClick={() => setRep(rep === b.id ? null : b.id)}
+                title={b.hasReport ? t("Rapport d’import") : t("Pas encore de rapport : il peut être reconstitué")}>📊 {t("Rapport")}{!b.hasReport ? " ?" : b.reportApprox ? " ≈" : ""}</button>
             </td>
-          </tr>))}</tbody>
+          </tr>,
+          rep === b.id && <tr key={`${b.id}-rep`} className="hpg-lot-rep"><td colSpan={7}><BatchReport batch={b} onChanged={onChanged} /></td></tr>,
+        ])}</tbody>
       </table>}
     </section>);
 }

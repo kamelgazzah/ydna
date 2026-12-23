@@ -44,6 +44,8 @@ function Detail({ e, onClose }) {
   useEffect(() => { const k = setTimeout(() => { setFq(f); setPage(1); }, 300); return () => clearTimeout(k); }, [f]);
   const [bw, setBw] = useState(false);
   const [bwSort, setBwSort] = useState({ k: "n", dir: -1 });
+  const [minis, setMinis] = useState(() => new Set());   // V0.8.129 kits whose small tree is open
+  const toggleMini = key => setMinis(o => { const n = new Set(o); n.has(key) ? n.delete(key) : n.add(key); return n; });
   const qs = () => {
     const p = new URLSearchParams();
     if (result) p.set("result", result);
@@ -129,8 +131,9 @@ function Detail({ e, onClose }) {
       </div>
       {d && <div className="table-scroll"><table className="table pev-kits">
         <thead><tr><th>{t("Kit")}</th><th>{t("Nom")}</th>{COL_TIPS.map(([h, tip]) => <th key={h}><span className="pev-th-tip" title={t(tip)} tabIndex={0} aria-label={`${t(h)} : ${t(tip)}`}>{t(h)}</span></th>)}<th>{t("Résultat")}</th><th>{t("Points")}</th><th>{t("Marqueurs")}</th></tr></thead>
-        <tbody>{d.kits.map((k, i) => (
-          <tr key={`${k.id}-${i}`}>
+        <tbody>{d.kits.map((k, i) => { const key = `${k.id}-${k.kit}`; return (
+          <Fragment key={`${k.id}-${i}`}>
+          <tr className={minis.has(key) ? "open" : undefined}>
             <td><bdi dir="ltr">{k.kit}</bdi>{k.trained && <span className="muted small" title={t("Importé avant la construction de la version")}> ·</span>}</td>
             <td className="pev-name">{k.name && <bdi>{k.name}</bdi>}{k.name && k.nameAr && <br />}{k.nameAr && <bdi dir="rtl" lang="ar">{k.nameAr}</bdi>}</td>
             <td><Hap v={k.declared} l={k.links?.declared} t={t} /></td>
@@ -138,10 +141,15 @@ function Detail({ e, onClose }) {
             <td>{k.predZone === "outside" ? t("hors zones") : k.predicted ? <Hap v={k.predicted} l={k.links?.predicted} t={t} /> : (k.predZone && k.predZone !== "outside" ? t(k.predZone === "few" ? "trop peu de marqueurs" : "inconnu") : "")}</td>
             <td><Hap v={k.probable} l={k.links?.probable} t={t} /></td>
             <td className="num">{k.p == null ? "" : pc(Math.round(k.p * 1000) / 10)}</td>
-            <td><span className={`pev-r pev-r-${k.result}`}>{t(RESULT[k.result] || k.result)}</span>{k.why && <Why w={k.why} t={t} />}</td>
+            <td><span className={`pev-r pev-r-${k.result}`}>{t(RESULT[k.result] || k.result)}</span>
+              {k.mini && <button type="button" className="link-btn pev-minibtn" aria-expanded={minis.has(key)} onClick={() => toggleMini(key)}
+                title={minis.has(key) ? t("Masquer le schéma") : t("Voir le schéma : enregistré, prédit et probable dans l’arbre")}>🌳</button>}
+              {k.why && <Why w={k.why} t={t} />}</td>
             <td className="num">{k.points == null ? "" : dec(Math.round(k.points * 100) / 100)}</td>
             <td className="num">{k.markers}</td>
-          </tr>))}</tbody>
+          </tr>
+          {k.mini && minis.has(key) && <tr className="pev-minirow"><td colSpan={10}><MiniTree m={k.mini} k={k} t={t} /></td></tr>}
+          </Fragment>); })}</tbody>
       </table></div>}
       {d && d.pages > 1 && <div className="pred-row small">
         <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>‹</button>
@@ -331,4 +339,61 @@ function ByWritten({ rows, sort, setSort, onPick, active, t }) {
           {SHARE_KEYS.map(k => <td key={k} className="num">{r.counts[k] ? pc(r.pct[k]) : ""}</td>)}
         </tr>))}</tbody>
     </table></div>);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.129 — the small tree of a kit: from the common ancestor down to the recorded, predicted, probable and written
+// branches; runs of branches without mark and without fork on one line « A › B › C » (long runs folded)
+// ---------------------------------------------------------------------------------------------------------------
+const MARKS = {
+  truth: "enregistré", // i18n
+  predicted: "prédit", // i18n
+  probable: "probable", // i18n
+  declared: "écrit", // i18n
+};
+const MARK_ORDER = ["truth", "predicted", "probable", "declared"];
+const MARK_TIPS = {
+  truth: "Position du kit dans l’arbre (test SNP ou haplogroupe écrit placé dans l’arbre) : la référence de l’évaluation", // i18n
+  predicted: "La branche donnée par le prédicteur à partir des STR", // i18n
+  probable: "Le chemin probable : la branche la plus basse où le prédicteur estime au moins 50 % de chances", // i18n
+  declared: "L’haplogroupe écrit dans le fichier importé, placé dans l’arbre", // i18n
+};
+function MiniTree({ m, k, t }) {
+  const [open, setOpen] = useState(() => new Set());
+  const kids = new Map();
+  for (const n of m.nodes) if (n.parent != null) kids.set(n.parent, [...(kids.get(n.parent) || []), n]);
+  const byId = new Map(m.nodes.map(n => [n.id, n]));
+  const rank = n => { let best = 9; const walk = x => { for (const mk of x.marks) best = Math.min(best, MARK_ORDER.indexOf(mk)); (kids.get(x.id) || []).forEach(walk); }; walk(n); return best; };
+  for (const [p, xs] of kids) kids.set(p, xs.sort((a, b) => rank(a) - rank(b)));
+  // a run: the node, then its only child while the current node has no mark and one child
+  const runOf = n => { const run = [n]; let x = n; while (!x.marks.length && (kids.get(x.id) || []).length === 1 && x.id !== m.top) { x = kids.get(x.id)[0]; run.push(x); } return run; };
+  const name = n => <a key={n.id} className="link pev-hap" href={ysnpHref({ slug: m.slug, id: n.id })} target="_blank" rel="noopener noreferrer"
+    title={t("Voir {{b}} dans l’arbre Y-SNP (nouvel onglet)", { b: n.name })}>{n.name}</a>;
+  const lines = [];
+  const walk = (n, prefix, last, isTop) => {
+    const run = runOf(n), end = run[run.length - 1];
+    const folded = run.length > 5 && !open.has(n.id);
+    const shown = folded ? [run[0], null, run[run.length - 1]] : run;
+    lines.push(
+      <div key={n.id} className="pev-mini-line">
+        <span className="pev-mini-guide" aria-hidden="true">{isTop ? "" : prefix + (last ? "└── " : "├── ")}</span>
+        <span className="pev-mini-names">{shown.map((x, j) => <Fragment key={x ? x.id : `f${j}`}>{j > 0 && <span className="muted"> › </span>}
+          {x ? name(x) : <button type="button" className="link-btn small" onClick={() => setOpen(o => new Set(o).add(n.id))}
+            title={t("Afficher les {{n}} branches intermédiaires", { n: run.length - 2 })}>… {run.length - 2} …</button>}</Fragment>)}</span>
+        {isTop && m.top !== byId.get(k.links?.truth?.id)?.id && m.top !== byId.get(k.links?.predicted?.id)?.id && <span className="pev-mark pev-mark-top">← <bdi>{t("ancêtre commun")}</bdi></span>}
+        {end.marks.map(mk => <span key={mk} className={`pev-mark pev-mark-${mk} pev-mark-r-${k.result}`} title={t(MARK_TIPS[mk])}>← <bdi>{t(MARKS[mk])}</bdi>{mk === "declared" && m.declared ? <> <bdi dir="ltr">({m.declared})</bdi></> : null}</span>)}
+      </div>);
+    const xs = kids.get(end.id) || [];
+    xs.forEach((c, j) => walk(c, isTop ? "" : prefix + (last ? "    " : "│   "), j === xs.length - 1, false));
+  };
+  const top = byId.get(m.top);
+  if (top) walk(top, "", true, true);
+  const dn = k.links?.declared?.none;
+  return (
+    <div className="pev-mini" dir="ltr" role="group" aria-label={t("Schéma du kit {{k}}", { k: k.kit })}>
+      {lines}
+      {k.declared && dn && <p className="small muted pev-mini-note" dir="auto"><bdi>{dn === "upstream"
+        ? t("Écrit {{w}} : au-dessus de la racine de l’arbre.", { w: k.declared })
+        : t("Écrit {{w}} : absent de l’arbre ; l’enregistré vient de la position du kit dans l’arbre (test SNP, chaîne d’ancêtres…). À vérifier si la prédiction semble juste.", { w: k.declared })}</bdi></p>}
+    </div>);
 }

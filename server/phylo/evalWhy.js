@@ -74,7 +74,28 @@ export function explain(k, Z, written) {
   } else if ((k.result === "coarser" || k.result === "finer") && tn && pn) {
     why = { kind: k.result, levels: Math.abs(lineOf(tz, pn).length - lineOf(tz, tn).length) };
   }
-  return { links, why };
+  return { links, why, mini: miniTree(k, tz, links, tn, pn, why) };
+}
+
+/** V0.8.129 the small tree of a kit: from the common ancestor of the branches marked (recorded, predicted, probable,
+ *  written) down to each of them, in the recorded zone tree; only when recorded and predicted are both in it and the
+ *  result is wrong (other branch, finer than a SNP), coarser or finer. nodes in depth-first order, parent null at the top */
+function miniTree(k, tz, links, tn, pn, why) {
+  if (!tz || !tn || !pn || !tz.byId.has(pn.id)) return null;
+  if (!(k.result === "coarser" || k.result === "finer" || (k.result === "wrong" && (why?.kind === "branch" || why?.kind === "snp")))) return null;
+  const at = l => (l?.id && l.slug === tz.slug ? tz.byId.get(l.id) : null);
+  const marks = [["truth", tn], ["predicted", pn], ["probable", at(links.probable)], ["declared", at(links.declared)]].filter(([, n]) => n);
+  const lines = marks.map(([, n]) => lineOf(tz, n));
+  let i = 0;
+  while (lines.every(l => i < l.length && l[i].id === lines[0][i].id)) i++;
+  if (!i) return null;
+  const top = lines[0][i - 1], byId = new Map();
+  const node = n => { if (!byId.has(n.id)) byId.set(n.id, { id: n.id, name: n.name, parent: n.id === top.id ? null : n.parent, marks: [] }); return byId.get(n.id); };
+  node(top);
+  for (const l of lines) for (const n of l.slice(i)) node(n);
+  marks.forEach(([m, n]) => node(n).marks.push(m));
+  return { slug: tz.slug, top: top.id, nodes: [...byId.values()],
+           declared: k.declared && at(links.declared) && at(links.declared).name.toLowerCase() !== String(k.declared).toLowerCase() ? k.declared : null };
 }
 
 export const WHY_KINDS = ["branch", "zone", "outside-truth", "outside-pred", "snp", "none"];

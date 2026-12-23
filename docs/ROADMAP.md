@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.128**
+**Version actuelle : V0.8.129**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -192,6 +192,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.126 | Import STR suivi : barre de progression, fenêtre verrouillée pendant l’import, arrêt sans écriture, suivi en bas de page si la page est quittée ; confirmation si le même fichier (nom ou contenu) a déjà été importé | ✅ | Fait le 2026-12-22 | V0.8.125 |
 | V0.8.127 | Évaluations du prédicteur : liens vers l’arbre Y-SNP pour chaque haplogroupe (écrit, enregistré, prédit, probable), cause des faux (autre branche avec l’ancêtre commun, autre zone, hors zones, plus fin qu’un SNP), filtre par cause, info-bulles des colonnes | ✅ | Fait le 2026-12-22 | V0.8.126 |
 | V0.8.128 | Évaluations du prédicteur : filtres de la liste des kits par haplogroupe écrit (début ou exact), n° de kit et nom ; pourcentages des kits filtrés (note, bonne lignée, % par résultat) ; tableau par haplogroupe écrit ; CSV filtré | ✅ | Fait le 2026-12-22 | V0.8.127 |
+| V0.8.129 | Évaluations du prédicteur : schéma de chaque kit faux, moins précis ou plus fin (ancêtre commun, enregistré, prédit, probable, écrit) ; document de méthode pour un futur article (`docs/METHODOLOGIE_PREDICTION_STR.md`) | ✅ | Fait le 2026-12-23 | V0.8.128 |
+| V0.8.130 | Évaluations du prédicteur : synthèse par branche finale (kits et haplotypes différents à n, n-1, n-2…, « fiable jusqu’à » : ≥ 10 haplotypes différents et ≥ 85 % de bonne lignée mesurée), recommandations chiffrées (ce qui existe et ce qu’il faut ajouter) | ⏳ | | V0.8.129 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

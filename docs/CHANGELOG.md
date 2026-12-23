@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.129] — 2026-12-23
+
+### Ajouté
+- Administration → Prédiction STR → 🧪 Évaluations, liste des kits : bouton 🌳 pour un kit faux (autre branche, plus fin qu’un SNP), moins précis ou plus fin : **schéma** déplié sous la ligne, de l’ancêtre commun aux branches enregistrée, prédite, probable et écrite (marques en couleur et en texte, chaînes sans embranchement sur une ligne, repliées au-delà de 5, chaque branche en lien vers l’arbre Y-SNP) ; note quand l’haplogroupe écrit est absent de l’arbre (référence à vérifier). Calcul à l’affichage (`mini` de `server/phylo/evalWhy.js`).
+- `docs/METHODOLOGIE_PREDICTION_STR.md` : méthode de prédiction et d’évaluation rédigée en langage scientifique (formules, estimation de τ, barème, analyse des erreurs, prérequis, résultats préliminaires, limites, éthique, références à vérifier), base d’un futur article.
+
 ## [0.8.128] — 2026-12-22
 
 ### Ajouté

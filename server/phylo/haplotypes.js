@@ -68,7 +68,7 @@ export async function migrateHaplos() {
 }
 
 /** The trees the user may edit: { ids, trees: [{ id, slug, name }] }; nobody else comes here */
-async function editable(db, user) {
+export async function editable(db, user) {
   const r = isAdmin(user)
     ? await db.query(`SELECT id, slug, root_name AS name FROM phylo.tree ORDER BY slug`)
     : await db.query(`SELECT t.id, t.slug, t.root_name AS name FROM phylo.tree t JOIN phylo.member_access a ON a.tree_id = t.id
@@ -122,7 +122,7 @@ export function markerConds(mk, ref) {
   return out;
 }
 
-async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsOnly = false, withProjects = false, refProject = "", withCountries = false } = {}) {
+async function list(db, ids, q, { all = false, ref = null, branchOn = null, kitsOn = null, idsOnly = false, withProjects = false, refProject = "", withCountries = false } = {}) {
   const args = [ids], where = ["coalesce(s.tree_id, 0) = ANY($1::int[])", "EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)"];
   const arg = v => { args.push(v); return `$${args.length}`; };
   let sub = "", hapJoin = "", hapSel = "";
@@ -262,11 +262,12 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
                          FROM (SELECT 1) one LEFT JOIN phylo.node p2 ON p2.id = pid.id LEFT JOIN phylo.node pa ON pa.id = p2.anchor_id) pos ON true
     LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN tree.person p ON p.id = s.person_id WHERE ${w.join(" AND ")}`;
   // V0.8.111 synthesis by panel: on the rows of every other filter (not the panel one)
-  const panels = all || !ref || branchOn ? null : await panelStats(db, sub, FROM(where), args, ref);
+  const panels = all || !ref || branchOn || kitsOn ? null : await panelStats(db, sub, FROM(where), args, ref);
   const pc = ref && panelCond(ref, q, arg);
   if (pc) where.push(pc);
   const from = FROM(where);
   if (branchOn) return branchStats(db, sub, from, args, branchOn, { projects: wantKp, refProject, countries: withCountries });      // V0.8.122 synthesis by branch, same filters
+  if (kitsOn) return kitRows(db, sub, from, args, kitsOn);        // V0.8.133 sub-groups of a project
   if (idsOnly) return (await db.query(`${sub}SELECT s.id, s.created_at AS at ${from} ORDER BY s.id`, args)).rows;   // V0.8.123
   const total = (await db.query(`${sub}SELECT count(*)::int AS n ${from}`, args)).rows[0].n;
   const size = all ? 100000 : Math.min(200, Math.max(10, Number(q.size) || 50));
@@ -391,6 +392,47 @@ async function branchStats(db, sub, from, args, tree, { projects = false, refPro
   return { tree: { slug: tree.slug, name: tree.root_name }, total, placed: total - off, outside, nodes: out, ms: Date.now() - t0,
            ...(projects ? { projects: sorted(projOf).filter(([k]) => k), refProject: refProject || null } : {}),
            ...(countries ? { countries: sorted(ccOf) } : {}) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.133 — the kits of the filters, one row each, with their branch in one Y-SNP tree (same position rules as the
+// synthesis by branch): kind placed | upstream (above the root) | unknown (writing found nowhere) | none (no haplogroup) |
+// other (placed in a tree that is not this one nor refers to it)
+// ---------------------------------------------------------------------------------------------------------------
+async function kitRows(db, sub, from, args, tree) {
+  const a = [...args, tree.id], D = `$${a.length}`;
+  const rows = (await db.query(`${sub}
+    SELECT s.id, s.kit, nullif(trim(s.haplo_declared), '') AS declared, upper(nullif(trim(s.country), '')) AS cc, t.slug AS tree,
+           CASE WHEN pos.tree_id = ${D} THEN pid.id WHEN pos.atree = ${D} THEN pos.aid END AS node,
+           (pid.id IS NULL) AS nopos, pos.kind AS ev, ${KIT_KEY("s")} AS key
+      ${from}`, a)).rows;
+  const resolver = await resolverOf(db, tree.id, tree.ancestors || []);
+  const memo = new Map();
+  for (const r of rows) {
+    if (r.node == null && r.nopos && r.declared) {
+      if (!memo.has(r.declared)) {
+        const x = resolver.node(r.declared);
+        memo.set(r.declared, x ? { node: x.node_id } : { kind: resolver.chain(r.declared) ? "upstream" : "unknown" });
+      }
+      const m = memo.get(r.declared);
+      if (m.node) { r.node = m.node; r.ev = "declared"; } else r.kind = m.kind;
+    }
+    r.kind = r.node != null ? "placed" : r.kind || (!r.nopos ? "other" : r.declared ? "unknown" : "none");
+    delete r.nopos;
+  }
+  return rows;
+}
+
+/** V0.8.133 the trees offered for a synthesis (those the user may edit and their reference trees, biggest first) and the
+ *  kits of the filters q placed in the chosen one (q null: the trees only) */
+export async function kitsOnTree(db, user, q, on) {
+  const { ids } = await editable(db, user);
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t
+                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY 5 DESC, 2`, [ids])).rows;
+  const offered = trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size }));
+  if (!trees.length || !q) return { tree: null, trees: offered, kits: [] };
+  const tree = trees.find(x => x.slug === on) || trees[0];
+  return { tree, trees: offered, kits: await list(db, ids, q, { ref: await reference(db), kitsOn: tree }) };
 }
 
 /** V0.8.123 — the kits (id, import date) the filters of the STR page select, for the evaluation of a predictor */

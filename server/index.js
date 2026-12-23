@@ -23,6 +23,7 @@ import { migratePhylo } from "./phylo/schema.js";
 import { members, migrateMembers } from "./phylo/members.js";
 import { str, migrateStr, migrateStrJobs, strPreviewHandler, strImportHandler } from "./phylo/str.js";
 import { haplos, migrateHaplos } from "./phylo/haplotypes.js";
+import { subgroups } from "./phylo/subgroups.js";
 import { positions, migratePositions } from "./phylo/position.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
@@ -128,6 +129,7 @@ app.use("/api", library);                                       // V0.8.2 /api/l
 app.use("/api", positions);
 app.use("/api", predictEval);                                   // V0.8.123 /api/phylo/predict/evals* (administrators)
 app.use("/api", predictAdmin);                                  // V0.8.116 /api/phylo/predict (administrators)                                     // V0.8.113 /api/phylo/haplotypes/positions, trees/:slug/ancestors
+app.use("/api", subgroups);                                     // V0.8.133 /api/phylo/subgroups* (editors of the trees)
 app.use("/api", haplos);                                        // V0.8.109 /api/phylo/haplotypes*, str-batches/:id, members/:id/tags
 app.use("/api", str);                                           // V0.8.7 /api/phylo/str/*, members/:id/str, nodes/:id/str
 app.use("/api", members);                                       // V0.8.6 /api/phylo/nodes/:id/members, /api/phylo/members/:id

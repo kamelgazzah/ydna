@@ -120,6 +120,9 @@ function PhyloTreePage({ slug, shared = null }) {
   const [open, setOpen] = useState(() => new Set());
   const [sel, setSel] = useState(null);
   const [hidePara, setHidePara] = useState(false);
+  // V0.8.133 the FTDNA name of each branch under its YFull name (shown or not)
+  const [showFtdna, setShowFtdna] = useState(() => store.get("ysnp.ftdna") !== "0");
+  useEffect(() => { store.set("ysnp.ftdna", showFtdna ? "1" : "0"); }, [showFtdna]);
   // V0.7.10: countries of the branches (flags) shown or not; « Pays » filter (ISO code) lighting up the branches found there
   const [showFlags, setShowFlags] = useState(() => store.get("ysnp.flags") !== "0");
   const [country, setCountry] = useState(null);
@@ -369,6 +372,7 @@ function PhyloTreePage({ slug, shared = null }) {
             {wide ? "⇥⇤" : "⇤⇥"} {wide ? t("Réduire") : t("Agrandir")}</button>}
         </div>
         <label className="check small"><input type="checkbox" checked={hidePara} onChange={e => setHidePara(e.target.checked)} /> {t("Masquer les paragroupes *")}</label>
+        <label className="check small" title={t("Nom de la même branche chez FTDNA (un autre SNP équivalent), sous le nom YFull")}><input type="checkbox" checked={showFtdna} onChange={e => setShowFtdna(e.target.checked)} /> {t("Noms FTDNA")}</label>
         {strOk && <label className="check small ph-strflags" title={t("Drapeaux des pays des kits STR placés dans chaque branche (sous-branches comprises), avec le nombre de kits et le %")}>
           <input type="checkbox" checked={showStr} onChange={e => setShowStr(e.target.checked)} /> 🧬 {t("Pays des kits STR")}
           {showStr && strCc && !strCc.size && <span className="muted"> — {t("aucun kit STR placé dans cet arbre")}</span>}</label>}
@@ -425,6 +429,7 @@ function PhyloTreePage({ slug, shared = null }) {
                 : <span className="ph-tog" aria-hidden="true">·</span>}
               <button className="ph-name" onClick={() => focus(n.id)}>
                 <bdi dir="ltr">{n.name}</bdi>
+                {showFtdna && n.ftdna && <small className={n.ftdna.auto ? "ph-ftdna-name auto" : "ph-ftdna-name"} title={n.ftdna.auto ? t("Nom FTDNA déduit des haplogroupes écrits de {{n}} kit(s)", { n: n.ftdna.n }) : t("Nom FTDNA")}>FTDNA <bdi dir="ltr">{n.ftdna.name}</bdi></small>}
                 <span className="ph-meta">{[n.snps.length > 0 && t("{{n}} SNP", { n: n.snps.length }), n.tmrca > 0 && t("≈ {{n}} ans", { n: nf(ROUND(n.tmrca)) })]
                   .filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}<bdi>{x}</bdi></span>)}</span>
                 {flags.show && <FlagStack items={flags.of(n.id, !open.has(n.id) || !n.children.length)} max={flags.max} size={flags.phone ? 14 : 18} />}
@@ -501,6 +506,7 @@ function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, 
       <h2><bdi dir="ltr">{node.name}</bdi> {node.paragroup && <><span className="site-tag">{t("Paragroupe")}</span><HelpLink topic="ysnp-comprendre" section={2} /></>}
         {canEdit && node.manual && <span className="ph-badge">{node.split ? t("issue d’un découpage") : node.inserted ? t("branche parente insérée") : t("ajout manuel")}</span>}
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
+      {node.ftdna && <p className="ph-ftdna-line small">{t("Nom FTDNA :")} <bdi dir="ltr">{node.ftdna.name}</bdi>{node.ftdna.auto && <span className="muted"> — {t("déduit des haplogroupes écrits de {{n}} kit(s)", { n: node.ftdna.n })}</span>}</p>}
       {node.sourceName && node.sourceName !== node.name && <p className="muted small">{t("Nom dans la source (YFull) :")} <bdi dir="ltr">{node.sourceName}</bdi></p>}
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
@@ -587,6 +593,9 @@ function FtdnaLink({ node, admin, onReload }) {
         ? <>FTDNA Discover{row?.name && row.name !== node.name && <> (<bdi dir="ltr">{row.name}</bdi>)</>} — <a className="link" href={FTDNA(name)} target="_blank" rel="noopener noreferrer">{t("histoire de la branche sur FTDNA Discover")} ↗</a></>
         : <span className="muted">FTDNA Discover — {row ? t("lien masqué") : t("pas de lien pour un paragroupe")}</span>}
       {admin && !edit && <> <button className="link-btn" onClick={() => setEdit(true)}>{t("Modifier")}</button></>}
+      {admin && !edit && !row && node.ftdna?.auto && <> · <button className="link-btn" disabled={busy} title={t("Enregistrer ce nom FTDNA déduit des kits comme nom saisi")}
+        onClick={async () => { setBusy(true); setMsg(""); try { await api(`/api/admin/phylo/nodes/${node.id}/ftdna`, { method: "PUT", body: { mode: "name", name: node.ftdna.name } }); onReload?.(); } catch (err) { setMsg(err.message); } setBusy(false); }}>
+        {t("Adopter {{name}}", { name: node.ftdna.name })}</button>{msg && <span className="error"> {msg}</span>}</>}
       {admin && edit && (
         <form className="form ph-ftdna" onSubmit={save}>
           <label className="check"><input type="radio" name="ftdna" checked={mode === "default"} onChange={() => setMode("default")} /> {t("Nom de la branche (par défaut)")}</label>

@@ -101,7 +101,7 @@ export default function PhyloGraph({ tree, open, toggle, sel, onSelect, focusN, 
               const cls = ["g-node", "ph-node", sel === n.id && "sel", sel !== n.id && path.has(n.id) && "hl", n.paragroup && "para", !n.inSource && "gone", fl.mark(n.id)].filter(Boolean).join(" ");
               return (
                 <g key={n.id} className={cls} transform={`translate(${p.x},${p.y})`} data-id={n.id} onClick={() => onSelect(n.id)}>
-                  <title>{n.name}{meta ? ` — ${meta}` : ""}</title>
+                  <title>{n.name}{n.ftdna ? ` (FTDNA ${n.ftdna.name})` : ""}{meta ? ` — ${meta}` : ""}</title>
                   <rect className="card" x={-W / 2} y={-H / 2} width={W} height={H} rx={9} />
                   <text className="t-lat ph-n" x={0} y={meta ? -3 : 4} textAnchor="middle">{n.name.length > 20 ? n.name.slice(0, 19) + "…" : n.name}</text>
                   {meta && <text className="t-count" x={0} y={12} textAnchor="middle">{meta}</text>}

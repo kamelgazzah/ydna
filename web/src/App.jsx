@@ -20,6 +20,7 @@ import Notifications from "./components/Notifications.jsx";
 import Start from "./pages/Start.jsx";
 import Ysnp from "./pages/Ysnp.jsx";
 import HaplotypesPage from "./pages/HaplotypesPage.jsx";
+import SubgroupsPage from "./pages/SubgroupsPage.jsx";
 import MapPage from "./pages/MapPage.jsx";
 import Library from "./pages/Library.jsx";
 import StoryPage from "./components/library/Stories.jsx";
@@ -92,6 +93,7 @@ function Header() {
           {phylo.length > 0 && <Link to={phylo.length === 1 ? phyloHome(phylo[0].slug) : "/ysnp"} className={inYsnp ? "nav-ysnp active" : "nav-ysnp"}>
             <bdi dir="ltr">{phylo.length === 1 ? phylo[0].root : t("Phylogénie Y-SNP")}</bdi></Link>}
           {mods?.str && <Link to="/haplotypes" className={loc.pathname.startsWith("/haplotypes") ? "nav-str active" : "nav-str"} title={t("Haplotypes STR")} aria-label={t("Haplotypes STR")}>🧬 STR</Link>}{/* V0.8.109 */}
+          {mods?.str && <Link to="/subgroups" className={loc.pathname.startsWith("/subgroups") ? "nav-str active" : "nav-str"} title={t("Sous-groupes d’un projet")} aria-label={t("Sous-groupes d’un projet")}>👥<span className="nav-sg-txt"> {t("Sous-groupes")}</span></Link>}{/* V0.8.133 */}
           {phylo.length > 0 && <Link to="/map" className={loc.pathname.startsWith("/map") ? "nav-map active" : "nav-map"}>{t("Carte")}</Link>}
           {user && <Link to="/library" className={loc.pathname.startsWith("/library") ? "active" : undefined}>{t("Bibliothèque")}</Link>}
           {user?.role === "admin" && <Link to="/dashboard">{t("Statistiques")}</Link>}
@@ -172,6 +174,7 @@ export default function App() {
           <Route path="/ysnp" element={<Protected><Ysnp /></Protected>} />
           <Route path="/ysnp/:slug" element={<Protected><Ysnp /></Protected>} />
           <Route path="/haplotypes" element={<Protected><HaplotypesPage /></Protected>} />{/* V0.8.109 */}
+          <Route path="/subgroups" element={<Protected><SubgroupsPage /></Protected>} />{/* V0.8.133 */}
           <Route path="/map" element={<Protected><MapPage /></Protected>} />
           <Route path="/map/:slug" element={<Protected><MapPage /></Protected>} />
           <Route path="/library" element={<Protected><Library /></Protected>} />

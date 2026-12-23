@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.133] — 2026-12-23
+
+### Ajouté
+- **Menu « 👥 Sous-groupes »** (administrateur et contributeurs des arbres, comme 🧬 STR) : les kits d’un projet (ses lots d’import et les kits ajoutés à la main, V0.8.132) rangés d’après la phylogénie Y-SNP, à la manière du « member subgrouping » des projets FTDNA. Choix du projet et de l’arbre (le plus grand par défaut, J2), branche de départ (par défaut la branche commune la plus basse des kits placés, modifiable). Tableau **Propositions** : Automatique, Niveau 1, 2, 3… avec nombre de groupes, plus grand groupe, groupes d’un seul kit, kits restés plus haut ; **taille minimale d’un groupe** (un groupe plus petit remonte dans sa branche mère, « J-X (autres) ») ; mode **Automatique** (une branche n’est partagée que si au moins deux sous-branches ont la taille minimale). Groupes avec nom YFull et nom FTDNA, âge (TMRCA), kits et part du projet, « sur la branche même / plus bas », liste des kits, liens vers l’arbre Y-SNP et la page STR filtrée ; à part : hors de la branche de départ, au-dessus de la racine, haplogroupe inconnu, sans haplogroupe, autre arbre ; un code de kit en double compte une fois. Rien n’est enregistré ; **CSV** pour l’administrateur, noté dans le journal (`subgroups-export`). `GET /api/phylo/subgroups/meta`, `GET /api/phylo/subgroups?project=&on=`, `POST /api/phylo/subgroups/export` (server/phylo/subgroups.js) ; calcul dans le navigateur (web/src/lib/subgroups.js, SubgroupsPage.jsx).
+- **Nom FTDNA sous le nom YFull** dans l’arbre Y-SNP (vue Liste, fiche de la branche, info-bulle de la vue Arbre, page Sous-groupes ; option « Noms FTDNA ») : le nom donné par l’administrateur, sinon (éditeurs de l’arbre seulement) un nom **déduit des kits** — l’haplogroupe écrit dans les fichiers d’import placé sur la branche par un de ses SNP autre que le nom YFull (J-FT12345 sur J-Y67890), celui du plus grand nombre de kits, kits des arbres qui la prennent pour référence compris. Bouton **Adopter** dans la fiche (administrateur). Un lien partagé public n’affiche que les noms donnés (server/phylo/ftdna.js).
+- **Recherche « J-SNP »** dans l’arbre Y-SNP (et partout où sert lib/snpFind.js) : le préfixe d’haplogroupe (J-, J2a-…) est ignoré pour comparer aux SNP et à leurs alias, la branche qui porte le SNP est trouvée même si YFull la nomme d’après un autre SNP équivalent ; le nom FTDNA d’une branche se cherche aussi.
+- Aide : rubrique « Phylogénie Y-SNP — sous-groupes d’un projet et noms FTDNA » (fr, en, ar).
+
 ## [0.8.132] — 2026-12-23
 
 ### Ajouté

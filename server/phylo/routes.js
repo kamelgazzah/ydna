@@ -9,6 +9,8 @@ import { journal, phyloSpec } from "../changelog.js";
 import { Bad, log, tx, getNode, mayEdit } from "./common.js";
 import { membersOf } from "./members.js";
 import { haploKey } from "./str.js";
+import { ftdnaNames } from "./ftdna.js";
+import { ensurePositions } from "./position.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -93,6 +95,14 @@ export async function publicMap(treeId) {
   return { places, stories: await mapStories(treeId, true) };   // stories: only those also published on the public site
 }
 
+/** V0.8.133 positions of the written haplogroups brought up to date (only when a tree is flagged; never waits for an import) */
+async function freshPositions() {
+  const c = await pool.connect();
+  try { await c.query("BEGIN"); await ensurePositions(c); await c.query("COMMIT"); }
+  catch (e) { await c.query("ROLLBACK").catch(() => {}); console.error("positions:", e.message); }
+  finally { c.release(); }
+}
+
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
 export async function phyloPayload(tree, user) {
   const admin = Boolean(user) && isAdmin(user);
@@ -109,6 +119,12 @@ export async function phyloPayload(tree, user) {
            coalesce((SELECT json_agg(json_build_object('code', c.country, 'source', c.source) ORDER BY c.added_at, c.country)
                        FROM phylo.node_country c WHERE c.node_id = n.id), '[]') AS countries
       FROM phylo.node n WHERE n.tree_id = $1 ORDER BY n.id`, [tree.id]);
+  // V0.8.133 the FTDNA name of each branch, under its YFull name: given by the administrator, else (editors of the tree
+  // only: it comes from the kits) deduced from the haplogroups written in the import files (server/phylo/ftdna.js)
+  const editor = Boolean(user) && (admin || tree.role === "contributor");
+  if (editor) await freshPositions();
+  const ft = await ftdnaNames(pool, tree.id, { auto: editor });
+  for (const n of r.rows) n.ftdna = ft.get(n.id) || null;
   // V0.8.6 members attached to the branches (what this user may see; none on a public shared link)
   if (user) {
     const by = await membersOf(tree.id, user, tree.role);
@@ -885,7 +901,7 @@ const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée"
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
   "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR",
-  "sample-tags": "étiquettes d’un kit", "kit-project-join": "kits ayant rejoint un projet", "kit-project-leave": "projet retiré de kits", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "informations des kits d’un lot modifiées", "batch-kits-undo": "modification des kits d’un lot annulée", "predict-site": "prédiction publiée sur le site public" };
+  "sample-tags": "étiquettes d’un kit", "kit-project-join": "kits ayant rejoint un projet", "kit-project-leave": "projet retiré de kits", "subgroups-export": "sous-groupes d’un projet exportés", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "informations des kits d’un lot modifiées", "batch-kits-undo": "modification des kits d’un lot annulée", "predict-site": "prédiction publiée sur le site public" };
 
 /** marks the operation of the row `op` undone (all its rows) */
 async function markUndone(db, treeId, op, email) {
@@ -900,7 +916,7 @@ async function laterOn(db, treeId, afterId, ids, names) {
   return (await db.query(`
     SELECT c.id, c.action, c.at, coalesce(x.name, c.changes->>'name') AS name FROM phylo.change_log c LEFT JOIN phylo.node x ON x.id = c.node_id
      WHERE c.tree_id = $1 AND c.id > $2 AND c.undone_at IS NULL AND NOT (coalesce(c.changes, '{}'::jsonb) ? 'undoOf')
-       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'kit-project-join', 'kit-project-leave', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete', 'batch-kits-edit', 'batch-kits-undo', 'predict-site')
+       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'kit-project-join', 'kit-project-leave', 'subgroups-export', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete', 'batch-kits-edit', 'batch-kits-undo', 'predict-site')
        AND (c.node_id = ANY($3::int[]) OR c.changes->>'parent' = ANY($4::text[]) OR c.changes->>'child' = ANY($4::text[])
             OR c.changes->'before'->>'parent' = ANY($4::text[]) OR c.changes->'after'->>'parent' = ANY($4::text[]))
      ORDER BY c.id LIMIT 1`, [treeId, afterId, ids.filter(x => x != null), names.filter(Boolean)])).rows[0];

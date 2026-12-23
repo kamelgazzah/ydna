@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — FTDNA scan
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors | json file | json files | send files | read files | backup of the ftdna tree | compare with yfull | yfull to ftdna | ftdna to yfull | without reading | both directions
-questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree? | How do I send FTDNA JSON files downloaded by hand? | How do I add to the FTDNA tree the branches YFull knows?
+keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors | json file | json files | send files | read files | backup of the ftdna tree | compare with yfull | yfull to ftdna | ftdna to yfull | without reading | both directions | scan propositions | priority | next step | j-l192 | neighbouring branches
+questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree? | How do I send FTDNA JSON files downloaded by hand? | How do I add to the FTDNA tree the branches YFull knows? | Which branch should I scan next at FTDNA?
 ---
 
 ## Start a scan
@@ -65,6 +65,11 @@ FTDNA's **ages** (years of the era) are converted to **years before present** (1
 - **📂 Read FTDNA JSON files** (card « 🧭 FTDNA tree »): send branch files you saved yourself from FTDNA Discover (**JSON file** link of each branch, next to « branch story », or `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). They are read like those of a scan, **without SmartDNA reading anything at FTDNA**; 3 MB at most per file, 2,000 files at most per sending.
 - For each start branch sent, SmartDNA says whether its part is **complete** (all its sub-branches sent) or lists the **sub-branches to read**, with their JSON link. A complete part can serve as the **reference tree**; an incomplete part is checked again at each sending. The sending is shown in « Latest FTDNA scans » (📂). The box **Update the FTDNA tree afterwards** builds the tree at the end.
 - **💾 Download as JSON** (table of the trees) also backs up the FTDNA tree, changes made by hand included; the file is written piece by piece. Restored under the id `ftdna` when there is no FTDNA tree any more, it becomes the FTDNA tree again.
+
+### Scan propositions
+The card « 🧭 FTDNA tree » shows **🎯 Scan propositions**: the **priority branch** (J-L192 by default) and its sub-branches, then its **parent** (which adds its sister branches), then each **ancestor** in turn, from the chain of ancestors given by FTDNA, up to the branch **Go up to** (J-M172 by default). **Edit** changes these two branches.
+
+For each step: state (**✓ complete**, **partial**, **not read**), branches read out of those announced by FTDNA, branches to read and estimated duration; the **next step** is marked. **🧭 Scan** opens the scan form on that branch (nothing is read before your confirmation); **Files to read** gives the JSON links of the missing files, to download and send them yourself (📂). Branches already read are never read again.
 
 ## Compare FTDNA and YFull, both directions
 None of these comparisons reads anything on the Internet.

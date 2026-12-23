@@ -2824,3 +2824,8 @@ button.hpg-lot { font: inherit; }
 .fxt-files-panel { margin: .6rem 0; padding: .6rem .8rem; }
 .fxt-files-panel .fxt-input { display: block; margin: .4rem 0; }
 .fxt-unread { columns: 3 12rem; margin: .3rem 0; }
+/* V0.8.142 scan propositions */
+.fxt-plan { margin: .7rem 0; }
+.fxt-plan > summary { cursor: pointer; font-weight: 600; }
+.fxt-plan-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: .4rem 0; }
+.fxt-plan-table tr.fxt-next td { background: color-mix(in srgb, var(--accent, #2bb39a) 12%, transparent); }

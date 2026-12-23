@@ -27,6 +27,8 @@ export default function FtdnaTreeCard({ onDone }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState(false);       // V0.8.140 the panel « Lire des fichiers JSON FTDNA »
+  const [startAt, setStartAt] = useState("");     // V0.8.142 a proposition chosen: the scan form opens on it
+  const [planN, setPlanN] = useState(0);
   const timer = useRef(null), scanTimer = useRef(null);
   const load = () => api("/api/admin/phylo/ftdna-tree").then(r => { setD(r); if (r.job?.running) watch(); return r; }).catch(e => setError(e.message));
   useEffect(() => {
@@ -52,7 +54,7 @@ export default function FtdnaTreeCard({ onDone }) {
         const r = await api("/api/admin/phylo/ftdna/status");
         setScan(r.job);
         if (r.job?.running) watchScan();
-        else { load(); if (r.job?.built && !r.job.built.error) onDone?.(); }
+        else { load(); setPlanN(n => n + 1); if (r.job?.built && !r.job.built.error) onDone?.(); }
       } catch (e) { setError(e.message); }
     }, 1500);
   };
@@ -81,15 +83,16 @@ export default function FtdnaTreeCard({ onDone }) {
       {scanning && <Progress job={scan} admin />}
       {!scanning && <Built job={scan} />}
       {!scanning && !job?.running && (open
-        ? <div className="fxt-read"><Read slug={null} at={null} node={null} busy={scanning} onStarted={j => { setScan(j); setOpen(false); watchScan(); }} />
+        ? <div className="fxt-read"><Read key={startAt} start0={startAt} slug={null} at={null} node={null} busy={scanning} onStarted={j => { setScan(j); setOpen(false); watchScan(); }} />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>{t("Fermer")}</button></div>
         : <div className="actions">
-            <button type="button" className="btn btn-primary btn-sm fxt-open" onClick={() => setOpen(true)}>🧭 {t("Balayer FTDNA depuis une branche")}</button>
+            <button type="button" className="btn btn-primary btn-sm fxt-open" onClick={() => { setStartAt(""); setOpen(true); }}>🧭 {t("Balayer FTDNA depuis une branche")}</button>
             <button type="button" className={files ? "btn btn-ghost btn-sm fxt-files active" : "btn btn-ghost btn-sm fxt-files"} aria-expanded={files} onClick={() => setFiles(v => !v)}>📂 {t("Lire des fichiers JSON FTDNA")}</button>
             <button type="button" className="btn btn-ghost btn-sm fxt-check" disabled={busy || !cache?.read} onClick={() => run("check")}>{t("Aperçu de la mise à jour")}</button>
           </div>)}
 
-      {files && !scanning && <FilesPanel onClose={() => setFiles(false)} onRead={() => load()}
+      {!open && <Plan n={planN} busy={scanning || !!job?.running} onScan={name => { setStartAt(name); setFiles(false); setOpen(true); }} />}
+      {files && !scanning && <FilesPanel onClose={() => setFiles(false)} onRead={() => { load(); setPlanN(n => n + 1); }}
         onBuild={async () => { await run("commit"); }} />}
       {job?.running && <p className="small fxt-progress" role="status">⏳ {t(STEP[job.step] || STEP.start)} <span className="muted">· {t("lancé par {{who}}", { who: job.by })}</span></p>}
       {job && !job.running && job.error && <p className="error">{t(job.error)}</p>}
@@ -197,5 +200,55 @@ function FilesPanel({ onClose, onRead, onBuild }) {
         {res.more > 0 && <p className="muted">{t("… et {{n}} autres", { n: num(res.more) })}</p>}
       </div>}
     </div>
+  );
+}
+
+/** V0.8.142 « 🎯 Propositions de balayage »: the focus branch (J-L192 by default) and its sub-branches first, then each of
+ *  its ancestors in turn (their sister branches), up to the stop branch (J-M172 by default); one click per scan. */
+const PSTATE = { complete: "✓ complète", partial: "partielle", unread: "pas lue", missing: "introuvable chez FTDNA" };   // i18n
+function Plan({ n, busy, onScan }) {
+  const { t } = useTranslation();
+  const [p, setP] = useState(null);
+  const [edit, setEdit] = useState(false);
+  const [focus, setFocus] = useState(""), [stop, setStop] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/admin/phylo/ftdna/plan").then(r => { setP(r); setFocus(r.focus); setStop(r.stop); }).catch(e => setError(e.message)); }, [n]);
+  const save = async () => {
+    setError("");
+    try { const r = await api("/api/admin/phylo/ftdna/plan", { method: "PUT", body: { focus, stop } }); setP(r); setEdit(false); } catch (e) { setError(e.message); }
+  };
+  if (!p) return error ? <p className="error">{t(error)}</p> : null;
+  return (
+    <details className="fxt-plan" open>
+      <summary>🎯 {t("Propositions de balayage")} — <bdi dir="ltr">{p.focus}</bdi> → <bdi dir="ltr">{p.stop}</bdi></summary>
+      <p className="muted small">{t("Par priorité : {{f}} et ses sous-branches, puis son parent (ses branches sœurs), puis chaque ancêtre à son tour jusqu’à {{s}}. Chaque balayage reste votre décision ; les branches déjà lues ne sont pas relues. Les fichiers manquants peuvent aussi être téléchargés à la main puis envoyés (📂).", { f: p.focus, s: p.stop })}
+        {" "}<button type="button" className="link-btn fxt-plan-edit" onClick={() => setEdit(v => !v)}>{t("Modifier")}</button></p>
+      {edit && <div className="fxt-plan-form">
+        <label>{t("Branche prioritaire")} <input dir="ltr" value={focus} onChange={e => setFocus(e.target.value)} placeholder="J-L192" /></label>
+        <label>{t("Remonter jusqu’à")} <input dir="ltr" value={stop} onChange={e => setStop(e.target.value)} placeholder="J-M172" /></label>
+        <button type="button" className="btn btn-primary btn-sm fxt-plan-save" onClick={save}>{t("Enregistrer")}</button></div>}
+      {error && <p className="error">{t(error)}</p>}
+      {!p.focusRead && <p className="small">{t("{{f}} n’a pas encore été lue : balayez-la d’abord ; ses ancêtres (donnés par FTDNA) donneront les étapes suivantes.", { f: p.focus })}</p>}
+      <div className="table-scroll"><table className="table small fxt-plan-table">
+        <thead><tr><th>#</th><th>{t("Branche de départ")}</th><th>{t("État")}</th><th className="num">{t("Lues / annoncées")}</th><th className="num">{t("À lire")}</th><th className="num">{t("Durée")}</th><th></th></tr></thead>
+        <tbody>{p.steps.map(s => (
+          <tr key={s.start} className={s.next ? "fxt-next" : ""}>
+            <td>{s.rank}</td>
+            <td><a className="link" href={s.story} target="_blank" rel="noopener noreferrer"><bdi dir="ltr">{s.start}</bdi></a>
+              {s.level > 0 && <span className="muted"> · {t("ancêtre {{n}}", { n: s.level })}</span>}
+              {s.next && <span className="ph-badge">{t("prochaine étape")}</span>}</td>
+            <td>{t(PSTATE[s.status] || s.status)}</td>
+            <td className="num">{num(s.read)} / {s.announced != null ? num(s.announced) : "?"}</td>
+            <td className="num">{s.toRead != null ? num(s.toRead) : "?"}</td>
+            <td className="num">{s.minutes != null ? t("≈ {{m}} min", { m: num(s.minutes) }) : ""}</td>
+            <td>{s.status !== "complete" && s.status !== "missing" && <button type="button" className="btn btn-ghost btn-sm fxt-plan-scan" disabled={busy} onClick={() => onScan(s.start)}>🧭 {t("Balayer")}</button>}
+              {s.unread?.length > 0 && <details className="small"><summary>{t("Fichiers à lire ({{n}})", { n: num(s.unread.length + s.more) })}</summary>
+                <ul dir="ltr" className="fxt-unread">{s.unread.map(u => <li key={u.name}><a className="link" href={u.url} target="_blank" rel="noopener noreferrer">{u.name}.json ↗</a></li>)}</ul>
+                {s.more > 0 && <p className="muted">{t("… et {{n}} autres", { n: num(s.more) })}</p>}</details>}
+              {s.status === "unread" && <a className="link small" href={s.url} target="_blank" rel="noopener noreferrer"> {s.start}.json ↗</a>}</td>
+          </tr>))}</tbody>
+      </table></div>
+      {!p.stopReached && p.focusRead && <p className="muted small">{t("{{s}} n’est pas parmi les ancêtres de {{f}} chez FTDNA : la liste s’arrête à la racine.", { s: p.stop, f: p.focus })}</p>}
+    </details>
   );
 }

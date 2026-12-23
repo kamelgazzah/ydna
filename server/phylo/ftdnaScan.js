@@ -796,6 +796,72 @@ ftdnaScan.post("/admin/phylo/ftdna/files/done", tx(async (db, req) => {
   return { tops: out, more: Math.max(0, tops.length - 50), build };
 }));
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.142 — « 🎯 Propositions de balayage »: what to read next at FTDNA, by priority: the focus branch (J-L192 by default)
+// and its sub-branches, then its parent (its sister branches), then each ancestor in turn (FTDNA chain of the focus file),
+// up to a stop branch (J-M172 by default). For each start: complete, partial or not read, branches announced and read,
+// files still to read (their JSON links, for the files sent by hand), time at one file per DELAY. Nothing is read here.
+// ---------------------------------------------------------------------------------------------------------------
+const PLAN_KEY = "phylo.ftdna.plan", PLAN_DEFAULT = { focus: "J-L192", stop: "J-M172" };
+async function planSetting(db) {
+  const r = (await db.query(`SELECT value, updated_at AS at, updated_by AS by FROM app_settings WHERE key = $1`, [PLAN_KEY])).rows[0];
+  const v = r?.value || {};
+  return { focus: FT_NAME.test(v.focus || "") ? v.focus : PLAN_DEFAULT.focus, stop: FT_NAME.test(v.stop || "") ? v.stop : PLAN_DEFAULT.stop, at: r?.at || null, by: r?.by || null };
+}
+/** the part of the FTDNA tree under `name` as read: read, unread sub-branches (names) */
+async function partOf(db, name) {
+  return (await db.query(`
+    WITH RECURSIVE d AS (SELECT name, children, status FROM phylo.ftdna_branch WHERE name = $1
+                         UNION SELECT x.name, x.children, x.status FROM phylo.ftdna_branch x JOIN d ON x.name = ANY(d.children) AND d.status = 'ok')
+    SELECT (SELECT count(*)::int FROM d) AS read,
+           (SELECT count(*)::int FROM d WHERE status <> 'ok') AS missing,
+           (SELECT coalesce(array_agg(k.c ORDER BY k.c), '{}') FROM (SELECT DISTINCT unnest(children) AS c FROM d WHERE status = 'ok') k
+             WHERE NOT EXISTS (SELECT 1 FROM phylo.ftdna_branch b WHERE b.name = k.c)) AS unread`, [name])).rows[0];
+}
+export async function scanPlan(db) {
+  const set = await planSetting(db);
+  const focus = (await db.query(`SELECT name, parent, ancestors, subclades, status, version FROM phylo.ftdna_branch WHERE upper(name) = upper($1)`, [set.focus])).rows[0];
+  // the chain: the focus, then its ancestors from the nearest, up to the stop branch (included)
+  const chain = [focus?.name || set.focus];
+  if (focus?.status === "ok") {
+    const up = (Array.isArray(focus.ancestors) ? focus.ancestors.map(a => a[0]) : []).filter(Boolean).reverse();
+    if (focus.parent && up[0] !== focus.parent) up.unshift(focus.parent);
+    for (const a of up) { if (chain.includes(a)) continue; chain.push(a); if (a.toUpperCase() === set.stop.toUpperCase()) break; }
+  }
+  const steps = [];
+  let below = 0;                                                // branches of the previous (smaller) part
+  for (const [i, name] of chain.entries()) {
+    const b = (await db.query(`SELECT name, subclades, status, version FROM phylo.ftdna_branch WHERE name = $1`, [name])).rows[0];
+    const s = { rank: i + 1, start: name, level: i, url: jsonUrl(name), story: storyUrl(name), version: b?.version || null };
+    if (!b || b.status !== "ok") Object.assign(s, { status: b ? "missing" : "unread", announced: null, read: 0, toRead: null, unread: [], more: 0 });
+    else {
+      const p = await partOf(db, name);
+      const announced = b.subclades != null ? b.subclades + 1 : null;
+      const toRead = announced != null ? Math.max(p.unread.length, announced - p.read) : p.unread.length;
+      Object.assign(s, { status: p.unread.length ? "partial" : "complete", announced, read: p.read, toRead, own: Math.max(0, (announced ?? p.read) - below),
+                         unread: p.unread.slice(0, 50).map(n => ({ name: n, url: jsonUrl(n) })), more: Math.max(0, p.unread.length - 50) });
+      below = announced ?? p.read;
+    }
+    s.minutes = s.toRead != null ? Math.ceil((s.toRead * DELAY) / 60000) : null;
+    steps.push(s);
+  }
+  const next = steps.find(s => s.status !== "complete") || null;
+  if (next) next.next = true;
+  return { focus: set.focus, stop: set.stop, at: set.at, by: set.by, focusRead: focus?.status === "ok", stopReached: chain.at(-1)?.toUpperCase() === set.stop.toUpperCase(),
+           steps, delayMs: DELAY, running: job && !job.finished ? view(job) : null };
+}
+
+/** GET /api/admin/phylo/ftdna/plan — the propositions, by priority */
+ftdnaScan.get("/admin/phylo/ftdna/plan", tx(async db => scanPlan(db)));
+
+/** PUT /api/admin/phylo/ftdna/plan { focus, stop } — the priority branch and the highest ancestor proposed */
+ftdnaScan.put("/admin/phylo/ftdna/plan", tx(async (db, req) => {
+  const focus = startName(req.body?.focus || PLAN_DEFAULT.focus), stop = startName(req.body?.stop || PLAN_DEFAULT.stop);
+  await db.query(`INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2, now(), $3)
+                  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`, [PLAN_KEY, { focus, stop }, req.user.email]);
+  return scanPlan(db);
+}));
+
 /** POST /api/admin/phylo/ftdna/stop */
 ftdnaScan.post("/admin/phylo/ftdna/stop", (_req, res) => {
   if (job && !job.finished) job.stopped = true;

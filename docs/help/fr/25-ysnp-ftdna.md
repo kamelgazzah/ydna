@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — balayage FTDNA
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres | fichier json | fichiers json | envoyer des fichiers | lire des fichiers | sauvegarde de l’arbre ftdna | comparer avec yfull | yfull vers ftdna | ftdna vers yfull | sans lecture | deux sens
-questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ? | Comment envoyer des fichiers JSON FTDNA téléchargés à la main ? | Comment ajouter à l’arbre FTDNA les branches que YFull connaît ?
+keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres | fichier json | fichiers json | envoyer des fichiers | lire des fichiers | sauvegarde de l’arbre ftdna | comparer avec yfull | yfull vers ftdna | ftdna vers yfull | sans lecture | deux sens | propositions de balayage | priorité | prochaine étape | j-l192 | branches voisines
+questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ? | Comment envoyer des fichiers JSON FTDNA téléchargés à la main ? | Comment ajouter à l’arbre FTDNA les branches que YFull connaît ? | Quelle branche balayer ensuite chez FTDNA ?
 ---
 
 ## Lancer un balayage
@@ -65,6 +65,11 @@ Les **âges** de FTDNA (années de notre ère) sont convertis en **années avant
 - **📂 Lire des fichiers JSON FTDNA** (carte « 🧭 Arbre FTDNA ») : envoyez des fichiers de branches enregistrés vous-même depuis FTDNA Discover (lien **fichier JSON** de chaque branche, à côté de « histoire de la branche », ou `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). Ils sont lus comme ceux d’un balayage, **sans que SmartDNA ne lise rien chez FTDNA** ; 3 Mo au plus par fichier, 2 000 fichiers au plus par envoi.
 - Pour chaque branche de départ envoyée, SmartDNA dit si sa partie est **complète** (toutes ses sous-branches envoyées) ou donne la liste des **sous-branches à lire**, avec leur lien JSON. Une partie complète peut servir d’**arbre de référence** ; une partie incomplète est vérifiée de nouveau à chaque envoi. L’envoi apparaît dans « Derniers balayages FTDNA » (📂). La case **Mettre à jour l’arbre FTDNA ensuite** construit l’arbre à la fin.
 - **💾 Télécharger en JSON** (tableau des arbres) sauvegarde aussi l’arbre FTDNA, modifications faites à la main comprises ; le fichier est écrit par morceaux. Restauré sous l’identifiant `ftdna` alors qu’il n’existe plus d’arbre FTDNA, il redevient l’arbre FTDNA.
+
+### Propositions de balayage
+La carte « 🧭 Arbre FTDNA » montre **🎯 Propositions de balayage** : la **branche prioritaire** (J-L192 par défaut) et ses sous-branches, puis son **parent** (ce qui ajoute ses branches sœurs), puis chaque **ancêtre** à son tour, d’après la chaîne d’ancêtres donnée par FTDNA, jusqu’à la branche **Remonter jusqu’à** (J-M172 par défaut). **Modifier** change ces deux branches.
+
+Pour chaque étape : état (**✓ complète**, **partielle**, **pas lue**), branches lues sur celles annoncées par FTDNA, branches à lire et durée estimée ; la **prochaine étape** est signalée. **🧭 Balayer** ouvre le formulaire de balayage sur cette branche (rien n’est lu avant votre confirmation) ; **Fichiers à lire** donne les liens JSON des fichiers manquants, pour les télécharger et les envoyer vous-même (📂). Les branches déjà lues ne sont jamais relues.
 
 ## Comparer FTDNA et YFull, dans les deux sens
 Aucune de ces comparaisons ne lit quoi que ce soit sur Internet.

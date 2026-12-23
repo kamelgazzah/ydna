@@ -92,3 +92,13 @@ Un seul arbre Y-SNP, slug `ftdna` (`phylo.tree.ftdna_source = true`, titre « FT
 - Mesure (base locale, arbre YFull complet de 70 506 branches, vue sans index propre) : 500 branches lues en 30 ms, 44 264 descendants
   d’une branche en 0,5 s.
 - Test : t141 (arbres fictifs Y-…, les deux sens), t141ui.
+
+## Propositions de balayage (V0.8.142)
+- Réglage `app_settings` clé `phylo.ftdna.plan` (`{ focus, stop }`, défaut J-L192 → J-M172) ; `GET /api/admin/phylo/ftdna/plan`,
+  `PUT` (administrateur). Étapes : la branche prioritaire, puis son parent et chacun de ses ancêtres (chaîne `ancestors` de son fichier,
+  du plus proche au plus ancien) jusqu’à `stop` compris (sinon jusqu’à la racine, `stopReached = false`).
+- Pour chaque départ : parcours récursif des branches lues (`read`), sous-branches pas lues (`unread`, 50 liens JSON au plus), annoncées
+  (`subclades + 1`), à lire (`max(unread, annoncées − lues)`), durée au rythme `FTDNA_DELAY_MS`, part propre au niveau (`own`) ; état
+  complete | partial | unread | missing ; `next` = la première étape incomplète. Aucune lecture chez FTDNA dans ce calcul.
+- Carte « Arbre FTDNA » : tableau 🎯, « 🧭 Balayer » ouvre le formulaire habituel (Estimer puis Lancer, avertissement compris) sur ce départ.
+- Test : t142 (fichiers fictifs Z-…), t142ui.

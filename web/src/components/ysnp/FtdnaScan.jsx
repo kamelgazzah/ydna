@@ -318,9 +318,9 @@ function Compare({ slug, at, node, yf, busy, onDone }) {
 }
 
 /** the reading of FTDNA from a branch; without slug (V0.8.138, « 🧭 Arbre FTDNA »): for the FTDNA tree only */
-export function Read({ slug, at, node, busy, onStarted }) {
+export function Read({ slug, at, node, busy, onStarted, start0 }) {
   const { t } = useTranslation();
-  const [start, setStart] = useState(node ? node.ftdna?.name || node.sourceName || node.name : "");
+  const [start, setStart] = useState(start0 || (node ? node.ftdna?.name || node.sourceName || node.name : ""));   // V0.8.142 start0: a proposition
   const [p, setP] = useState(null);
   const [max, setMax] = useState(2000);
   const [refresh, setRefresh] = useState(false);

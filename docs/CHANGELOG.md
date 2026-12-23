@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.142] — 2026-12-23
+
+### Ajouté
+- **🎯 Propositions de balayage** (Administration → Phylogénie → Arbre FTDNA) : par priorité, J-L192 (réglable) et ses sous-branches, puis son parent (branches sœurs), puis chaque ancêtre jusqu’à J-M172 (réglable) ; état de chaque partie (complète, partielle, pas lue), branches lues / annoncées, à lire, durée estimée, prochaine étape signalée ; « 🧭 Balayer » ouvre le formulaire de balayage sur la branche ; liens JSON des fichiers manquants à télécharger.
+- Aide (fr, en, ar) « Propositions de balayage » ; docs/BALAYAGE_FTDNA.md.
+
 ## [0.8.141] — 2026-12-23
 
 ### Ajouté

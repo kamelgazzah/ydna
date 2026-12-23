@@ -1,7 +1,10 @@
 # Prédiction de l’haplogroupe du chromosome Y à partir des marqueurs STR : méthode et évaluation
 
-*Document de méthode, base d’un futur article. Version du logiciel décrite : SmartDNA V0.8.129 (2026-12-23).
-Nom du prédicteur provisoire : « Y-STR Predictor by SmartDNA ».*
+*Document de méthode, base d’un futur article. Version du logiciel décrite : SmartDNA V0.8.130 (2026-12-23).
+Nom du prédicteur provisoire : « Y-STR Predictor by SmartDNA ». Version anglaise : `METHODOLOGY_STR_PREDICTION.md`.*
+
+*Accès dans SmartDNA (administrateurs) : **Administration → Prédiction STR → 📄 Document de méthode** (français ou anglais,
+lecture et téléchargement du fichier Markdown). Lien direct : `/admin?method=fr#prediction` ou `/admin?method=en#prediction`.*
 
 > État : brouillon de travail. Les chiffres de la section 9 sont des mesures préliminaires sur les données locales ; ils devront
 > être recalculés sur le jeu de données final, figé et décrit, avant toute soumission. Les références (section 13) sont à
@@ -72,16 +75,16 @@ différentes atteignent la même valeur) et par la dépendance entre marqueurs.
 - kit sans haplogroupe utilisable exclu.
 
 ### 2.3 Étiquetage (la « vérité » d’apprentissage)
-Chaque kit reçoit une étiquette $\ell$ (une branche de l’arbre de la zone) et un indicateur d’exactitude $e \in \{0,1\}$ :
+Chaque kit reçoit une étiquette `ℓ` (une branche de l’arbre de la zone) et un indicateur d’exactitude `e ∈ {0,1}` :
 - **branche placée** : la branche du kit dans l’arbre de la zone, ou son ancre quand le kit est dans un sous-arbre ancré ;
-  $e = 1$ seulement si la preuve est un test SNP ;
+  `e = 1` seulement si la preuve est un test SNP ;
 - **haplogroupe écrit** : sa résolution dans l’arbre (nom de branche, SNP ou alias ; à défaut, une **chaîne d’ancêtres**
-  renseignée par l’administrateur pour les écritures inconnues de l’arbre) ; $e = 0$ ;
+  renseignée par l’administrateur pour les écritures inconnues de l’arbre) ; `e = 0` ;
 - si les deux existent : la plus profonde quand l’une est sous l’autre, sinon le kit est incohérent ;
 - **hors zone** : haplogroupe écrit d’un autre clade (E-M81, R1b, J1 pour la zone J2) ; ces kits forment la classe « non-zone ».
 
-Règle essentielle : un kit déclaré en $\ell$ sans test SNP ($e = 0$) est seulement « **au moins** en $\ell$ ». Il apprend pour
-$\ell$ et ses ancêtres, jamais pour les sous-branches de $\ell$, car le test n’a peut-être pas été affiné.
+Règle essentielle : un kit déclaré en `ℓ` sans test SNP (`e = 0`) est seulement « **au moins** en `ℓ` ». Il apprend pour
+`ℓ` et ses ancêtres, jamais pour les sous-branches de `ℓ`, car le test n’a peut-être pas été affiné.
 
 ### 2.4 Groupes (familles)
 Les haplotypes d’une même famille sont presque identiques et gonfleraient artificiellement les scores s’ils étaient répartis
@@ -93,73 +96,72 @@ lot d’import. Toutes les validations croisées sont **groupées** : un groupe 
 ## 3. Modèle
 
 ### 3.1 Zone de prédiction
-Soit $\mathcal{T}$ l’arbre de la zone, de racine $r$. Pour chaque branche $b$, notons $N_b$ le nombre de kits dont l’étiquette
-est $b$ ou une branche sous $b$. La **zone de prédiction** est
-$\mathcal{A} = \{ b \in \mathcal{T} : N_b \geq m \}$, avec $m = 5$. Une branche hors de $\mathcal{A}$ est fusionnée avec son
-ancêtre le plus proche dans $\mathcal{A}$.
+Soit `𝒯` l’arbre de la zone, de racine `r`. Pour chaque branche `b`, notons `N_b` le nombre de kits dont l’étiquette
+est `b` ou une branche sous `b`. La **zone de prédiction** est
+`𝒜 = { b ∈ 𝒯 : N_b ≥ m }`, avec `m = 5`. Une branche hors de `𝒜` est fusionnée avec son
+ancêtre le plus proche dans `𝒜`.
 
-**Classe « reste ».** Pour une branche $b \in \mathcal{A}$ qui a des enfants dans $\mathcal{A}$, la classe $b^{*}$ regroupe les
-kits sous $b$ qui ne sont dans aucun de ces enfants : kits des petites sous-branches fusionnées, ou kits placés exactement en
-$b$ par un test SNP. Elle n’existe que si elle compte au moins $m$ kits. Un kit seulement « au moins $b$ » ($e = 0$, étiquette
-$b$) n’entre pas dans $b^{*}$, puisqu’on ne sait pas s’il est dans un enfant.
+**Classe « reste ».** Pour une branche `b ∈ 𝒜` qui a des enfants dans `𝒜`, la classe `b*` regroupe les
+kits sous `b` qui ne sont dans aucun de ces enfants : kits des petites sous-branches fusionnées, ou kits placés exactement en
+`b` par un test SNP. Elle n’existe que si elle compte au moins `m` kits. Un kit seulement « au moins `b` » (`e = 0`, étiquette
+`b`) n’entre pas dans `b*`, puisqu’on ne sait pas s’il est dans un enfant.
 
 ### 3.2 Tables de fréquences
-Pour chaque classe $c$ (branche de $\mathcal{A}$, classe reste, ou classe non-zone) et chaque marqueur $j$, on compte les
-valeurs observées chez les kits de $c$ (la branche **et toutes ses sous-branches**). Un kit placé par test SNP compte avec un
-poids $w = 2$, un kit déclaré avec $w = 1$.
+Pour chaque classe `c` (branche de `𝒜`, classe reste, ou classe non-zone) et chaque marqueur `j`, on compte les
+valeurs observées chez les kits de `c` (la branche **et toutes ses sous-branches**). Un kit placé par test SNP compte avec un
+poids `w = 2`, un kit déclaré avec `w = 1`.
 
-La probabilité lissée de la valeur $v$ du marqueur $j$ dans la classe $c$ est
+La probabilité lissée de la valeur `v` du marqueur `j` dans la classe `c` est
 
-$$
-P(v \mid c, j) = \frac{n_{c,j}(v) + \alpha}{n_{c,j} + \alpha\,(V_j + 1)}
-$$
+```
+P(v | c, j) = ( n_cj(v) + α ) / ( n_cj + α · (V_j + 1) )
+```
 
-où $n_{c,j}(v)$ est l’effectif pondéré de la valeur $v$, $n_{c,j}$ l’effectif des kits de $c$ ayant une valeur pour $j$, $V_j$
-le nombre de valeurs distinctes du marqueur dans tout le jeu, et $\alpha = 0{,}5$. Le « $+1$ » réserve une masse aux valeurs
+où `n_cj(v)` est l’effectif pondéré de la valeur `v`, `n_cj` l’effectif des kits de `c` ayant une valeur pour `j`, `V_j`
+le nombre de valeurs distinctes du marqueur dans tout le jeu, et `α = 0,5`. Le « `+1` » réserve une masse aux valeurs
 jamais vues.
 
 ### 3.3 Score d’une classe
-Pour un haplotype $h$ dont l’ensemble des marqueurs renseignés est $M(h)$ (les marqueurs absents sont ignorés), la
+Pour un haplotype `h` dont l’ensemble des marqueurs renseignés est `M(h)` (les marqueurs absents sont ignorés), la
 log-vraisemblance d’une classe est
-$\mathcal{L}(c) = \sum_{j \in M(h)} \log P(h_j \mid c, j)$.
+`ℒ(c) = Σ_{j ∈ M(h)} log P(h_j | c, j)`.
 
-À un nœud de décision qui oppose les classes $c_1, \dots, c_K$ (les enfants d’une branche, plus éventuellement sa classe
+À un nœud de décision qui oppose les classes `c_1, …, c_K` (les enfants d’une branche, plus éventuellement sa classe
 reste), le score est
 
-$$
-s(c_k) = \log \frac{N_{c_k} + 1}{\sum_i N_{c_i} + K} + \tau_L \, \mathcal{L}(c_k),
-\qquad
-P(c_k \mid h) = \frac{e^{s(c_k)}}{\sum_i e^{s(c_i)}}
-$$
+```
+s(c_k)     = log( (N_ck + 1) / (Σ_i N_ci + K) )  +  τ_L · ℒ(c_k)
+P(c_k | h) = exp(s(c_k)) / Σ_i exp(s(c_i))
+```
 
 c’est-à-dire une règle de Bayes avec un a priori proportionnel aux effectifs (lissé de Laplace) et une vraisemblance
-**tempérée** par l’exposant $\tau_L \in (0, 1]$ propre au niveau $L$ de la décision.
+**tempérée** par l’exposant `τ_L ∈ (0, 1]` propre au niveau `L` de la décision.
 
 **Pourquoi tempérer.** Le produit des probabilités marqueur par marqueur suppose les marqueurs indépendants conditionnellement
 à la branche (« Bayes naïf »). C’est faux : DYS389ii contient DYS389i, les copies de DYS385 sont liées, et des haplotypes
 apparentés partagent des blocs de valeurs. Sans correction, les probabilités sont trop extrêmes (99,9 % là où la réalité est
-80 %). L’exposant $\tau$ revient à compter chaque marqueur comme une fraction d’observation indépendante. Il est estimé sur les
+80 %). L’exposant `τ` revient à compter chaque marqueur comme une fraction d’observation indépendante. Il est estimé sur les
 données (section 4).
 
 ### 3.4 Descente hiérarchique
-1. **Zone / non-zone** (niveau 0) : décision entre la racine $r$ et la classe non-zone. Si $P(r \mid h) < 0{,}5$, la réponse
+1. **Zone / non-zone** (niveau 0) : décision entre la racine `r` et la classe non-zone. Si `P(r | h) < 0,5`, la réponse
    est « hors zone ».
-2. **Descente** : à partir de $r$, on choisit à chaque niveau la classe la plus probable parmi les enfants. La **confiance
-   cumulée** du chemin est le produit des probabilités choisies, $C = \prod_L P(c_L \mid h)$. On descend tant que
-   $C \ge c_{\min} = 0{,}9$. Si la classe choisie est une classe reste $b^{*}$, la réponse est « $b$, et aucune de ses
+2. **Descente** : à partir de `r`, on choisit à chaque niveau la classe la plus probable parmi les enfants. La **confiance
+   cumulée** du chemin est le produit des probabilités choisies, `C = ∏_L P(c_L | h)`. On descend tant que
+   `C ≥ c_min = 0,9`. Si la classe choisie est une classe reste `b*`, la réponse est « `b`, et aucune de ses
    sous-branches connues ».
 3. **Réponse** : la dernière branche atteinte (branche « sûre »), sa confiance cumulée, les deux ou trois hypothèses du niveau
    où la descente s’est arrêtée, et les marqueurs les plus discriminants entre les deux premières classes. La contribution d’un
-   marqueur est $\log P(h_j \mid c_1) - \log P(h_j \mid c_2)$ ; les cinq premières contributions positives sont affichées.
+   marqueur est `log P(h_j | c_1) - log P(h_j | c_2)` ; les cinq premières contributions positives sont affichées.
 
 ### 3.5 Chemin probable
-Sous la branche sûre, on continue la descente tant que la classe choisie l’emporte sur ses sœurs ($P \ge 0{,}5$) et que la
-confiance cumulée du chemin complet reste au moins égale à $0{,}3$. Ce chemin est présenté comme « probable, sans
+Sous la branche sûre, on continue la descente tant que la classe choisie l’emporte sur ses sœurs (`P ≥ 0,5`) et que la
+confiance cumulée du chemin complet reste au moins égale à `0,3`. Ce chemin est présenté comme « probable, sans
 certitude ». Il n’entre pas dans le calcul de la note.
 
 ### 3.6 Abstentions
 - **Trop peu de marqueurs** : moins de 8 marqueurs communs avec le modèle → « indéterminé (trop peu de marqueurs) ».
-- **Haplotype atypique** : la log-vraisemblance moyenne par marqueur, $\max(\mathcal{L}(r), \mathcal{L}(\text{non-zone})) / |M(h)|$,
+- **Haplotype atypique** : la log-vraisemblance moyenne par marqueur, `max(ℒ(r), ℒ(non-zone)) / |M(h)|`,
   est inférieure au 1er centile des valeurs observées sur les kits d’apprentissage, chacun évalué dans sa propre classe (zone ou
   non-zone) → « indéterminé (haplotype inconnu du modèle) ».
 
@@ -171,36 +173,36 @@ méthode sur les kits de chaque zone, étiquetés par le modèle de cette zone. 
 
 ---
 
-## 4. Estimation du paramètre de tempérance $\tau_L$
+## 4. Estimation du paramètre de tempérance `τ_L`
 
-- **Validation croisée groupée** en $F = 5$ plis : un kit va dans le pli $\text{hash}(\text{groupe}) \bmod 5$. Pour chaque pli,
-  un modèle est construit sans ce pli (avec $\tau = 1$).
+- **Validation croisée groupée** en `F = 5` plis : un kit va dans le pli `hash(groupe) mod 5`. Pour chaque pli,
+  un modèle est construit sans ce pli (avec `τ = 1`).
 - **Décisions connues (teacher forcing)** : pour chaque kit de test, on reconstitue les décisions dont la bonne réponse est
   connue le long de **sa propre lignée** : zone / non-zone, puis, à chaque nœud de son chemin, l’enfant qui mène à son étiquette
   (ou la classe reste si le kit est placé exactement par SNP). Chaque décision est jugée seule, indépendamment des erreurs des
   niveaux supérieurs. On conserve, pour chaque classe, l’a priori et la log-vraisemblance non tempérée, ce qui permet de tester
-  tous les $\tau$ sans recalcul.
-- **Critère** : la perte logarithmique moyenne $-\frac{1}{n}\sum \log P_\tau(\text{bonne classe})$, évaluée sur la grille
-  $\tau \in \{0{,}05;\ 0{,}1;\ 0{,}15;\ 0{,}25;\ 0{,}4;\ 0{,}6;\ 1\}$.
-- **Par niveau** : chaque niveau $L$ (0 = zone, 1 = enfants de la racine, etc.) reçoit son propre $\tau_L$ s’il compte au moins
+  tous les `τ` sans recalcul.
+- **Critère** : la perte logarithmique moyenne `-(1/n)Σ log P_τ(bonne classe)`, évaluée sur la grille
+  `τ ∈ {0,05; 0,1; 0,15; 0,25; 0,4; 0,6; 1}`.
+- **Par niveau** : chaque niveau `L` (0 = zone, 1 = enfants de la racine, etc.) reçoit son propre `τ_L` s’il compte au moins
   **300 décisions** ; les niveaux plus profonds reprennent la dernière valeur estimée.
-- **Monotonie** : $\tau_{L+1} \le \tau_L$. Un niveau n’est jamais moins freiné que le niveau du dessus, car les décisions
+- **Monotonie** : `τ_(L+1) ≤ τ_L`. Un niveau n’est jamais moins freiné que le niveau du dessus, car les décisions
   profondes reposent sur moins de kits et sur des familles plus proches, et une perte basse isolée y relève plus souvent du bruit.
 
-Le fichier du modèle porte $(\tau_0, \tau_1, \dots)$ dans `params.tauLevels`.
+Le fichier du modèle porte `(τ_0, τ_1, …)` dans `params.tauLevels`.
 
 ---
 
 ## 5. Évaluation interne (à chaque construction)
 
-Chaque kit est prédit par le modèle de son pli (sans sa famille), avec les $\tau_L$ retenus. Mesures :
+Chaque kit est prédit par le modèle de son pli (sans sa famille), avec les `τ_L` retenus. Mesures :
 
 | Mesure | Définition |
 |---|---|
 | Zone / non-zone juste | part des kits dont l’appartenance à la zone est bien prédite |
-| Bonne lignée (cohérence) | la branche prédite est l’étiquette, un de ses ancêtres, ou un de ses descendants quand l’étiquette n’est qu’un « au moins » ($e = 0$) ; une réponse « $b$, aucune sous-branche » alors que le kit est dans une sous-branche est fausse |
+| Bonne lignée (cohérence) | la branche prédite est l’étiquette, un de ses ancêtres, ou un de ses descendants quand l’étiquette n’est qu’un « au moins » (`e = 0`) ; une réponse « `b`, aucune sous-branche » alors que le kit est dans une sous-branche est fausse |
 | Hors lignée | prédiction dans la zone mais sur une autre lignée |
-| Précision | la prédiction est aussi profonde que l’étiquette (ou plus profonde si $e = 0$) |
+| Précision | la prédiction est aussi profonde que l’étiquette (ou plus profonde si `e = 0`) |
 | Profondeur moyenne | nombre de niveaux sous la racine de la branche prédite |
 | Indéterminés | trop peu de marqueurs, ou haplotype atypique |
 | Non-zone reconnus | part des kits hors zone reconnus comme tels |
@@ -213,27 +215,27 @@ Chaque kit est prédit par le modèle de son pli (sans sa famille), avec les $\t
 
 ### 6.1 Protocole
 Un ensemble de kits est sélectionné par des filtres (branche, projet, pays, panel…), éventuellement réduit par un **échantillon
-aléatoire reproductible** (les $n$ kits de plus petit hachage de « graine:identifiant »). Chaque kit est prédit par une version
+aléatoire reproductible** (les `n` kits de plus petit hachage de « graine:identifiant »). Chaque kit est prédit par une version
 figée du modèle, puis comparé à sa **branche enregistrée** dans l’arbre de la zone : position placée, sinon haplogroupe écrit
 résolu. Elle est exacte seulement si un test SNP l’a placée. Les kits importés **après** la construction de la version
 (« nouveaux ») forment le seul sous-ensemble sans recouvrement avec l’apprentissage. Leur note est rapportée à part, de même
 que celle des kits placés par SNP.
 
 ### 6.2 Barème
-Avec $\lambda(\cdot)$ le niveau d’une branche compté depuis la racine de la zone (racine = 1) :
+Avec `λ(·)` le niveau d’une branche compté depuis la racine de la zone (racine = 1) :
 
 | Résultat | Condition | Points |
 |---|---|---|
 | exact | branche prédite = branche enregistrée | 1 |
 | plus fin, compatible | prédite sous l’enregistrée, et l’enregistrée n’est qu’un « au moins » | 1 |
-| moins précis | prédite au-dessus de l’enregistrée, sur sa lignée | $\lambda(\text{prédite}) / \lambda(\text{enregistrée})$ |
+| moins précis | prédite au-dessus de l’enregistrée, sur sa lignée | `λ(prédite) / λ(enregistrée)` |
 | indéterminé | abstention (section 3.6) | 0,2 |
 | faux | autre lignée, autre zone, erreur zone / hors zone, ou plus fin qu’une position établie par SNP | 0 |
 | non comparable | branche enregistrée inconnue | hors note |
 
-**Note sur 10** = $10 \times$ moyenne des points des kits comparables. On rapporte aussi la **bonne lignée** (exact, plus fin
+**Note sur 10** = `10 ×` moyenne des points des kits comparables. On rapporte aussi la **bonne lignée** (exact, plus fin
 ou moins précis), le taux d’erreurs, le taux d’indéterminés, la **précision** des « moins précis » (moyenne de
-$\lambda_p / \lambda_e$) et la **fidélité** : dans chaque tranche de probabilité annoncée ([50, 70), [70, 90), [90, 95),
+`λ_p / λ_e`) et la **fidélité** : dans chaque tranche de probabilité annoncée ([50, 70), [70, 90), [90, 95),
 [95, 99), [99, 100] %), la part réelle de réponses sur la bonne lignée. L’écart moyen pondéré entre annoncé et observé résume la
 calibration.
 
@@ -254,6 +256,46 @@ Pour les résultats moins précis ou plus fins, on rapporte le nombre de niveaux
 Les résultats peuvent être restreints par haplogroupe écrit (préfixe ou écriture exacte), numéro de kit ou nom. Pour chaque
 haplogroupe écrit, on obtient la note, la bonne lignée et la répartition des résultats. Cela permet de repérer les
 sous-populations où la référence elle-même est douteuse (section 10.3).
+
+### 6.5 Fiabilité par branche finale et recommandations de données
+**Branche finale** : branche de l’arbre qui porte au moins un kit, alors qu’aucune de ses sous-branches n’en porte. Pour chaque
+branche `X`, on compte, à partir des données du moment (celles qu’une nouvelle construction lirait), les kits sous `X` et les
+**haplotypes différents** sous `X`. Deux kits sont le même haplotype s’ils ont les mêmes valeurs sur les **marqueurs communs**
+de la zone, c’est-à-dire les marqueurs présents chez au moins 80 % de ses kits (une valeur manquante compte comme « ? »). Des
+haplotypes identiques, souvent ceux d’une même famille, n’apportent rien de plus au prédicteur : la fiabilité se compte en
+haplotypes différents, pas en kits.
+
+**Bonne lignée mesurée jusqu’à `X`** : parmi les kits de l’évaluation dont la branche enregistrée est sous `X` (ou est `X`),
+part de ceux dont la branche prédite est `X` ou une branche sous `X`. La prédiction a donc atteint `X`, quoi qu’elle dise
+plus bas.
+
+**Règle de fiabilité.** `X` est **fiable** si elle a au moins **10** haplotypes différents et si, lorsque l’évaluation compte au
+moins **5** kits sous `X`, la bonne lignée mesurée jusqu’à `X` atteint au moins **85 %** (le seuil des contrôles de mise en
+service). Sans assez de kits évalués, la fiabilité est seulement **estimée** par le nombre d’haplotypes.
+
+Pour chaque branche finale `F`, on remonte sa lignée `F` (n), son parent (n-1), n-2, etc., jusqu’à la **première branche
+fiable** : c’est le niveau jusqu’où la prédiction est fiable pour un homme de `F`. Pour **descendre d’un niveau**, il faut que
+la branche suivante vers `F` devienne fiable. S’il lui manque des haplotypes, on indique combien ajouter (`10 − haplotypes
+différents`). Si elle en a assez mais que la bonne lignée mesurée reste sous 85 %, on recommande des kits testés par SNP ou à
+111 marqueurs, en visant 20 haplotypes différents.
+
+**Recommandations.** Elles sont produites par des règles fixes et classées par utilité (kits évalués concernés, branches
+finales débloquées) :
+
+| Situation | Recommandation |
+|---|---|
+| branche suivante d’une lignée avec moins de 10 haplotypes différents | ajouter `10 − d` haplotypes différents ; l’existant de la branche et de sa branche mère est rappelé |
+| branche avec assez d’haplotypes mais moins de 85 % de bonne lignée mesurée | ajouter des kits testés par SNP ou à 111 marqueurs sous elle et ses sœurs (viser 20) |
+| deux branches sœurs confondues au moins 3 fois (enfants du MRCA d’un kit faux) | viser 20 haplotypes différents chacune, de préférence à 111 marqueurs |
+| une tranche de panel (≤ 24, 25–36, 37–66 marqueurs) avec au moins 20 kits, au moins 5 points de faux de plus et au moins deux fois plus de faux que les kits à 67 marqueurs et plus | demander au moins 67 marqueurs |
+| haplogroupes écrits absents de l’arbre | ajouter la branche, un alias ou la chaîne d’ancêtres |
+| prédictions plus fines qu’une position SNP | vérifier ces kits |
+| tranche de probabilité d’au moins 50 kits avec plus de 5 points d’écart entre annoncé et observé | reconstruire le modèle |
+
+Ces règles produisent des estimations prudentes, pas des garanties : l’effet réel d’un ajout de données se mesure par une
+nouvelle construction suivie d’une nouvelle évaluation. Sur les données locales J2 (2026-12-23), on compte 868 branches
+finales, en moyenne à 18,4 niveaux sous la racine ; la branche jusqu’où la prédiction est fiable est en moyenne à 9,4 niveaux
+sous la racine, et cette fiabilité est mesurée pour 604 d’entre elles (estimée pour les 264 autres).
 
 ---
 
@@ -294,12 +336,12 @@ Un contrôle non atteint exige une confirmation explicite de l’administrateur,
   échantillons par une graine.
 - **Versions** : chaque modèle est un fichier `predict-<zone>-v<n>.json` (format `smartdna-predict`, version de format 1) qui
   contient la zone, la date, la version du logiciel, les marqueurs et leur ordre, le nombre de valeurs distinctes par marqueur,
-  les paramètres ($m$, $\alpha$, $\tau_L$, $c_{\min}$, seuil d’abstention…), les statistiques du jeu d’apprentissage, la
-  hiérarchie des branches de $\mathcal{A}$, les tables d’effectifs et le résumé de l’évaluation. Les numéros de version ne sont
+  les paramètres (`m`, `α`, `τ_L`, `c_min`, seuil d’abstention…), les statistiques du jeu d’apprentissage, la
+  hiérarchie des branches de `𝒜`, les tables d’effectifs et le résumé de l’évaluation. Les numéros de version ne sont
   jamais réutilisés.
 - **Code** : la construction, la prédiction et l’évaluation interne sont des fonctions pures d’un même module JavaScript
-  (`shared/predict.js`). Le barème de l’évaluation externe est dans `server/phylo/evalScore.js` et l’analyse des erreurs dans
-  `server/phylo/evalWhy.js`.
+  (`shared/predict.js`). Le barème de l’évaluation externe est dans `server/phylo/evalScore.js`, l’analyse des erreurs dans
+  `server/phylo/evalWhy.js` et la fiabilité par branche finale dans `server/phylo/evalAdvice.js`.
 
 ---
 
@@ -308,9 +350,9 @@ Un contrôle non atteint exige une confirmation explicite de l’administrateur,
 Zone J2, arbre YFull, mesure du 2026-12-22 :
 - 6 071 haplotypes (5 866 J2, 205 non-J2), 730 branches dans la zone de prédiction, 102 marqueurs ;
 - 3 757 familles ; plus grande famille 0,9 % ; 30 marqueurs présents chez au moins 80 % des kits ;
-- avec un $\tau$ unique (0,15) : zone / non-zone juste 99,5 % ; bonne lignée 93,3 % ; non-J2 reconnus 85,9 % ; tranche annoncée
+- avec un `τ` unique (0,15) : zone / non-zone juste 99,5 % ; bonne lignée 93,3 % ; non-J2 reconnus 85,9 % ; tranche annoncée
   90–99 % juste à 95 % ;
-- avec $\tau_L$ par niveau et chemin probable : bonne lignée 92,1 % ; précision 53,3 % ; profondeur moyenne 11,3 niveaux ;
+- avec `τ_L` par niveau et chemin probable : bonne lignée 92,1 % ; précision 53,3 % ; profondeur moyenne 11,3 niveaux ;
 - fichier du modèle ≈ 2,9 Mo ; construction ≈ 70 s.
 
 Ces chiffres sont **provisoires**. Ils mêlent des haplotypes étiquetés par test SNP et par déclaration, et aucun kit de ce jeu
@@ -321,7 +363,7 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 
 ## 10. Limites et biais
 
-1. **Dépendance entre marqueurs** : la tempérance $\tau$ corrige globalement la sur-confiance, mais elle ne modélise pas
+1. **Dépendance entre marqueurs** : la tempérance `τ` corrige globalement la sur-confiance, mais elle ne modélise pas
    explicitement les marqueurs liés (DYS389i/ii, copies multiples).
 2. **Biais de recrutement** : les projets publics surreprésentent certaines familles, régions et branches. Le regroupement par
    famille limite le recouvrement entre apprentissage et test, mais ne corrige pas la représentativité.
@@ -351,12 +393,10 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 
 ## 12. Travaux en cours et perspectives
 
-- **Recommandations de données** (V0.8.130, prévue) : pour chaque branche finale, effectifs en kits et en haplotypes
-  différents de la branche et de ses ancêtres (n, n-1, n-2…), niveau jusqu’où la prédiction est fiable (au moins 10 haplotypes
-  différents, et au moins 85 % de bonne lignée mesurée quand l’évaluation compte au moins 5 kits sous la branche), et nombre
-  d’haplotypes à ajouter pour descendre d’un niveau.
+- **Recommandations de données** (V0.8.130, faites, section 6.5) : à mesurer dans le temps, en vérifiant qu’une branche
+  complétée selon la recommandation devient effectivement fiable à la construction suivante.
 - Pondération des marqueurs par vitesse de mutation ; modélisation explicite des marqueurs liés ; pondération des familles
-  ($\sqrt{n}$) ; recalibrage des probabilités à partir de la table annoncé / observé ; fiabilité par panel ; second avis par
+  (`√n`) ; recalibrage des probabilités à partir de la table annoncé / observé ; fiabilité par panel ; second avis par
   distance génétique ; conseil de SNP à tester là où la descente s’arrête ; choix de l’a priori (effectifs, uniforme,
   population).
 - Extension aux zones J1, E et R ; comparaison avec les prédicteurs existants sur un même jeu de test.
@@ -369,7 +409,7 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 - Athey T. W. (2006). Haplogroup prediction from Y-STR values using a Bayesian-allele-frequency approach. *Journal of Genetic Genealogy* 2:34–39.
 - Schlecht J., Kaplan M. E., Barnard K., Karafet T., Hammer M. F., Merchant N. C. (2008). Machine-learning approaches for classifying haplogroup from Y chromosome STR data. *PLoS Computational Biology* 4(5): e1000093.
 - YFull : arbre phylogénétique du chromosome Y (version et date à préciser) ; Adamov D., Guryanov V., Karzhavin S., Tagankin V., Urasin V. (2015). Defining a new rate constant for Y-chromosome SNPs based on full sequencing data. *The Russian Journal of Genetic Genealogy* 7(1).
-- Guo C., Pleiss G., Sun Y., Weinberger K. Q. (2017). On calibration of modern neural networks. *ICML* (mise à l’échelle par température : parallèle avec $\tau$).
+- Guo C., Pleiss G., Sun Y., Weinberger K. Q. (2017). On calibration of modern neural networks. *ICML* (mise à l’échelle par température : parallèle avec `τ`).
 - Kohavi R. (1995). A study of cross-validation and bootstrap for accuracy estimation and model selection. *IJCAI*.
 
 ---
@@ -378,13 +418,15 @@ décrit, et les résultats présentés par panel (Y-12 à Y-111), par profondeur
 
 | Symbole | Sens | Valeur |
 |---|---|---|
-| $m$ | kits minimum pour qu’une branche soit prédictible | 5 |
-| $\alpha$ | lissage des fréquences | 0,5 |
-| $w$ | poids d’un kit placé par test SNP | 2 |
-| $\tau_L$ | tempérance de la vraisemblance au niveau $L$ | estimée, grille 0,05 – 1 |
-| $c_{\min}$ | confiance cumulée minimale du chemin sûr | 0,9 |
+| `m` | kits minimum pour qu’une branche soit prédictible | 5 |
+| `α` | lissage des fréquences | 0,5 |
+| `w` | poids d’un kit placé par test SNP | 2 |
+| `τ_L` | tempérance de la vraisemblance au niveau `L` | estimée, grille 0,05 – 1 |
+| `c_min` | confiance cumulée minimale du chemin sûr | 0,9 |
 | — | seuil du chemin probable (par étape / cumulé) | 0,5 / 0,3 |
 | — | marqueurs minimum pour prédire | 8 |
-| — | décisions minimum pour un $\tau$ propre à un niveau | 300 |
-| $F$ | plis de la validation croisée groupée | 5 |
+| — | décisions minimum pour un `τ` propre à un niveau | 300 |
+| `F` | plis de la validation croisée groupée | 5 |
 | — | valeurs STR minimum d’un kit d’apprentissage | 12 |
+| — | haplotypes différents d’une branche fiable / cible en cas de confusion | 10 / 20 |
+| — | bonne lignée mesurée minimale, kits évalués minimum | 85 % / 5 |

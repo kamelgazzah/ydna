@@ -150,6 +150,17 @@ export function worseThan(a, b) {
 export const predictAdmin = Router();
 predictAdmin.use("/phylo/predict", requireAdmin);
 
+/** V0.8.130 GET /api/phylo/predict/method?lang=fr|en — the method document of the predictor (base of a future paper),
+ *  read from docs/ (administrators only; never published) */
+const METHOD_FILES = { fr: "METHODOLOGIE_PREDICTION_STR.md", en: "METHODOLOGY_STR_PREDICTION.md" };
+predictAdmin.get("/phylo/predict/method", (req, res) => {
+  const lang = METHOD_FILES[req.query.lang] ? String(req.query.lang) : "fr";
+  try {
+    const markdown = readFileSync(new URL(`../../docs/${METHOD_FILES[lang]}`, import.meta.url), "utf8");
+    res.json({ lang, file: METHOD_FILES[lang], markdown });
+  } catch { res.status(404).json({ error: "Document introuvable" }); }
+});
+
 /** GET /api/phylo/predict — the versions (without the model), the trees that can be a zone (biggest first) */
 predictAdmin.get("/phylo/predict", tx(async db => {
   const versions = (await db.query(`${SEL} WHERE m.status <> 'deleted' ORDER BY m.zone, m.version DESC`)).rows.map(pick);

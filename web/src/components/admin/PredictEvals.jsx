@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import EvalAdvice from "./EvalAdvice.jsx";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
@@ -105,6 +106,7 @@ function Detail({ e, onClose }) {
         {bw && !d?.byWritten && <p className="muted small">{t("Chargement…")}</p>}
         {bw && d?.byWritten && <ByWritten rows={d.byWritten} sort={bwSort} setSort={setBwSort} onPick={pickWritten} active={fq.hap && !fq.longer ? fq.hap : null} t={t} />}
       </details>
+      <EvalAdvice e={e} onShow={(r, w) => { setResult(r); setWhy(w); setPage(1); }} />
       <h4>{t("Kits")}</h4>
       <div className="pred-row pev-kfilt">
         <label className="small">{t("Haplogroupe écrit")}

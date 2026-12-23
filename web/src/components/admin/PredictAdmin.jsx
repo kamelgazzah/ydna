@@ -6,6 +6,7 @@ import { predict, routedPredict, ROUTER } from "../../../../shared/predict.js";
 import PredictResult from "../predict/PredictResult.jsx";
 import PredictEvals from "./PredictEvals.jsx";
 import { HelpLink, useHelp } from "../help/Help.jsx";
+import MethodDoc from "./MethodDoc.jsx";
 
 // V0.8.116 — Administration → Prédiction STR: versions of the model that predicts the haplogroup from Y-STR values
 // (shared/predict.js, docs/PREDICTION_HAPLOGROUPES.md). Build a version from the kits of the STR table, read its
@@ -281,6 +282,7 @@ export default function PredictAdmin() {
   const [checking, setChecking] = useState(false);
   const [refused, setRefused] = useState(null);      // prerequisites that refused the last build
   const help = useHelp();
+  const [method, setMethod] = useState(() => new URLSearchParams(window.location.search).get("method"));   // V0.8.130 method document
 
   const load = () => api("/api/phylo/predict").then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -353,9 +355,11 @@ export default function PredictAdmin() {
 
   return (
     <div className="card predict-admin">
+      {method && <MethodDoc lang={method} onClose={() => setMethod(null)} />}
       <h2>{t("Prédiction STR")} {data && <small>{t("{{n}} version(s)", { n: versions.length })}</small>} <HelpLink topic="admin-prediction" /></h2>
       <div className="pred-guides">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 0)}>📘 {t("Méthode de prédiction")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMethod("fr")} title={t("Méthode de prédiction et d’évaluation rédigée pour un futur article scientifique (français ou anglais)")}>📄 {t("Document de méthode")}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 3)}>🌐 {t("Mettre le prédicteur en ligne, étape par étape")}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 5)}>💡 {t("Pistes d’amélioration")}</button>
       </div>

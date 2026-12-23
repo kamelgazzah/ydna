@@ -2664,3 +2664,21 @@ button.hpg-lot { font: inherit; }
 .pev-mark-declared { color: #8a8f98; }
 .pev-mark-top { color: var(--muted, #888); border-style: dashed; }
 .pev-mini-note { margin: .3rem 0 0; white-space: normal; }
+/* V0.8.130 reliability per final branch, recommendations */
+.pev-adv-table td { vertical-align: top; min-width: 110px; }
+.pev-adv-ok { background: rgba(46,158,91,.10); }
+.pev-adv-counts { white-space: nowrap; }
+.pev-adv-done { color: #2e9e5b; }
+.pev-recs { padding-inline-start: 1.4rem; }
+.pev-recs li { margin: .45rem 0; }
+.pev-recs li > div { margin-top: .15rem; }
+/* V0.8.130 method document (administrators) */
+.method-dialog { width: min(980px, calc(100vw - 1.6rem)); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+.method-dialog .share-head { flex-wrap: wrap; gap: .5rem; }
+.method-doc { overflow-y: auto; margin: 0; padding: .4rem 1rem 1.2rem; text-align: left; }
+.method-doc h1 { font-size: 1.35rem; } .method-doc h2 { font-size: 1.15rem; margin-top: 1.4rem; } .method-doc h3 { font-size: 1rem; margin-top: 1rem; }
+.method-doc pre { background: rgba(255,255,255,.06); padding: .6rem .8rem; border-radius: 8px; overflow-x: auto; }
+.method-doc pre code { background: none; padding: 0; }
+.method-doc table { border-collapse: collapse; margin: .5rem 0 .9rem; font-size: .88rem; }
+.method-doc th, .method-doc td { border: 1px solid rgba(255,255,255,.15); padding: .3rem .5rem; vertical-align: top; }
+.method-doc blockquote { border-inline-start: 3px solid var(--gold); margin: .6rem 0; padding: .2rem .8rem; opacity: .9; }

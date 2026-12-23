@@ -8,6 +8,7 @@ import { selectKits } from "./haplotypes.js";
 import { ROUTER } from "../../shared/predict.js";
 import { judge, summarize, sample, lineOf, RESULTS } from "./evalScore.js";
 import { zoneTrees, resolveWritten, explain, whyText, WHY_KINDS } from "./evalWhy.js";
+import { advise } from "./evalAdvice.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.123 — evaluation of a predictor on kits chosen with the filters of the STR page (Administration → Prédiction STR →
@@ -315,6 +316,26 @@ predictEval.get("/phylo/predict/evals/:id", tx(async (db, req) => {
   const written = [...by].map(([d, xs]) => [d, xs.length]).filter(([d]) => d).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 1000);
   const byWritten = q.bw === "1" ? [...by].map(([d, xs]) => ({ declared: d || null, ...statsOf(xs) })).sort((a, b) => b.n - a.n) : null;
   return { evaluation: e, kits, total: list.length, page, pages, whyCounts, why: w, filtered, stats: statsOf(rows), written, byWritten };
+}));
+
+/** V0.8.130 GET /api/phylo/predict/evals/:id/advice — reliability per final branch (kits and different haplotypes at n,
+ *  n-1, n-2…, « reliable down to ») and recommendations (what exists, what to add). Data as they are now; kept 2 min */
+const ADVICE_CACHE = new Map();
+predictEval.get("/phylo/predict/evals/:id/advice", tx(async (db, req) => {
+  const e = await one(db, req.params.id);
+  const hit = ADVICE_CACHE.get(e.id);
+  if (hit && Date.now() - hit.at < 120000 && req.query.fresh !== "1") return hit.data;
+  const t = (await db.query(`SELECT t.id, t.slug, t.root_name FROM phylo.predict_model m JOIN phylo.tree t ON t.id = m.tree_id WHERE m.id = $1`, [e.modelId])).rows[0];
+  if (!t || t.root_name === ROUTER) return { router: true };
+  const started = Date.now();
+  const set = await trainingSet(db, t);
+  const evalKits = (await db.query(`${KIT_SEL} WHERE k.eval_id = $1`, [e.id])).rows;
+  const Z = await zoneTrees(db, e, [e.zone]);
+  const written = await resolveWritten(db, evalKits.map(k => k.declared), Z);
+  const data = { slug: t.slug, zone: e.zone, ...advise({ tree: set.tree, kits: set.kits, evalKits, zone: e.zone, written, calibration: e.summary?.calibration }), ms: Date.now() - started };
+  ADVICE_CACHE.set(e.id, { at: Date.now(), data });
+  for (const [k, v] of ADVICE_CACHE) if (Date.now() - v.at > 120000) ADVICE_CACHE.delete(k);
+  return data;
 }));
 
 const RESULT_FR = { exact: "exact", finer: "plus fin, compatible", coarser: "moins précis", undet: "indéterminé", wrong: "faux", na: "non comparable" };

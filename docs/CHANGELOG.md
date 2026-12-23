@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.130] — 2026-12-23
+
+### Ajouté
+- Administration → Prédiction STR → 🧪 Évaluations, détail d’une évaluation : section **🌿 Fiabilité par branche finale** (une ligne par branche finale : kits, haplotypes différents sur les marqueurs communs, bonne lignée mesurée, pour n, n-1, n-2, n-3 ; **Fiable jusqu’à** = première branche avec ≥ 10 haplotypes différents et ≥ 85 % de bonne lignée mesurée quand ≥ 5 kits évalués, sinon estimé ; **Pour descendre d’un niveau** ; filtre, tri, CSV) et section **💡 Recommandations** (branches à compléter avec l’existant de la branche et de sa mère, branches sœurs confondues, panels courts, haplogroupes écrits absents de l’arbre, plus fin qu’un SNP, pourcentages trop optimistes ; résultats selon le nombre de marqueurs). Règles fixes, données du moment (`server/phylo/evalAdvice.js`, `GET /api/phylo/predict/evals/:id/advice`, gardé 2 min).
+- **📄 Document de méthode** (administrateurs) : la méthode en français et en anglais (`docs/METHODOLOGIE_PREDICTION_STR.md`, `docs/METHODOLOGY_STR_PREDICTION.md`), lue et téléchargée depuis la page Prédiction STR (`GET /api/phylo/predict/method?lang=fr|en`, lien `/admin?method=fr#prediction`) ; formules en notation lisible (plus de LaTeX), section 6.5 sur la fiabilité par branche finale.
+
 ## [0.8.129] — 2026-12-23
 
 ### Ajouté

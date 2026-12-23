@@ -1,7 +1,8 @@
 # Prédiction de l’haplogroupe à partir des STR (méthode, versions V0.8.116 et V0.8.118)
 
 État : **en service depuis V0.8.116** (V0.8.120 : prérequis et contrôles). Ce document décrit la méthode et ses décisions.
-Version rédigée pour un futur article (formules, protocole d’évaluation, limites) : [METHODOLOGIE_PREDICTION_STR.md](METHODOLOGIE_PREDICTION_STR.md).
+Version rédigée pour un futur article (formules, protocole d’évaluation, limites) : [METHODOLOGIE_PREDICTION_STR.md](METHODOLOGIE_PREDICTION_STR.md),
+en anglais [METHODOLOGY_STR_PREDICTION.md](METHODOLOGY_STR_PREDICTION.md) ; lisible par les administrateurs dans Administration → Prédiction STR → 📄 Document de méthode.
 
 ## Objectif
 À partir d’un haplotype STR (12 à 111 marqueurs, valeurs manquantes permises), dire :

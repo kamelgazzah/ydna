@@ -1722,4 +1722,5 @@ export default {
   "Erreur du serveur pendant l’import : aucune donnée écrite": "导入期间服务器出错：未写入任何数据",
   "Import introuvable": "找不到该导入",
   "une confirmation sera demandée avant l’import.": "导入前会要求确认。",
+  "Document introuvable": "未找到文档",
 };

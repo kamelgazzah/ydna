@@ -78,3 +78,17 @@ Un seul arbre Y-SNP, slug `ftdna` (`phylo.tree.ftdna_source = true`, titre « FT
   branches (l’arbre entier n’est jamais en mémoire), `tree.ftdna = true`. Une restauration sous l’identifiant `ftdna`, quand il n’y a
   plus d’arbre FTDNA, rend l’arbre FTDNA (`ftdna_source`). L’arbre YFull complet reste sans sauvegarde JSON (il se réimporte).
 - Test : t140 (fichiers fictifs Z-F…, complétude, arbre construit, sauvegarde et restauration), t140ui.
+
+## Comparaisons sans lecture, dans les deux sens (V0.8.141)
+- Source d’une comparaison (`SRC`, `srcOf`) : les branches FTDNA lues (`phylo.ftdna_branch`) pour tout arbre, sauf l’arbre FTDNA lui-même,
+  comparé avec l’arbre YFull complet par la vue `phylo.yfull_branch` (mêmes colonnes : name, parent, children, snps, status, version ;
+  paragroupes exclus). `matchTree`, synthèse, propositions, décisions, `applyNew` et « Noter les noms » lisent la table de la source ;
+  pour l’arbre FTDNA, `phylo.ftdna_match.ftdna` contient des noms YFull. Une branche acceptée garde sa source (`node_source` yfull ou
+  ftdna, notes « YFull YTree » ou « FamilyTreeDNA Discover ») et reste une branche manuelle, gardée par les mises à jour.
+- `POST /api/admin/phylo/ftdna/compare { tree, node, start? }` : départ par défaut = nom FTDNA noté, nom dans la source, puis nom de la
+  branche ; ligne `ftdna_scan` d’origine `yfull` (arbre FTDNA) ou `cache` (autres arbres), journal `ftdna-compare`, puis `matchTree`
+  dans la même requête. Lecture FTDNA (`probe`, `scan`) refusée sur l’arbre FTDNA.
+- `ftdnaCovered` (position.js) et la reprise des envois incomplets ne comptent que les lectures réelles (`origin` NULL ou `file`).
+- Mesure (base locale, arbre YFull complet de 70 506 branches, vue sans index propre) : 500 branches lues en 30 ms, 44 264 descendants
+  d’une branche en 0,5 s.
+- Test : t141 (arbres fictifs Y-…, les deux sens), t141ui.

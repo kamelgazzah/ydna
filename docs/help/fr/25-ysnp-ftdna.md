@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — balayage FTDNA
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres | fichier json | fichiers json | envoyer des fichiers | lire des fichiers | sauvegarde de l’arbre ftdna
-questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ? | Comment envoyer des fichiers JSON FTDNA téléchargés à la main ?
+keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres | fichier json | fichiers json | envoyer des fichiers | lire des fichiers | sauvegarde de l’arbre ftdna | comparer avec yfull | yfull vers ftdna | ftdna vers yfull | sans lecture | deux sens
+questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ? | Comment envoyer des fichiers JSON FTDNA téléchargés à la main ? | Comment ajouter à l’arbre FTDNA les branches que YFull connaît ?
 ---
 
 ## Lancer un balayage
@@ -65,3 +65,12 @@ Les **âges** de FTDNA (années de notre ère) sont convertis en **années avant
 - **📂 Lire des fichiers JSON FTDNA** (carte « 🧭 Arbre FTDNA ») : envoyez des fichiers de branches enregistrés vous-même depuis FTDNA Discover (lien **fichier JSON** de chaque branche, à côté de « histoire de la branche », ou `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). Ils sont lus comme ceux d’un balayage, **sans que SmartDNA ne lise rien chez FTDNA** ; 3 Mo au plus par fichier, 2 000 fichiers au plus par envoi.
 - Pour chaque branche de départ envoyée, SmartDNA dit si sa partie est **complète** (toutes ses sous-branches envoyées) ou donne la liste des **sous-branches à lire**, avec leur lien JSON. Une partie complète peut servir d’**arbre de référence** ; une partie incomplète est vérifiée de nouveau à chaque envoi. L’envoi apparaît dans « Derniers balayages FTDNA » (📂). La case **Mettre à jour l’arbre FTDNA ensuite** construit l’arbre à la fin.
 - **💾 Télécharger en JSON** (tableau des arbres) sauvegarde aussi l’arbre FTDNA, modifications faites à la main comprises ; le fichier est écrit par morceaux. Restauré sous l’identifiant `ftdna` alors qu’il n’existe plus d’arbre FTDNA, il redevient l’arbre FTDNA.
+
+## Comparer FTDNA et YFull, dans les deux sens
+Aucune de ces comparaisons ne lit quoi que ce soit sur Internet.
+
+**YFull → FTDNA.** Sur l’arbre FTDNA, la fiche d’une branche propose **⇄ Comparer avec YFull**. L’onglet **Comparaison YFull** compare la branche et ses sous-branches avec l’arbre YFull complet de SmartDNA, à partir de la branche YFull de même nom (modifiable). Les écrans sont ceux du balayage, en mots YFull : **Retrouvées chez YFull**, **YFull seulement**, **Découpent une branche**, **Douteuses**. **Accepter** une branche « YFull seulement » la crée dans l’arbre FTDNA (branche manuelle, gardée quand l’arbre FTDNA est mis à jour, source YFull, avec ses SNP) ; **Noter les noms YFull** ajoute le lien YFull aux branches retrouvées sous un autre nom.
+
+**FTDNA → YFull** (ou tout autre arbre). Le balayage FTDNA existe toujours ; l’onglet **Lecture FTDNA** propose en plus **⇄ Comparer sans lire FTDNA** : la comparaison se fait avec les branches FTDNA **déjà lues** (balayages, fichiers envoyés), à partir d’une branche déjà lue. Les branches que FTDNA connaît et que l’arbre n’a pas deviennent des propositions, comme après un balayage.
+
+Chaque comparaison est inscrite au journal de l’arbre ; chaque branche acceptée s’annule depuis le journal (↶ Annuler). Une comparaison ne compte jamais comme une partie de FTDNA lue jusqu’au bout pour l’arbre de référence.

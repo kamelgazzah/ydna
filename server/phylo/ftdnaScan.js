@@ -5,6 +5,7 @@ import { Bad, log, tx, getNode, mayEdit, isAdmin } from "./common.js";
 import { snpHits, insertSnps, syncParagroups, dropManualStars } from "./routes.js";
 import { VERSION as APP_VERSION } from "../version.js";
 import { startTreeJob, treeJobRunning } from "./ftdnaTree.js";
+import { yfullUrl } from "./importer.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.137 — « 🧭 Balayage FTDNA »: the FamilyTreeDNA Discover phylogeny read from a branch chosen by the administrator
@@ -79,6 +80,16 @@ export async function migrateFtdnaScan() {
     ALTER TABLE phylo.ftdna_scan ADD COLUMN IF NOT EXISTS build BOOLEAN NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS built JSONB;
     -- V0.8.140: « file » = branch files sent by the administrator (nothing read at FTDNA by the app); NULL = a scan
     ALTER TABLE phylo.ftdna_scan ADD COLUMN IF NOT EXISTS origin TEXT;
+    -- V0.8.141: origin « yfull » = the FTDNA tree compared with the whole YFull tree; « cache » = a tree compared with the FTDNA
+    -- branches already read (nothing read at FTDNA). The whole YFull tree in the shape of the FTDNA branches (paragroups left out):
+    ALTER TABLE phylo.tree ADD COLUMN IF NOT EXISTS full_source BOOLEAN NOT NULL DEFAULT false;   -- also in yfullFull.js (order of the migrations)
+    CREATE OR REPLACE VIEW phylo.yfull_branch AS
+      SELECT n.name, p.name AS parent,
+             ARRAY(SELECT c.name FROM phylo.node c WHERE c.parent_id = n.id AND NOT c.is_paragroup ORDER BY c.name) AS children,
+             coalesce((SELECT jsonb_agg(to_jsonb(ARRAY[s.name] || s.aliases) ORDER BY s.id) FROM phylo.snp s WHERE s.node_id = n.id), '[]'::jsonb) AS snps,
+             'ok'::text AS status, NULL::int AS subclades, t.source_version AS version
+        FROM phylo.node n JOIN phylo.tree t ON t.id = n.tree_id AND t.full_source LEFT JOIN phylo.node p ON p.id = n.parent_id
+       WHERE NOT n.is_paragroup;
     UPDATE phylo.ftdna_scan SET status = 'interrupted', finished_at = now() WHERE status = 'running';
   `);
 }
@@ -260,6 +271,16 @@ async function runScan(j) {
 // comparison with a tree: top down from each start, a FTDNA branch is looked for only under the branch of the tree
 // where its parent was found (its SNPs and aliases, recurrent SNPs left out)
 // ---------------------------------------------------------------------------------------------------------------
+// V0.8.141 the source a tree is compared with: the FTDNA branches read, or for the FTDNA tree itself the whole YFull tree
+// (same rows: name, parent, children, snps, status, version). The matches of the FTDNA tree (phylo.ftdna_match) hold YFull names.
+const SRC = {
+  ftdna: { key: "ftdna", table: "phylo.ftdna_branch", label: "FamilyTreeDNA Discover", url: name => storyUrl(name) },
+  yfull: { key: "yfull", table: "phylo.yfull_branch", label: "YFull YTree", url: name => yfullUrl(name) },
+};
+async function srcOf(db, treeId) {
+  const f = (await db.query(`SELECT ftdna_source FROM phylo.tree WHERE id = $1`, [treeId])).rows[0]?.ftdna_source;
+  return f ? SRC.yfull : SRC.ftdna;
+}
 const effNode = m => (m ? m.applied_id || (m.decision === "same" && m.chosen_id) || ((m.kind === "same" || m.kind === "root") && m.node_id) || null : null);
 const hostOf = m => effNode(m) || m?.host_id || null;
 
@@ -284,6 +305,7 @@ const under = (byId, a, b) => { const x = byId.get(a), y = byId.get(b); return !
 
 /** recomputes phylo.ftdna_match of a tree from its scans and the FTDNA branches read (decisions kept) */
 export async function matchTree(db, treeId) {
+  const src = await srcOf(db, treeId);
   const starts = (await db.query(`SELECT DISTINCT ON (start) start, node_id FROM phylo.ftdna_scan WHERE tree_id = $1 AND node_id IS NOT NULL ORDER BY start, id DESC`, [treeId])).rows;
   const prev = new Map((await db.query(`SELECT * FROM phylo.ftdna_match WHERE tree_id = $1`, [treeId])).rows.map(m => [m.ftdna, m]));
   const recurrent = new Set((await db.query(`SELECT name, aliases FROM phylo.snp_recurrent WHERE tree_id = $1`, [treeId])).rows.flatMap(r => [r.name, ...(r.aliases || [])]).map(key));
@@ -305,7 +327,7 @@ export async function matchTree(db, treeId) {
     const load = async names => {
       const want = names.filter(n => !branches.has(n));
       if (!want.length) return;
-      for (const r of (await db.query(`SELECT name, parent, children, snps, status FROM phylo.ftdna_branch WHERE name = ANY($1::text[])`, [want])).rows) branches.set(r.name, r);
+      for (const r of (await db.query(`SELECT name, parent, children, snps, status FROM ${src.table} WHERE name = ANY($1::text[])`, [want])).rows) branches.set(r.name, r);
     };
     await load([s.start]);
     const root = branches.get(s.start);
@@ -383,10 +405,11 @@ function countOn(snps, snpOf, recurrent, ok) {
 // swept yet; FTDNA branches by kind; files not read yet
 // ---------------------------------------------------------------------------------------------------------------
 async function state(db, treeId) {
+  const src = await srcOf(db, treeId);
   const matches = (await db.query(`SELECT m.*, b.parent, b.children, b.status AS bstatus, b.subclades, b.version, jsonb_array_length(b.snps) AS nsnps
-                                     FROM phylo.ftdna_match m JOIN phylo.ftdna_branch b ON b.name = m.ftdna WHERE m.tree_id = $1`, [treeId])).rows;
+                                     FROM phylo.ftdna_match m JOIN ${src.table} b ON b.name = m.ftdna WHERE m.tree_id = $1`, [treeId])).rows;
   const byName = new Map(matches.map(m => [m.ftdna, m]));
-  const known = new Set((await db.query(`SELECT name FROM phylo.ftdna_branch WHERE name = ANY($1::text[])`,
+  const known = new Set((await db.query(`SELECT name FROM ${src.table} WHERE name = ANY($1::text[])`,
                                        [[...new Set(matches.flatMap(m => m.children || []))]])).rows.map(r => r.name));
   const same = new Map();                                       // node id → FTDNA name
   const hosts = new Set(), frontierAt = new Map();               // host node → FTDNA names not read yet
@@ -402,7 +425,7 @@ async function state(db, treeId) {
       frontierAt.get(h).push({ name: c, parent: m.ftdna });
     }
   }
-  return { matches, byName, same, hosts, frontierAt };
+  return { matches, byName, same, hosts, frontierAt, src };
 }
 
 /** status of each branch under X: s = same | only | todo; nearest host above X found by walking up */
@@ -424,7 +447,7 @@ async function statuses(db, treeId, xId, st) {
 }
 
 async function treeBySlug(db, slug, user) {
-  const t = (await db.query(`SELECT id, slug, root_name AS root, full_source AS "full" FROM phylo.tree WHERE slug = $1`, [String(slug || "")])).rows[0];
+  const t = (await db.query(`SELECT id, slug, root_name AS root, full_source AS "full", ftdna_source AS ftdna FROM phylo.tree WHERE slug = $1`, [String(slug || "")])).rows[0];
   if (!t) throw new Bad(404, "Arbre introuvable");
   await mayEdit(db, user, t.id);
   return t;
@@ -476,19 +499,19 @@ export async function synthesis(db, t, x) {
   // FTDNA reading progress: the FTDNA branch of X, the branches announced under it and those read
   const fx = st.same.get(x.id) ? st.byName.get(st.same.get(x.id)) : null;
   let reading = null;
-  if (fx) {
+  if (fx && st.src.key === "ftdna") {
     let read = 0;
     const q = [fx.ftdna], seen = new Set();
     const rows = new Map((await db.query(`SELECT name, children, status FROM phylo.ftdna_branch`)).rows.map(r => [r.name, r]));
     while (q.length) { const n = q.pop(); if (seen.has(n)) continue; seen.add(n); const r = rows.get(n); if (!r) continue; read++; if (r.status === "ok") q.push(...r.children); }
     reading = { ftdna: fx.ftdna, announced: fx.subclades != null ? fx.subclades + 1 : null, read, version: fx.version };
   }
-  const scans = (await db.query(`SELECT s.id, s.start, s.status, s.announced, s.fetched, s.reused, s.missing, s.failed, s.version, s.error,
+  const scans = (await db.query(`SELECT s.id, s.start, s.status, s.announced, s.fetched, s.reused, s.missing, s.failed, s.version, s.error, s.origin,
                                         s.started_at AS "startedAt", s.finished_at AS "finishedAt", n.name AS node
                                    FROM phylo.ftdna_scan s LEFT JOIN phylo.node n ON n.id = s.node_id WHERE s.tree_id = $1 ORDER BY s.id DESC LIMIT 10`, [t.id])).rows;
   return { tree: t, node: { id: x.id, name: x.name, ftdna: fx?.ftdna || null }, branches: all, kids: [...perKid.values()].sort((a, b) => b.total - a.total),
            ftdna: ft, versions: [...versions].sort(), reading, frontier: { n: frontier.length, list: frontier.slice(0, 300) }, scans,
-           anyScan: scans.length > 0, job: job && job.treeId === t.id ? view(job) : null };
+           anyScan: scans.length > 0, job: job && job.treeId === t.id ? view(job) : null, src: st.src.key };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -497,8 +520,9 @@ export async function synthesis(db, t, x) {
 // that FTDNA puts under it move under it. One journal operation per branch, undone from the journal (« ↶ Annuler »).
 // ---------------------------------------------------------------------------------------------------------------
 async function applyNew(db, t, m, email) {
-  const b = (await db.query(`SELECT * FROM phylo.ftdna_branch WHERE name = $1`, [m.ftdna])).rows[0];
-  if (!b || b.status !== "ok") throw new Bad(409, `${m.ftdna} : fichier FTDNA absent`);
+  const src = await srcOf(db, t.id);
+  const b = (await db.query(`SELECT * FROM ${src.table} WHERE name = $1`, [m.ftdna])).rows[0];
+  if (!b || b.status !== "ok") throw new Bad(409, src.key === "yfull" ? `${m.ftdna} : branche absente de l’arbre YFull complet` : `${m.ftdna} : fichier FTDNA absent`);
   const pm = b.parent ? (await db.query(`SELECT * FROM phylo.ftdna_match WHERE tree_id = $1 AND ftdna = $2`, [t.id, b.parent])).rows[0] : null;
   const Tid = (pm && hostOf(pm)) || m.host_id;
   if (!Tid) throw new Bad(409, `${m.ftdna} : place dans l’arbre inconnue`);
@@ -523,15 +547,15 @@ async function applyNew(db, t, m, email) {
   }
   // the branches of the tree that FTDNA puts under b (its descendants found in the tree), direct children of T
   const desc = (await db.query(`
-    WITH RECURSIVE d AS (SELECT unnest(children) AS name FROM phylo.ftdna_branch WHERE name = $2
-                         UNION SELECT unnest(x.children) FROM phylo.ftdna_branch x JOIN d ON x.name = d.name)
+    WITH RECURSIVE d AS (SELECT unnest(children) AS name FROM ${src.table} WHERE name = $2
+                         UNION SELECT unnest(x.children) FROM ${src.table} x JOIN d ON x.name = d.name)
     SELECT m.* FROM phylo.ftdna_match m JOIN d ON d.name = m.ftdna WHERE m.tree_id = $1`, [t.id, b.name])).rows;
   const inside = new Set(desc.map(effNode).filter(Boolean));
   const adopt = (await db.query(`SELECT id, name, manual, manual_parent FROM phylo.node WHERE parent_id = $1 AND NOT is_paragroup AND id = ANY($2::int[]) ORDER BY id`,
                                 [T.id, [...inside]])).rows;
   const n = (await db.query(`INSERT INTO phylo.node (tree_id, name, parent_id, manual, inserted, in_source, notes, updated_by)
                              VALUES ($1, $2, $3, true, $4, true, $5, $6) RETURNING id`,
-                            [t.id, b.name, T.id, adopt.length > 0, `FamilyTreeDNA Discover${b.version ? ` (arbre ${b.version})` : ""}`, email])).rows[0];
+                            [t.id, b.name, T.id, adopt.length > 0, `${src.label}${b.version ? ` (arbre ${b.version})` : ""}`, email])).rows[0];
   await insertSnps(db, t.id, n.id, add);
   const moved = [];
   for (const h of move) {
@@ -543,10 +567,10 @@ async function applyNew(db, t, m, email) {
   }
   if (adopt.length) await db.query(`UPDATE phylo.node SET parent_id = $2, manual_parent = NOT manual, updated_at = now(), updated_by = $3 WHERE id = ANY($1::int[])`,
                                    [adopt.map(a => a.id), n.id, email]);
-  await db.query(`INSERT INTO phylo.node_source (node_id, source, ext_name, url, version, retrieved_at) VALUES ($1, 'ftdna', $2, $3, $4, now())
-                  ON CONFLICT (node_id, source) DO NOTHING`, [n.id, b.name, storyUrl(b.name), b.version]);
+  await db.query(`INSERT INTO phylo.node_source (node_id, source, ext_name, url, version, retrieved_at) VALUES ($1, $5, $2, $3, $4, now())
+                  ON CONFLICT (node_id, source) DO NOTHING`, [n.id, b.name, src.url(b.name), b.version, src.key]);
   const paragroups = await syncParagroups(db, [n.id, T.id], email);
-  const changes = { name: b.name, parent: T.name, parentId: T.id, ftdna: b.name, kind: m.kind, decision: m.decision, version: b.version, added: add.map(v => v.name), moved, skipped,
+  const changes = { name: b.name, parent: T.name, parentId: T.id, ftdna: b.name, source: src.key, kind: m.kind, decision: m.decision, version: b.version, added: add.map(v => v.name), moved, skipped,
                     adopted: adopt.map(a => ({ id: a.id, name: a.name, manualParent: a.manual_parent })), paragroups };
   // one journal operation per branch (several are accepted in one transaction: their own instant, to the microsecond)
   const at = (await db.query(`SELECT clock_timestamp()::text AS at`)).rows[0].at;
@@ -634,7 +658,8 @@ ftdnaScan.get("/phylo/ftdna/proposals", tx(async (db, req) => {
   const kind = KINDS.includes(req.query.kind) ? req.query.kind : "new";
   const stateQ = ["pending", "accepted", "refused", "all"].includes(req.query.state) ? req.query.state : "pending";
   const q = String(req.query.q || "").trim().toUpperCase();
-  const rows = (await db.query(`SELECT m.*, b.parent, b.snps, cardinality(b.children) AS nkids, b.version FROM phylo.ftdna_match m JOIN phylo.ftdna_branch b ON b.name = m.ftdna
+  const src = await srcOf(db, t.id);
+  const rows = (await db.query(`SELECT m.*, b.parent, b.snps, cardinality(b.children) AS nkids, b.version FROM phylo.ftdna_match m JOIN ${src.table} b ON b.name = m.ftdna
                                  WHERE m.tree_id = $1 AND m.kind <> 'root' ORDER BY m.ftdna`, [t.id])).rows;
   const names = new Map();
   const list = rows.filter(m => {
@@ -652,7 +677,7 @@ ftdnaScan.get("/phylo/ftdna/proposals", tx(async (db, req) => {
     ftdna: m.ftdna, parent: m.parent, kind: m.kind, decision: m.decision, shared: m.shared, total: m.total, kids: m.nkids,
     snps: (m.snps || []).slice(0, 12).map(v => v.join("/")), snpCount: (m.snps || []).length, version: m.version,
     host: m.host_id ? { id: m.host_id, name: names.get(m.host_id) } : null, node: effNode(m) ? { id: effNode(m), name: names.get(effNode(m)) } : null,
-    applied: m.applied_id ? { id: m.applied_id, name: names.get(m.applied_id) } : null, candidates: m.candidates || [], url: storyUrl(m.ftdna) })) };
+    applied: m.applied_id ? { id: m.applied_id, name: names.get(m.applied_id) } : null, candidates: m.candidates || [], url: src.url(m.ftdna) })), src: src.key };
 }));
 
 /** GET /api/admin/phylo/ftdna/status — the scan running or last run */
@@ -664,6 +689,7 @@ ftdnaScan.post("/admin/phylo/ftdna/probe", tx(async (db, req) => {
   if (job && !job.finished) throw new Bad(409, "Un balayage FTDNA est déjà en cours", { job: view(job) });
   // V0.8.138: without tree (« 🧭 Arbre FTDNA »): the FTDNA tree only, nothing compared
   const t = req.body?.tree ? await treeBySlug(db, req.body.tree, req.user) : null;
+  if (t?.ftdna) throw new Bad(400, "L’arbre FTDNA se compare avec l’arbre YFull complet (aucune lecture chez FTDNA)");
   const x = t ? await nodeIn(db, t, req.body?.node) : null;
   const name = startName(req.body?.start);
   let b;
@@ -692,6 +718,7 @@ ftdnaScan.post("/admin/phylo/ftdna/scan", tx(async (db, req, res) => {
   const b = req.body || {};
   if (b.accept !== true) throw new Bad(400, "Confirmez d’abord la lecture de FTDNA (règles du site)");
   const t = b.tree ? await treeBySlug(db, b.tree, req.user) : null;
+  if (t?.ftdna) throw new Bad(400, "L’arbre FTDNA se compare avec l’arbre YFull complet (aucune lecture chez FTDNA)");
   const x = t ? await nodeIn(db, t, b.node) : null;
   const build = b.build !== false;
   if (!t && !build) throw new Bad(400, "Sans arbre à comparer, le balayage sert à l’arbre FTDNA : gardez « Mettre à jour l’arbre FTDNA »");
@@ -748,7 +775,7 @@ ftdnaScan.post("/admin/phylo/ftdna/files/done", tx(async (db, req) => {
   const sent = new Set(rows.map(r => r.name));
   const tops = rows.filter(r => !r.parent || !sent.has(r.parent));
   // the parts sent before and still incomplete: checked again (the files sent now may be their missing sub-branches)
-  const before = (await db.query(`SELECT b.name, b.parent, b.version FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan ORDER BY start, id DESC) s
+  const before = (await db.query(`SELECT b.name, b.parent, b.version FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan WHERE origin IS NULL OR origin = 'file' ORDER BY start, id DESC) s
                                     JOIN phylo.ftdna_branch b ON b.name = s.start AND b.status = 'ok' WHERE s.origin = 'file' AND s.status = 'limit'`)).rows;
   for (const r of before) if (!tops.some(x => x.name === r.name)) tops.push(r);
   const out = [];
@@ -775,6 +802,33 @@ ftdnaScan.post("/admin/phylo/ftdna/stop", (_req, res) => {
   res.json({ job: view(job) });
 });
 
+/** V0.8.141 POST /api/admin/phylo/ftdna/compare { tree, node, start? } — a comparison without any reading at FTDNA: the FTDNA
+ *  tree with the whole YFull tree (start: a YFull branch, by default the same name), any other tree with the FTDNA branches
+ *  already read (start: a FTDNA branch read, by default the FTDNA name of the branch or its name). Written as a scan
+ *  (origin « yfull » or « cache »; never counted as a part of FTDNA read to the end), then compared at once. */
+ftdnaScan.post("/admin/phylo/ftdna/compare", tx(async (db, req) => {
+  const t = await treeBySlug(db, req.body?.tree, req.user);
+  if (job && !job.finished && job.treeId === t.id) throw new Bad(409, "Un balayage FTDNA de cet arbre est en cours");
+  const x = await nodeIn(db, t, req.body?.node);
+  const src = t.ftdna ? SRC.yfull : SRC.ftdna;
+  if (src.key === "yfull" && !(await db.query(`SELECT 1 FROM phylo.tree WHERE full_source`)).rowCount) throw new Bad(409, "Arbre YFull complet pas encore importé");
+  const named = src.key === "ftdna" ? (await db.query(`SELECT ext_name FROM phylo.node_source WHERE node_id = $1 AND source = 'ftdna'`, [x.id])).rows[0]?.ext_name : null;
+  const own = (await db.query(`SELECT name, source_name FROM phylo.node WHERE id = $1`, [x.id])).rows[0];
+  const wanted = String(req.body?.start || "").trim() ? [startName(req.body.start)] : [named, own.source_name, own.name.replace(/\*+$/, "")].filter(Boolean);
+  let b = null;
+  for (const w of wanted) {
+    b = (await db.query(`SELECT name, version, status FROM ${src.table} WHERE name = $1`, [w])).rows[0]
+     || (await db.query(`SELECT name, version, status FROM ${src.table} WHERE upper(name) = upper($1) LIMIT 1`, [w])).rows[0];
+    if (b) break;
+  }
+  if (!b || b.status !== "ok") throw new Bad(404, src.key === "yfull" ? `Branche introuvable dans l’arbre YFull complet : ${wanted[0]}` : `Branche FTDNA pas encore lue : ${wanted[0]} (balayez-la ou envoyez son fichier)`);
+  await db.query(`INSERT INTO phylo.ftdna_scan (tree_id, node_id, start, status, max_n, version, started_by, origin, finished_at) VALUES ($1, $2, $3, 'done', 0, $4, $5, $6, now())`,
+                 [t.id, x.id, b.name, b.version, req.user.email, src.key === "yfull" ? "yfull" : "cache"]);
+  await log(db, t.id, x.id, "ftdna-compare", { start: b.name, source: src.key, version: b.version }, req.user.email);
+  const n = await matchTree(db, t.id);                        // reads in this transaction, writes the matches on its own
+  return { start: b.name, source: src.key, matches: n };
+}));
+
 /** POST /api/admin/phylo/ftdna/rematch { tree } — the comparison again (after a change of the tree) */
 ftdnaScan.post("/admin/phylo/ftdna/rematch", async (req, res) => {
   const t = (await pool.query(`SELECT id FROM phylo.tree WHERE slug = $1`, [String(req.body?.tree || "")])).rows[0];
@@ -790,6 +844,7 @@ ftdnaScan.post("/admin/phylo/ftdna/decide", async (req, res) => {
   const t = (await pool.query(`SELECT id, slug FROM phylo.tree WHERE slug = $1`, [String(req.body?.tree || "")])).rows[0];
   if (!t) return res.status(404).json({ error: "Arbre introuvable" });
   if (job && !job.finished && job.treeId === t.id) return res.status(409).json({ error: "Un balayage FTDNA de cet arbre est en cours" });
+  const src = await srcOf(pool, t.id);
   const db = await pool.connect();
   const done = [], errors = [];
   try {
@@ -797,8 +852,8 @@ ftdnaScan.post("/admin/phylo/ftdna/decide", async (req, res) => {
     await db.query(`SELECT 1 FROM phylo.tree WHERE id = $1 FOR UPDATE`, [t.id]);
     // accepted from the top down: a branch created can receive the next one
     const depth = new Map((await db.query(`
-      WITH RECURSIVE up AS (SELECT name AS start, parent, 0 AS d FROM phylo.ftdna_branch WHERE name = ANY($1::text[])
-                            UNION ALL SELECT up.start, b.parent, up.d + 1 FROM up JOIN phylo.ftdna_branch b ON b.name = up.parent WHERE up.d < 500)
+      WITH RECURSIVE up AS (SELECT name AS start, parent, 0 AS d FROM ${src.table} WHERE name = ANY($1::text[])
+                            UNION ALL SELECT up.start, b.parent, up.d + 1 FROM up JOIN ${src.table} b ON b.name = up.parent WHERE up.d < 500)
       SELECT start, max(d)::int AS d FROM up GROUP BY start`, [items.map(i => String(i.ftdna))])).rows.map(r => [r.start, r.d]));
     items.sort((a, b) => (depth.get(String(a.ftdna)) ?? 0) - (depth.get(String(b.ftdna)) ?? 0));
     for (const it of items) {
@@ -855,15 +910,15 @@ ftdnaScan.post("/admin/phylo/ftdna/names", tx(async (db, req) => {
   const byId = await subtree(db, x.id);
   const bare = v => key(String(v || "").replace(/\*+$/, "").replace(/^[A-Za-z]{1,2}\d*[a-z0-9]*-/, ""));
   const st = await state(db, t.id);
-  const nodes = (await db.query(`SELECT n.id, n.name, n.source_name, s.node_id AS has FROM phylo.node n LEFT JOIN phylo.node_source s ON s.node_id = n.id AND s.source = 'ftdna'
-                                  WHERE n.id = ANY($1::int[])`, [[...st.same.keys()].filter(id => byId.has(id))])).rows;
+  const nodes = (await db.query(`SELECT n.id, n.name, n.source_name, s.node_id AS has FROM phylo.node n LEFT JOIN phylo.node_source s ON s.node_id = n.id AND s.source = $2
+                                  WHERE n.id = ANY($1::int[])`, [[...st.same.keys()].filter(id => byId.has(id)), st.src.key])).rows;
   const noted = [];
   for (const n of nodes) {
     const f = st.same.get(n.id);
     if (n.has || !f || bare(f) === bare(n.name) || bare(f) === bare(n.source_name)) continue;
-    await db.query(`INSERT INTO phylo.node_source (node_id, source, ext_name, url, retrieved_at) VALUES ($1, 'ftdna', $2, $3, now())`, [n.id, f, storyUrl(f)]);
+    await db.query(`INSERT INTO phylo.node_source (node_id, source, ext_name, url, retrieved_at) VALUES ($1, $4, $2, $3, now())`, [n.id, f, st.src.url(f), st.src.key]);
     noted.push({ id: n.id, name: n.name, ftdna: f });
   }
-  if (noted.length) await log(db, t.id, null, "ftdna-names", { under: x.name, count: noted.length, nodes: noted }, req.user.email);
+  if (noted.length) await log(db, t.id, null, "ftdna-names", { under: x.name, count: noted.length, nodes: noted, source: st.src.key }, req.user.email);
   return { ok: true, noted: noted.length };
 }));

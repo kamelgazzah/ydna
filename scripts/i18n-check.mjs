@@ -31,7 +31,7 @@ const add = (k, file, generic) => {
 
 for (const file of walk(join(root, "web", "src"), /\.(jsx?|mjs)$/)) {
   const s = readFileSync(file, "utf8"), rel = file.slice(root.length + 1);
-  for (const m of s.matchAll(new RegExp(String.raw`\b(?:t|tt|tr)\(\s*` + STR, "g"))) add(unescape(m[1]), rel, false);
+  for (const m of s.matchAll(new RegExp(String.raw`\b(?:t|tt|tr|L)\(\s*` + STR, "g"))) add(unescape(m[1]), rel, false);
   for (const m of s.matchAll(new RegExp(STR + String.raw`[;,]?\s*\/\/ i18n`, "g"))) add(unescape(m[1]), rel, false);   // marked keys
   if (/treeviz\.js$/.test(file)) continue;     // kinship terms are written per language there, not looked up
   const generic = [
@@ -42,7 +42,7 @@ for (const file of walk(join(root, "web", "src"), /\.(jsx?|mjs)$/)) {
     new RegExp(String.raw`\|\|\s*` + STR, "g"),                                            // fallback: x || "…"
   ];
   for (const re of generic) for (const m of s.matchAll(re)) add(unescape(m[1]), rel, true);
-  for (const tbl of s.matchAll(/const (?:LIVING|ACTIONS|STATUS|ROLE_LABELS|MESSAGES)\s*=\s*\{([\s\S]*?)\n?\};/g)) {
+  for (const tbl of s.matchAll(/const (?:LIVING|ACTIONS|STATUS|ROLE_LABELS|MESSAGES|YF)\s*=\s*\{([\s\S]*?)\n?\};/g)) {
     for (const m of tbl[1].matchAll(new RegExp(String.raw`([\w-]+|"[^"\n]*")\s*:\s*(?:\{\s*label:\s*)?` + STR, "g"))) {
       if (m[1] !== "cls") add(unescape(m[2]), rel, false);
     }

@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.141] — 2026-12-23
+
+### Ajouté
+- **⇄ Comparer avec YFull** sur l’arbre FTDNA : comparaison avec l’arbre YFull complet de SmartDNA, mêmes écrans que le balayage en mots YFull (retrouvées, YFull seulement, découpages, douteuses) ; « Accepter » crée la branche YFull dans l’arbre FTDNA (branche manuelle gardée par les mises à jour, source YFull) ; « Noter les noms YFull ».
+- **⇄ Comparer sans lire FTDNA** pour tout autre arbre (dont YFull complet) : comparaison avec les branches FTDNA déjà lues (balayages, fichiers envoyés).
+- Journal « Comparaison sans lecture » ; aide (fr, en, ar) « Comparer FTDNA et YFull, dans les deux sens » ; docs/BALAYAGE_FTDNA.md.
+
+### Modifié
+- Une comparaison ne compte jamais comme une partie de FTDNA lue jusqu’au bout (arbre de référence) ; le contrôle des traductions reconnaît aussi `L(…)` et la table `YF`.
+
 ## [0.8.140] — 2026-12-23
 
 ### Ajouté

@@ -182,7 +182,7 @@ async function rootNodeIn(db, wholeId, t) {
 
 /** the parts of the FTDNA tree read to the end: the intervals of the starts whose last scan is « done » → node id → bool */
 async function ftdnaCovered(db, fId) {
-  const starts = (await db.query(`SELECT start FROM (SELECT DISTINCT ON (start) start, status FROM phylo.ftdna_scan ORDER BY start, id DESC) x WHERE status = 'done'`)).rows.map(r => r.start);
+  const starts = (await db.query(`SELECT start FROM (SELECT DISTINCT ON (start) start, status FROM phylo.ftdna_scan WHERE origin IS NULL OR origin = 'file' ORDER BY start, id DESC) x WHERE status = 'done'`)).rows.map(r => r.start);
   if (!starts.length) return () => false;
   const iv = (await db.query(`SELECT DISTINCT n.pre, n.post FROM phylo.node n LEFT JOIN phylo.node_source s ON s.node_id = n.id AND s.source = 'ftdna'
                                WHERE n.tree_id = $1 AND n.pre IS NOT NULL AND (upper(n.name) = ANY($2::text[]) OR upper(s.ext_name) = ANY($2::text[]))`,

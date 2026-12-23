@@ -125,7 +125,7 @@ export default function FtdnaTreeCard({ onDone }) {
         <summary>{t("Derniers balayages FTDNA")} ({d.scans.length})</summary>
         <div className="table-scroll"><table className="table small"><tbody>{d.scans.map(s => (
           <tr key={s.id}><td>{fmt(s.startedAt)}</td><td><bdi dir="ltr">{s.start}</bdi>{s.tree && <span className="muted"> · {t("arbre {{s}}", { s: s.tree })}</span>}</td>
-            <td>{s.origin === "file" && <>📂 </>}{t(s.origin === "file" && s.status === "limit" ? "incomplet : sous-branches à lire" : STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
+            <td>{s.origin === "file" && <>📂 </>}{s.origin === "yfull" && <>⇄ YFull · </>}{s.origin === "cache" && <>⇄ </>}{t(s.origin === "file" && s.status === "limit" ? "incomplet : sous-branches à lire" : STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
             <td className="num">{t("{{f}} lues · {{r}} réutilisées", { f: num(s.fetched), r: num(s.reused) })}</td>
             <td>{s.build ? "🧭" : ""}</td><td>{s.version}</td></tr>))}</tbody></table></div>
       </details>}

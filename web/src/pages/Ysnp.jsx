@@ -271,7 +271,8 @@ function PhyloTreePage({ slug, shared = null }) {
   }, [strOk, showStr, slug]);
   const flags0 = useFlagsValue(tree, showFlags, country, strOk && showStr ? strCc : null);
   // V0.8.137: rings of the FTDNA scan (found at FTDNA / known by the tree only / not swept yet), editors only, off by default
-  const fxOk = !shared && !!data?.canEdit && !data?.tree?.ftdna;   // V0.8.138 not on the FTDNA tree itself
+  const fxOk = !shared && !!data?.canEdit;   // V0.8.141 on the FTDNA tree too: its comparison with the whole YFull tree
+  const fxYf = !!data?.tree?.ftdna;
   const [showFx, setShowFx] = useState(() => store.get("ysnp.ftdnamarks") === "1");
   useEffect(() => { store.set("ysnp.ftdnamarks", showFx ? "1" : "0"); }, [showFx]);
   const [fx, setFx] = useState(null);
@@ -424,9 +425,9 @@ function PhyloTreePage({ slug, shared = null }) {
           <input type="checkbox" checked={showStr} onChange={e => setShowStr(e.target.checked)} /> 🧬 {t("Pays des kits STR")}
           {showStr && strCc && !strCc.size && <span className="muted"> — {t("aucun kit STR placé dans cet arbre")}</span>}</label>}
         {fxOk && <label className="check small ph-fxmarks" title={t("Couleur des branches d’après le balayage FTDNA : retrouvées chez FTDNA, connues de l’arbre seulement, pas encore balayées")}>
-          <input type="checkbox" checked={showFx} onChange={e => setShowFx(e.target.checked)} /> 🧭 {t("Balayage FTDNA")}
+          <input type="checkbox" checked={showFx} onChange={e => setShowFx(e.target.checked)} /> {fxYf ? <>⇄ {t("Comparaison avec YFull")}</> : <>🧭 {t("Balayage FTDNA")}</>}
           {showFx && fx && (fx.any ? <span className="fx-legend-inline"> <span className="fx-key fx-same" aria-hidden="true" />{t("retrouvée")} <span className="fx-key fx-only" aria-hidden="true" />{t("arbre seulement")} <span className="fx-key fx-todo" aria-hidden="true" />{t("non balayée")}</span>
-                                    : <span className="muted"> — {t("aucun balayage FTDNA pour cet arbre")}</span>)}</label>}
+                                    : <span className="muted"> — {fxYf ? t("aucune comparaison avec YFull pour cet arbre") : t("aucun balayage FTDNA pour cet arbre")}</span>)}</label>}
         {flags.any && <>
           {flags.pub && <label className="check small"><input type="checkbox" checked={showFlags} onChange={e => setShowFlags(e.target.checked)} /> {t("Afficher les pays")}</label>}
           {country
@@ -519,13 +520,13 @@ function PhyloTreePage({ slug, shared = null }) {
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
           {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} big={big} goTo={goTo} cut={cut(node)} fullTree={shared ? null : data.fullTree} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
-                                              onFtdna={data.tree.ftdna ? null : () => setFtdnaAt(node)} onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
+                                              onFtdna={() => setFtdnaAt(node)} fxYf={!!data.tree.ftdna} onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
       {haplos && data.canEdit && !shared && <Haplotypes slug={slug} tree={tree} onClose={() => setHaplos(false)} />}
       {classify && data.canEdit && !shared && <Classify slug={slug} tree={tree} onClose={() => setClassify(false)} onReload={() => reload(sel)} />}
-      {ftdnaAt && data.canEdit && !shared && <FtdnaScan slug={slug} node={ftdnaAt} admin={data.admin} onClose={() => { setFtdnaAt(null); setFxN(n => n + 1); }}
+      {ftdnaAt && data.canEdit && !shared && <FtdnaScan slug={slug} node={ftdnaAt} admin={data.admin} yf={!!data.tree.ftdna} onClose={() => { setFtdnaAt(null); setFxN(n => n + 1); }}
         onFocus={id => { setFtdnaAt(null); focus(id); }} onReload={() => { reload(sel); setFxN(n => n + 1); }} />}
       {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
         onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} onChanged={id => reload(id ?? sel)} />}
@@ -549,7 +550,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountry, strCc, admin, canEdit, focus, onNotes, onReload, onFtdna }) {
+function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountry, strCc, admin, canEdit, focus, onNotes, onReload, onFtdna, fxYf }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [allSnps, setAllSnps] = useState(false);
@@ -572,7 +573,8 @@ function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountr
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       {node.ftdna && <p className="ph-ftdna-line small">{t("Nom FTDNA :")} <bdi dir="ltr">{node.ftdna.name}</bdi>{node.ftdna.auto && <span className="muted"> — {t("déduit des haplogroupes écrits de {{n}} kit(s)", { n: node.ftdna.n })}</span>}</p>}
       {canEdit && !node.paragroup && onFtdna && <p className="small ph-fx-open"><button type="button" className="link-btn" onClick={onFtdna}
-        title={t("Comparer cette branche et ses sous-branches avec l’arbre de FamilyTreeDNA")}>🧭 {t("Balayage FTDNA")}</button></p>}
+        title={fxYf ? t("Comparer cette branche et ses sous-branches avec l’arbre YFull complet : branches que YFull connaît et que FTDNA n’a pas") : t("Comparer cette branche et ses sous-branches avec l’arbre de FamilyTreeDNA")}>
+        {fxYf ? <>⇄ {t("Comparer avec YFull")}</> : <>🧭 {t("Balayage FTDNA")}</>}</button></p>}
       {node.sourceName && node.sourceName !== node.name && <p className="muted small">{t("Nom dans la source (YFull) :")} <bdi dir="ltr">{node.sourceName}</bdi></p>}
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}

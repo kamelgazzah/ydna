@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — FTDNA scan
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors | json file | json files | send files | read files | backup of the ftdna tree
-questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree? | How do I send FTDNA JSON files downloaded by hand?
+keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors | json file | json files | send files | read files | backup of the ftdna tree | compare with yfull | yfull to ftdna | ftdna to yfull | without reading | both directions
+questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree? | How do I send FTDNA JSON files downloaded by hand? | How do I add to the FTDNA tree the branches YFull knows?
 ---
 
 ## Start a scan
@@ -65,3 +65,12 @@ FTDNA's **ages** (years of the era) are converted to **years before present** (1
 - **📂 Read FTDNA JSON files** (card « 🧭 FTDNA tree »): send branch files you saved yourself from FTDNA Discover (**JSON file** link of each branch, next to « branch story », or `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). They are read like those of a scan, **without SmartDNA reading anything at FTDNA**; 3 MB at most per file, 2,000 files at most per sending.
 - For each start branch sent, SmartDNA says whether its part is **complete** (all its sub-branches sent) or lists the **sub-branches to read**, with their JSON link. A complete part can serve as the **reference tree**; an incomplete part is checked again at each sending. The sending is shown in « Latest FTDNA scans » (📂). The box **Update the FTDNA tree afterwards** builds the tree at the end.
 - **💾 Download as JSON** (table of the trees) also backs up the FTDNA tree, changes made by hand included; the file is written piece by piece. Restored under the id `ftdna` when there is no FTDNA tree any more, it becomes the FTDNA tree again.
+
+## Compare FTDNA and YFull, both directions
+None of these comparisons reads anything on the Internet.
+
+**YFull → FTDNA.** On the FTDNA tree, the card of a branch offers **⇄ Compare with YFull**. The **YFull comparison** tab compares the branch and its sub-branches with the complete YFull tree of SmartDNA, from the YFull branch of the same name (can be changed). The screens are those of the scan, in YFull words: **Found at YFull**, **YFull only**, **Split a branch**, **Doubtful**. **Accept** a « YFull only » branch to create it in the FTDNA tree (manual branch, kept when the FTDNA tree is updated, YFull source, with its SNPs); **Note the YFull names** adds the YFull link to the branches found under another name.
+
+**FTDNA → YFull** (or any other tree). The FTDNA scan is still there; the **FTDNA reading** tab also offers **⇄ Compare without reading FTDNA**: the comparison uses the FTDNA branches **already read** (scans, files sent), from a branch already read. The branches FTDNA knows and the tree does not have become proposals, as after a scan.
+
+Each comparison is written in the log of the tree; each branch accepted is undone from the log (↶ Undo). A comparison never counts as a part of FTDNA read to the end for the reference tree.

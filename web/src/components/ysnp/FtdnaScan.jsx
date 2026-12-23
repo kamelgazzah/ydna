@@ -14,8 +14,34 @@ const SEG = [["same", "Retrouvées chez FTDNA"], ["only", "Connues de l’arbre 
 const KIND = { new: "FTDNA seulement", split: "Découpent une branche", doubt: "Douteuses", same: "Retrouvées", missing: "Introuvables (404)" };
 const STATUS = { running: "en cours", done: "terminé", limit: "limite atteinte (reprendre pour continuer)", stopped: "arrêté", refused: "refusé par FTDNA", error: "erreur", interrupted: "interrompu (redémarrage du serveur)" };
 
-function Bar({ c, total }) {
+// V0.8.141 the FTDNA tree is compared with the whole YFull tree: the same screens, YFull words
+const YF = {   // i18n
+  "Retrouvées chez FTDNA": "Retrouvées chez YFull", "Pas encore balayées": "Pas encore comparées", "FTDNA seulement": "YFull seulement",
+  "Aucun balayage FTDNA pour cet arbre.": "Aucune comparaison avec YFull pour cet arbre.",
+  "Lancez-en un depuis l’onglet « Lecture FTDNA ».": "Lancez-en une depuis l’onglet « Comparaison YFull ».",
+  "Cette branche n’a pas encore été retrouvée chez FTDNA.": "Comparaison avec l’arbre YFull complet de SmartDNA.",
+  "arbre FTDNA {{v}}": "YFull {{v}}", "Branches FTDNA placées sous {{name}}": "Branches YFull placées sous {{name}}",
+  "Non balayées": "Non comparées", "Branches FTDNA absentes de l’arbre, à décider": "Branches YFull absentes de l’arbre, à décider",
+  "Balayages de cet arbre": "Comparaisons de cet arbre", "Noter les noms FTDNA": "Noter les noms YFull",
+  "{{n}} nom(s) FTDNA noté(s) sous les noms de l’arbre (annulable depuis le journal).": "{{n}} nom(s) YFull noté(s) sous les noms de l’arbre (annulable depuis le journal).",
+  "Note le nom FTDNA des branches retrouvées sous un autre nom (affiché sous le nom de l’arbre ; un nom donné à la main n’est jamais remplacé)": "Note le nom YFull des branches retrouvées sous un autre nom (lien vers YFull sur la fiche de la branche)",
+  "Refaire la comparaison avec l’arbre tel qu’il est maintenant (sans lire FTDNA)": "Refaire la comparaison avec l’arbre tel qu’il est maintenant",
+  "Source : FamilyTreeDNA Discover — seuls la structure (noms, SNP, sous-branches) et les âges sont gardés.": "Source : l’arbre YFull complet importé dans SmartDNA (noms, SNP, sous-branches).",
+  "Branches que FTDNA connaît et que l’arbre n’a pas. « Accepter » la crée sous la branche indiquée (branche manuelle, gardée par les mises à jour YFull) avec ses SNP absents de l’arbre ; les branches de l’arbre que FTDNA place dessous passent sous elle.":
+    "Branches que YFull connaît et que l’arbre FTDNA n’a pas. « Accepter » la crée sous la branche indiquée (branche manuelle, gardée par les mises à jour de l’arbre FTDNA) avec ses SNP absents de l’arbre ; les branches que YFull place dessous passent sous elle.",
+  "Branches FTDNA dont les SNP sont sur la branche du dessus dans l’arbre : FTDNA la découpe en deux. « Accepter » crée la branche et y descend ces SNP.":
+    "Branches YFull dont les SNP sont sur la branche du dessus dans l’arbre FTDNA : YFull la découpe en deux. « Accepter » crée la branche et y descend ces SNP.",
+  "Branches FTDNA retrouvées dans l’arbre (même branche, parfois sous un autre nom).": "Branches YFull retrouvées dans l’arbre FTDNA (même branche, parfois sous un autre nom).",
+  "Nom FTDNA…": "Nom YFull…", "Nom FTDNA": "Nom YFull", "Branche FTDNA": "Branche YFull", "Parent FTDNA": "Parent YFull",
+  "SNP retrouvés dans l’arbre / SNP de la branche FTDNA": "SNP retrouvés dans l’arbre / SNP de la branche YFull",
+};
+function useL(yf) {
   const { t } = useTranslation();
+  return (s, o) => t(yf && YF[s] ? YF[s] : s, o);
+}
+
+function Bar({ c, total, yf }) {
+  const t = useL(yf);
   return (
     <div className="fx-bar" role="img" aria-label={SEG.map(([k, l]) => `${t(l)} ${pf(pct(c[k], total))}`).join(", ")}>
       {SEG.map(([k]) => c[k] > 0 && <span key={k} className={`fx-seg fx-${k}`} style={{ width: `${pct(c[k], total)}%` }} />)}
@@ -23,7 +49,7 @@ function Bar({ c, total }) {
   );
 }
 
-export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReload }) {
+export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReload, yf }) {
   const { t, i18n } = useTranslation();
   const [stack, setStack] = useState([{ id: node.id, name: node.name }]);
   const at = stack[stack.length - 1];
@@ -57,7 +83,7 @@ export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReloa
       <div className="help-backdrop" onClick={onClose} />
       <div className="share-dialog card fx-dialog" role="dialog" aria-modal="true" aria-labelledby="fx-title" dir={i18n.dir()}>
         <div className="share-head">
-          <h2 id="fx-title">🧭 {t("Balayage FTDNA")} — <bdi dir="ltr">{at.name}</bdi> <HelpLink topic="ysnp-ftdna" /></h2>
+          <h2 id="fx-title">{yf ? <>⇄ {t("Comparaison avec YFull")}</> : <>🧭 {t("Balayage FTDNA")}</>} — <bdi dir="ltr">{at.name}</bdi> <HelpLink topic="ysnp-ftdna" section={yf ? 6 : undefined} /></h2>
           <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
         </div>
         {stack.length > 1 && <p className="fx-crumbs small">{stack.map((s, i) => <span key={s.id}>{i > 0 && " › "}
@@ -66,7 +92,7 @@ export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReloa
           <button type="button" role="tab" aria-selected={tab === "synth"} className={tab === "synth" ? "on" : ""} onClick={() => setTab("synth")}>{t("Synthèse")}</button>
           <button type="button" role="tab" aria-selected={tab === "props"} className={tab === "props" ? "on" : ""} onClick={() => setTab("props")} disabled={!d?.anyScan}>
             {t("Propositions")}{d?.ftdna?.pending > 0 && <span className="ph-badge">{nf(d.ftdna.pending)}</span>}</button>
-          {admin && <button type="button" role="tab" aria-selected={tab === "read"} className={tab === "read" ? "on" : ""} onClick={() => setTab("read")}>{t("Lecture FTDNA")}</button>}
+          {admin && <button type="button" role="tab" aria-selected={tab === "read"} className={tab === "read" ? "on" : ""} onClick={() => setTab("read")}>{yf ? t("Comparaison YFull") : t("Lecture FTDNA")}</button>}
         </div>
         {error && <p className="error">{error}</p>}
         {msg && <p className="fx-msg small" role="status">{msg}</p>}
@@ -74,8 +100,9 @@ export default function FtdnaScan({ slug, node, admin, onClose, onFocus, onReloa
         {!busy && <Built job={job} />}
         {tab === "synth" && d && <Synth d={d} admin={admin} busy={busy} onDrill={k => setStack([...stack, k])} onProps={() => setTab("props")} onFocus={onFocus}
                                         slug={slug} onDone={m => { setMsg(m); load(); onReload?.(); }} />}
-        {tab === "props" && d && <Proposals slug={slug} at={at} admin={admin} busy={busy} onFocus={onFocus} onDone={m => { setMsg(m); load(); onReload?.(); }} />}
-        {tab === "read" && admin && <Read slug={slug} at={at} node={node} busy={busy} onStarted={j => { setJob(j); setMsg(""); }} />}
+        {tab === "props" && d && <Proposals slug={slug} at={at} admin={admin} busy={busy} yf={yf} onFocus={onFocus} onDone={m => { setMsg(m); load(); onReload?.(); }} />}
+        {tab === "read" && admin && <Compare slug={slug} at={at} node={node} yf={yf} busy={busy} onDone={m => { setMsg(m); load().then(() => setTab("synth")); onReload?.(); }} />}
+        {tab === "read" && admin && !yf && <Read slug={slug} at={at} node={node} busy={busy} onStarted={j => { setJob(j); setMsg(""); }} />}
       </div>
     </>
   );
@@ -106,76 +133,76 @@ export function Built({ job }) {
 }
 
 function Synth({ d, admin, busy, onDrill, onProps, onFocus, slug, onDone }) {
-  const { t } = useTranslation();
+  const L = useL(d.src === "yfull");
   const [err, setErr] = useState("");
   const b = d.branches, ft = d.ftdna;
-  if (!d.anyScan) return <p className="muted">{t("Aucun balayage FTDNA pour cet arbre.")} {admin ? t("Lancez-en un depuis l’onglet « Lecture FTDNA ».") : t("Un administrateur peut en lancer un.")}</p>;
+  if (!d.anyScan) return <p className="muted">{L("Aucun balayage FTDNA pour cet arbre.")} {admin ? L("Lancez-en un depuis l’onglet « Lecture FTDNA ».") : L("Un administrateur peut en lancer un.")}</p>;
   const act = async (url, body, ok) => {
     setErr("");
     try { const r = await api(url, { method: "POST", body }); onDone(ok(r)); } catch (e) { setErr(e.message); }
   };
   return (
     <div className="fx-synth">
-      <h3>{t("Branches de l’arbre sous {{name}}", { name: d.node.name })} <small className="muted">{nf(b.total)}</small></h3>
-      <Bar c={b} total={b.total} />
+      <h3>{L("Branches de l’arbre sous {{name}}", { name: d.node.name })} <small className="muted">{nf(b.total)}</small></h3>
+      <Bar c={b} total={b.total} yf={d.src === "yfull"} />
       <ul className="fx-legend">
-        {SEG.map(([k, l]) => <li key={k}><span className={`fx-key fx-${k}`} aria-hidden="true" /> {t(l)} : <b>{nf(b[k])}</b> <span className="muted">({pf(pct(b[k], b.total))})</span></li>)}
+        {SEG.map(([k, l]) => <li key={k}><span className={`fx-key fx-${k}`} aria-hidden="true" /> {L(l)} : <b>{nf(b[k])}</b> <span className="muted">({pf(pct(b[k], b.total))})</span></li>)}
       </ul>
       <p className="small">
-        {d.reading ? t("Lecture FTDNA depuis {{name}} : {{r}} branches lues sur {{n}} annoncées ({{p}})", { name: d.reading.ftdna, r: nf(d.reading.read), n: nf(d.reading.announced), p: pf(pct(d.reading.read, d.reading.announced || 0)) })
-                   : t("Cette branche n’a pas encore été retrouvée chez FTDNA.")}
-        {d.versions.length > 0 && <> · {t("arbre FTDNA {{v}}", { v: d.versions.join(", ") })}</>}
+        {d.reading ? L("Lecture FTDNA depuis {{name}} : {{r}} branches lues sur {{n}} annoncées ({{p}})", { name: d.reading.ftdna, r: nf(d.reading.read), n: nf(d.reading.announced), p: pf(pct(d.reading.read, d.reading.announced || 0)) })
+                   : L("Cette branche n’a pas encore été retrouvée chez FTDNA.")}
+        {d.versions.length > 0 && <> · {L("arbre FTDNA {{v}}", { v: d.versions.join(", ") })}</>}
       </p>
-      <h3>{t("Branches FTDNA placées sous {{name}}", { name: d.node.name })}</h3>
+      <h3>{L("Branches FTDNA placées sous {{name}}", { name: d.node.name })}</h3>
       <ul className="fx-chips">
-        {["same", "new", "split", "doubt", "missing"].map(k => <li key={k} className={`fx-chip k-${k}`}>{t(KIND[k])} <b>{nf(ft[k] || 0)}</b></li>)}
+        {["same", "new", "split", "doubt", "missing"].filter(k => !(d.src === "yfull" && k === "missing")).map(k => <li key={k} className={`fx-chip k-${k}`}>{L(KIND[k])} <b>{nf(ft[k] || 0)}</b></li>)}
       </ul>
-      <p className="small">{t("{{p}} à décider · {{a}} ajoutées · {{r}} refusées", { p: nf(ft.pending), a: nf(ft.accepted), r: nf(ft.refused) })}
-        {ft.pending > 0 && <> · <button type="button" className="link-btn" onClick={onProps}>{t("Voir les propositions")}</button></>}</p>
+      <p className="small">{L("{{p}} à décider · {{a}} ajoutées · {{r}} refusées", { p: nf(ft.pending), a: nf(ft.accepted), r: nf(ft.refused) })}
+        {ft.pending > 0 && <> · <button type="button" className="link-btn" onClick={onProps}>{L("Voir les propositions")}</button></>}</p>
       {d.kids.length > 0 && <div className="fx-scroll">
         <table className="table fx-kids">
-          <thead><tr><th>{t("Sous-branche")}</th><th className="num">{t("Branches")}</th><th>{t("Répartition")}</th>
-            <th className="num">{t("Retrouvées")}</th><th className="num">{t("Arbre seulement")}</th><th className="num">{t("Non balayées")}</th>
-            <th className="num" title={t("Branches FTDNA absentes de l’arbre, à décider")}>{t("FTDNA seulement")}</th></tr></thead>
+          <thead><tr><th>{L("Sous-branche")}</th><th className="num">{L("Branches")}</th><th>{L("Répartition")}</th>
+            <th className="num">{L("Retrouvées")}</th><th className="num">{L("Arbre seulement")}</th><th className="num">{L("Non balayées")}</th>
+            <th className="num" title={L("Branches FTDNA absentes de l’arbre, à décider")}>{L("FTDNA seulement")}</th></tr></thead>
           <tbody>{d.kids.map(k => (
             <tr key={k.id}>
-              <td><button type="button" className="link-btn" onClick={() => onDrill({ id: k.id, name: k.name })} title={t("Détailler cette sous-branche")}><bdi dir="ltr">{k.name}</bdi></button>
-                <button type="button" className="link-btn muted fx-go" onClick={() => onFocus(k.id)} title={t("Voir dans l’arbre")} aria-label={t("Voir dans l’arbre")}>↗</button></td>
-              <td className="num">{nf(k.total)}</td><td className="fx-mini"><Bar c={k} total={k.total} /></td>
+              <td><button type="button" className="link-btn" onClick={() => onDrill({ id: k.id, name: k.name })} title={L("Détailler cette sous-branche")}><bdi dir="ltr">{k.name}</bdi></button>
+                <button type="button" className="link-btn muted fx-go" onClick={() => onFocus(k.id)} title={L("Voir dans l’arbre")} aria-label={L("Voir dans l’arbre")}>↗</button></td>
+              <td className="num">{nf(k.total)}</td><td className="fx-mini"><Bar c={k} total={k.total} yf={d.src === "yfull"} /></td>
               <td className="num">{pf(pct(k.same, k.total))}</td><td className="num">{pf(pct(k.only, k.total))}</td><td className="num">{pf(pct(k.todo, k.total))}</td>
               <td className="num">{k.ftNew ? nf(k.ftNew) : ""}</td>
             </tr>))}</tbody>
         </table>
       </div>}
       {d.frontier.n > 0 && <details className="fx-front">
-        <summary>{t("Fichiers FTDNA pas encore lus : {{n}}", { n: nf(d.frontier.n) })}</summary>
-        <p className="muted small">{t("Sous-branches annoncées par FTDNA et pas encore lues (limite atteinte, arrêt ou erreur). Relancez la lecture depuis la même branche pour les lire : les branches déjà lues ne sont pas redemandées.")}</p>
-        <ul className="fx-front-list small">{d.frontier.list.map(f => <li key={f.name}><bdi dir="ltr">{f.name}</bdi> <span className="muted">— {t("sous {{p}}, à placer sous {{h}}", { p: f.parent, h: f.host })}</span></li>)}</ul>
-        {d.frontier.n > d.frontier.list.length && <p className="muted small">{t("… et {{n}} autre(s)", { n: nf(d.frontier.n - d.frontier.list.length) })}</p>}
+        <summary>{L("Fichiers FTDNA pas encore lus : {{n}}", { n: nf(d.frontier.n) })}</summary>
+        <p className="muted small">{L("Sous-branches annoncées par FTDNA et pas encore lues (limite atteinte, arrêt ou erreur). Relancez la lecture depuis la même branche pour les lire : les branches déjà lues ne sont pas redemandées.")}</p>
+        <ul className="fx-front-list small">{d.frontier.list.map(f => <li key={f.name}><bdi dir="ltr">{f.name}</bdi> <span className="muted">— {L("sous {{p}}, à placer sous {{h}}", { p: f.parent, h: f.host })}</span></li>)}</ul>
+        {d.frontier.n > d.frontier.list.length && <p className="muted small">{L("… et {{n}} autre(s)", { n: nf(d.frontier.n - d.frontier.list.length) })}</p>}
       </details>}
       {d.scans.length > 0 && <details className="fx-scans">
-        <summary>{t("Balayages de cet arbre")} ({d.scans.length})</summary>
+        <summary>{L("Balayages de cet arbre")} ({d.scans.length})</summary>
         <table className="table small"><tbody>{d.scans.map(s => (
-          <tr key={s.id}><td>{new Date(s.startedAt).toLocaleString()}</td><td><bdi dir="ltr">{s.start}</bdi>{s.node && <> → <bdi dir="ltr">{s.node}</bdi></>}</td>
-            <td>{t(STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
-            <td className="num">{t("{{f}} lues · {{r}} réutilisées", { f: nf(s.fetched), r: nf(s.reused) })}</td><td>{s.version}</td></tr>))}</tbody></table>
+          <tr key={s.id}><td>{new Date(s.startedAt).toLocaleString()}</td><td>{s.origin === "yfull" || s.origin === "cache" ? "⇄ " : s.origin === "file" ? "📂 " : ""}<bdi dir="ltr">{s.start}</bdi>{s.node && <> → <bdi dir="ltr">{s.node}</bdi></>}</td>
+            <td>{L(STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
+            <td className="num">{L("{{f}} lues · {{r}} réutilisées", { f: nf(s.fetched), r: nf(s.reused) })}</td><td>{s.version}</td></tr>))}</tbody></table>
       </details>}
       {admin && <div className="actions fx-acts">
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !ft.same}
-          onClick={() => act("/api/admin/phylo/ftdna/names", { tree: slug, node: d.node.id }, r => t("{{n}} nom(s) FTDNA noté(s) sous les noms de l’arbre (annulable depuis le journal).", { n: nf(r.noted) }))}
-          title={t("Note le nom FTDNA des branches retrouvées sous un autre nom (affiché sous le nom de l’arbre ; un nom donné à la main n’est jamais remplacé)")}>{t("Noter les noms FTDNA")}</button>
+          onClick={() => act("/api/admin/phylo/ftdna/names", { tree: slug, node: d.node.id }, r => L("{{n}} nom(s) FTDNA noté(s) sous les noms de l’arbre (annulable depuis le journal).", { n: nf(r.noted) }))}
+          title={L("Note le nom FTDNA des branches retrouvées sous un autre nom (affiché sous le nom de l’arbre ; un nom donné à la main n’est jamais remplacé)")}>{L("Noter les noms FTDNA")}</button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-          onClick={() => act("/api/admin/phylo/ftdna/rematch", { tree: slug }, () => t("Comparaison refaite."))}
-          title={t("Refaire la comparaison avec l’arbre tel qu’il est maintenant (sans lire FTDNA)")}>↻ {t("Recomparer")}</button>
+          onClick={() => act("/api/admin/phylo/ftdna/rematch", { tree: slug }, () => L("Comparaison refaite."))}
+          title={L("Refaire la comparaison avec l’arbre tel qu’il est maintenant (sans lire FTDNA)")}>↻ {L("Recomparer")}</button>
       </div>}
       {err && <p className="error">{err}</p>}
-      <p className="muted small fx-src">{t("Source : FamilyTreeDNA Discover — seuls la structure (noms, SNP, sous-branches) et les âges sont gardés.")}</p>
+      <p className="muted small fx-src">{L("Source : FamilyTreeDNA Discover — seuls la structure (noms, SNP, sous-branches) et les âges sont gardés.")}</p>
     </div>
   );
 }
 
-function Proposals({ slug, at, admin, busy, onFocus, onDone }) {
-  const { t } = useTranslation();
+function Proposals({ slug, at, admin, busy, onFocus, onDone, yf }) {
+  const L = useL(yf);
   const [kind, setKind] = useState("new");
   const [state, setState] = useState("pending");
   const [q, setQ] = useState("");
@@ -193,7 +220,7 @@ function Proposals({ slug, at, admin, busy, onFocus, onDone }) {
     try {
       const x = await api("/api/admin/phylo/ftdna/decide", { method: "POST", body: { tree: slug, items } });
       setOut(x);
-      onDone(t("{{n}} décision(s) enregistrée(s){{e}}.", { n: x.done.length, e: x.errors.length ? t(", {{n}} refusée(s)", { n: x.errors.length }) : "" }));
+      onDone(L("{{n}} décision(s) enregistrée(s){{e}}.", { n: x.done.length, e: x.errors.length ? L(", {{n}} refusée(s)", { n: x.errors.length }) : "" }));
       load();
     } catch (e) { setErr(e.message); }
   };
@@ -204,25 +231,25 @@ function Proposals({ slug, at, admin, busy, onFocus, onDone }) {
   return (
     <div className="fx-props">
       <div className="fx-filters">
-        <div className="fx-kinds" role="tablist">{Object.entries(KIND).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} className={`btn btn-ghost btn-sm ${kind === k ? "on" : ""}`} onClick={() => { setKind(k); setPage(0); }}>{t(l)}</button>))}</div>
-        {kind !== "same" && kind !== "missing" && <label>{t("État")} <select value={state} onChange={e => { setState(e.target.value); setPage(0); }}>
-          <option value="pending">{t("À décider")}</option><option value="accepted">{t("Acceptées")}</option><option value="refused">{t("Refusées")}</option><option value="all">{t("Toutes")}</option></select></label>}
-        <input className="search fx-q" dir="ltr" placeholder={t("Nom FTDNA…")} value={q} onChange={e => { setQ(e.target.value); setPage(0); }} aria-label={t("Nom FTDNA")} />
+        <div className="fx-kinds" role="tablist">{Object.entries(KIND).filter(([k]) => !(yf && k === "missing")).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} className={`btn btn-ghost btn-sm ${kind === k ? "on" : ""}`} onClick={() => { setKind(k); setPage(0); }}>{L(l)}</button>))}</div>
+        {kind !== "same" && kind !== "missing" && <label>{L("État")} <select value={state} onChange={e => { setState(e.target.value); setPage(0); }}>
+          <option value="pending">{L("À décider")}</option><option value="accepted">{L("Acceptées")}</option><option value="refused">{L("Refusées")}</option><option value="all">{L("Toutes")}</option></select></label>}
+        <input className="search fx-q" dir="ltr" placeholder={L("Nom FTDNA…")} value={q} onChange={e => { setQ(e.target.value); setPage(0); }} aria-label={L("Nom FTDNA")} />
       </div>
       <p className="muted small">{{
-        new: t("Branches que FTDNA connaît et que l’arbre n’a pas. « Accepter » la crée sous la branche indiquée (branche manuelle, gardée par les mises à jour YFull) avec ses SNP absents de l’arbre ; les branches de l’arbre que FTDNA place dessous passent sous elle."),
-        split: t("Branches FTDNA dont les SNP sont sur la branche du dessus dans l’arbre : FTDNA la découpe en deux. « Accepter » crée la branche et y descend ces SNP."),
-        doubt: t("Trop peu de SNP en commun pour décider : choisissez la branche de l’arbre qui correspond, ou « Nouvelle branche »."),
-        same: t("Branches FTDNA retrouvées dans l’arbre (même branche, parfois sous un autre nom)."),
-        missing: t("Sous-branches annoncées par FTDNA dont le fichier n’existe pas (404).") }[kind]}</p>
+        new: L("Branches que FTDNA connaît et que l’arbre n’a pas. « Accepter » la crée sous la branche indiquée (branche manuelle, gardée par les mises à jour YFull) avec ses SNP absents de l’arbre ; les branches de l’arbre que FTDNA place dessous passent sous elle."),
+        split: L("Branches FTDNA dont les SNP sont sur la branche du dessus dans l’arbre : FTDNA la découpe en deux. « Accepter » crée la branche et y descend ces SNP."),
+        doubt: L("Trop peu de SNP en commun pour décider : choisissez la branche de l’arbre qui correspond, ou « Nouvelle branche »."),
+        same: L("Branches FTDNA retrouvées dans l’arbre (même branche, parfois sous un autre nom)."),
+        missing: L("Sous-branches annoncées par FTDNA dont le fichier n’existe pas (404).") }[kind]}</p>
       {err && <p className="error">{err}</p>}
       {out?.errors?.length > 0 && <ul className="error small">{out.errors.map(x => <li key={x.ftdna}>{x.error}</li>)}</ul>}
-      {r && !rows.length && <p className="muted">{t("Aucune branche ici.")}</p>}
+      {r && !rows.length && <p className="muted">{L("Aucune branche ici.")}</p>}
       {rows.length > 0 && <div className="fx-scroll">
         <table className="table fx-ptable">
-          <thead><tr>{admin && kind !== "same" && kind !== "missing" && <th></th>}<th>{t("Branche FTDNA")}</th><th>{t("Parent FTDNA")}</th><th>{t("Dans l’arbre")}</th>
-            <th className="num" title={t("SNP retrouvés dans l’arbre / SNP de la branche FTDNA")}>{t("SNP")}</th><th className="num">{t("Sous-branches")}</th><th>{t("Décision")}</th></tr></thead>
+          <thead><tr>{admin && kind !== "same" && kind !== "missing" && <th></th>}<th>{L("Branche FTDNA")}</th><th>{L("Parent FTDNA")}</th><th>{L("Dans l’arbre")}</th>
+            <th className="num" title={L("SNP retrouvés dans l’arbre / SNP de la branche FTDNA")}>{L("SNP")}</th><th className="num">{L("Sous-branches")}</th><th>{L("Décision")}</th></tr></thead>
           <tbody>{rows.map(row => (
             <tr key={row.ftdna} className={pick.has(row.ftdna) ? "sel" : ""}>
               {admin && kind !== "same" && kind !== "missing" && <td>{acceptable(row) && <input type="checkbox" checked={pick.has(row.ftdna)} onChange={() => togg(row.ftdna)} aria-label={row.ftdna} />}</td>}
@@ -230,33 +257,62 @@ function Proposals({ slug, at, admin, busy, onFocus, onDone }) {
                 {row.snps.length > 0 && <div className="muted small fx-snps" dir="ltr">{row.snps.join(", ")}{row.snpCount > row.snps.length && ` … (+${row.snpCount - row.snps.length})`}</div>}</td>
               <td><bdi dir="ltr">{row.parent || "—"}</bdi></td>
               <td>{(row.node || row.host) && <button type="button" className="link-btn" onClick={() => onFocus((row.node || row.host).id)}>
-                {row.node ? <bdi dir="ltr">{row.node.name}</bdi> : <>{t("sous")} <bdi dir="ltr">{row.host.name}</bdi></>}</button>}</td>
+                {row.node ? <bdi dir="ltr">{row.node.name}</bdi> : <>{L("sous")} <bdi dir="ltr">{row.host.name}</bdi></>}</button>}</td>
               <td className="num">{nf(row.shared)} / {nf(row.total)}</td>
               <td className="num">{nf(row.kids)}</td>
               <td className="fx-dec">
-                {row.applied ? <span className="ph-badge">{t("ajoutée")}</span> : row.decision === "refused" ? <span className="ph-badge">{t("refusée")}</span>
-                  : row.decision === "same" ? <span className="ph-badge">{t("même branche")}</span> : row.decision === "new" ? <span className="ph-badge">{t("nouvelle branche")}</span> : null}
+                {row.applied ? <span className="ph-badge">{L("ajoutée")}</span> : row.decision === "refused" ? <span className="ph-badge">{L("refusée")}</span>
+                  : row.decision === "same" ? <span className="ph-badge">{L("même branche")}</span> : row.decision === "new" ? <span className="ph-badge">{L("nouvelle branche")}</span> : null}
                 {admin && !busy && row.kind === "doubt" && row.decision == null && <span className="fx-doubt">
-                  <select value={choice[row.ftdna] ?? row.candidates[0]?.id ?? ""} onChange={e => setChoice({ ...choice, [row.ftdna]: e.target.value })} aria-label={t("Branche de l’arbre")}>
+                  <select value={choice[row.ftdna] ?? row.candidates[0]?.id ?? ""} onChange={e => setChoice({ ...choice, [row.ftdna]: e.target.value })} aria-label={L("Branche de l’arbre")}>
                     {row.candidates.map(c => <option key={c.id} value={c.id}>{c.name} ({c.n})</option>)}</select>
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={!row.candidates.length} onClick={() => decide([{ ftdna: row.ftdna, action: "same", nodeId: Number(choice[row.ftdna] ?? row.candidates[0]?.id) }])}>{t("C’est cette branche")}</button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "new" }])}>{t("Nouvelle branche")}</button></span>}
-                {acceptable(row) && <button type="button" className="btn btn-primary btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "accept" }])}>{t("Accepter")}</button>}
-                {can(row) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "refuse" }])}>{t("Refuser")}</button>}
-                {admin && !busy && !row.applied && row.decision && <button type="button" className="link-btn" onClick={() => decide([{ ftdna: row.ftdna, action: "reset" }])} title={t("Revenir à « à décider »")}>↺</button>}
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!row.candidates.length} onClick={() => decide([{ ftdna: row.ftdna, action: "same", nodeId: Number(choice[row.ftdna] ?? row.candidates[0]?.id) }])}>{L("C’est cette branche")}</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "new" }])}>{L("Nouvelle branche")}</button></span>}
+                {acceptable(row) && <button type="button" className="btn btn-primary btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "accept" }])}>{L("Accepter")}</button>}
+                {can(row) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([{ ftdna: row.ftdna, action: "refuse" }])}>{L("Refuser")}</button>}
+                {admin && !busy && !row.applied && row.decision && <button type="button" className="link-btn" onClick={() => decide([{ ftdna: row.ftdna, action: "reset" }])} title={L("Revenir à « à décider »")}>↺</button>}
               </td>
             </tr>))}</tbody>
         </table>
       </div>}
       {r && r.total > r.per && <p className="fx-pages small">
         <button type="button" className="btn btn-ghost btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
-        {" "}{t("{{a}}–{{b}} sur {{n}}", { a: nf(page * r.per + 1), b: nf(Math.min(r.total, (page + 1) * r.per)), n: nf(r.total) })}{" "}
+        {" "}{L("{{a}}–{{b}} sur {{n}}", { a: nf(page * r.per + 1), b: nf(Math.min(r.total, (page + 1) * r.per)), n: nf(r.total) })}{" "}
         <button type="button" className="btn btn-ghost btn-sm" disabled={(page + 1) * r.per >= r.total} onClick={() => setPage(page + 1)}>›</button></p>}
       {admin && pick.size > 0 && <div className="actions fx-bulk">
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => decide([...pick].map(f => ({ ftdna: f, action: "accept" })))}>{t("Accepter la sélection ({{n}})", { n: pick.size })}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([...pick].map(f => ({ ftdna: f, action: "refuse" })))}>{t("Refuser la sélection")}</button>
-        <span className="muted small">{t("Chaque branche ajoutée s’annule depuis le journal de l’arbre (↶ Annuler).")}</span>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => decide([...pick].map(f => ({ ftdna: f, action: "accept" })))}>{L("Accepter la sélection ({{n}})", { n: pick.size })}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide([...pick].map(f => ({ ftdna: f, action: "refuse" })))}>{L("Refuser la sélection")}</button>
+        <span className="muted small">{L("Chaque branche ajoutée s’annule depuis le journal de l’arbre (↶ Annuler).")}</span>
       </div>}
+    </div>
+  );
+}
+
+/** V0.8.141 a comparison without any reading at FTDNA: the FTDNA tree with the whole YFull tree (yf), any other tree with
+ *  the FTDNA branches already read (scans, files sent) */
+function Compare({ slug, at, node, yf, busy, onDone }) {
+  const { t } = useTranslation();
+  const [start, setStart] = useState(yf ? node.sourceName || node.name.replace(/\*+$/, "") : node.ftdna?.name || node.sourceName || node.name.replace(/\*+$/, ""));
+  const [err, setErr] = useState("");
+  const [wait, setWait] = useState(false);
+  const go = async () => {
+    setErr(""); setWait(true);
+    try {
+      const r = await api("/api/admin/phylo/ftdna/compare", { method: "POST", body: { tree: slug, node: at.id, start } });
+      onDone(t("Comparaison faite depuis {{s}} ({{n}} branche(s) comparées).", { s: r.start, n: nf(r.matches) }));
+    } catch (e) { setErr(e.message); }
+    setWait(false);
+  };
+  return (
+    <div className={yf ? "fx-compare" : "fx-compare fx-compare-cache"}>
+      <p className="small">{yf ? t("L’arbre FTDNA est comparé avec l’arbre YFull complet de SmartDNA, à partir de la branche YFull de même nom : les branches que YFull connaît et que FTDNA n’a pas deviennent des propositions à accepter dans l’arbre FTDNA. Rien n’est lu sur Internet.")
+                                : t("Comparer avec les branches FTDNA déjà lues (balayages et fichiers envoyés), sans rien lire chez FTDNA.")}</p>
+      <label className="fx-start">{yf ? t("Branche YFull de départ") : t("Branche FTDNA de départ (déjà lue)")}
+        <input dir="ltr" value={start} onChange={e => setStart(e.target.value)} disabled={busy || wait} /></label>
+      <div className="actions"><button type="button" className={yf ? "btn btn-primary btn-sm fx-cmp" : "btn btn-ghost btn-sm fx-cmp"} onClick={go} disabled={busy || wait || !start.trim()}>
+        {wait ? "…" : yf ? `⇄ ${t("Comparer avec YFull")}` : `⇄ ${t("Comparer sans lire FTDNA")}`}</button></div>
+      {err && <p className="error">{t(err)}</p>}
+      {!yf && <hr />}
     </div>
   );
 }

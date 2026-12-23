@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
@@ -39,6 +40,15 @@ export async function migrateHaplos() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (sample_id, person_id));
     CREATE INDEX IF NOT EXISTS phylo_sample_kin_person ON phylo.sample_kin (person_id);
+    -- V0.8.132 a kit that joined a project after the import of that project (added by hand, beside the projects of its batches)
+    CREATE TABLE IF NOT EXISTS phylo.sample_project (
+      sample_id  INT NOT NULL REFERENCES phylo.sample(id) ON DELETE CASCADE,
+      project    TEXT NOT NULL,
+      joined_on  DATE,
+      added_by   TEXT,
+      added_at   TIMESTAMPTZ NOT NULL DEFAULT now());
+    CREATE UNIQUE INDEX IF NOT EXISTS phylo_sample_project_uq ON phylo.sample_project (sample_id, lower(project));
+    CREATE INDEX IF NOT EXISTS phylo_sample_project_name ON phylo.sample_project (lower(project));
     -- V0.8.115 kits kept without Y-SNP tree (administrator), until put in a tree; a kit code once among them
     ALTER TABLE phylo.sample    ALTER COLUMN tree_id DROP NOT NULL;
     ALTER TABLE phylo.str_batch ALTER COLUMN tree_id DROP NOT NULL;
@@ -200,16 +210,23 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
   else if (Number(q.place)) where.push(`s.place_id = ${arg(Number(q.place))}`);
   if (Number(q.lot)) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb WHERE sb.sample_id = s.id AND sb.batch_id = ${arg(Number(q.lot))})`);
   if (q.src) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.origin) = lower(${arg(String(q.src))}))`);
-  if (q.project) where.push(`EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${arg(String(q.project))}))`);
+  if (q.project) { const pa = arg(String(q.project));                  // V0.8.132 also the kits that joined the project later
+    where.push(`(EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower(${pa}))
+                 OR EXISTS (SELECT 1 FROM phylo.sample_project sp WHERE sp.sample_id = s.id AND lower(sp.project) = lower(${pa})))`); }
   if (q.tag) where.push(TAG_OF("s", arg(String(q.tag))));
   // V0.8.124 projects of a kit: the « project » of each of its import batches (the batch title when it has none), the same kit
   // code imported several times counting once (code without case, spaces, dots, dashes). CTE kp, joined only when needed:
   // « absent » = kits found in at least one project but not in this one; the synthesis by branch counts kits per project.
   const wantKp = Boolean(q.absent) || Boolean(branchOn && (withProjects || refProject));
   if (wantKp) {
-    const kp = `kp AS (SELECT ${KIT_KEY("s2")} AS key, array_agg(DISTINCT ${PROJ_SQL}) AS projs
-                 FROM phylo.sample s2 JOIN phylo.sample_batch sb ON sb.sample_id = s2.id JOIN phylo.str_batch b ON b.id = sb.batch_id
-                WHERE coalesce(s2.tree_id, 0) = ANY($1::int[]) GROUP BY 1)`;
+    // V0.8.132 + the projects a kit joined after their import (phylo.sample_project)
+    const kp = `kp AS (SELECT key, array_agg(DISTINCT pj) AS projs FROM (
+                 SELECT ${KIT_KEY("s2")} AS key, ${PROJ_SQL} AS pj
+                   FROM phylo.sample s2 JOIN phylo.sample_batch sb ON sb.sample_id = s2.id JOIN phylo.str_batch b ON b.id = sb.batch_id
+                  WHERE coalesce(s2.tree_id, 0) = ANY($1::int[])
+                 UNION ALL
+                 SELECT ${KIT_KEY("s2")}, sp.project FROM phylo.sample s2 JOIN phylo.sample_project sp ON sp.sample_id = s2.id
+                  WHERE coalesce(s2.tree_id, 0) = ANY($1::int[])) z GROUP BY 1)`;
     sub = sub ? `${sub.trimEnd()}, ${kp} ` : `WITH ${kp} `;
     hapJoin = `${hapJoin} LEFT JOIN kp ON kp.key = ${KIT_KEY("s")}`;
   }
@@ -278,6 +295,8 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
                        FROM phylo.sample_kin k JOIN tree.person kp ON kp.id = k.person_id LEFT JOIN tree.person kf ON kf.id = kp.father_id WHERE k.sample_id = s.id), '[]') AS kin,
            coalesce((SELECT json_agg(json_build_object('id', b.id, 'title', coalesce(b.title, b.file_name), 'origin', b.origin, 'project', b.project, 'tags', b.tags, 'articleId', b.article_id) ORDER BY b.id)
                        FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id), '[]') AS lots,
+           coalesce((SELECT json_agg(json_build_object('project', sp.project, 'joinedOn', sp.joined_on, 'by', sp.added_by, 'at', sp.added_at) ORDER BY lower(sp.project))
+                       FROM phylo.sample_project sp WHERE sp.sample_id = s.id), '[]') AS joined,
            coalesce((SELECT json_object_agg(v.marker, v.value) FROM phylo.str_value v WHERE v.sample_id = s.id), '{}') AS values
       FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id ${hapJoin}
       LEFT JOIN phylo.haplo_resolve hr ON hr.tree_id = s.tree_id AND hr.declared = s.haplo_declared LEFT JOIN phylo.node rn ON rn.id = hr.anchor_id LEFT JOIN phylo.node nda ON nda.id = nd.anchor_id
@@ -295,10 +314,13 @@ async function list(db, ids, q, { all = false, ref = null, branchOn = null, idsO
      ORDER BY ${order}t.slug, nd.name NULLS FIRST, s.kit NULLS LAST, s.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows;
   // V0.8.113 synthesis by project of the matching kits (a kit of several batches of a project counts once; no batch: no project)
   const projects = all ? null : (await db.query(`${sub}
-    SELECT b.project, count(DISTINCT x.id)::int AS kits, count(DISTINCT b.id)::int AS lots, min(b.created_at) AS first, max(b.created_at) AS last,
-           array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
-      FROM (SELECT s.id ${from}) x LEFT JOIN phylo.sample_batch sb ON sb.sample_id = x.id LEFT JOIN phylo.str_batch b ON b.id = sb.batch_id
-     GROUP BY b.project ORDER BY b.project NULLS LAST`, args)).rows;
+    SELECT project, count(DISTINCT sid)::int AS kits, count(DISTINCT lot)::int AS lots, min(at) AS first, max(at) AS last,
+           array_agg(DISTINCT origin) FILTER (WHERE origin IS NOT NULL) AS origins, count(DISTINCT sid) FILTER (WHERE manual)::int AS joined
+      FROM (SELECT b.project, x.id AS sid, b.id AS lot, b.created_at AS at, b.origin, false AS manual
+              FROM (SELECT s.id ${from}) x LEFT JOIN phylo.sample_batch sb ON sb.sample_id = x.id LEFT JOIN phylo.str_batch b ON b.id = sb.batch_id
+            UNION ALL
+            SELECT sp.project, x.id, NULL, NULL, NULL, true FROM (SELECT s.id ${from}) x JOIN phylo.sample_project sp ON sp.sample_id = x.id) z
+     GROUP BY project ORDER BY project NULLS LAST`, args)).rows;
   const kits = all ? null : (await db.query(`SELECT count(*)::int AS n FROM phylo.sample s WHERE coalesce(s.tree_id, 0) = ANY($1::int[]) AND EXISTS (SELECT 1 FROM phylo.str_value v WHERE v.sample_id = s.id)`, [ids])).rows[0].n;
   return { total, page, pages, size, rows, panels, projects, kits };
 }
@@ -427,10 +449,19 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
      GROUP BY lp.id ORDER BY 2`, [ids])).rows;
   // V0.8.111 synthesis by project: distinct kits (a kit of several batches of a project counts once), batches, first and last import
   const projects = (await db.query(`
-    SELECT b.project, count(DISTINCT sb.sample_id)::int AS kits, count(DISTINCT b.id)::int AS lots, min(b.created_at) AS first, max(b.created_at) AS last,
-           array_agg(DISTINCT b.origin) FILTER (WHERE b.origin IS NOT NULL) AS origins
-      FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id
-     WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) GROUP BY b.project ORDER BY b.project NULLS LAST`, [ids])).rows;
+    SELECT project, count(DISTINCT sid)::int AS kits, count(DISTINCT lot)::int AS lots, min(at) AS first, max(at) AS last,
+           array_agg(DISTINCT origin) FILTER (WHERE origin IS NOT NULL) AS origins, count(DISTINCT sid) FILTER (WHERE manual)::int AS joined
+      FROM (SELECT b.project, sb.sample_id AS sid, b.id AS lot, b.created_at AS at, b.origin, false AS manual
+              FROM phylo.str_batch b LEFT JOIN phylo.sample_batch sb ON sb.batch_id = b.id WHERE coalesce(b.tree_id, 0) = ANY($1::int[])
+            UNION ALL
+            SELECT sp.project, sp.sample_id, NULL, NULL, NULL, true FROM phylo.sample_project sp JOIN phylo.sample s ON s.id = sp.sample_id
+             WHERE coalesce(s.tree_id, 0) = ANY($1::int[])) z
+     GROUP BY project ORDER BY project NULLS LAST`, [ids])).rows;
+  // V0.8.132 every project name a kit can join: projects of the batches (the batch title when it has none) and those joined by hand
+  const projectNames = (await db.query(`
+    SELECT DISTINCT ${PROJ_SQL} AS p FROM phylo.str_batch b WHERE coalesce(b.tree_id, 0) = ANY($1::int[])
+    UNION SELECT DISTINCT sp.project FROM phylo.sample_project sp JOIN phylo.sample s ON s.id = sp.sample_id WHERE coalesce(s.tree_id, 0) = ANY($1::int[])
+    ORDER BY 1`, [ids])).rows.map(r => r.p);
   // V0.8.117 the scientific articles of the batches (filter, links)
   const articles = (await db.query(`
     SELECT a.id, a.title, a.authors, a.year, a.journal, a.doi, a.url, a.summary, count(DISTINCT sb.sample_id)::int AS kits, count(DISTINCT b.id)::int AS lots
@@ -438,7 +469,8 @@ haplos.get("/phylo/haplotypes/meta", tx(async (db, req) => {
      WHERE coalesce(b.tree_id, 0) = ANY($1::int[]) GROUP BY a.id ORDER BY a.year DESC NULLS LAST, a.title`, [ids])).rows;
   const uniq = k => [...new Map(batches.filter(b => b[k]).map(b => [b[k].toLowerCase(), b[k]])).values()].sort((a, b) => a.localeCompare(b));
   const free = isAdmin(req.user) ? (await db.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id IS NULL`)).rows[0].n : null;
-  return { trees, batches, articles, origins: uniq("origin"), projects: uniq("project"), projectStats: projects, tags, places, admin: isAdmin(req.user), free };
+  const projs = [...new Map([...uniq("project"), ...projects.filter(r => r.joined && r.project).map(r => r.project)].map(p => [p.toLowerCase(), p])).values()].sort((a, b) => a.localeCompare(b));
+  return { trees, batches, articles, origins: uniq("origin"), projects: projs, projectNames, projectStats: projects, tags, places, admin: isAdmin(req.user), free };
 }));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -720,6 +752,84 @@ haplos.get("/phylo/persons/:id/haplotypes", tx(async (db, req) => {
 }));
 
 /** PATCH /api/phylo/members/:id/tags { tags } — the kit's own tags (editors of its tree) */
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.132 — a kit that joined a project after that project was imported: added by hand (phylo.sample_project), counted
+// with the projects of its batches everywhere (filter « Projet », synthesis by project, column Projets and « Absents de … »
+// of the synthesis by branch). Editors of the kit's tree; logged (kit-project-join / kit-project-leave) and undone by op.
+// ---------------------------------------------------------------------------------------------------------------
+const cleanProject = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+async function projectKits(db, user, body, project) {
+  const ids = [...new Set((Array.isArray(body?.ids) ? body.ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  if (!ids.length) throw new Bad(400, "Aucun kit choisi");
+  if (ids.length > 5000) throw new Bad(400, "Trop de kits à la fois (5 000 au plus)");
+  const kits = (await db.query(`
+    SELECT s.id, s.tree_id,
+           EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(${PROJ_SQL}) = lower($2)) AS inbatch,
+           EXISTS (SELECT 1 FROM phylo.sample_project sp WHERE sp.sample_id = s.id AND lower(sp.project) = lower($2)) AS manual
+      FROM phylo.sample s WHERE s.id = ANY($1::int[])`, [ids, project])).rows;
+  if (kits.length !== ids.length) throw new Bad(404, "Kit introuvable");
+  for (const tid of new Set(kits.map(k => k.tree_id))) {
+    if (tid == null) { if (!isAdmin(user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur"); }
+    else await mayEdit(db, user, tid);
+  }
+  return kits;
+}
+const logOp = async (db, kits, action, changes, email) => {
+  for (const tid of new Set(kits.map(k => k.tree_id)))
+    await db.query(`INSERT INTO phylo.change_log (tree_id, node_id, action, changes, user_email) VALUES ($1, NULL, $2, $3, $4)`,
+                   [tid, action, JSON.stringify({ ...changes, ids: kits.filter(k => k.tree_id === tid).map(k => k.id) }), email]);
+};
+
+/** POST /api/phylo/str-projects/join { ids, project, joinedOn? } — these kits joined the project (after its import) */
+haplos.post("/phylo/str-projects/join", tx(async (db, req) => {
+  const project = cleanProject(req.body?.project);
+  if (!project) throw new Bad(400, "Indiquez le projet");
+  const joinedOn = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.joinedOn || "")) ? req.body.joinedOn : null;
+  const kits = await projectKits(db, req.user, req.body, project);
+  const add = kits.filter(k => !k.inbatch && !k.manual);
+  const op = randomUUID();
+  if (add.length) {
+    await db.query(`INSERT INTO phylo.sample_project (sample_id, project, joined_on, added_by) SELECT unnest($1::int[]), $2, $3, $4 ON CONFLICT DO NOTHING`,
+                   [add.map(k => k.id), project, joinedOn, req.user.email]);
+    await logOp(db, add, "kit-project-join", { op, project, joinedOn }, req.user.email);
+  }
+  return { ok: true, op: add.length ? op : null, added: add.length, already: kits.length - add.length, project };
+}));
+
+/** POST /api/phylo/str-projects/leave { ids, project } — removes a project added by hand (the projects of the batches stay) */
+haplos.post("/phylo/str-projects/leave", tx(async (db, req) => {
+  const project = cleanProject(req.body?.project);
+  if (!project) throw new Bad(400, "Indiquez le projet");
+  const kits = await projectKits(db, req.user, req.body, project);
+  const gone = (await db.query(`DELETE FROM phylo.sample_project WHERE sample_id = ANY($1::int[]) AND lower(project) = lower($2)
+                                RETURNING sample_id, project, joined_on::text AS joined_on, added_by, added_at`, [kits.map(k => k.id), project])).rows;
+  const op = randomUUID();
+  if (gone.length) await logOp(db, kits.filter(k => gone.some(g => g.sample_id === k.id)), "kit-project-leave", { op, project, rows: gone }, req.user.email);
+  return { ok: true, op: gone.length ? op : null, removed: gone.length, project };
+}));
+
+/** POST /api/phylo/str-projects/undo/:op — undoes a « joined » or « removed » operation (all its kits) */
+haplos.post("/phylo/str-projects/undo/:op", tx(async (db, req) => {
+  const logs = (await db.query(`SELECT * FROM phylo.change_log WHERE action IN ('kit-project-join', 'kit-project-leave') AND changes->>'op' = $1 ORDER BY id FOR UPDATE`,
+                               [String(req.params.op).slice(0, 60)])).rows;
+  if (!logs.length) throw new Bad(404, "Modification introuvable");
+  if (logs.some(l => l.undone_at)) throw new Bad(409, "Cette modification est déjà annulée");
+  for (const l of logs) { if (l.tree_id == null) { if (!isAdmin(req.user)) throw new Bad(403, "Les kits sans arbre sont réservés à l’administrateur"); } else await mayEdit(db, req.user, l.tree_id); }
+  const c = logs[0].changes;
+  let n = 0;
+  if (logs[0].action === "kit-project-join") {
+    const ids = logs.flatMap(l => l.changes.ids || []);
+    n = (await db.query(`DELETE FROM phylo.sample_project WHERE sample_id = ANY($1::int[]) AND lower(project) = lower($2)`, [ids, c.project])).rowCount;
+  } else {
+    const rows = c.rows || [];
+    n = (await db.query(`INSERT INTO phylo.sample_project (sample_id, project, joined_on, added_by, added_at)
+                         SELECT x.sample_id, x.project, x.joined_on::date, x.added_by, x.added_at FROM jsonb_to_recordset($1::jsonb) AS x(sample_id int, project text, joined_on text, added_by text, added_at timestamptz)
+                          WHERE EXISTS (SELECT 1 FROM phylo.sample s WHERE s.id = x.sample_id) ON CONFLICT DO NOTHING`, [JSON.stringify(rows)])).rowCount;
+  }
+  await db.query(`UPDATE phylo.change_log SET undone_at = now(), undone_by = $2 WHERE id = ANY($1::bigint[])`, [logs.map(l => l.id), req.user.email]);
+  return { ok: true, kits: n, action: logs[0].action, project: c.project };
+}));
+
 haplos.patch("/phylo/members/:id/tags", tx(async (db, req) => {
   const s = (await db.query(`SELECT id, tree_id, node_id, tags FROM phylo.sample WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0])).rows[0];
   if (!s) throw new Bad(404, "Membre introuvable");
@@ -741,7 +851,7 @@ haplos.get("/phylo/haplotypes.csv", tx(async (db, req, res) => {
   const lines = [["Tree", "Kit", "Name", "Name (ar)", "Haplogroup", "Position", "Origin", "Place", "Country", "Person", "Same paternal line", "Import batches", "Batch origin", "Project", "Tags", "Markers", "Panel", ...used.map(m => m.name)].map(csvCell).join(",")];
   for (const x of rows) lines.push([x.tree, x.kit, x.nameLat, x.nameAr, x.branch || x.declared || "", x.posName ? (x.posKind === "declared" ? `>= ${x.posName}` : x.posName) : x.posKind || "", x.nodeId ? x.evidence : "unassigned", x.place, x.country, person(x), (x.kin || []).map(person).join(" | "),
     x.lots.map(l => l.title).filter(Boolean).join(" | "), [...new Set(x.lots.map(l => l.origin).filter(Boolean))].join(" | "),
-    [...new Set(x.lots.map(l => l.project).filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
+    [...new Set([...x.lots.map(l => l.project), ...(x.joined || []).map(j => j.project)].filter(Boolean))].join(" | "), [...new Set([...x.tags, ...x.lots.flatMap(l => l.tags)])].join(" | "),
     Object.keys(x.values).length, panelOf(ref, x.values) || "", ...used.map(m => x.values[m.name])].map(csvCell).join(","));
   const byTree = new Map();
   for (const x of rows) byTree.set(x.tree, (byTree.get(x.tree) || 0) + 1);

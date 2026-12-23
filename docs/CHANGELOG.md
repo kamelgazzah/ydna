@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.132] — 2026-12-23
+
+### Ajouté
+- **Kits ayant rejoint un projet après son import** : table `phylo.sample_project` (projet, date facultative, auteur) ; dans la page STR, **＋ Projet** sur chaque kit et étiquette 🏷 avec ✕ (les projets des lots d’import restent), et dans la liste « Absents du projet … » cases à cocher + **✓ Ont rejoint …** (date facultative). Ces kits comptent pour le filtre Projet, la synthèse par projet (« dont n ajouté(s) à la main »), les colonnes Projets et Absents de la synthèse par branche et l’export CSV. Routes `POST /api/phylo/str-projects/join|leave` et `/undo/:op` ; journal `kit-project-join` / `kit-project-leave`, ↶ Annuler aussitôt.
+
 ## [0.8.131] — 2026-12-23
 
 ### Ajouté

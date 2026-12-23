@@ -56,6 +56,7 @@ export default function HaplotypesPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [n, setN] = useState(0);                     // reload the rows
+  const [sel, setSel] = useState(() => new Set());   // V0.8.132 kits ticked in the list « Absents du projet … »
   const [m, setM] = useState(0);                     // reload the batches, tags, places
   const [typed, setTyped] = useState(f.q);
   const [haplo, setHaplo] = useState(f.haplo);
@@ -183,6 +184,7 @@ export default function HaplotypesPage() {
           <button type="button" className="link-btn" aria-label={t("Retirer ce filtre")} title={t("Retirer ce filtre")} onClick={() => set({ country: "" })}>✕</button></span>}
         {f.absent && <span className="hpg-absent-chip small">{t("Absents du projet {{p}} (présents dans un autre)", { p: f.absent })}{" "}
           <button type="button" className="link-btn" aria-label={t("Retirer ce filtre")} title={t("Retirer ce filtre")} onClick={() => set({ absent: "" })}>✕</button></span>}
+        {f.absent && d && <JoinBar project={f.absent} rows={d.rows} sel={sel} setSel={setSel} onDone={() => { setSel(new Set()); setN(k => k + 1); setM(k => k + 1); }} />}
         <input value={typed} onChange={e => setTyped(e.target.value)} placeholder={t("Kit, nom, lieu, lot, étiquette…")} aria-label={t("Rechercher")} />
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>↺ {t("Effacer les filtres")}</button>}
       </div>
@@ -253,7 +255,8 @@ export default function HaplotypesPage() {
                 {d.used.map(x => <td key={x}>{d.modal[x] ?? ""}</td>)}
               </tr>
             </thead>
-            <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []}
+            <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []} projectNames={meta?.projectNames || []}
+              pick={f.absent ? { on: sel.has(x.id), toggle: () => setSel(s => { const o = new Set(s); o.has(x.id) ? o.delete(x.id) : o.add(x.id); return o; }) } : null}
               onLike={hap => { set({ hap }); setMkTab("hap"); setMkOpen(true); }} names={(d.markerList || []).map(m => m.name)} show={show} hap={Boolean(f.hap)}
               onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
           </table>
@@ -265,13 +268,13 @@ export default function HaplotypesPage() {
   );
 }
 
-function Row({ x, many, used, modal, admin, tags, onChanged, onLike, names, show, hap }) {
+function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged, onLike, names, show, hap }) {
   const { t } = useTranslation();
   const origin = x.nodeId ? x.evidence : "unassigned";
   const mapUrl = x.tree ? `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}` : null;
   return (
     <tr>
-      <th className="str-sticky" dir="auto"><bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
+      <th className="str-sticky" dir="auto">{pick && <input type="checkbox" className="hpg-pick" checked={pick.on} onChange={pick.toggle} aria-label={t("Cocher ce kit")} />}<bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
         {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
         <button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
           aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button></th>
@@ -283,7 +286,7 @@ function Row({ x, many, used, modal, admin, tags, onChanged, onLike, names, show
       {show("place") && <td className="small hpg-cell"><Place x={x} mapUrl={mapUrl} onChanged={onChanged} /></td>}
       {show("person") && <td className="small hp-person"><Person x={x} admin={admin} onChanged={onChanged} />{x.personId && <small className="muted"> ({t("testé")})</small>}
         <Kin x={x} admin={admin} onChanged={onChanged} /></td>}
-      {show("lots") && <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /></td>}
+      {show("lots") && <td className="small hpg-cell hpg-lots"><Tags x={x} all={tags} onChanged={onChanged} /> <Joined x={x} names={projectNames} onChanged={onChanged} /></td>}
       <td className="small num">{x.markers}{x.panel && <small className="muted"> · {x.panel}</small>}</td>
       {used.map(m => { const v = x.values[m], df = v == null ? 0 : diffOf(v, modal[m]);
         return <td key={m} className={cls(df)} data-d={sign(df) || undefined} title={df ? `${m} : ${v} (${t("modal")} ${modal[m]})` : undefined}>{v ?? ""}</td>; })}
@@ -425,6 +428,71 @@ function Tags({ x, all, onChanged }) {
     </span>);
 }
 
+/** V0.8.132 the projects a kit joined after their import (added by hand): chips with ✕, « ＋ Projet » with the date it joined;
+ *  the projects of its import batches stay as they are (chips 📦). Each change can be undone (↶) right after. */
+function Joined({ x, names, onChanged }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [p, setP] = useState("");
+  const [day, setDay] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState("");
+  const loc = locale();
+  const run = async (path, body, text) => {
+    setError("");
+    try { const r = await api(`/api/phylo/str-projects/${path}`, { method: "POST", body }); setMsg(r.op ? { op: r.op, text: text(r) } : { text: text(r) }); setOpen(false); onChanged(); }
+    catch (e) { setError(e.message); }
+  };
+  const undo = async () => { setError(""); try { await api(`/api/phylo/str-projects/undo/${msg.op}`, { method: "POST" }); setMsg(null); onChanged(); } catch (e) { setError(e.message); } };
+  const join = () => p.trim() && run("join", { ids: [x.id], project: p.trim(), joinedOn: day || null }, r => (r.added ? t("Ajouté au projet {{p}}", { p: r.project }) : t("Ce kit est déjà dans le projet {{p}}", { p: r.project })));
+  const leave = j => window.confirm(t("Retirer ce kit du projet {{p}} ? (seul l’ajout à la main est retiré)", { p: j.project }))
+    && run("leave", { ids: [x.id], project: j.project }, () => t("Retiré du projet {{p}}", { p: j.project }));
+  return (
+    <span className="hpg-joined">
+      {(x.joined || []).map(j => <span key={j.project} className="hpg-tag hpg-proj"
+        title={[t("A rejoint ce projet après son import"), j.joinedOn && t("le {{d}}", { d: new Date(j.joinedOn).toLocaleDateString(loc) }), j.by].filter(Boolean).join(" · ")}>
+        🏷 <bdi dir="auto">{j.project}</bdi> <button type="button" className="link-btn" onClick={() => leave(j)} aria-label={t("Retirer ce projet")} title={t("Retirer ce projet")}>✕</button></span>)}
+      {!open && <button type="button" className="link-btn hpg-join-btn" onClick={() => { setP(""); setDay(""); setOpen(true); }} title={t("Ce kit a rejoint un projet après son import")}>＋ {t("Projet")}</button>}
+      {open && <span className="hp-link hpg-join-form">
+        <input autoFocus dir="auto" list="hpg-project-names" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && join()} placeholder={t("Projet rejoint")} aria-label={t("Projet rejoint")} maxLength={120} />
+        <datalist id="hpg-project-names">{names.map(n => <option key={n} value={n} />)}</datalist>
+        <input type="date" value={day} onChange={e => setDay(e.target.value)} aria-label={t("Date (facultative)")} title={t("Date (facultative)")} />
+        <button type="button" className="link-btn" onClick={join} disabled={!p.trim()}>{t("Enregistrer")}</button>
+        <button type="button" className="link-btn" onClick={() => setOpen(false)} aria-label={t("Annuler")}>✕</button>
+      </span>}
+      {msg && <small className="ok hpg-join-msg"> {msg.text}{msg.op && <> · <button type="button" className="link-btn" onClick={undo}>↶ {t("Annuler")}</button></>}</small>}
+      {error && <small className="error"> {t(error)}</small>}
+    </span>);
+}
+
+/** V0.8.132 list « Absents du projet X »: tick the kits that joined X after its import, then « Ont rejoint X » */
+function JoinBar({ project, rows, sel, setSel, onDone }) {
+  const { t } = useTranslation();
+  const [day, setDay] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState("");
+  const all = rows.length > 0 && rows.every(r => sel.has(r.id));
+  const tick = () => setSel(s => { const o = new Set(s); for (const r of rows) all ? o.delete(r.id) : o.add(r.id); return o; });
+  const go = async () => {
+    setBusy(true); setError("");
+    try { const r = await api(`/api/phylo/str-projects/join`, { method: "POST", body: { ids: [...sel], project, joinedOn: day || null } }); setMsg(r); onDone(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  const undo = async () => { setError(""); try { await api(`/api/phylo/str-projects/undo/${msg.op}`, { method: "POST" }); setMsg(null); onDone(); } catch (e) { setError(e.message); } };
+  return (
+    <div className="hpg-joinbar small" role="group" aria-label={t("Kits ayant rejoint le projet {{p}}", { p: project })}>
+      <span className="muted">{t("Un kit de cette liste a rejoint {{p}} après son import ? Cochez-le, puis :", { p: project })}</span>
+      <label className="check"><input type="checkbox" checked={all} onChange={tick} /> {t("Tout cocher (cette page)")}</label>
+      <label>{t("le")} <input type="date" value={day} onChange={e => setDay(e.target.value)} aria-label={t("Date (facultative)")} title={t("Date (facultative)")} /></label>
+      <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size || busy} onClick={go}>✓ {t("Ont rejoint {{p}} ({{n}})", { p: project, n: sel.size })}</button>
+      {msg && <span className="ok"> {t("{{n}} kit(s) ajouté(s) au projet {{p}}", { n: msg.added, p: msg.project })}{msg.already > 0 && ` · ${t("{{n}} déjà dedans", { n: msg.already })}`}
+        {msg.op && <> · <button type="button" className="link-btn" onClick={undo}>↶ {t("Annuler")}</button></>}</span>}
+      {error && <span className="error"> {t(error)}</span>}
+    </div>);
+}
+
 /** The import batches: title, origin, project, tags, note (editable), kits, date and author; « Filtrer » shows its kits */
 function Lots({ meta, openId, reportId, onFilter, onChanged }) {
   const { t } = useTranslation();
@@ -564,7 +632,7 @@ function Projects({ rows, current, onPick, matches }) {
           <tr key={r.project || ""} className={r.project && current === r.project ? "active" : undefined}>
             <td>{r.project ? <button type="button" className="link-btn" onClick={() => onPick(current === r.project ? "" : r.project)} title={t("Filtrer sur ce projet")}><bdi dir="auto">{r.project}</bdi></button>
               : <span className="muted">{t("Sans projet")}</span>}</td>
-            <td className="num">{n(r.kits)}</td><td className="num">{n(r.lots)}</td>
+            <td className="num">{n(r.kits)}{r.joined > 0 && <small className="muted hpg-joined-n" title={t("Kits ayant rejoint ce projet après son import (ajoutés à la main)")}> {t("dont {{n}} ajouté(s) à la main", { n: n(r.joined) })}</small>}</td><td className="num">{n(r.lots)}</td>
             <td className="small">{(r.origins || []).map(o => t(o)).join(", ") || "—"}</td>
             <td className="small">{day(r.first)}{day(r.last) !== day(r.first) && ` → ${day(r.last)}`}</td>
           </tr>))}</tbody>

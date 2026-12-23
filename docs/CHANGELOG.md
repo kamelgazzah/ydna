@@ -7,6 +7,14 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.140] — 2026-12-23
+
+### Ajouté
+- **📂 Lire des fichiers JSON FTDNA** (Administration → Phylogénie → Arbre FTDNA) : fichiers de branches enregistrés à la main depuis FTDNA Discover, lus comme ceux d’un balayage, sans aucune lecture chez FTDNA par SmartDNA ; pour chaque branche de départ : partie complète ou liste des sous-branches à lire avec leur lien JSON ; une partie complète peut servir d’arbre de référence ; mise à jour de l’arbre FTDNA ensuite.
+- Lien **fichier JSON** (FTDNA) à côté de « histoire de la branche » sur la fiche de chaque branche.
+- **💾 Télécharger en JSON** pour l’arbre FTDNA (écrit par morceaux, modifications manuelles comprises) ; restauré sous `ftdna` quand il n’existe plus, il redevient l’arbre FTDNA.
+- Aide (fr, en, ar) « Fichiers JSON envoyés et sauvegarde » ; docs/BALAYAGE_FTDNA.md.
+
 ## [0.8.139] — 2026-12-23
 
 ### Ajouté

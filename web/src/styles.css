@@ -2820,3 +2820,7 @@ button.hpg-lot { font: inherit; }
 /* V0.8.139 « Arbre de référence » */
 .ref-choice { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .9rem; margin: .6rem 0; }
 .ref-choice legend { padding: 0 .3rem; }
+/* V0.8.140 FTDNA files sent */
+.fxt-files-panel { margin: .6rem 0; padding: .6rem .8rem; }
+.fxt-files-panel .fxt-input { display: block; margin: .4rem 0; }
+.fxt-unread { columns: 3 12rem; margin: .3rem 0; }

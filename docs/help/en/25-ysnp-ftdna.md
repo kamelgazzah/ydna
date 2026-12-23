@@ -4,8 +4,8 @@ title: Y-SNP phylogeny — FTDNA scan
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors
-questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree?
+keywords: ftdna | familytreedna | discover | scan | sweep | compare | comparison | unknown branches | yfull | new branches | split | doubtful | proposal | proposals | accept | refuse | ftdna name | coverage | not swept | percentage | robots.txt | ftdna tree | create the ftdna tree | without yfull | ftdna ages | ancestors | json file | json files | send files | read files | backup of the ftdna tree
+questions: How do I compare a branch with the FamilyTreeDNA tree? | What do « found », « tree only » and « not swept » mean? | How do I add to the tree a branch FTDNA knows and YFull does not? | How do I undo a branch added from FTDNA? | Is reading FTDNA allowed? | How do I create a FTDNA tree without a YFull tree? | How do I send FTDNA JSON files downloaded by hand?
 ---
 
 ## Start a scan
@@ -60,3 +60,8 @@ From the card of a branch of another tree (**🧭 FTDNA scan**), the box **Updat
 Update rules, as for YFull: **changes made by hand are kept**; a branch FTDNA no longer has is **flagged** (missing from the source), never deleted. **Preview of the update** shows what would change, then **Apply the update**.
 
 FTDNA's **ages** (years of the era) are converted to **years before present** (1950), like YFull's. The FTDNA tree is read by the administrator and the contributors and changed by the administrator; it is shown by window when it is big, and searched on the server. The **reference tree** of the other trees (FTDNA by default, or YFull) is chosen in Administration → Phylogeny → « 🧭 Reference tree » (see the help on the phylogeny administration).
+
+### JSON files sent and backup
+- **📂 Read FTDNA JSON files** (card « 🧭 FTDNA tree »): send branch files you saved yourself from FTDNA Discover (**JSON file** link of each branch, next to « branch story », or `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). They are read like those of a scan, **without SmartDNA reading anything at FTDNA**; 3 MB at most per file, 2,000 files at most per sending.
+- For each start branch sent, SmartDNA says whether its part is **complete** (all its sub-branches sent) or lists the **sub-branches to read**, with their JSON link. A complete part can serve as the **reference tree**; an incomplete part is checked again at each sending. The sending is shown in « Latest FTDNA scans » (📂). The box **Update the FTDNA tree afterwards** builds the tree at the end.
+- **💾 Download as JSON** (table of the trees) also backs up the FTDNA tree, changes made by hand included; the file is written piece by piece. Restored under the id `ftdna` when there is no FTDNA tree any more, it becomes the FTDNA tree again.

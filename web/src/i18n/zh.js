@@ -2095,4 +2095,13 @@ export default {
   "Une mise à jour de l’arbre FTDNA est en cours : attendez sa fin": "FTDNA 树正在更新：请等待其完成",
   "Réglage de l’arbre de référence (FTDNA / YFull) modifié": "参考树设置（FTDNA / YFull）已更改",
   "Choix invalide (ftdna ou yfull)": "无效的选择（ftdna 或 yfull）",
+  "Fichier JSON de la branche chez FTDNA : à enregistrer, puis à envoyer dans Administration → Phylogénie → Arbre FTDNA → Lire des fichiers JSON FTDNA": "该分支在 FTDNA 的 JSON 文件：先保存，再在 管理 → 系统发育 → FTDNA 树 → 读取 FTDNA JSON 文件 中上传",
+  "fichier JSON": "JSON 文件",
+  "fichier trop gros": "文件太大",
+  "fichier illisible": "文件无法读取",
+  "fichier sans branche FTDNA": "文件中没有 FTDNA 分支",
+  "Un balayage FTDNA est en cours : attendez sa fin": "FTDNA 扫描正在进行：请等待其完成",
+  "Aucun fichier": "没有文件",
+  "Trop de fichiers dans un envoi (200 au plus)": "一次上传的文件过多（最多 200 个）",
+  "Aucune branche lue": "未读取任何分支",
 };

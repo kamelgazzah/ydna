@@ -48,7 +48,7 @@ export default function PhyloAdmin() {
                   {x.source === "YFull YTree" && !x.full && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
                   <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button>
                   {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(x.slug)}?journal=1`}>🕘 {t("Journal")}</Link>
-                  {!x.full && !x.ftdna && <BackupCell kind="phylo" id={x.id} slug={x.slug} status={bk} onSaved={reloadBk} />}</td>
+                  {!x.full && <BackupCell kind="phylo" id={x.id} slug={x.slug} status={bk} onSaved={reloadBk} />}</td>
               </tr>
             ))}</tbody>
           </table></div>

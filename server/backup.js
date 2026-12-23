@@ -372,8 +372,55 @@ export async function phyloFile(db, id) {
   };
 }
 
+/** V0.8.140 the FTDNA tree (tens of thousands of branches): the same file, written piece by piece (5 000 branches at a time)
+ *  so that the whole tree is never held in memory. The flag « ftdna » lets a restore give back the FTDNA tree. */
+const CHUNK = 5000;
+async function streamPhylo(t, res, user) {
+  const db = await pool.connect();
+  try {
+    const ids = (await db.query(`SELECT id FROM phylo.node WHERE tree_id = $1 ORDER BY id`, [t.id])).rows.map(r => r.id);
+    const counts = (await db.query(`SELECT (SELECT count(*)::int FROM phylo.snp WHERE tree_id = $1) AS snps,
+        (SELECT count(*)::int FROM phylo.node_country WHERE tree_id = $1) AS countries,
+        (SELECT count(*)::int FROM phylo.node_source s JOIN phylo.node n ON n.id = s.node_id WHERE n.tree_id = $1) AS sources,
+        (SELECT count(*)::int FROM phylo.haplo_alias WHERE tree_id = $1) AS aliases,
+        (SELECT count(*)::int FROM phylo.snp_recurrent WHERE tree_id = $1) AS recurrent`, [t.id])).rows[0];
+    const head0 = {
+      ...head(PHYLO_FORMAT, "phylo"),
+      note: "Arbre Y-SNP SmartDNA : structure seulement (branches, SNP, pays, sources). Aucun échantillon, kit, valeur STR ni membre.",
+      tree: { slug: t.slug, root_name: t.root_name, upstream: t.upstream, title: t.title, source: t.source, source_version: t.source_version,
+        license: t.license, license_url: t.license_url, source_url: t.source_url, repo_url: t.repo_url, imported_at: t.imported_at, ftdna: true },
+      counts: { nodes: ids.length, ...counts },
+    };
+    await noteExport("phylo", t.id, t.slug, head0.counts, user);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="smartdna-ysnp-${t.slug}-${stamp()}.json"`);
+    const w = s => (res.write(s) ? null : new Promise(r => res.once("drain", r)));
+    const section = async (key, sql, chunked) => {
+      await w(`,\n"${key}": [`);
+      let first = true;
+      const put = async rows => { for (const r of rows) { const p = w((first ? "\n" : ",\n") + JSON.stringify(r)); first = false; if (p) await p; } };
+      if (!chunked) await put((await db.query(sql, [t.id])).rows);
+      else for (let i = 0; i < ids.length; i += CHUNK) await put((await db.query(sql, [ids.slice(i, i + CHUNK)])).rows);
+      await w("\n]");
+    };
+    await w(JSON.stringify(head0, null, 1).replace(/\n}$/, ""));
+    await section("nodes", `SELECT ${NODE_COLS.join(", ")} FROM phylo.node WHERE id = ANY($1) ORDER BY id`, true);
+    await section("snps", `SELECT node_id, name, aliases, manual FROM phylo.snp WHERE node_id = ANY($1) ORDER BY node_id, id`, true);
+    await section("countries", `SELECT node_id, country, source FROM phylo.node_country WHERE node_id = ANY($1) ORDER BY node_id, country`, true);
+    await section("sources", `SELECT node_id, source, ext_name, url, version, retrieved_at FROM phylo.node_source WHERE node_id = ANY($1) ORDER BY node_id, source`, true);
+    await section("aliases", `SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1 ORDER BY alias`, false);
+    await section("recurrent", `SELECT node_id, name, aliases FROM phylo.snp_recurrent WHERE tree_id = $1 ORDER BY id`, false);
+    res.end("\n}\n");
+  } finally { db.release(); }
+}
+
 backup.get("/admin/backup/phylo/:id", async (req, res, next) => {
   try {
+    const t = (await pool.query(`SELECT * FROM phylo.tree WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+    if (t?.ftdna_source) {
+      try { return await streamPhylo(t, res, req.user); }
+      catch (e) { if (res.headersSent) return res.destroy(e); throw e; }
+    }
     const f = await phyloFile(pool, req.params.id);
     await noteExport("phylo", Number(req.params.id), f.tree.slug, f.counts, req.user);
     attach(res, `smartdna-ysnp-${f.tree.slug}-${stamp()}.json`, f);
@@ -427,10 +474,12 @@ async function restorePhylo(db, f, { slug, force }, user, fileName) {
   const root = clean(f.tree.root_name, 100);
   if (!root) throw new Bad(400, "Nom de la racine manquant dans le fichier");
   const { taken, stats } = await planPhylo(db, f);
-  const t = (await db.query(`INSERT INTO phylo.tree (slug, root_name, upstream, title, source, source_version, license, license_url, source_url, repo_url, imported_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+  // V0.8.140: a backup of the FTDNA tree gives back the FTDNA tree (slug « ftdna », when there is none)
+  const ftdna = f.tree.ftdna === true && slug === "ftdna" && !(await db.query(`SELECT 1 FROM phylo.tree WHERE ftdna_source`)).rowCount;
+  const t = (await db.query(`INSERT INTO phylo.tree (slug, root_name, upstream, title, source, source_version, license, license_url, source_url, repo_url, imported_at, ftdna_source)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
     [slug, root, clean(f.tree.upstream, 100), clean(f.tree.title, 300), clean(f.tree.source, 100), clean(f.tree.source_version, 100),
-     clean(f.tree.license, 100), clean(f.tree.license_url, 500), clean(f.tree.source_url, 500), clean(f.tree.repo_url, 500), f.tree.imported_at || null])).rows[0];
+     clean(f.tree.license, 100), clean(f.tree.license_url, 500), clean(f.tree.source_url, 500), clean(f.tree.repo_url, 500), f.tree.imported_at || null, ftdna])).rows[0];
   const nodes = f.nodes.filter(n => int(n.id) !== null && clean(n.name, 200));
   const fresh = nodes.filter(n => taken.has(int(n.id)));
   const seq = fresh.length ? (await db.query(`SELECT nextval('phylo.node_id_seq')::int AS id FROM generate_series(1, $1)`, [fresh.length])).rows.map(r => r.id) : [];

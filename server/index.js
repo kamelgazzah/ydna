@@ -92,6 +92,7 @@ app.post("/api/phylo/trees/:slug/str/import", requireUser, express.json({ limit:
 app.post("/api/admin/pop/batches/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());
 app.post("/api/admin/pop/synth/lots/:id/rows", requireAdmin, express.json({ limit: "4mb" }), (_req, _res, next) => next());   // V0.8.90 synthesis: packets of 5000 lines
 app.post(["/api/admin/pop/synth/fix", "/api/admin/pop/synth/clan"], requireAdmin, express.json({ limit: "1mb" }), (_req, _res, next) => next());
+app.post("/api/admin/phylo/ftdna/files", requireAdmin, express.json({ limit: "16mb" }), (_req, _res, next) => next());   // V0.8.140 FTDNA branch files sent (packets ≤ 6 MB)
 app.post(["/api/admin/backup/preview", "/api/admin/backup/restore"], requireAdmin, express.json({ limit: "40mb" }), (_req, _res, next) => next());   // V0.8.96 tree backups
 app.use("/api/admin/pop/views", requireAdmin, express.json({ limit: "128kb" }));   // V0.8.91 a view keeps the introduction texts of a chart
 app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0.8.5 summaries of a few thousand characters

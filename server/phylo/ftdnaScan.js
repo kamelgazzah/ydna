@@ -77,6 +77,8 @@ export async function migrateFtdnaScan() {
       ADD COLUMN IF NOT EXISTS ancestors JSONB;
     ALTER TABLE phylo.ftdna_scan ALTER COLUMN tree_id DROP NOT NULL;
     ALTER TABLE phylo.ftdna_scan ADD COLUMN IF NOT EXISTS build BOOLEAN NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS built JSONB;
+    -- V0.8.140: « file » = branch files sent by the administrator (nothing read at FTDNA by the app); NULL = a scan
+    ALTER TABLE phylo.ftdna_scan ADD COLUMN IF NOT EXISTS origin TEXT;
     UPDATE phylo.ftdna_scan SET status = 'interrupted', finished_at = now() WHERE status = 'running';
   `);
 }
@@ -703,6 +705,68 @@ ftdnaScan.post("/admin/phylo/ftdna/scan", tx(async (db, req, res) => {
   res.status(202);
   setImmediate(() => runScan(job).catch(e => { job.status = "error"; job.error = e.message; job.finished = true; }));
   return { job: view(job) };
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.140 — branch files sent by the administrator (downloaded by hand from FTDNA Discover, J-L192.json…): read like
+// the files of a scan, the app itself reads nothing at FTDNA. Then « done »: for each top branch sent (its parent not
+// among the files), whether its part of the FTDNA tree is complete (every sub-branch read); written as a scan of origin
+// « file » (status done, or limit with the sub-branches still to read), and the FTDNA tree updated when asked.
+// ---------------------------------------------------------------------------------------------------------------
+export const MAX_FILES = 2000;
+const jsonUrl = name => `https://discover.familytreedna.com/resources/y-dna/${encodeURIComponent(name)}.json`;
+
+/** POST /api/admin/phylo/ftdna/files { files: [{ file, text }] } — each file read and kept (one result per file) */
+ftdnaScan.post("/admin/phylo/ftdna/files", tx(async (db, req) => {
+  if (job && !job.finished) throw new Bad(409, "Un balayage FTDNA est en cours : attendez sa fin");
+  const files = Array.isArray(req.body?.files) ? req.body.files : [];
+  if (!files.length) throw new Bad(400, "Aucun fichier");
+  if (files.length > 200) throw new Bad(413, "Trop de fichiers dans un envoi (200 au plus)");
+  const out = [];
+  for (const f of files) {
+    const file = String(f?.file ?? "").slice(0, 200), text = typeof f?.text === "string" ? f.text : "";
+    if (text.length > MAX_BYTES) { out.push({ file, error: "fichier trop gros" }); continue; }
+    let d;
+    try { d = JSON.parse(text); } catch { out.push({ file, error: "fichier illisible" }); continue; }
+    try {
+      const b = parseBranch(d);
+      await store(db, b);
+      out.push({ file, name: b.name, parent: b.parent, children: b.children.length, snps: b.snps.length, version: b.version });
+    } catch (e) { out.push({ file, error: e.message }); }
+  }
+  return { files: out };
+}));
+
+/** POST /api/admin/phylo/ftdna/files/done { names: [...], build } — completeness of each top branch sent; FTDNA tree updated */
+ftdnaScan.post("/admin/phylo/ftdna/files/done", tx(async (db, req) => {
+  if (job && !job.finished) throw new Bad(409, "Un balayage FTDNA est en cours : attendez sa fin");
+  const names = [...new Set((Array.isArray(req.body?.names) ? req.body.names : []).map(String).filter(n => FT_NAME.test(n)))].slice(0, MAX_FILES * 5);
+  if (!names.length) throw new Bad(400, "Aucune branche lue");
+  const build = req.body?.build !== false;
+  if (build && treeJobRunning()) throw new Bad(409, "Une mise à jour de l’arbre FTDNA est en cours : attendez sa fin");
+  const rows = (await db.query(`SELECT name, parent, version FROM phylo.ftdna_branch WHERE name = ANY($1) AND status = 'ok'`, [names])).rows;
+  const sent = new Set(rows.map(r => r.name));
+  const tops = rows.filter(r => !r.parent || !sent.has(r.parent));
+  // the parts sent before and still incomplete: checked again (the files sent now may be their missing sub-branches)
+  const before = (await db.query(`SELECT b.name, b.parent, b.version FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan ORDER BY start, id DESC) s
+                                    JOIN phylo.ftdna_branch b ON b.name = s.start AND b.status = 'ok' WHERE s.origin = 'file' AND s.status = 'limit'`)).rows;
+  for (const r of before) if (!tops.some(x => x.name === r.name)) tops.push(r);
+  const out = [];
+  for (const r of tops.slice(0, 50)) {
+    const c = (await db.query(`
+      WITH RECURSIVE d AS (SELECT name, children, status FROM phylo.ftdna_branch WHERE name = $1
+                           UNION SELECT x.name, x.children, x.status FROM phylo.ftdna_branch x JOIN d ON x.name = ANY(d.children) AND d.status = 'ok')
+      SELECT (SELECT count(*)::int FROM d) AS read,
+             (SELECT coalesce(array_agg(k.c ORDER BY k.c), '{}') FROM (SELECT DISTINCT unnest(children) AS c FROM d WHERE status = 'ok') k
+               WHERE NOT EXISTS (SELECT 1 FROM phylo.ftdna_branch b WHERE b.name = k.c)) AS unread`, [r.name])).rows[0];
+    const status = c.unread.length ? "limit" : "done";
+    await db.query(`INSERT INTO phylo.ftdna_scan (tree_id, node_id, start, status, announced, fetched, max_n, version, started_by, build, origin, finished_at)
+                    VALUES (NULL, NULL, $1, $2, $3, $4, 0, $5, $6, $7, 'file', now())`,
+                   [r.name, status, c.read + c.unread.length, names.length, r.version, req.user.email, build]);
+    out.push({ start: r.name, status, read: c.read, unread: c.unread.length, toRead: c.unread.slice(0, 100).map(n => ({ name: n, url: jsonUrl(n) })) });
+  }
+  if (out.some(x => x.status === "done")) await db.query(`UPDATE phylo.tree SET shape_dirty = true WHERE NOT shape_dirty`);
+  return { tops: out, more: Math.max(0, tops.length - 50), build };
 }));
 
 /** POST /api/admin/phylo/ftdna/stop */

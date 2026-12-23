@@ -63,3 +63,18 @@ Un seul arbre Y-SNP, slug `ftdna` (`phylo.tree.ftdna_source = true`, titre « FT
 - **Droits** : lu par l’administrateur et par tout contributeur d’un arbre Y-SNP (rôle lecteur, comme YFull complet), modifié par l’administrateur. Ce n’est pas l’arbre de référence ; le 🧭 Balayage FTDNA et ses anneaux ne s’affichent pas sur l’arbre FTDNA lui-même. Au-delà de `PHYLO_BIG_TREE` branches, affichage par fenêtre et recherche sur le serveur (comme YFull complet).
 - **Sitemap** : `https://discover.familytreedna.com/resources/sitemap/index.xml` (autorisé par le robots.txt) renvoie à 31 listes par lettre (A.xml, J.xml…) d’adresses de pages `…/y-dna/<branche>/` : J.xml compte 16 256 noms, sans parent, sans SNP, et la même date `lastmod` pour toutes (régénération hebdomadaire). Il ne remplace pas les fichiers JSON et n’indique pas ce qui a changé : il n’est pas utilisé.
 - Tests : `t138.mjs` (faux FTDNA local, branches fictives Z-… : balayage sans arbre, ancêtres, âges, règles de mise à jour, second départ, aperçu et mise à jour, balayage avec arbre, droits) et `t138ui.mjs`.
+
+## Fichiers envoyés et sauvegarde (V0.8.140)
+- `POST /api/admin/phylo/ftdna/files { files: [{ file, text }] }` (administrateur, paquets ≤ 6 Mo côté navigateur, 16 Mo acceptés,
+  200 fichiers par paquet) : chaque fichier passe par `parseBranch` puis `store`, comme un fichier lu par un balayage ; l’application
+  ne fait aucune requête chez FTDNA. Refusé pendant un balayage.
+- `POST /api/admin/phylo/ftdna/files/done { names, build }` : branches de départ = fichiers envoyés dont le parent n’est pas parmi eux,
+  plus les envois précédents restés incomplets (dernier `ftdna_scan` d’origine `file` en `limit`). Pour chacune, parcours récursif des
+  `children` lus : `done` si aucune sous-branche ne manque, sinon `limit` avec les 100 premières sous-branches à lire et leur lien JSON.
+  Une ligne `phylo.ftdna_scan` (`origin = 'file'`, sans arbre) est écrite : `ftdnaCovered` (position.js) la compte comme un balayage.
+  Une partie complète marque les arbres à recalculer. L’arbre FTDNA est ensuite construit par `/api/admin/phylo/ftdna-tree/commit`.
+- Lien « fichier JSON » à côté de « histoire de la branche » (fiche d’une branche, tous les arbres) : ouvert par l’utilisateur.
+- Sauvegarde JSON de l’arbre FTDNA (`backup.js`, `streamPhylo`) : même format que les autres arbres, écrit par paquets de 5 000
+  branches (l’arbre entier n’est jamais en mémoire), `tree.ftdna = true`. Une restauration sous l’identifiant `ftdna`, quand il n’y a
+  plus d’arbre FTDNA, rend l’arbre FTDNA (`ftdna_source`). L’arbre YFull complet reste sans sauvegarde JSON (il se réimporte).
+- Test : t140 (fichiers fictifs Z-F…, complétude, arbre construit, sauvegarde et restauration), t140ui.

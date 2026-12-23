@@ -2,6 +2,8 @@
 // without any tree of the app to compare with. A scan from a FTDNA branch (name or address; same rules as the scan of
 // V0.8.137) updates it at its end; « Aperçu » shows what an update would change, « Mettre à jour » applies it (changes made
 // by hand kept, branches FTDNA no longer has flagged). Server: server/phylo/ftdnaTree.js, server/phylo/ftdnaScan.js.
+// V0.8.140: « 📂 Lire des fichiers JSON FTDNA »: branch files downloaded by hand, sent by packets (≤ 6 MB), then the
+// completeness of each top branch (sub-branches still to read, with their JSON links) and the update of the FTDNA tree.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -13,6 +15,7 @@ import { Read, Progress, Built } from "../ysnp/FtdnaScan.jsx";
 const STEP = { start: "Préparation", read: "Lecture des branches FTDNA", compare: "Comparaison avec l’arbre de la base",
                write: "Écriture des branches et des SNP", positions: "Positions des haplogroupes", done: "Terminé" }; // i18n
 const STATUS = { running: "en cours", done: "terminé", limit: "limite atteinte (reprendre pour continuer)", stopped: "arrêté", refused: "refusé par FTDNA", error: "erreur", interrupted: "interrompu (redémarrage du serveur)" };
+const FILE_MAX = 3 * 1024 * 1024, PACKET = 6 * 1024 * 1024, FILES_MAX = 2000;
 const num = n => new Intl.NumberFormat(locale()).format(n ?? 0);
 const fmt = d => (d ? new Date(d).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
@@ -23,6 +26,7 @@ export default function FtdnaTreeCard({ onDone }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState(false);       // V0.8.140 the panel « Lire des fichiers JSON FTDNA »
   const timer = useRef(null), scanTimer = useRef(null);
   const load = () => api("/api/admin/phylo/ftdna-tree").then(r => { setD(r); if (r.job?.running) watch(); return r; }).catch(e => setError(e.message));
   useEffect(() => {
@@ -66,7 +70,7 @@ export default function FtdnaTreeCard({ onDone }) {
   return (
     <div className="card fxt-card">
       <h2>🧭 {t("Arbre FTDNA")} <HelpLink topic="ysnp-ftdna" section={5} /></h2>
-      <p className="muted small">{t("Un seul arbre « ftdna », construit avec les branches lues chez FamilyTreeDNA : chaque balayage ajoute ou met à jour les branches lues sous sa branche de départ, rattachées à la racine de FTDNA par leurs ancêtres. Aucun arbre YFull n’est nécessaire. Les modifications faites à la main sont gardées ; une branche que FTDNA n’a plus est signalée, jamais supprimée. Lu par l’administrateur et les contributeurs, modifié par l’administrateur ; L’arbre de référence (FTDNA ou YFull) se choisit dans « Arbre de référence ».")}</p>
+      <p className="muted small">{t("Un seul arbre « ftdna », construit avec les branches lues chez FamilyTreeDNA : chaque balayage ajoute ou met à jour les branches lues sous sa branche de départ, rattachées à la racine de FTDNA par leurs ancêtres. Aucun arbre YFull n’est nécessaire. Les modifications faites à la main sont gardées ; une branche que FTDNA n’a plus est signalée, jamais supprimée. Lu par l’administrateur et les contributeurs, modifié par l’administrateur ; l’arbre de référence (FTDNA ou YFull) se choisit dans « Arbre de référence ».")}</p>
       {tree
         ? <p className="small fxt-state">✓ {t("Arbre FTDNA {{v}} · {{n}} branches · {{s}} SNP · {{m}} ajout(s) manuel(s) · {{a}} absente(s) de FTDNA · mis à jour le {{d}}",
             { v: tree.version || "?", n: num(tree.nodes), s: num(tree.snps), m: num(tree.manual), a: num(tree.absent), d: fmt(tree.importedAt) })}
@@ -81,9 +85,12 @@ export default function FtdnaTreeCard({ onDone }) {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>{t("Fermer")}</button></div>
         : <div className="actions">
             <button type="button" className="btn btn-primary btn-sm fxt-open" onClick={() => setOpen(true)}>🧭 {t("Balayer FTDNA depuis une branche")}</button>
+            <button type="button" className={files ? "btn btn-ghost btn-sm fxt-files active" : "btn btn-ghost btn-sm fxt-files"} aria-expanded={files} onClick={() => setFiles(v => !v)}>📂 {t("Lire des fichiers JSON FTDNA")}</button>
             <button type="button" className="btn btn-ghost btn-sm fxt-check" disabled={busy || !cache?.read} onClick={() => run("check")}>{t("Aperçu de la mise à jour")}</button>
           </div>)}
 
+      {files && !scanning && <FilesPanel onClose={() => setFiles(false)} onRead={() => load()}
+        onBuild={async () => { await run("commit"); }} />}
       {job?.running && <p className="small fxt-progress" role="status">⏳ {t(STEP[job.step] || STEP.start)} <span className="muted">· {t("lancé par {{who}}", { who: job.by })}</span></p>}
       {job && !job.running && job.error && <p className="error">{t(job.error)}</p>}
       {error && <p className="error">{t(error)}</p>}
@@ -118,10 +125,77 @@ export default function FtdnaTreeCard({ onDone }) {
         <summary>{t("Derniers balayages FTDNA")} ({d.scans.length})</summary>
         <div className="table-scroll"><table className="table small"><tbody>{d.scans.map(s => (
           <tr key={s.id}><td>{fmt(s.startedAt)}</td><td><bdi dir="ltr">{s.start}</bdi>{s.tree && <span className="muted"> · {t("arbre {{s}}", { s: s.tree })}</span>}</td>
-            <td>{t(STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
+            <td>{s.origin === "file" && <>📂 </>}{t(s.origin === "file" && s.status === "limit" ? "incomplet : sous-branches à lire" : STATUS[s.status] || s.status)}{s.error && <span className="error"> — {s.error}</span>}</td>
             <td className="num">{t("{{f}} lues · {{r}} réutilisées", { f: num(s.fetched), r: num(s.reused) })}</td>
             <td>{s.build ? "🧭" : ""}</td><td>{s.version}</td></tr>))}</tbody></table></div>
       </details>}
+    </div>
+  );
+}
+
+/** V0.8.140 « 📂 Lire des fichiers JSON FTDNA »: files of FTDNA branches downloaded by hand (J-L192.json…), read in the
+ *  browser, sent by packets; then for each top branch sent, whether its part of the FTDNA tree is complete. */
+function FilesPanel({ onClose, onRead, onBuild }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState([]);
+  const [build, setBuild] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [res, setRes] = useState(null);           // { files: [...], tops: [...], more }
+  const [error, setError] = useState("");
+  const go = async () => {
+    setError(""); setRes(null); setBusy(true);
+    try {
+      if (list.length > FILES_MAX) throw new Error(t("Trop de fichiers ({{n}} au plus)", { n: num(FILES_MAX) }));
+      const out = [], packets = [];
+      let cur = [], size = 0;
+      for (const f of list) {
+        if (f.size > FILE_MAX) { out.push({ file: f.name, error: "fichier trop gros" }); continue; }
+        const text = await f.text();
+        if (cur.length && (size + text.length > PACKET || cur.length >= 200)) { packets.push(cur); cur = []; size = 0; }
+        cur.push({ file: f.name, text }); size += text.length;
+      }
+      if (cur.length) packets.push(cur);
+      for (const [i, p] of packets.entries()) {
+        setStep(t("Envoi {{i}} / {{n}}", { i: i + 1, n: packets.length }));
+        const r = await api("/api/admin/phylo/ftdna/files", { method: "POST", body: { files: p } });
+        out.push(...r.files);
+      }
+      const names = out.filter(x => x.name).map(x => x.name);
+      let done = { tops: [], more: 0 };
+      if (names.length) { setStep(t("Vérification des sous-branches")); done = await api("/api/admin/phylo/ftdna/files/done", { method: "POST", body: { names, build } }); }
+      setRes({ files: out, ...done });
+      onRead?.();
+      if (names.length && build) await onBuild?.();
+    } catch (e) { setError(e.message); }
+    setStep(""); setBusy(false);
+  };
+  const ok = res?.files.filter(x => x.name) || [], bad = res?.files.filter(x => x.error) || [];
+  return (
+    <div className="fxt-files-panel card-lite">
+      <p className="muted small">{t("Fichiers JSON de branches FTDNA enregistrés depuis FTDNA Discover (lien « fichier JSON » de chaque branche, ou https://discover.familytreedna.com/resources/y-dna/J-L192.json). Ils sont lus comme ceux d’un balayage : SmartDNA ne lit rien chez FTDNA. Une partie de l’arbre FTDNA est complète quand toutes ses sous-branches ont été envoyées ; elle peut alors servir d’arbre de référence.")}</p>
+      <input type="file" multiple accept=".json,application/json" className="fxt-input" aria-label={t("Fichiers JSON FTDNA")} disabled={busy}
+        onChange={e => { setList([...e.target.files]); setRes(null); }} />
+      <label className="check small"><input type="checkbox" checked={build} onChange={e => setBuild(e.target.checked)} disabled={busy} /> {t("Mettre à jour l’arbre FTDNA ensuite")}</label>
+      <div className="actions">
+        <button type="button" className="btn btn-primary btn-sm fxt-send" disabled={busy || !list.length} onClick={go}>{busy ? "…" : t("Lire {{n}} fichier(s)", { n: num(list.length) })}</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onClose}>{t("Fermer")}</button>
+        {step && <span className="small muted" role="status">⏳ {step}</span>}
+      </div>
+      {error && <p className="error">{t(error)}</p>}
+      {res && <div className="fxt-files-res small">
+        <p className={ok.length ? "success" : "muted"}>{t("Branches lues : {{n}} · fichiers refusés : {{m}}", { n: num(ok.length), m: num(bad.length) })}</p>
+        {bad.length > 0 && <details><summary>{t("Fichiers refusés")}</summary>
+          <ul>{bad.slice(0, 100).map((x, i) => <li key={i}><bdi dir="ltr">{x.file}</bdi> — {t(x.error)}</li>)}</ul></details>}
+        {res.tops?.length > 0 && <table className="table small fxt-tops"><thead><tr><th>{t("Branche de départ")}</th><th>{t("Branches lues")}</th><th>{t("État")}</th></tr></thead>
+          <tbody>{res.tops.map(x => (
+            <tr key={x.start}><td><bdi dir="ltr">{x.start}</bdi></td><td className="num">{num(x.read)}</td>
+              <td>{x.status === "done" ? <span className="ok">✓ {t("complète")}</span>
+                : <details><summary>{t("{{n}} sous-branche(s) à lire", { n: num(x.unread) })}</summary>
+                    <ul dir="ltr" className="fxt-unread">{x.toRead.map(u => <li key={u.name}><a className="link" href={u.url} target="_blank" rel="noopener noreferrer">{u.name}.json ↗</a></li>)}</ul>
+                    {x.unread > x.toRead.length && <p className="muted">{t("… et {{n}} autres", { n: num(x.unread - x.toRead.length) })}</p>}</details>}</td></tr>))}</tbody></table>}
+        {res.more > 0 && <p className="muted">{t("… et {{n}} autres", { n: num(res.more) })}</p>}
+      </div>}
     </div>
   );
 }

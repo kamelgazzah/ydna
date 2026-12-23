@@ -641,6 +641,7 @@ function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountr
 // V0.6.23: link to the branch story on FTDNA Discover. Default: built from the branch name (none for a paragroup *);
 // the admin may give the FTDNA name or hide it (row node_source 'ftdna'). The app never reads FTDNA pages.
 const FTDNA = name => `https://discover.familytreedna.com/y-dna/${encodeURIComponent(name)}/story`;
+const FTDNA_JSON = name => `https://discover.familytreedna.com/resources/y-dna/${encodeURIComponent(name)}.json`;   // V0.8.140 opened by the user, never read by the app
 function FtdnaLink({ node, admin, onReload }) {
   const { t } = useTranslation();
   const row = node.sources.find(s => s.source === "ftdna");
@@ -660,7 +661,8 @@ function FtdnaLink({ node, admin, onReload }) {
   return (
     <li>
       {name
-        ? <>FTDNA Discover{row?.name && row.name !== node.name && <> (<bdi dir="ltr">{row.name}</bdi>)</>} — <a className="link" href={FTDNA(name)} target="_blank" rel="noopener noreferrer">{t("histoire de la branche sur FTDNA Discover")} ↗</a></>
+        ? <>FTDNA Discover{row?.name && row.name !== node.name && <> (<bdi dir="ltr">{row.name}</bdi>)</>} — <a className="link" href={FTDNA(name)} target="_blank" rel="noopener noreferrer">{t("histoire de la branche sur FTDNA Discover")} ↗</a>
+            {" · "}<a className="link ph-ftdna-json" href={FTDNA_JSON(name)} target="_blank" rel="noopener noreferrer" title={t("Fichier JSON de la branche chez FTDNA : à enregistrer, puis à envoyer dans Administration → Phylogénie → Arbre FTDNA → Lire des fichiers JSON FTDNA")}>{t("fichier JSON")} ↗</a></>
         : <span className="muted">FTDNA Discover — {row ? t("lien masqué") : t("pas de lien pour un paragroupe")}</span>}
       {admin && !edit && <> <button className="link-btn" onClick={() => setEdit(true)}>{t("Modifier")}</button></>}
       {admin && !edit && !row && node.ftdna?.auto && <> · <button className="link-btn" disabled={busy} title={t("Enregistrer ce nom FTDNA déduit des kits comme nom saisi")}

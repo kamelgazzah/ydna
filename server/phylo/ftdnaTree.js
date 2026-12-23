@@ -11,7 +11,8 @@ import { requireAdmin } from "../roles.js";
 // the FTDNA root (A-PR2921), the ancestors not read yet being branches without SNPs. Same rules as the YFull imports
 // (importer.js, V0.8.108): every change made by hand is kept, a branch FTDNA no longer has is flagged (in_source =
 // false), never deleted. Read by the administrator and the contributors of a Y-SNP tree, changed by the administrator;
-// never the reference tree (YFull stays the reference). Built in a worker thread (ftdnaTreeWorker.js).
+// since V0.8.139 the preferred reference tree where it was read to the end (position.js). Built in a worker thread
+// (ftdnaTreeWorker.js). V0.8.140: the branch files may also be sent by the administrator (ftdnaScan.js, origin « file »).
 // ---------------------------------------------------------------------------------------------------------------
 
 export const FTDNA_SLUG = "ftdna";
@@ -127,7 +128,7 @@ ftdnaTree.get("/admin/phylo/ftdna-tree", async (_req, res) => {
   const cache = (await pool.query(`SELECT count(*) FILTER (WHERE status = 'ok')::int AS read, count(*) FILTER (WHERE status <> 'ok')::int AS missing,
                                           max(fetched_at) AS "lastRead", (SELECT version FROM phylo.ftdna_branch WHERE status = 'ok' ORDER BY fetched_at DESC LIMIT 1) AS version
                                      FROM phylo.ftdna_branch`)).rows[0];
-  const scans = (await pool.query(`SELECT s.id, s.start, s.status, s.announced, s.fetched, s.reused, s.missing, s.failed, s.version, s.error, s.build,
+  const scans = (await pool.query(`SELECT s.id, s.start, s.status, s.announced, s.fetched, s.reused, s.missing, s.failed, s.version, s.error, s.build, s.origin,
                                           s.started_at AS "startedAt", s.finished_at AS "finishedAt", t.slug AS tree
                                      FROM phylo.ftdna_scan s LEFT JOIN phylo.tree t ON t.id = s.tree_id ORDER BY s.id DESC LIMIT 10`)).rows;
   res.json({ tree: t, cache, scans, job: view(job), slug: FTDNA_SLUG });

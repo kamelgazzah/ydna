@@ -4,8 +4,8 @@ title: Phylogénie Y-SNP — balayage FTDNA
 audience: member
 page: ysnp
 order: 28
-keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres
-questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ?
+keywords: ftdna | familytreedna | discover | balayage | balayer | comparer | comparaison | branches inconnues | yfull | nouvelles branches | découpage | douteuse | proposition | propositions | accepter | refuser | nom ftdna | couverture | non balayé | pourcentage | robots.txt | arbre ftdna | créer l’arbre ftdna | sans yfull | âges ftdna | ancêtres | fichier json | fichiers json | envoyer des fichiers | lire des fichiers | sauvegarde de l’arbre ftdna
+questions: Comment comparer une branche avec l’arbre de FamilyTreeDNA ? | Que veulent dire « retrouvée », « arbre seulement » et « non balayée » ? | Comment ajouter à l’arbre une branche que FTDNA connaît et YFull non ? | Comment annuler une branche ajoutée depuis FTDNA ? | La lecture de FTDNA est-elle permise ? | Comment créer un arbre FTDNA sans arbre YFull ? | Comment envoyer des fichiers JSON FTDNA téléchargés à la main ?
 ---
 
 ## Lancer un balayage
@@ -60,3 +60,8 @@ Depuis la fiche d’une branche d’un autre arbre (**🧭 Balayage FTDNA**), la
 Règles de mise à jour, comme pour YFull : les **modifications faites à la main sont gardées** ; une branche que FTDNA n’a plus est **signalée** (absente de la source), jamais supprimée. **Aperçu de la mise à jour** montre ce qui changerait, puis **Appliquer la mise à jour**.
 
 Les **âges** de FTDNA (années de notre ère) sont convertis en **années avant le présent** (1950), comme ceux de YFull. L’arbre FTDNA est lu par l’administrateur et les contributeurs, modifié par l’administrateur ; il s’affiche par fenêtre quand il est grand, et la recherche se fait sur le serveur. L’**arbre de référence** des autres arbres (FTDNA par défaut, ou YFull) se choisit dans Administration → Phylogénie → « 🧭 Arbre de référence » (voir l’aide de l’administration de la phylogénie).
+
+### Fichiers JSON envoyés et sauvegarde
+- **📂 Lire des fichiers JSON FTDNA** (carte « 🧭 Arbre FTDNA ») : envoyez des fichiers de branches enregistrés vous-même depuis FTDNA Discover (lien **fichier JSON** de chaque branche, à côté de « histoire de la branche », ou `https://discover.familytreedna.com/resources/y-dna/J-L192.json`). Ils sont lus comme ceux d’un balayage, **sans que SmartDNA ne lise rien chez FTDNA** ; 3 Mo au plus par fichier, 2 000 fichiers au plus par envoi.
+- Pour chaque branche de départ envoyée, SmartDNA dit si sa partie est **complète** (toutes ses sous-branches envoyées) ou donne la liste des **sous-branches à lire**, avec leur lien JSON. Une partie complète peut servir d’**arbre de référence** ; une partie incomplète est vérifiée de nouveau à chaque envoi. L’envoi apparaît dans « Derniers balayages FTDNA » (📂). La case **Mettre à jour l’arbre FTDNA ensuite** construit l’arbre à la fin.
+- **💾 Télécharger en JSON** (tableau des arbres) sauvegarde aussi l’arbre FTDNA, modifications faites à la main comprises ; le fichier est écrit par morceaux. Restauré sous l’identifiant `ftdna` alors qu’il n’existe plus d’arbre FTDNA, il redevient l’arbre FTDNA.

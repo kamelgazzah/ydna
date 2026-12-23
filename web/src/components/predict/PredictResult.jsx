@@ -41,13 +41,14 @@ export default function PredictResult({ out, model, input, at }) {
       resultLine: `${bestName} — ${t("confiance {{p}}", { p: pct(out.best.cum) })}`,
       probableLine,
       predicted: t("Prédit le {{date}}", { date: when }),
-      predictor: t("Prédicteur {{zone}} v{{v}} · modèle du {{date}}", { zone: model.zone, v: model.version ?? "?", date: model.date || "—" }) + (model.app ? ` · ${model.app}` : ""),
+      predictor: (out.model?.via ? t("Prédicteur Y entier v{{w}} puis {{zone}} v{{v}} · modèle du {{date}}", { w: out.model.via.whole ?? "?", zone: model.zone, v: model.version ?? "?", date: model.date || "—" })
+        : t("Prédicteur {{zone}} v{{v}} · modèle du {{date}}", { zone: model.zone, v: model.version ?? "?", date: model.date || "—" })) + (model.app ? ` · ${model.app}` : ""),
       haplotypeTitle: t("Haplotype : {{n}} marqueurs comparés (en gras : marqueurs décisifs)", { n: haplotype.length }),
       haplotype,
       rtl: typeof document !== "undefined" && document.documentElement.dir === "rtl",
       notice: [
         t("Prédiction statistique à partir des STR : seul un test SNP confirme une branche."),
-        t("Pourcentage = confiance de tout le chemin depuis {{zone}}. * = la branche sans aucune de ses sous-branches connues du modèle.", { zone: model.zone }),
+        t("Pourcentage = confiance de tout le chemin depuis {{zone}}. * = la branche sans aucune de ses sous-branches connues du modèle.", { zone }),
       ],
     };
     const text = cardSvg(out, { mode, L, pct, minConfidence }, info);

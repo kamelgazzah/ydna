@@ -17,7 +17,11 @@
 export const FORMAT = "smartdna-predict";
 export const FORMAT_VERSION = 1;
 export const DEFAULTS = Object.freeze({ minKits: 5, alpha: 0.5, minConfidence: 0.9, minMarkers: 8, snpWeight: 2, folds: 5, taus: [0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1],
-                                        probableMin: 0.3, minLevelSteps: 300 });
+                                        probableMin: 0.3, minLevelSteps: 300, areaBy: "haplotypes", coreShare: 0.8 });
+// V0.8.136 — areaBy « haplotypes »: a branch enters the prediction area when it holds at least minKits DIFFERENT haplotypes
+// (values on the markers most kits have: « core » markers, present in ≥ coreShare of the kits), not minKits kits: the
+// relatives of one family who share a haplotype count once, and the depth follows what the data really tell apart.
+// « kits » keeps the rule of the versions before V0.8.136.
 // V0.8.118 — tau per level (params.tauLevels[level]: 0 = zone / not zone, 1 = choice among the children of the root, …; the
 // last value serves the deeper levels), chosen by cross-validation level by level; « probable path » below the sure one.
 const NON = "~";                                     // table of the kits outside the zone
@@ -65,16 +69,29 @@ export function buildModel(kits, tree, options = {}) {
   const o = { ...DEFAULTS, tau: 1, ...options };
   const T = treeIndex(tree);
   const zone = kits.filter(k => k.label != null && T.nodes.has(k.label)), non = kits.filter(k => k.nonZone && k.label == null);
-  const count = new Map();                                       // kits (not weights) under each branch: the ≥ minKits rule
-  for (const k of zone) { k._up = T.up(k.label); for (const x of k._up) count.set(x, (count.get(x) || 0) + 1); }
-  if ((count.get(T.root) || 0) < o.minKits) throw new Error(`Moins de ${o.minKits} kits dans la zone : pas de modèle possible`);
-  const area = new Set([...count].filter(([, n]) => n >= o.minKits).map(([id]) => id));
+  const byHap = o.areaBy !== "kits", core = byHap ? coreMarkers(zone, o.coreShare) : [];
+  const count = new Map(), haps = new Map();                     // kits (not weights) and different haplotypes under each branch
+  for (const k of zone) {
+    k._up = T.up(k.label);
+    if (byHap) k._key = hapKey(k.values, core);
+    for (const x of k._up) {
+      count.set(x, (count.get(x) || 0) + 1);
+      if (byHap) { if (!haps.has(x)) haps.set(x, new Set()); haps.get(x).add(k._key); }
+    }
+  }
+  const sizeOf = id => (byHap ? haps.get(id)?.size || 0 : count.get(id) || 0);     // what the ≥ minKits rule counts
+  if (sizeOf(T.root) < o.minKits) throw new Error(`Moins de ${o.minKits} ${byHap ? "haplotypes différents" : "kits"} dans la zone : pas de modèle possible`);
+  const area = new Set([...count.keys()].filter(id => sizeOf(id) >= o.minKits));
   const kidsIn = id => (T.kids.get(id) || []).filter(c => area.has(c));
   // « rest » of a branch N: kits under N that are in none of its area sub-branches (small branches merged into N, or kits
   // placed exactly at N by a SNP test); a kit only « at least N » (not refined) teaches nothing about N's children
   const restOf = (k, i) => { const next = k._up[i - 1]; return next === undefined ? k.exact : !area.has(next); };
-  const restCount = new Map();
-  for (const k of zone) k._up.forEach((x, i) => { if (area.has(x) && kidsIn(x).length && restOf(k, i)) restCount.set(x, (restCount.get(x) || 0) + 1); });
+  const restCount = new Map(), restHaps = new Map();
+  for (const k of zone) k._up.forEach((x, i) => {
+    if (!(area.has(x) && kidsIn(x).length && restOf(k, i))) return;
+    if (byHap) { if (!restHaps.has(x)) restHaps.set(x, new Set()); restHaps.get(x).add(k._key); restCount.set(x, restHaps.get(x).size); }
+    else restCount.set(x, (restCount.get(x) || 0) + 1);
+  });
   const tables = {};
   const table = key => (tables[key] ||= { n: 0, m: {}, v: {} });
   const add = (key, k) => {
@@ -84,7 +101,8 @@ export function buildModel(kits, tree, options = {}) {
       const v = normValue(val);
       if (v == null) continue;
       t.m[m] = (t.m[m] || 0) + w;
-      (t.v[m] ||= {})[v] = (t.v[m][v] || 0) + w;
+      if (o.maps) { const x = (t.v[m] ||= new Map()); x.set(v, (x.get(v) || 0) + w); }      // V0.8.136 see valueCount
+      else (t.v[m] ||= {})[v] = (t.v[m][v] || 0) + w;
     }
   };
   const progress = typeof o.onProgress === "function" ? o.onProgress : () => {};
@@ -107,21 +125,24 @@ export function buildModel(kits, tree, options = {}) {
   const order = [...(o.order || []).filter(m => seen.has(m)), ...[...seen.keys()].filter(m => !(o.order || []).includes(m)).sort()];
   const nodes = [...area].map(id => {
     const n = T.nodes.get(id);
-    return { id, name: n.name, parent: area.has(n.parent) ? n.parent : null, n: count.get(id), kids: kidsIn(id), rest: (restCount.get(id) || 0) >= o.minKits && kidsIn(id).length > 0 };
+    return { id, name: n.name, parent: area.has(n.parent) ? n.parent : null, n: count.get(id), ...(byHap ? { h: haps.get(id).size } : {}), kids: kidsIn(id),
+             rest: (restCount.get(id) || 0) >= o.minKits && kidsIn(id).length > 0 };
   });
   const model = {
     format: FORMAT, formatVersion: FORMAT_VERSION, zone: o.zone || T.nodes.get(T.root).name, version: o.version ?? null, date: o.date || null,
     root: T.root, markers: order, order: o.order || order, values: Object.fromEntries(order.map(m => [m, seen.get(m).size])),
     params: { minKits: o.minKits, alpha: o.alpha, tau: o.tau, ...(o.tauLevels?.length ? { tauLevels: o.tauLevels } : {}), minConfidence: o.minConfidence,
-              probableMin: o.probableMin, minMarkers: o.minMarkers, snpWeight: o.snpWeight, ood: null },
+              probableMin: o.probableMin, minMarkers: o.minMarkers, snpWeight: o.snpWeight, ood: null, areaBy: byHap ? "haplotypes" : "kits", ...(byHap ? { core } : {}) },
     stats: { haplotypes: zone.length + non.length, zoneKits: zone.length, snpTested: zone.filter(k => k.exact).length, nonZone: non.length,
-             branches: area.size, markers: order.length },
+             branches: area.size, markers: order.length, ...(byHap ? { distinct: haps.get(T.root)?.size || 0 } : {}) },
     nodes, tables,
   };
+  // V0.8.136 « Y entier » (the whole YFull tree): links = { zone: branch of this tree where the model of that zone starts }
+  if (o.whole) { model.whole = true; model.links = o.links || {}; }
   // « indéterminé »: a haplotype whose values are far less likely than those of almost every kit used (1st percentile of
   // the mean log-probability per marker of the kits, each under its own side: zone or not zone)
   const idx = indexOf(model);
-  if (o.ood === false) { for (const k of zone) delete k._up; return model; }
+  if (o.ood === false) { for (const k of zone) { delete k._up; delete k._key; } return model; }
   const scores = [], all = [...zone, ...non], step = Math.max(1, Math.floor(all.length / 20));
   for (const [i, k] of all.entries()) {
     if (i % step === 0) progress(0.6 + (i / all.length) * 0.4, "model");
@@ -131,15 +152,50 @@ export function buildModel(kits, tree, options = {}) {
   }
   scores.sort((a, b) => a - b);
   model.params.ood = scores.length ? Math.round(scores[Math.floor(scores.length * 0.01)] * 1000) / 1000 : null;
-  for (const k of zone) delete k._up;
+  for (const k of zone) { delete k._up; delete k._key; }
   return model;
 }
+
+/** V0.8.136 the « core » markers: present in at least share of the kits (at least 8; else the 12 most frequent) */
+export function coreMarkers(kits, share = DEFAULTS.coreShare) {
+  const per = new Map();
+  for (const k of kits) for (const [m, v] of Object.entries(k.values || {})) if (normValue(v) != null) per.set(m, (per.get(m) || 0) + 1);
+  const all = [...per].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const core = all.filter(([, n]) => n >= share * kits.length).map(([m]) => m);
+  return (core.length >= 8 ? core : all.slice(0, 12).map(([m]) => m)).sort();
+}
+/** the haplotype of a kit on the core markers (an absent value is part of it): two kits with the same key count once */
+export const hapKey = (values, core) => core.map(m => normValue(values?.[m]) ?? "").join("|");
 
 function treeIndex(tree) {
   const nodes = new Map(tree.nodes.map(n => [n.id, n])), kids = new Map();
   for (const n of tree.nodes) if (nodes.has(n.parent)) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n.id); }
   const up = id => { const out = []; for (let x = id, i = 0; x != null && nodes.has(x) && i < 1000; x = nodes.get(x).parent, i++) out.push(x); return out; };
   return { root: tree.root, nodes, kids, up };
+}
+
+/** V0.8.136 the major haplogroups as YFull names them (A00, A0-T, A0, A1, B…T, with one digit: J2, R1, I2…) */
+export const MAJOR = /^(A00|A0-T|A0|A1[ab]?|[B-T]\d?)$/;
+/** id → { id, name } of the nearest major haplogroup at or above the branch (the zone root when there is none, e.g.
+ *  J-SK1382); T = treeIndex() or { root, nodes: Map } */
+export function majorOf(T) {
+  const memo = new Map(), root = T.nodes.get(T.root);
+  const rootG = { id: T.root, name: root?.name ?? String(T.root) };
+  return id => {
+    const seen = [];
+    let x = id, g = null;
+    for (let i = 0; x != null && i < 1000; i++) {
+      if (memo.has(x)) { g = memo.get(x); break; }
+      const n = T.nodes.get(x);
+      if (!n) break;
+      if (MAJOR.test(n.name)) { g = { id: x, name: n.name }; memo.set(x, g); break; }
+      seen.push(x);
+      x = n.parent;
+    }
+    g ||= rootG;
+    for (const s of seen) memo.set(s, g);
+    return g;
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -152,11 +208,16 @@ function indexOf(model) {
 }
 // kits of a table that have a value for marker m: written only when fewer than all the kits of the table (smaller file)
 const nOf = (t, m) => (t.v[m] ? t.m?.[m] ?? t.n : 0);
+// V0.8.136 the counts of a marker are an object { value: count } in a model file, or a Map in a model built with the option
+// maps (fold models and the whole tree in the worker: an object keyed « 13 », « 14 » costs about 5 times more memory)
+const valueCount = (t, m, v) => { const x = t.v[m]; return x ? (x instanceof Map ? x.get(v) : x[v]) || 0 : 0; };
+/** JSON.stringify replacer of a model built with maps: the file has the same format as any other */
+export const modelJson = (_k, v) => (v instanceof Map ? Object.fromEntries(v) : v);
 function loglik(model, idx, key, hap, marks) {
   const t = model.tables[key], a = model.params.alpha;
   let s = 0;
   for (const m of marks) {
-    const c = t.v[m]?.[hap[m]] || 0, n = nOf(t, m);
+    const c = valueCount(t, m, hap[m]), n = nOf(t, m);
     s += Math.log(c + a) - Math.log(n + a * ((model.values[m] || 0) + 1));
   }
   return s;
@@ -174,7 +235,7 @@ const nodeOfKey = (idx, key) => idx.node.get(Number(String(key).replace("*", "")
 function reasons(model, a, b, hap, marks) {
   if (!a || !b) return [];
   const ta = model.tables[a.key], tb = model.tables[b.key], al = model.params.alpha;
-  const lp = (t, m) => Math.log((t.v[m]?.[hap[m]] || 0) + al) - Math.log(nOf(t, m) + al * ((model.values[m] || 0) + 1));
+  const lp = (t, m) => Math.log(valueCount(t, m, hap[m]) + al) - Math.log(nOf(t, m) + al * ((model.values[m] || 0) + 1));
   return marks.map(m => ({ marker: m, value: hap[m], weight: Math.round((lp(ta, m) - lp(tb, m)) * 100) / 100 }))
     .filter(r => r.weight > 0).sort((x, y) => y.weight - x.weight).slice(0, 5);
 }
@@ -242,7 +303,9 @@ export function predict(input, model, options = {}) {
     const b = d[0];
     alternatives = d.slice(0, 3).map(x => { const nd = nodeOfKey(idx, x.key); return { id: nd.id, name: nd.name, p: x.p, rest: x.key.endsWith("*") }; });
     if (cum * b.p < p.minConfidence) { stopped = { d, level }; break; }
-    steps.push({ node: n.id, level, certain: true, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
+    // V0.8.136 a branch with one sub-branch known to the model (common in the whole tree: A0-T › A1 › …) is a step of the
+    // path, not a choice: no chart line for it
+    if (d.length > 1) steps.push({ node: n.id, level, certain: true, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
     cum *= b.p;
     if (d[1]) why = reasons(model, b, d[1], hap, marks);
     if (b.key.endsWith("*")) { rest = true; path[path.length - 1] = { ...path[path.length - 1], cum }; alternatives = []; break; }
@@ -259,7 +322,7 @@ export function predict(input, model, options = {}) {
     for (let i = 0; i < 100; i++) {
       const b = d[0];
       if (b.p < 0.5 || pc * b.p < (p.probableMin ?? DEFAULTS.probableMin)) break;
-      steps.push({ node: at.id, level: lv, certain: false, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
+      if (d.length > 1) steps.push({ node: at.id, level: lv, certain: false, chosen: b.key, classes: classesOf(model, idx, d, rootKey) });
       pc *= b.p;
       const nd = nodeOfKey(idx, b.key);
       if (b.key.endsWith("*")) { probable.push({ id: nd.id, name: nd.name, p: b.p, cum: pc, rest: true }); break; }
@@ -288,9 +351,12 @@ function knownDecisions(k, model, idx, T, depthOf, minMarkers) {
   const hap = parseHaplotype(k.values), marks = model.markers.filter(m => hap[m] != null);
   if (marks.length < minMarkers) return [];
   const rootKey = String(model.root), out = [];
+  // V0.8.136 compact (typed arrays): the whole tree gives hundreds of thousands of decisions
   const one = (keys, truth, level) => {
     const total = keys.reduce((a, x) => a + model.tables[x].n, 0);
-    out.push({ level, truth, cls: keys.map(x => ({ key: x, prior: Math.log((model.tables[x].n + 1) / (total + keys.length)), ll: loglik(model, idx, x, hap, marks) })) });
+    const p = new Float64Array(keys.length), l = new Float64Array(keys.length);
+    keys.forEach((x, i) => { p[i] = Math.log((model.tables[x].n + 1) / (total + keys.length)); l[i] = loglik(model, idx, x, hap, marks); });
+    out.push({ level, t: keys.indexOf(truth), p, l });
   };
   if (model.tables[NON]) one([rootKey, NON], k.nonZone ? NON : rootKey, 0);
   if (k.nonZone) return out;
@@ -304,16 +370,17 @@ function knownDecisions(k, model, idx, T, depthOf, minMarkers) {
     if (next !== undefined) truth = nd.kids.includes(next) ? String(next) : nd.rest ? `${nd.id}*` : null;
     else if (k.exact && nd.rest) truth = `${nd.id}*`;
     if (!truth) break;
-    one(keys, truth, depthOf.get(nd.id) + 1);
+    if (keys.length > 1) one(keys, truth, depthOf.get(nd.id) + 1);      // V0.8.136 one class: no decision to learn from
     if (truth.endsWith("*")) break;
   }
   return out;
 }
 const softTrue = (dec, tau) => {
-  const s = dec.cls.map(c => c.prior + tau * c.ll), mx = Math.max(...s);
-  const z = s.reduce((a, x) => a + Math.exp(x - mx), 0);
-  const i = dec.cls.findIndex(c => c.key === dec.truth);
-  return Math.exp(s[i] - mx) / z;
+  let mx = -Infinity;
+  for (let i = 0; i < dec.p.length; i++) mx = Math.max(mx, dec.p[i] + tau * dec.l[i]);
+  let z = 0;
+  for (let i = 0; i < dec.p.length; i++) z += Math.exp(dec.p[i] + tau * dec.l[i] - mx);
+  return Math.exp(dec.p[dec.t] + tau * dec.l[dec.t] - mx) / z;
 };
 
 /** options.onProgress(fraction 0…1, step) is called along the way (folds, then the predictions of the test kits) */
@@ -324,24 +391,26 @@ export function evaluate(kits, tree, options = {}) {
   const usable = kits.filter(k => (k.label != null && T.nodes.has(k.label)) || k.nonZone);
   for (const k of usable) k._path = k.label != null ? T.up(k.label).reverse() : null;      // root … label
   const fold = k => hash(k.group || k.id) % o.folds;
-  // 1) per fold: a model without the fold, and the known decisions of its test kits (70 % of the work)
-  const folds = [], decisions = [];
+  // 1) per fold: a model without the fold, and the known decisions of its test kits (55 % of the work). V0.8.136: one model
+  //    in memory at a time (the whole tree: ~2 000 branches per model); it is built again for step 3
+  const folds = [], decisions = [], A = 0.55;
+  const foldModel = (f, train, at) => buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1, tauLevels: null, maps: true, onProgress: at });
   for (let f = 0; f < o.folds; f++) {
-    progress((f / o.folds) * 0.7, "fold");
+    progress((f / o.folds) * A, "fold");
     const train = usable.filter(k => fold(k) !== f), test = usable.filter(k => fold(k) === f);
     if (!test.length) continue;
     let model;
-    try { model = buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1, tauLevels: null, onProgress: x => progress(((f + 0.5 * x) / o.folds) * 0.7, "fold") }); } catch { continue; }
+    try { model = foldModel(f, train, x => progress(((f + 0.5 * x) / o.folds) * A, "fold")); } catch { continue; }
     const idx = indexOf(model);
     const depthOf = new Map();
     const walk = (id, d) => { depthOf.set(id, d); for (const c of idx.node.get(id)?.kids || []) walk(c, d + 1); };
     walk(model.root, 0);
-    folds.push({ model, idx, test });
-    progress(((f + 0.5) / o.folds) * 0.7, "fold");
+    folds.push({ f, train, test });
+    progress(((f + 0.5) / o.folds) * A, "fold");
     const every = Math.max(1, Math.floor(test.length / 10));
     for (const [i, k] of test.entries()) {
-      if (i % every === 0) progress(((f + 0.5 + (0.5 * i) / test.length) / o.folds) * 0.7, "fold");
-      decisions.push(...knownDecisions(k, model, idx, T, depthOf, o.minMarkers));
+      if (i % every === 0) progress(((f + 0.5 + (0.5 * i) / test.length) / o.folds) * A, "fold");
+      for (const d of knownDecisions(k, model, idx, T, depthOf, o.minMarkers)) decisions.push(d);
     }
   }
   // 2) tau per level: the lowest logarithmic error of the known decisions of that level; a level with too few decisions
@@ -352,26 +421,35 @@ export function evaluate(kits, tree, options = {}) {
   const tauAll = taus.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau;
   const maxLevel = decisions.reduce((a, d) => Math.max(a, d.level), 0);
   const levels = [];
+  const perLevel = new Map();
+  for (const d of decisions) { if (!perLevel.has(d.level)) perLevel.set(d.level, []); perLevel.get(d.level).push(d); }
   for (let L = 0; L <= maxLevel; L++) {
-    const list = decisions.filter(d => d.level === L);
+    const list = perLevel.get(L) || [];
+    // V0.8.136 a level without any choice (whole tree: ROOT › A0-T › … before the first split) takes the tau of the level
+    // above (the overall one at the top); the first level with too few decisions ends the list
+    if (!list.length) { levels.push({ level: L, n: 0, tau: levels.length ? levels[levels.length - 1].tau : tauAll, best: null, taus: [] }); continue; }
     if (list.length < o.minLevelSteps) break;
     const tried = o.taus.map(tau => ({ tau, logloss: r3(logloss(list, tau)) }));
     let tau = tried.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau;
     // never less braked than the level above: deeper choices rest on fewer, closer kits (families), a lone low error there
     // is noise more often than knowledge
-    if (o.monotone !== false && levels.length) tau = Math.min(tau, levels[levels.length - 1].tau);
+    const above = levels.filter(x => x.n > 0).pop();
+    if (o.monotone !== false && above) tau = Math.min(tau, above.tau);
     levels.push({ level: L, n: list.length, tau, best: tried.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau, taus: tried });
   }
+  while (levels.length && levels[levels.length - 1].n === 0) levels.pop();      // no trailing level without decisions
   if (!levels.length) levels.push({ level: 0, n: decisions.length, tau: tauAll, taus });
   if (levels[0].level !== 0) levels.unshift({ level: 0, n: 0, tau: tauAll, taus: [] });
   const tauLevels = levels.map(x => x.tau);
-  // 3) the predictions of the test kits with these taus (the report below), 70 → 100 %
+  decisions.length = 0; perLevel.clear();
+  // 3) the predictions of the test kits with these taus (the report below), 55 → 100 %: each fold model built again
   const rows = [];
-  folds.forEach(({ model, idx, test }, i) => {
-    progress(0.7 + (i / folds.length) * 0.3, "predict");
+  folds.forEach(({ f, train, test }, i) => {
+    progress(A + (i / folds.length) * (1 - A), "predict");
+    const model = foldModel(f, train, x => progress(A + ((i + 0.4 * x) / folds.length) * (1 - A), "predict")), idx = indexOf(model);
     const every = Math.max(1, Math.floor(test.length / 10));
     for (const [j, k] of test.entries()) {
-      if (j % every === 0) progress(0.7 + ((i + j / test.length) / folds.length) * 0.3, "predict");
+      if (j % every === 0) progress(A + ((i + 0.4 + (0.6 * j) / test.length) / folds.length) * (1 - A), "predict");
       rows.push(score(k, predict(k.values, model, { tauLevels, trace: true }), model, idx, T));
     }
   });
@@ -395,6 +473,18 @@ export function evaluate(kits, tree, options = {}) {
   }
   const branches = [...byNode].filter(([, b]) => b.n >= 20).map(([id, b]) => ({ id, name: T.nodes.get(id)?.name, depth: T.up(id).length - 1, n: b.n, reach: pct(b.reach, b.n) }))
     .sort((a, b) => a.depth - b.depth || b.n - a.n).slice(0, 60);
+  // V0.8.136 per major haplogroup (J2, R1, E…, or the zone itself): the same measures, for the coverage document
+  const major = majorOf(T), byGroup = new Map();
+  for (const r of zoneRows) {
+    const g = major(r.label);
+    if (!byGroup.has(g.name)) byGroup.set(g.name, { name: g.name, depth0: T.up(g.id).length - 1, rows: [] });
+    byGroup.get(g.name).rows.push(r);
+  }
+  const groups = [...byGroup.values()].map(g => {
+    const ok = g.rows.filter(r => r.status === "ok");
+    return { name: g.name, n: g.rows.length, consistent: pct(ok.filter(r => r.consistent).length, g.rows.length), precise: pct(ok.filter(r => r.precise).length, g.rows.length),
+             meanDepth: ok.length ? Math.round((ok.reduce((a, r) => a + Math.max(0, r.depth - g.depth0), 0) / ok.length) * 10) / 10 : null };
+  }).sort((a, b) => b.n - a.n);
   for (const k of usable) delete k._path;
   return {
     folds: o.folds, tau: best.tau, taus, tauLevels, levels,
@@ -405,14 +495,14 @@ export function evaluate(kits, tree, options = {}) {
             unknown: pct(zoneRows.filter(r => r.status === "unknown").length, zoneRows.length),
             meanDepth: okRows.length ? Math.round((okRows.reduce((a, r) => a + r.depth, 0) / okRows.length) * 10) / 10 : null },
     nonZone: { n: nonRows.length, right: pct(nonRows.filter(r => r.status === "ok" && r.rootRight).length, nonRows.length) },
-    calibration, branches,
+    calibration, branches, groups,
   };
 }
 
 /** one kit of a test fold: was the zone right, is the branch found on the kit's line, how deep, and every step's confidence */
 function score(k, r, model, idx, T) {
   const zone = !k.nonZone, path = k._path || [];
-  const row = { zone, status: r.status, steps: [], path, reached: new Set(), rootKnown: true };
+  const row = { zone, status: r.status, steps: [], path, reached: new Set(), rootKnown: true, label: k.label };
   if (r.status !== "ok") return row;
   row.rootRight = r.inZone === zone;
   const t0 = r.trace?.[0];
@@ -422,7 +512,7 @@ function score(k, r, model, idx, T) {
   }
   if (!zone || !r.inZone) { row.consistent = false; row.depth = 0; return row; }
   // steps down the tree where the truth is known: the kit's label is under one child (or is the rest of N)
-  for (const s of r.trace.filter(x => x.node !== null)) {
+  for (const s of r.trace.filter(x => x.node !== null && x.classes.length > 1)) {     // V0.8.136 a single class is no choice
     const i = path.indexOf(s.node);
     if (i < 0) break;
     const next = path[i + 1];
@@ -475,8 +565,19 @@ export function prerequisites(kits, tree, options = {}) {
   const big = zone.length ? Math.max(0, ...fam.values()) / zone.length : 0;
   add("maxFamily", "block", big <= o.maxFamily, r1(big * 100), `≤ ${o.maxFamily * 100} %`);
   // 3) the first choice under the root needs at least two sub-branches with enough kits
+  // V0.8.136 whole tree: the first branch where the kits split (ROOT › A0-T › … has one way down before the first choice)
+  let start = T.root;
+  if (o.whole) {
+    const cnt = new Map();
+    for (const k of zone) for (const x of T.up(k.label)) cnt.set(x, (cnt.get(x) || 0) + 1);
+    for (let i = 0; i < 1000; i++) {
+      const big = (T.kids.get(start) || []).filter(c => (cnt.get(c) || 0) >= o.rootBranchKits);
+      if (big.length !== 1) break;
+      start = big[0];
+    }
+  }
   const under = new Map();
-  for (const k of zone) { const up = T.up(k.label); if (up.length >= 2) { const c = up[up.length - 2]; under.set(c, (under.get(c) || 0) + 1); } }
+  for (const k of zone) { const up = T.up(k.label), i = up.indexOf(start); if (i >= 1) { const c = up[i - 1]; under.set(c, (under.get(c) || 0) + 1); } }
   const rootB = [...under.values()].filter(n => n >= o.rootBranchKits).length;
   add("rootBranches", "block", rootB >= o.rootBranches, rootB, `≥ ${o.rootBranches}`);
   // 4) markers shared by most kits (12 = the Y-12 panel)
@@ -489,7 +590,7 @@ export function prerequisites(kits, tree, options = {}) {
   const core = [...per.values()].filter(n => zone.length && n >= o.coreShare * zone.length).length;
   add("coreMarkers", "block", core >= o.coreMarkers, core, `≥ ${o.coreMarkers}`);
   // warnings
-  if (!o.router) {
+  if (!o.router && !o.whole) {
     add("nonZone", "warn", non.length >= o.nonZone, non.length, `≥ ${o.nonZone}`);
     const snp = zone.filter(k => k.exact).length;
     add("snpPlaced", "warn", snp >= o.snpPlaced, snp, `≥ ${o.snpPlaced}`);
@@ -506,6 +607,13 @@ export function prerequisites(kits, tree, options = {}) {
   const minKits = o.minKits ?? DEFAULTS.minKits;
   add("branchesSolid", "info", true, [...cnt.values()].filter(n => n >= o.solidKits).length, `≥ ${o.solidKits} kits`);
   add("branchesThin", "info", true, [...cnt.values()].filter(n => n >= minKits && n < o.solidKits).length, `${minKits}–${o.solidKits - 1} kits`);
+  // V0.8.136 different haplotypes (core markers): what sets the depth of the prediction
+  if ((o.areaBy ?? DEFAULTS.areaBy) !== "kits") {
+    const core = coreMarkers(zone, o.coreShare ?? DEFAULTS.coreShare), haps = new Map();
+    for (const k of zone) { const key = hapKey(k.values, core); for (const x of T.up(k.label)) { if (!haps.has(x)) haps.set(x, new Set()); haps.get(x).add(key); } }
+    add("distinct", "info", true, haps.get(T.root)?.size || 0, `${core.length} STR`);
+    add("branchesHap", "info", true, [...haps.values()].filter(s => s.size >= minKits).length, `≥ ${minKits}`);
+  }
   return { ok: !checks.some(c => c.level === "block" && !c.ok), checks };
 }
 
@@ -543,6 +651,7 @@ export function routerTree(zones) {
  * several zones → the zone whose model gives the highest probability of being in it.
  */
 export function routedPredict(input, router, models, options = {}) {
+  if (router?.whole) return wholePredict(input, router, models, options);              // V0.8.136
   const names = Object.keys(models);
   if (!names.length) return { status: "none", zone: null, router: null, result: null, outside: false };
   if (router) {
@@ -561,4 +670,139 @@ export function routedPredict(input, router, models, options = {}) {
   if (!ok.length) return { status: all[0].r.status, compared: all[0].r.compared, zone: null, router: null, result: all[0].r, outside: false };
   const best = ok.reduce((a, x) => ((x.r.pZone ?? 0) > (a.r.pZone ?? 0) ? x : a));
   return { status: "ok", zone: best.z, router: null, result: best.r, outside: best.r.inZone === false };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.136 — « Y entier »: a model built on the whole YFull tree (zone WHOLE) serves as the aiguillage. It predicts down the
+// whole Y tree; when its sure path reaches the branch where the model of a zone in service starts (model.links), that
+// zone's model takes over from there (J2 today; E, R… later without changing the page). The deeper answer is kept: when
+// the zone model goes less deep than the whole model below that branch, the whole model's answer stays.
+// ---------------------------------------------------------------------------------------------------------------
+export const WHOLE = "Y";
+function wholePredict(input, whole, models, options = {}) {
+  const r = predict(input, whole, options);
+  const base = { whole: { version: whole.version ?? null }, router: null, outside: false };
+  if (r.status !== "ok" || !r.best) return { ...base, status: r.status, compared: r.compared, zone: WHOLE, result: r };
+  let at = -1, zone = null;                                         // the deepest zone in service whose start is on the sure path
+  for (const [z, id] of Object.entries(whole.links || {})) {
+    if (!models[z] || z === WHOLE) continue;
+    const i = r.path.findIndex(x => String(x.id) === String(id));
+    if (i > at) { at = i; zone = z; }
+  }
+  if (zone == null) return { ...base, status: "ok", zone: WHOLE, result: r };
+  const link = r.path[at];
+  const zr = predict(input, models[zone], { ...options, zoneStep: { p: link.cum, chosen: String(link.id), classes: [] } });
+  if (zr.status !== "ok" || !zr.best || zr.path.length - 1 < r.path.length - 1 - at) return { ...base, status: "ok", zone: WHOLE, result: r, tried: zone };
+  const above = r.path.slice(0, at), ids = new Set(above.map(x => x.id));
+  const result = {
+    ...zr,
+    path: [...above, { ...zr.path[0], p: link.p }, ...zr.path.slice(1)],
+    steps: [...r.steps.filter(s => ids.has(s.node)), ...zr.steps.filter(s => s.node != null).map(s => ({ ...s, level: s.level + at }))],
+    // the path starts at the root of the whole tree: its percentages are those of the whole path from « Y »
+    model: { ...zr.model, zone: whole.zone, via: { zone: zone, version: zr.model?.version ?? null, whole: whole.version ?? null } },
+  };
+  return { ...base, status: "ok", zone, result };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.136 — coverage document of a version: what the data used allow (kits, different haplotypes, families, markers),
+// per major haplogroup the depth reached and the precision measured, the branches the model knows, the limits, and the
+// comparison with the version before. Aggregates only: a count under 5 is never written (few: true).
+// ---------------------------------------------------------------------------------------------------------------
+export const COVERAGE = "smartdna-predict-coverage";
+const FEW = 5;
+const kitsOf = n => (n >= FEW ? { kits: n } : { kits: null, few: n > 0 });
+/**
+ * model: the model (buildModel). extra (optional, at build time): { tree (the zone tree), kits (training set), ev (evaluation),
+ * treeName, treeVersion, families } — without it (versions before V0.8.136), what the model file alone tells.
+ */
+export function coverageOf(model, extra = {}) {
+  const nodes = new Map(model.nodes.map(n => [n.id, n]));
+  const area = { root: model.root, nodes };
+  const depth = new Map(), order = [];
+  const walk = (id, d) => { const n = nodes.get(id); if (!n) return; depth.set(id, d); order.push(id); for (const c of n.kids || []) walk(c, d + 1); };
+  walk(model.root, 0);
+  const T = extra.tree ? treeIndex(extra.tree) : null;
+  const major = majorOf(T || area);
+  const ev = extra.ev || model.evaluation || null;
+  const evG = new Map((ev?.groups || []).map(g => [g.name, g]));
+  const groups = new Map();
+  const G = g => {
+    if (!groups.has(g.name)) groups.set(g.name, { name: g.name, id: g.id, kits: 0, haps: new Set(), hapN: null, branches: 0, depth: 0, deepest: [] });
+    return groups.get(g.name);
+  };
+  // kits per group: exact from the training set (each kit in its own nearest major haplogroup), else from the model
+  const core = model.params?.core || null;
+  if (extra.kits && T) {
+    for (const k of extra.kits) if (!k.nonZone && k.label != null && T.nodes.has(k.label)) { const g = G(major(k.label)); g.kits++; if (core) g.haps.add(hapKey(k.values, core)); }
+  }
+  const branches = [];
+  for (const id of order) {
+    const n = nodes.get(id), g = G(major(id));
+    const rel = depth.get(id) - (nodes.has(g.id) ? depth.get(g.id) : 0);           // levels below the major haplogroup
+    branches.push({ id, name: n.name, depth: depth.get(id), group: g.name, kits: n.n, haplotypes: n.h ?? null });
+    g.branches++;
+    if (rel > g.depth) { g.depth = rel; g.deepest = [n.name]; } else if (rel === g.depth && rel > 0 && g.deepest.length < 3) g.deepest.push(n.name);
+  }
+  if (!(extra.kits && T)) {
+    // without the training set: kits of the group = kits under its branch minus those of the major groups inside it
+    for (const g of groups.values()) {
+      const n = nodes.get(g.id);
+      if (!n) continue;
+      let own = n.n;
+      for (const o of groups.values()) if (o !== g && nodes.get(o.id) && major(nodes.get(o.id).parent ?? -1)?.name === g.name) own -= nodes.get(o.id).n;
+      g.kits = Math.max(0, own);
+      g.hapN = n.h ?? null;
+    }
+  }
+  const list = [...groups.values()].filter(g => g.kits > 0 || g.branches > 0).map(g => {
+    const e = evG.get(g.name);
+    const h = g.haps.size || g.hapN || 0;
+    return { name: g.name, ...kitsOf(g.kits), haplotypes: h >= FEW ? h : null, branches: g.branches, depth: g.depth, deepest: g.deepest,
+             eval: e && e.n >= FEW ? { n: e.n, lineage: e.consistent, precise: e.precise, depth: e.meanDepth } : null };
+  }).sort((a, b) => (b.kits ?? 0) - (a.kits ?? 0) || (a.name < b.name ? -1 : 1));
+  // limits: major haplogroups with kits but no branch of their own; those of the tree without any kit; rare markers
+  const thin = list.filter(g => g.branches === 0).map(g => ({ name: g.name, kits: g.kits, few: g.few || false }));
+  let absent = [];
+  if (T) {
+    const seen = new Set(list.map(g => g.name));
+    absent = [...T.nodes.values()].filter(n => MAJOR.test(n.name) && !seen.has(n.name)).map(n => n.name).sort();
+  }
+  let markers = [], median = null;
+  if (extra.kits) {
+    const zk = extra.kits.filter(k => !k.nonZone), per = new Map(), counts = [];
+    for (const k of zk) { let c = 0; for (const [m, v] of Object.entries(k.values || {})) if (normValue(v) != null) { per.set(m, (per.get(m) || 0) + 1); c++; } counts.push(c); }
+    counts.sort((a, b) => a - b);
+    median = counts.length ? counts[Math.floor(counts.length / 2)] : null;
+    markers = model.markers.map(m => ({ m, share: zk.length ? Math.round(((per.get(m) || 0) / zk.length) * 1000) / 10 : 0 })).filter(x => x.share < 50);
+  }
+  const s = model.stats || {}, p = model.params || {};
+  return {
+    format: COVERAGE, formatVersion: 1, zone: model.zone, version: model.version ?? null, date: model.date || null, app: model.app || null,
+    whole: Boolean(model.whole),
+    base: { kits: s.zoneKits ?? null, haplotypes: s.distinct ?? null, families: extra.families ?? null, snpTested: s.snpTested ?? null, nonZone: s.nonZone ?? null,
+            markers: s.markers ?? model.markers.length, core: core ? core.length : null, medianValues: median, minKits: p.minKits, areaBy: p.areaBy || "kits",
+            minConfidence: p.minConfidence, branches: model.nodes.length, maxDepth: Math.max(0, ...depth.values()),
+            tree: { name: extra.treeName || null, version: extra.treeVersion || null, size: T ? T.nodes.size : null } },
+    eval: ev ? { tested: ev.tested ?? null, lineage: ev.zone?.consistent ?? null, precise: ev.zone?.precise ?? null, depth: ev.zone?.meanDepth ?? null, folds: ev.folds ?? null } : null,
+    groups: list,
+    branches: branches.map(({ id, ...b }) => b),
+    limits: { thin, absent, markers },
+    links: model.links ? Object.fromEntries(Object.entries(model.links).map(([z, id]) => [z, nodes.get(id)?.name ?? null])) : null,
+    compare: null,
+  };
+}
+
+/** what changed since the version before (prev, cur: coverageOf()); null when there is no version before */
+export function compareCoverage(prev, cur) {
+  if (!prev || !cur) return null;
+  const pg = new Map((prev.groups || []).map(g => [g.name, g])), cg = new Map((cur.groups || []).map(g => [g.name, g]));
+  const names = [...new Set([...cg.keys(), ...pg.keys()])];
+  const groups = names.map(n => {
+    const a = pg.get(n), b = cg.get(n);
+    return { name: n, before: a ? { branches: a.branches, depth: a.depth, kits: a.kits } : null, now: b ? { branches: b.branches, depth: b.depth, kits: b.kits } : null };
+  }).filter(g => !g.before || !g.now || g.before.branches !== g.now.branches || g.before.depth !== g.now.depth || g.before.kits !== g.now.kits);
+  return { version: prev.version, date: prev.date, areaBy: prev.base?.areaBy || "kits",
+           branches: [prev.base?.branches ?? null, cur.base?.branches ?? null], kits: [prev.base?.kits ?? null, cur.base?.kits ?? null],
+           maxDepth: [prev.base?.maxDepth ?? null, cur.base?.maxDepth ?? null], lineage: [prev.eval?.lineage ?? null, cur.eval?.lineage ?? null], groups };
 }

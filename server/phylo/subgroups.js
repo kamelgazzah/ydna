@@ -59,11 +59,12 @@ subgroups.get("/phylo/subgroups", tx(async (db, req) => {
   }
   const kits = [...best.values()].map(x => x.k);
   // V0.8.134 the predicted haplogroup of the kits (option of the page: kits left higher grouped after it), on this tree:
-  // the same branch, else the branch of the same name
+  // the same branch, else the branch of the same name, else (V0.8.136) the branch it is attached to in this tree when this
+  // tree is the reference of the predicted one (J2 → YFull complet)
   const byName = new Map(all.map(n => [n.name.toLowerCase(), n.id])), predOf = new Map();
-  for (const x of (await db.query(`SELECT sp.sample_id AS id, sp.node_id, coalesce(pn.name, sp.name) AS name, sp.p FROM phylo.sample_predict sp
+  for (const x of (await db.query(`SELECT sp.sample_id AS id, sp.node_id, pn.anchor_id, coalesce(pn.name, sp.name) AS name, sp.p FROM phylo.sample_predict sp
                                      LEFT JOIN phylo.node pn ON pn.id = sp.node_id WHERE sp.sample_id = ANY($1::int[]) AND sp.status = 'ok'`, [kits.map(k => k.id)])).rows) {
-    const id = byId.has(x.node_id) ? x.node_id : byName.get(String(x.name || "").toLowerCase());
+    const id = byId.has(x.node_id) ? x.node_id : byName.get(String(x.name || "").toLowerCase()) ?? (byId.has(x.anchor_id) ? x.anchor_id : undefined);
     if (id) predOf.set(x.id, { node: id, p: x.p });
   }
   const keep = new Set();

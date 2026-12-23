@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.135**
+**Version actuelle : V0.8.136**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -199,6 +199,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.133 | Menu « 👥 Sous-groupes » d’un projet (niveaux, automatique, taille minimale, CSV) ; nom FTDNA sous le nom YFull (donné ou déduit des kits, Adopter) ; recherche « J-SNP » sur les SNP équivalents | ✅ | Fait le 2026-12-23 | V0.8.132 |
 | V0.8.134 | Haplogroupe prédit des kits STR à la demande (projet, branches encore loin des branches finales), colonne, filtres, Adopter + annuler ; option dans Sous-groupes | ✅ | Fait le 2026-12-23 | V0.8.133 |
 | V0.8.135 | Arbre YFull complet (« 🌍 Inclure YFull complet », aperçu, import et mise à jour en arrière-plan gardant les modifications manuelles), arbre de référence par défaut, affichage par fenêtre et recherche côté serveur pour les grands arbres | ✅ | Fait le 2026-12-23 | V0.8.134 |
+| V0.8.136 | Prédicteur « Y entier » (arbre YFull complet, passage à J2), profondeur selon les haplotypes différents, document de couverture par version (administration et page publique) | ✅ | Fait le 2026-12-23 | V0.8.135 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

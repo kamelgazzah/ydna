@@ -101,6 +101,13 @@ est `b` ou une branche sous `b`. La **zone de prédiction** est
 `𝒜 = { b ∈ 𝒯 : N_b ≥ m }`, avec `m = 5`. Une branche hors de `𝒜` est fusionnée avec son
 ancêtre le plus proche dans `𝒜`.
 
+**Haplotypes différents (V0.8.136).** Depuis la V0.8.136, `N_b` compte les **haplotypes différents** et non plus les kits :
+deux kits sous `b` qui ont les mêmes valeurs sur les **marqueurs communs** `𝓜_c` (présents chez au moins 80 % des kits de la
+zone ; à défaut, les 12 plus fréquents) comptent une fois, une valeur absente faisant partie de l’haplotype. Les apparentés
+d’une même famille, souvent identiques sur ces marqueurs, ne suffisent donc plus à ouvrir une branche : la profondeur suit ce
+que les données distinguent réellement. Les tables de fréquences (3.2) gardent tous les kits. La classe « reste » suit la
+même règle.
+
 **Classe « reste ».** Pour une branche `b ∈ 𝒜` qui a des enfants dans `𝒜`, la classe `b*` regroupe les
 kits sous `b` qui ne sont dans aucun de ces enfants : kits des petites sous-branches fusionnées, ou kits placés exactement en
 `b` par un test SNP. Elle n’existe que si elle compte au moins `m` kits. Un kit seulement « au moins `b` » (`e = 0`, étiquette
@@ -170,6 +177,29 @@ Quand plusieurs zones ont un modèle (J2, J1, E, R…), un modèle à un seul ni
 est un nœud fictif « Y », avec une classe par zone en service et une classe « autre haplogroupe ». Il est construit selon la même
 méthode sur les kits de chaque zone, étiquetés par le modèle de cette zone. Un kit présent dans deux zones (arbres emboîtés) est
 écarté. La probabilité de l’aiguillage remplace la décision zone / non-zone du modèle de la zone retenue.
+
+### 3.8 Modèle « Y entier » (V0.8.136)
+Le modèle **Y entier** applique la même méthode à l’arbre YFull complet (environ 70 000 branches) : tous les haplogroupes
+sont dans la zone, il n’y a pas de classe « non zone ». Les kits placés dans un arbre de zone sont rapportés à la branche
+correspondante de l’arbre complet (ancre de l’arbre de référence) ; les haplogroupes écrits sont résolus dans l’arbre complet
+(nom, alias, SNP). Une branche qui n’a qu’un enfant dans `𝒜` n’est pas une décision : elle prolonge le chemin sans entrer dans
+l’estimation de `τ_L` ni dans la calibration, et les étages sans décision prennent le `τ` de l’étage du dessus.
+
+**Passage au modèle de zone.** Soit `ℓ_z` la branche de l’arbre complet où commence la zone `z` (ancre de sa racine). Si le
+chemin sûr de « Y entier » contient `ℓ_z` pour une zone en service (la plus profonde s’il y en a plusieurs), le modèle de `z`
+continue à partir de `ℓ_z`, avec la confiance cumulée en `ℓ_z` comme point de départ ; sa réponse est retenue si elle descend
+au moins aussi bas que celle de « Y entier » sous `ℓ_z`. « Y entier » joue ainsi le rôle de l’aiguillage (3.7).
+
+**Document de couverture.** Chaque version produit un document figé : base de données (kits, haplotypes différents, familles,
+marqueurs communs, médiane des valeurs), règle de profondeur, mesure par validation croisée ; par grand haplogroupe (branche la
+plus proche dont le nom est un haplogroupe majeur, A00…T avec un chiffre : J2, R1, E…) les kits, les branches de `𝒜`, la
+profondeur maximale sous l’haplogroupe, la branche la plus fine, la bonne lignée, la précision et la profondeur moyenne
+mesurées ; les limites ; la comparaison avec la version précédente. Aucun effectif inférieur à 5 n’y est écrit.
+
+**Mémoire.** L’évaluation ne garde qu’un modèle de pli à la fois (reconstruit pour l’étape de prédiction), les décisions sous
+forme compacte et les tables en `Map` ; le calcul a lieu dans un fil séparé limité en mémoire (`PREDICT_WORKER_MB`).
+Mesures locales (V0.8.136, à recalculer) : 10 930 kits, 10 084 haplotypes différents, 1 987 branches, environ 8 minutes,
+pic du processus 377 Mo, bonne lignée 93,2 % en validation croisée, fichier du modèle 8 Mo.
 
 ---
 

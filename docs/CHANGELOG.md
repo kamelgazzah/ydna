@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.136] — 2026-12-23
+
+### Ajouté
+- **Prédicteur « Y entier »** (Administration → Prédiction STR, arbre « Y entier — arbre YFull complet ») : même méthode que les zones, construite sur l’arbre YFull complet avec tous les kits STR dont l’haplogroupe est connu (tous les haplogroupes, pas de classe « non zone »). Les haplogroupes écrits sont résolus dans l’arbre complet par requêtes ciblées (rien n’est chargé en entier). Une fois en service, il remplace l’aiguillage : quand son chemin sûr atteint la racine d’une zone en service (J2), le modèle de la zone continue la prédiction (« Prédit par Y entier v… puis J2 v… »).
+- **Document de couverture** de chaque version (📄 Couverture) : données utilisées (kits, haplotypes différents, familles, marqueurs communs), règle de profondeur, mesure par validation croisée ; pour chaque grand haplogroupe (J2, J1, R1, E, T…) les kits, les branches prédites, la profondeur maximale, la branche la plus fine, la bonne lignée et la précision mesurées, la liste des branches ; limites ; passage aux zones ; comparaison avec la version précédente. Effectifs inférieurs à 5 écrits « moins de 5 ». 5 langues (fr, en, ar, zh, tr), impression. Dans l’administration, l’essai de prédiction et la page publique de prédiction (fichiers `predict/coverage-<zone>-v<n>.json` et `js/predict-doc.js` publiés avec « Publier sur le site », après aperçu et confirmation).
+- Prérequis : nombre d’haplotypes différents et de branches qu’ils ouvrent.
+- Aide et documents de méthode (fr, en) : règle des haplotypes différents, Y entier, document de couverture.
+
+### Modifié
+- **Profondeur selon les haplotypes différents** : une branche entre dans un modèle si elle a au moins 5 haplotypes différents (mêmes valeurs sur les marqueurs communs = un seul), et non plus 5 kits. La prédiction descend aussi profond que les données distinguent réellement ; les apparentés identiques ne suffisent plus à ouvrir une branche. S’applique à toute nouvelle version (J2 compris) ; les versions existantes ne changent pas.
+- Seuils par niveau : les niveaux sans décision prennent le seuil du niveau du dessus (bonne lignée 85,9 % → 93,2 % sur Y entier en local).
+- Mémoire de la construction et des évaluations : un modèle de pli à la fois, décisions compactes, modèle transmis en texte ; fil de calcul limité par la variable `PREDICT_WORKER_MB` (320 Mo par défaut), message « Mémoire insuffisante » au lieu d’un arrêt du serveur. Mesure locale Y entier : ≈ 8 min, pic 377 Mo, modèle 8 Mo.
+- Sous-groupes et prédiction des kits : branche prédite retrouvée par identifiant, nom ou ancre de l’arbre de référence.
+
 ## [0.8.135] — 2026-12-23
 
 ### Ajouté

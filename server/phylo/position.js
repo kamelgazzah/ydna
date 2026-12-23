@@ -119,6 +119,40 @@ export async function resolverOf(db, treeId, ancestors = []) {
   };
 }
 
+/** V0.8.136 — the same answers as resolverOf().node() for a list of writings, by targeted queries: for the whole YFull tree
+ *  (70 000 branches, 450 000 SNPs) nothing is loaded in memory beyond the writings asked. → Map(writing → node id | null) */
+export async function resolveWritings(db, treeId, writings) {
+  const list = [...new Set((writings || []).map(h => String(h ?? "").trim()).filter(Boolean))];
+  const out = new Map(list.map(h => [h, null]));
+  if (!list.length) return out;
+  const forms = list.map(h => ({ h, a: haploKey(h), f: formsOf(h) }));
+  const alias = new Map((await db.query(`SELECT alias, node_id FROM phylo.haplo_alias WHERE tree_id = $1 AND alias = ANY($2::text[])`,
+    [treeId, [...new Set(forms.map(x => x.a))]])).rows.map(r => [r.alias, r.node_id]));
+  const names = [...new Set(forms.flatMap(x => x.f.names))];
+  const byName = new Map((await db.query(`SELECT lower(name) AS name, min(id) AS id FROM phylo.node WHERE tree_id = $1 AND upper(name) = ANY($2::text[]) GROUP BY 1`,
+    [treeId, names.map(x => x.toUpperCase())])).rows.map(r => [r.name, r.id]));
+  const keys = [...new Set(forms.map(x => x.f.key).filter(Boolean))];
+  const bySnp = new Map();                                 // the first SNP (by id) holding the key, as its name or an alias
+  if (keys.length) {
+    const rows = (await db.query(`
+      SELECT id, node_id, upper(replace(replace(name, '-', ''), ' ', '')) AS k, phylo.snp_keys(aliases) AS ks FROM phylo.snp
+       WHERE tree_id = $1 AND node_id IS NOT NULL AND upper(replace(replace(name, '-', ''), ' ', '')) = ANY($2::text[])
+      UNION
+      SELECT id, node_id, upper(replace(replace(name, '-', ''), ' ', '')), phylo.snp_keys(aliases) FROM phylo.snp
+       WHERE tree_id = $1 AND node_id IS NOT NULL AND phylo.snp_keys(aliases) && $2::text[]
+      ORDER BY 1`, [treeId, keys])).rows;
+    const want = new Set(keys);
+    for (const r of rows) for (const k of [r.k, ...(r.ks || [])]) if (want.has(k) && !bySnp.has(k)) bySnp.set(k, r.node_id);
+  }
+  for (const { h, a, f } of forms) {
+    let id = alias.get(a) ?? null;
+    if (id == null) for (const nm of f.names) if (byName.has(nm)) { id = byName.get(nm); break; }
+    if (id == null && f.key && bySnp.has(f.key)) id = bySnp.get(f.key);
+    out.set(h, id);
+  }
+  return out;
+}
+
 /** V0.8.114 the reference tree of each tree: « auto » = the biggest other tree that has a branch named like this tree's
  *  root (and is bigger); « none »; « manual » = host_id. A reference tree is never itself referred to another one. */
 function hostsOf(trees, rootsIn) {

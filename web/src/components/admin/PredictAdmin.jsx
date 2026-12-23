@@ -2,8 +2,9 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api.js";
 import { locale } from "../../i18n/index.js";
-import { predict, routedPredict, ROUTER } from "../../../../shared/predict.js";
+import { predict, routedPredict, ROUTER, WHOLE } from "../../../../shared/predict.js";
 import PredictResult from "../predict/PredictResult.jsx";
+import CoverageDoc from "../predict/CoverageDoc.jsx";
 import PredictEvals from "./PredictEvals.jsx";
 import { HelpLink, useHelp } from "../help/Help.jsx";
 import MethodDoc from "./MethodDoc.jsx";
@@ -16,8 +17,8 @@ const pc = x => (x == null ? "—" : `${String(x).replace(".", locale().startsWi
 const ko = n => (n == null ? "—" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.round(n / 1024)} ko`);
 const STATUS = { draft: "Brouillon", published: "En service", archived: "Archivée" };
 const ROUTER_KEY = "__router";
-/** name of a zone; « * » = the aiguillage (V0.8.119) */
-const zn = (z, t) => (z === ROUTER ? t("Aiguillage") : z);
+/** name of a zone; « * » = the aiguillage (V0.8.119); « Y » = the whole YFull tree (V0.8.136) */
+const zn = (z, t) => (z === ROUTER ? t("Aiguillage") : z === WHOLE ? t("Y entier") : z);
 
 // V0.8.120 — prerequisites (before a build) and controls (before going into service); thresholds in shared/predict.js
 const PRE = {
@@ -33,6 +34,8 @@ const PRE = {
   medianValues: ["Valeurs STR par kit (médiane)", "Moins de 25 valeurs (Y-25) : les branches fines se distinguent mal."],
   branchesSolid: ["Branches avec au moins 20 kits", "Branches à base solide."],
   branchesThin: ["Branches avec 5 à 19 kits (fragiles)", "Prédictibles, mais leurs pourcentages sont moins sûrs."],
+  distinct: ["Haplotypes différents (sur les marqueurs communs)", "Les apparentés d’une même famille qui partagent un haplotype comptent une fois."],
+  branchesHap: ["Branches avec au moins 5 haplotypes différents", "Les branches que le modèle saura prédire : la profondeur suit ce que les données distinguent."],
 };
 const CTL = {
   lineage: ["Bonne lignée (validation croisée)", "Part des kits de la zone dont la branche prédite est sur leur lignée."],
@@ -102,12 +105,13 @@ function Report({ v, live, ctl }) {
       <ul className="pred-kpi">
         {v.zone === ROUTER && <li><b>{pc(e.zone?.consistent)}</b> {t("bonne zone choisie (zones : {{z}} ; autre haplogroupe)", { z: (v.stats?.zones || []).join(", ") })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>}
         {v.zone !== ROUTER && <>
-        <li><b>{pc(e.root?.right)}</b> {t("bonne réponse « {{zone}} / non {{zone}} »", { zone: v.zone })}{le && delta(e.root?.right, le.root?.right, t("vs version en service"))}</li>
+        {v.zone === WHOLE && <li>{t("Modèle « Y entier » : il prédit sur tout l’arbre YFull complet et passe la main au modèle spécialisé en service quand son chemin sûr en atteint le départ : {{z}}.", { z: (v.stats?.links || []).join(", ") || "—" })}</li>}
+        {v.zone !== WHOLE && <li><b>{pc(e.root?.right)}</b> {t("bonne réponse « {{zone}} / non {{zone}} »", { zone: v.zone })}{le && delta(e.root?.right, le.root?.right, t("vs version en service"))}</li>}
         <li><b>{pc(e.zone?.consistent)}</b> {t("des kits {{zone}} : branche prédite sur la bonne lignée", { zone: v.zone })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>
         <li><b>{pc(e.zone?.wrong)}</b> {t("branche prédite hors de la lignée du kit")}</li>
         <li><b>{pc(e.zone?.precise)}</b> {t("prédiction aussi précise que la branche connue du kit")}</li>
         <li><b>{e.zone?.meanDepth ?? "—"}</b> {t("niveaux descendus en moyenne sous {{zone}}", { zone: v.zone })}</li>
-        <li><b>{pc(e.nonZone?.right)}</b> {t("des kits hors {{zone}} reconnus « non {{zone}} »", { zone: v.zone })} <small className="muted">({e.nonZone?.n ?? 0} {t("kits")})</small></li>
+        {v.zone !== WHOLE && <li><b>{pc(e.nonZone?.right)}</b> {t("des kits hors {{zone}} reconnus « non {{zone}} »", { zone: v.zone })} <small className="muted">({e.nonZone?.n ?? 0} {t("kits")})</small></li>}
         </>}
         <li><b>{pc(e.zone?.unknown)}</b> {t("indéterminé (haplotype loin de tous les kits)")} · <b>{pc(e.zone?.few)}</b> {t("trop peu de marqueurs")}</li>
       </ul>
@@ -119,14 +123,14 @@ function Report({ v, live, ctl }) {
             <tbody>{(e.calibration || []).map(c => <tr key={c.bin}><td>{c.bin}</td><td>{c.n}</td><td>{pc(c.meanP)}</td><td>{pc(c.right)}</td></tr>)}</tbody>
           </table>
           <h4>{t("Paramètres")}</h4>
-          <p className="small">{t("Au moins {{n}} kits par branche", { n: v.params?.minKits })} · τ = {v.params?.tauLevels?.length ? v.params.tauLevels.join(" / ") : v.params?.tau} · {t("confiance minimale {{p}}", { p: pc(Math.round((v.params?.minConfidence || 0) * 1000) / 10) })} · {t("au moins {{n}} marqueurs", { n: v.params?.minMarkers })} · α = {v.params?.alpha}</p>
+          <p className="small">{v.params?.areaBy === "haplotypes" ? t("Au moins {{n}} haplotypes différents par branche", { n: v.params?.minKits }) : t("Au moins {{n}} kits par branche", { n: v.params?.minKits })} · τ = {v.params?.tauLevels?.length ? v.params.tauLevels.join(" / ") : v.params?.tau} · {t("confiance minimale {{p}}", { p: pc(Math.round((v.params?.minConfidence || 0) * 1000) / 10) })} · {t("au moins {{n}} marqueurs", { n: v.params?.minMarkers })} · α = {v.params?.alpha}</p>
           <p className="muted small">{t("τ essayés (erreur logarithmique, plus bas = mieux) :")} {(e.taus || []).map(x => `τ=${x.tau} (${x.logloss})`).join(" · ")}</p>
           {e.levels?.length > 0 && <>
             <h4>{t("Frein par étage (τ)")}</h4>
             <p className="muted small">{t("Chaque étage de l’arbre a son propre τ, choisi sur ses propres décisions ; un étage n’est jamais moins freiné que celui du dessus ; les étages plus profonds gardent le dernier τ.")}</p>
             <table className="table small">
               <thead><tr><th>{t("Étage")}</th><th>{t("Décisions")}</th><th>τ</th></tr></thead>
-              <tbody>{e.levels.map(l => <tr key={l.level}><td>{l.level === 0 ? t("{{zone}} / non {{zone}}", { zone: v.zone }) : l.level}</td><td>{l.n}</td><td>{l.tau}{l.best != null && l.best !== l.tau && <small className="muted"> ({t("meilleur seul : {{x}}", { x: l.best })})</small>}</td></tr>)}</tbody>
+              <tbody>{e.levels.filter(l => l.n > 0 || l.level === 0).map(l => <tr key={l.level}><td>{l.level === 0 ? t("{{zone}} / non {{zone}}", { zone: v.zone }) : l.level}</td><td>{l.n}</td><td>{l.tau}{l.best != null && l.best !== l.tau && <small className="muted"> ({t("meilleur seul : {{x}}", { x: l.best })})</small>}</td></tr>)}</tbody>
             </table>
           </>}
         </div>
@@ -169,8 +173,10 @@ function TryBox({ versions }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState(null);
-  const pickId = id || versions.find(v => v.status === "published")?.id || versions[0]?.id || "";
+  const pickId = id || versions.find(v => v.status === "published" && v.zone === WHOLE)?.id || versions.find(v => v.status === "published")?.id || versions[0]?.id || "";
   const [zoneModel, setZoneModel] = useState(null);
+  const [used, setUsed] = useState([]);              // V0.8.136 the versions that gave the result (« Y entier » then J2…)
+  const [doc, setDoc] = useState(null);
   const load = async id => {
     if (models[id]) return models[id];
     const r = await fetch(`/api/phylo/predict/${id}/model.json`, { credentials: "include" });
@@ -183,18 +189,19 @@ function TryBox({ versions }) {
     setError(""); setOut(null); setBusy(true);
     try {
       const v = versions.find(x => String(x.id) === String(pickId));
-      if (v?.zone === ROUTER) {
-        // aiguillage: the zone first, then the model in service of that zone (as on the public site)
+      if (v?.zone === ROUTER || v?.zone === WHOLE) {
+        // aiguillage (or V0.8.136 « Y entier »): the zone first, then the model in service of that zone (as on the public site)
         const router = await load(pickId);
-        const live = versions.filter(x => x.status === "published" && x.zone !== ROUTER);
+        const live = versions.filter(x => x.status === "published" && x.zone !== ROUTER && x.zone !== WHOLE);
         const zoneModels = {};
         for (const z of live) zoneModels[z.zone] = await load(z.id);
         const r = routedPredict(text, router, zoneModels);
-        if (r.outside || !r.result) { setOut({ routed: r }); setZoneModel(null); }
-        else { setOut(r.result); setZoneModel(zoneModels[r.zone]); }
+        const zv = live.find(x => x.zone === r.zone);
+        if (r.outside || !r.result) { setOut({ routed: r }); setZoneModel(null); setUsed([v]); }
+        else { setOut(r.result); setZoneModel(zoneModels[r.zone] || router); setUsed(v.zone === WHOLE && zv ? [v, zv] : [zv || v]); }
       } else {
         const m = await load(pickId);
-        setOut(predict(text, m)); setZoneModel(m);
+        setOut(predict(text, m)); setZoneModel(m); setUsed([v]);
       }
       setAt(new Date());
     } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -217,6 +224,11 @@ function TryBox({ versions }) {
           : <p><b>{t("Autre haplogroupe")}</b> — {t("aucune des zones en service : {{z}}", { z: out.routed.router.classes.filter(c => !c.non).map(c => `${c.name} ${pctR(c.p)}`).join(" · ") })}</p>}
       </div>}
       {out && !out.routed && <PredictResult out={out} model={zoneModel} input={text} at={at} />}
+      {out && used.filter(Boolean).length > 0 && <p className="small pred-cov-links">
+        {used.length > 1 && <span className="muted">{t("Prédit par {{a}}, puis {{b}} à partir de {{z}}.", { a: `${zn(used[0].zone, t)} v${used[0].version}`, b: `${used[1].zone} v${used[1].version}`, z: used[1].zone })} </span>}
+        {used.filter(Boolean).map(u => <button key={u.id} type="button" className="btn btn-ghost btn-sm" onClick={() => setDoc(u.id)}>📄 {t("Couverture de {{z}} v{{v}}", { z: zn(u.zone, t), v: u.version })}</button>)}
+      </p>}
+      {doc && <CoverageDoc id={doc} onClose={() => setDoc(null)} />}
     </div>
   );
 }
@@ -283,6 +295,7 @@ export default function PredictAdmin() {
   const [refused, setRefused] = useState(null);      // prerequisites that refused the last build
   const help = useHelp();
   const [method, setMethod] = useState(() => new URLSearchParams(window.location.search).get("method"));   // V0.8.130 method document
+  const [coverageOf, setCoverageOf] = useState(null);   // V0.8.136 coverage document of a version
 
   const load = () => api("/api/phylo/predict").then(d => { setData(d); setError(""); }).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -356,6 +369,7 @@ export default function PredictAdmin() {
   return (
     <div className="card predict-admin">
       {method && <MethodDoc lang={method} onClose={() => setMethod(null)} />}
+      {coverageOf && <CoverageDoc id={coverageOf} onClose={() => setCoverageOf(null)} />}
       <h2>{t("Prédiction STR")} {data && <small>{t("{{n}} version(s)", { n: versions.length })}</small>} <HelpLink topic="admin-prediction" /></h2>
       <div className="pred-guides">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 0)}>📘 {t("Méthode de prédiction")}</button>
@@ -363,12 +377,12 @@ export default function PredictAdmin() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 3)}>🌐 {t("Mettre le prédicteur en ligne, étape par étape")}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => help.open("admin-prediction", 5)}>💡 {t("Pistes d’amélioration")}</button>
       </div>
-      <p className="muted small">{t("Le modèle prédit l’haplogroupe d’un haplotype Y-STR : d’abord « dans la zone ou non » (par exemple J2 / non J2), puis la branche la plus précise atteinte avec assez de confiance. Il est appris sur les kits de la table STR placés dans l’arbre de la zone (branche, haplogroupe déclaré et sa position) ; chaque branche du modèle a au moins 5 kits. Le fichier du modèle ne contient que des fréquences de valeurs par branche, aucun kit ni nom.")}</p>
+      <p className="muted small">{t("Le modèle prédit l’haplogroupe d’un haplotype Y-STR : d’abord « dans la zone ou non » (par exemple J2 / non J2), puis la branche la plus précise atteinte avec assez de confiance. Il est appris sur les kits de la table STR placés dans l’arbre de la zone (branche, haplogroupe déclaré et sa position) ; chaque branche du modèle réunit au moins 5 haplotypes différents (les apparentés qui partagent un haplotype comptent une fois). Le modèle « Y entier » couvre tout l’arbre YFull complet et passe la main au modèle spécialisé en service (J2…). Le fichier du modèle ne contient que des fréquences de valeurs par branche, aucun kit ni nom.")}</p>
       {error && <p className="error">{error}</p>}
       <div className="pred-build">
         <label>{t("Zone (arbre Y-SNP)")}
           <select value={zoneTree} onChange={e => setTree(e.target.value)}>
-            {(data?.trees || []).map(x => <option key={x.slug} value={x.slug}>{x.name} — {x.slug} ({t("{{n}} branches", { n: x.size })})</option>)}
+            {(data?.trees || []).map(x => <option key={x.slug} value={x.slug}>{x.full ? t("Y entier — arbre YFull complet ({{n}} branches)", { n: x.size }) : `${x.name} — ${x.slug} (${t("{{n}} branches", { n: x.size })})`}</option>)}
             <option value={ROUTER_KEY}>{t("Aiguillage — choix de la zone parmi les zones en service")}</option>
           </select>
         </label>
@@ -399,7 +413,8 @@ export default function PredictAdmin() {
                 <td><b>{zn(v.zone, t)} v{v.version}</b>{v.note && <div className="muted small">{v.note}</div>}</td>
                 <td><span className={`pred-st pred-st-${v.status}`}>{t(STATUS[v.status])}</span>{v.stats?.trial && <span className="pred-st pred-st-trial">{t("Essai")}</span>}{v.publishedAt && <div className="muted small">{fmt(v.publishedAt)}</div>}</td>
                 <td>{fmt(v.createdAt)}<div className="muted small">{v.createdBy}</div></td>
-                <td>{v.stats?.haplotypes}<div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div>
+                <td>{v.stats?.haplotypes}{v.stats?.distinct != null && <div className="muted small">{t("{{n}} différents", { n: v.stats.distinct })}</div>}
+                  {v.zone !== WHOLE && <div className="muted small">{t("dont {{n}} hors zone", { n: v.stats?.nonZone ?? 0 })}</div>}
                   {v.stats?.articles > 0 && <div className="muted small">📄 {t("{{n}} d’articles scientifiques", { n: v.stats.articles })}</div>}</td>
                 <td>{v.stats?.branches}</td>
                 <td>{v.stats?.markers}</td>
@@ -408,6 +423,7 @@ export default function PredictAdmin() {
                 <td>{ko(v.size)}</td>
                 <td className="pred-actions">
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => open(v.id)}>{openId === v.id ? t("Fermer") : t("Rapport")}</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCoverageOf(v.id)} title={t("Base de couverture, haplogroupes couverts et profondeur de chacun")}>📄 {t("Couverture")}</button>
                   <a className="btn btn-ghost btn-sm" href={`/api/phylo/predict/${v.id}/model.json`} download>{t("Télécharger")}</a>
                   {v.status !== "published" && !v.stats?.trial && <button type="button" className="btn btn-ghost btn-sm" onClick={() => publish(v)}>{t("Mettre en service")}</button>}
                   {v.status === "draft" && <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(v)}>{t("Supprimer")}</button>}

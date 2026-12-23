@@ -3,7 +3,7 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 import { Bad, log, tx } from "./common.js";
-import { trainingSet } from "./predict.js";
+import { trainingSet, WORKER_LIMITS, workerError } from "./predict.js";
 import { selectKits } from "./haplotypes.js";
 import { ROUTER } from "../../shared/predict.js";
 import { judge, summarize, sample, lineOf, RESULTS } from "./evalScore.js";
@@ -75,7 +75,7 @@ async function predictorOf(db, body) {
     router = liveRouter;
     zoneRows = [...live.filter(r => r.zone !== ROUTER && r.zone !== v.zone), v];
   } else zoneRows = [v];
-  const trees = (await db.query(`SELECT id, slug, root_name FROM phylo.tree WHERE id = ANY($1::int[])`, [zoneRows.map(r => r.tree_id).filter(Boolean)])).rows;
+  const trees = (await db.query(`SELECT id, slug, root_name, full_source FROM phylo.tree WHERE id = ANY($1::int[])`, [zoneRows.map(r => r.tree_id).filter(Boolean)])).rows;
   const zones = zoneRows.map(r => ({ zone: r.zone, model: r.model, tree: trees.find(t => t.id === r.tree_id) || null }));
   const lost = zones.find(z => !z.tree);
   if (lost) throw new Bad(400, `L’arbre de la zone ${lost.zone} n’existe plus : pas de comparaison possible`);
@@ -114,14 +114,14 @@ const jobView = j => (j ? { id: j.id, by: j.by, step: j.step, pct: j.pct, runnin
                             elapsedMs: (j.finishedAt || Date.now()) - j.startedAt, result: j.result || null } : null);
 function inWorker(data, onProgress) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL("./predictEvalWorker.js", import.meta.url), { workerData: data });
+    const w = new Worker(new URL("./predictEvalWorker.js", import.meta.url), { workerData: data, resourceLimits: WORKER_LIMITS });
     let done = false;
     w.on("message", m => {
       if (m.type === "progress") onProgress(m.pct);
       else if (m.type === "done") { done = true; resolve(m.preds); }
       else if (m.type === "error") { done = true; reject(new Bad(400, m.message)); }
     });
-    w.on("error", e => { if (!done) { done = true; reject(e); } });
+    w.on("error", e => { if (!done) { done = true; reject(workerError(e)); } });
     w.on("exit", code => { if (!done) { done = true; reject(new Error(`calcul interrompu (code ${code})`)); } });
   });
 }
@@ -166,10 +166,9 @@ async function runEval(j, body, user) {
     } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
     at(10, "predict");
     // 2) the predictions, in a worker thread
-    const models = Object.fromEntries(P.zones.map(z => [z.zone, JSON.parse(z.model)]));
-    const router = P.router ? JSON.parse(P.router.model) : null;
+    const modelTexts = Object.fromEntries(P.zones.map(z => [z.zone, z.model]));
     const todo = sel.kits.filter(k => truth.has(k.id)).map(k => ({ id: k.id, values: truth.get(k.id).values }));
-    const preds = todo.length ? new Map((await inWorker({ kits: todo, router, models }, x => at(x, "predict"))).map(p => [p.id, p])) : new Map();
+    const preds = todo.length ? new Map((await inWorker({ kits: todo, routerText: P.router?.model || null, modelTexts }, x => at(x, "predict"))).map(p => [p.id, p])) : new Map();
     at(90, "score");
     // 3) scoring
     const built = new Date(P.v.created_at).getTime();

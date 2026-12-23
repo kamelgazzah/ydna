@@ -4,7 +4,11 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { routedPredict } from "../../shared/predict.js";
 
-const { kits, router, models } = workerData;
+// V0.8.136 the models may come as JSON text (routerText, modelTexts: { zone: text }): « Y entier » is ~100 MB of objects,
+// parsed here only, never in the main thread
+const { kits } = workerData;
+const router = workerData.routerText ? JSON.parse(workerData.routerText) : workerData.router || null;
+const models = workerData.modelTexts ? Object.fromEntries(Object.entries(workerData.modelTexts).map(([z, t]) => [z, JSON.parse(t)])) : workerData.models || {};
 let last = -1;
 try {
   const preds = [];

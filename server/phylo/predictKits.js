@@ -5,7 +5,8 @@ import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 import { Bad, tx } from "./common.js";
 import { kitsOnTree } from "./haplotypes.js";
-import { ROUTER } from "../../shared/predict.js";
+import { ROUTER, WHOLE } from "../../shared/predict.js";
+import { WORKER_LIMITS, workerError } from "./predict.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.134 — predicted haplogroup of STR kits, on demand (administrator). The administrator picks a project, then the
@@ -53,9 +54,11 @@ export const VALUES_HASH = s => `(SELECT md5(string_agg(v.marker || '=' || v.val
 /** the predictors in service: the aiguillage (if any) and the zones */
 async function inService(db) {
   const live = (await db.query(`SELECT id, zone, version, model FROM phylo.predict_model WHERE status = 'published' ORDER BY zone`)).rows;
-  const router = live.find(r => r.zone === ROUTER) || null;
-  const zones = live.filter(r => r.zone !== ROUTER);
-  return { router, zones };
+  // V0.8.136 « Y entier » in service is the aiguillage (it hands over to the zones in service)
+  const whole = live.find(r => r.zone === WHOLE) || null;
+  const router = whole || live.find(r => r.zone === ROUTER) || null;
+  const zones = live.filter(r => r.zone !== ROUTER && r.zone !== WHOLE);
+  return { router, zones, whole };
 }
 
 /** heights of the branches of a tree: number of levels of known branches below each one (0 = final branch) */
@@ -109,7 +112,7 @@ predictKits.get("/phylo/kit-predictions/candidates", tx(async (db, req) => {
     groups: [...groups.values()].map(g => ({ node: g.node, name: g.name, height: g.height, writings: [...g.writings].slice(0, 6), ...sum(g.kits) }))
       .sort((a, b) => b.height - a.height || b.n - a.n || a.name.localeCompare(b.name)),
     apart: Object.fromEntries(Object.entries(apart).map(([k, ks]) => [k, sum(ks)])),
-    service: { router: s.router ? { id: s.router.id, version: s.router.version } : null, zones: s.zones.map(z => ({ id: z.id, zone: z.zone, version: z.version })) },
+    service: { router: s.router ? { id: s.router.id, zone: s.router.zone, version: s.router.version } : null, zones: s.zones.map(z => ({ id: z.id, zone: z.zone, version: z.version })) },
   };
 }));
 
@@ -119,14 +122,14 @@ const jobView = j => (j ? { id: j.id, by: j.by, pct: j.pct, step: j.step, runnin
                             startedAt: new Date(j.startedAt).toISOString(), elapsedMs: (j.finishedAt || Date.now()) - j.startedAt, result: j.result || null } : null);
 function inWorker(data, onProgress) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL("./predictEvalWorker.js", import.meta.url), { workerData: data });
+    const w = new Worker(new URL("./predictEvalWorker.js", import.meta.url), { workerData: data, resourceLimits: WORKER_LIMITS });
     let done = false;
     w.on("message", m => {
       if (m.type === "progress") onProgress(m.pct);
       else if (m.type === "done") { done = true; resolve(m.preds); }
       else if (m.type === "error") { done = true; reject(new Bad(400, m.message)); }
     });
-    w.on("error", e => { if (!done) { done = true; reject(e); } });
+    w.on("error", e => { if (!done) { done = true; reject(workerError(e)); } });
     w.on("exit", code => { if (!done) { done = true; reject(new Error(`calcul interrompu (code ${code})`)); } });
   });
 }
@@ -158,19 +161,18 @@ async function runJob(j, body, user) {
       if (!kits.length) throw new Bad(400, "Aucun kit à prédire dans cette sélection");
       if (kits.length > 20000) throw new Bad(400, "Plus de 20 000 kits : choisissez moins de branches");
       service = await inService(db);
-      if (!service.zones.length) throw new Bad(400, "Aucun modèle de prédiction en service (Administration → Prédiction STR)");
+      if (!service.zones.length && !service.whole) throw new Bad(400, "Aucun modèle de prédiction en service (Administration → Prédiction STR)");
       at(5, "read");
       values = new Map((await db.query(`SELECT sample_id AS id, json_object_agg(marker, value) AS values, md5(string_agg(marker || '=' || value, ';' ORDER BY marker)) AS hash
                                           FROM phylo.str_value WHERE sample_id = ANY($1::int[]) GROUP BY sample_id`, [kits.map(k => k.id)])).rows.map(x => [x.id, x]));
       await db.query("COMMIT");
     } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
     at(10, "predict");
-    const models = Object.fromEntries(service.zones.map(z => [z.zone, JSON.parse(z.model)]));
-    const router = service.router ? JSON.parse(service.router.model) : null;
+    const modelTexts = Object.fromEntries(service.zones.map(z => [z.zone, z.model]));
     const todo = kits.filter(k => values.has(k.id)).map(k => ({ id: k.id, values: values.get(k.id).values }));
-    const preds = todo.length ? await inWorker({ kits: todo, router, models }, x => at(x, "predict")) : [];
+    const preds = todo.length ? await inWorker({ kits: todo, routerText: service.router?.model || null, modelTexts }, x => at(x, "predict")) : [];
     at(92, "save");
-    const zoneId = new Map(service.zones.map(z => [z.zone, z.id]));
+    const zoneId = new Map([...service.zones, ...(service.whole ? [service.whole] : [])].map(z => [z.zone, z.id]));
     const rows = preds.map(p => ({
       sample_id: p.id, status: p.status === "ok" ? (p.outside ? "outside" : "ok") : p.status || "unknown", zone: p.zone || null,
       model_id: p.zone ? zoneId.get(p.zone) ?? null : null, router_id: service.router?.id ?? null, node_id: p.status === "ok" && !p.outside ? p.node : null,
@@ -183,7 +185,7 @@ async function runJob(j, body, user) {
       await db2.query("BEGIN");
       const run = (await db2.query(`INSERT INTO phylo.predict_run (project, tree_id, criteria, models, n, summary, ms, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [j.project, treeId, JSON.stringify({ nodes: body?.nodes || [], apart: body?.apart || {}, skipSnp: body?.skipSnp !== false, redo: Boolean(body?.redo), minLevels: body?.minLevels ?? null }),
-         JSON.stringify([...(service.router ? [{ id: service.router.id, zone: ROUTER, version: service.router.version }] : []), ...service.zones.map(z => ({ id: z.id, zone: z.zone, version: z.version }))]),
+         JSON.stringify([...(service.router ? [{ id: service.router.id, zone: service.router.zone, version: service.router.version }] : []), ...service.zones.map(z => ({ id: z.id, zone: z.zone, version: z.version }))]),
          kits.length, JSON.stringify(summary), Date.now() - j.startedAt, j.by])).rows[0].id;
       // a kit missing from a run keeps nothing stale: each kit predicted gets its new row (the last prediction is kept)
       await db2.query(`INSERT INTO phylo.sample_predict (sample_id, run_id, status, zone, model_id, router_id, node_id, name, p, probable, compared, values_hash, created_by, created_at)

@@ -174,7 +174,7 @@ export default function PredictKits({ project: project0, onClose, onShow }) {
           </div>
           {d && <>
             <p className="small">{d.service.zones.length
-              ? t("Modèles en service : {{m}}", { m: [d.service.router && t("aiguillage v{{v}}", { v: d.service.router.version }), ...d.service.zones.map(z => `${z.zone} v${z.version}`)].filter(Boolean).join(", ") })
+              ? t("Modèles en service : {{m}}", { m: [d.service.router && (d.service.router.zone === "Y" ? t("Y entier v{{v}}", { v: d.service.router.version }) : t("aiguillage v{{v}}", { v: d.service.router.version })), ...d.service.zones.map(z => `${z.zone} v${z.version}`)].filter(Boolean).join(", ") })
               : <span className="error">{t("Aucun modèle de prédiction en service (Administration → Prédiction STR)")}</span>}</p>
             <div className="pk-scroll">
               <table className="table pk-groups">

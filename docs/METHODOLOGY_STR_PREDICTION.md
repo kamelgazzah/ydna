@@ -99,6 +99,12 @@ Let `𝒯` be the zone tree, with root `r`. For each branch `b`, let `N_b` be th
 under `b`. The **prediction area** is `𝒜 = { b ∈ 𝒯 : N_b ≥ m }`, with `m = 5`. A branch outside `𝒜` is merged with its
 nearest ancestor in `𝒜`.
 
+**Different haplotypes (V0.8.136).** Since V0.8.136, `N_b` counts **different haplotypes**, not kits: two kits under `b`
+with the same values on the **common markers** `𝓜_c` (present in at least 80 % of the kits of the zone; otherwise the 12
+most frequent) count once, an absent value being part of the haplotype. Relatives of one family, often identical on these
+markers, are no longer enough to open a branch: the depth follows what the data really tell apart. The frequency tables
+(3.2) keep every kit. The rest class follows the same rule.
+
 **“Rest” class.** For a branch `b ∈ 𝒜` that has children in `𝒜`, the class `b*` gathers the kits under `b` that are in none of
 these children: kits of the small merged sub-branches, or kits placed exactly at `b` by a SNP test. It exists only with at
 least `m` kits. A kit only “at least `b`” (`e = 0`, label `b`) does not enter `b*`, since it is unknown whether it lies in a child.
@@ -161,6 +167,28 @@ When several zones have a model (J2, J1, E, R…), a one-level model, the **rout
 “Y”, with one class per zone in service and one “other haplogroup” class. It is built with the same method on the kits of each
 zone, labelled by that zone’s model. A kit present in two zones (nested trees) is left out. The router’s probability replaces
 the zone / non-zone decision of the model of the chosen zone.
+
+### 3.8 “Whole Y” model (V0.8.136)
+The **whole Y** model applies the same method to the complete YFull tree (about 70,000 branches): every haplogroup is inside
+the zone, so there is no non-zone class. Kits placed in a zone tree are mapped to the matching branch of the complete tree
+(anchor of the reference tree); written haplogroups are resolved in the complete tree (name, alias, SNP). A branch with a
+single child in `𝒜` is not a decision: it extends the path without entering the estimate of `τ_L` or the calibration, and
+levels without decisions take the `τ` of the level above.
+
+**Hand-over to a zone model.** Let `ℓ_z` be the branch of the complete tree where zone `z` starts (anchor of its root). When
+the sure path of whole Y contains `ℓ_z` for a zone in service (the deepest one if several), the model of `z` continues from
+`ℓ_z`, starting from the cumulative confidence at `ℓ_z`; its answer is kept if it goes at least as deep as whole Y below
+`ℓ_z`. Whole Y thus plays the role of the router (3.7).
+
+**Coverage document.** Each version produces a frozen document: data used (kits, different haplotypes, families, common
+markers, median number of values), depth rule, cross-validated measure; per major haplogroup (nearest branch whose name is a
+major haplogroup, A00…T with one digit: J2, R1, E…) the kits, branches of `𝒜`, maximum depth below the haplogroup, finest
+branch, measured lineage, precision and mean depth; limits; comparison with the previous version. No count below 5 is written.
+
+**Memory.** Evaluation keeps one fold model at a time (rebuilt for the prediction step), decisions in compact form and tables
+as `Map`s; the computation runs in a separate memory-capped thread (`PREDICT_WORKER_MB`). Local measures (V0.8.136, to be
+recomputed): 10,930 kits, 10,084 different haplotypes, 1,987 branches, about 8 minutes, process peak 377 MB, lineage 93.2 % in
+cross-validation, model file 8 MB.
 
 ---
 

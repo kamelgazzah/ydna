@@ -25,6 +25,7 @@ import { str, migrateStr, migrateStrJobs, strPreviewHandler, strImportHandler } 
 import { haplos, migrateHaplos } from "./phylo/haplotypes.js";
 import { subgroups } from "./phylo/subgroups.js";
 import { predictKits, migratePredictKits } from "./phylo/predictKits.js";
+import { yfullFull, yfullCheckHandler, migrateYfullFull } from "./phylo/yfullFull.js";
 import { positions, migratePositions } from "./phylo/position.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
@@ -64,6 +65,7 @@ app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }),
 app.post("/api/admin/tree/persons-import", requireAdmin, express.json({ limit: "6mb" }), personsImportHandler);   // V0.8.40 lists of persons
 // V0.6.3 Y-SNP tree import (extract of the YFull YTree, structure only)
 app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" }), phyloImportHandler);
+app.post("/api/admin/phylo/yfull-full/check", requireAdmin, express.json({ limit: "40mb" }), yfullCheckHandler);   // V0.8.135 the whole YFull tree (file ≈ 16 MB)
 
 // V0.6.0 public sign-up form: its own body size (lineage in Arabic can exceed 10 kB) and a rate limit per visitor
 app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
@@ -130,6 +132,7 @@ app.use("/api", library);                                       // V0.8.2 /api/l
 app.use("/api", positions);
 app.use("/api", predictEval);                                   // V0.8.123 /api/phylo/predict/evals* (administrators)
 app.use("/api", predictAdmin);                                  // V0.8.116 /api/phylo/predict (administrators)                                     // V0.8.113 /api/phylo/haplotypes/positions, trees/:slug/ancestors
+app.use("/api", yfullFull);                                     // V0.8.135 /api/admin/phylo/yfull-full* (administrators)
 app.use("/api", predictKits);                                   // V0.8.134 /api/phylo/kit-predictions* (administrators)
 app.use("/api", subgroups);                                     // V0.8.133 /api/phylo/subgroups* (editors of the trees)
 app.use("/api", haplos);                                        // V0.8.109 /api/phylo/haplotypes*, str-batches/:id, members/:id/tags
@@ -180,7 +183,8 @@ async function migrations() {
   await migratePositions();
   await migratePredict();
   await migratePredictEval();
-  await migratePredictKits();                                      // V0.8.134
+  await migratePredictKits();
+  await migrateYfullFull();                                        // V0.8.135                                      // V0.8.134
   await migratePopulation();
   await migrateSynth();
   await migratePopViews();

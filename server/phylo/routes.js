@@ -11,6 +11,7 @@ import { membersOf } from "./members.js";
 import { haploKey } from "./str.js";
 import { ftdnaNames } from "./ftdna.js";
 import { ensurePositions } from "./position.js";
+import { BIG_TREE, WINDOW_MAX, treeSize, windowOf, findIn } from "./yfullFull.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -19,9 +20,13 @@ export async function treesFor(user) {
     SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.title, t.source, t.source_version AS version, t.license,
            t.license_url AS "licenseUrl", t.source_url AS "sourceUrl", t.repo_url AS "repoUrl", t.imported_at AS "importedAt",
            (SELECT count(*)::int FROM phylo.node n WHERE n.tree_id = t.id) AS nodes,
-           CASE WHEN $1 THEN 'admin' ELSE (SELECT m.role FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2) END AS role
+           CASE WHEN $1 THEN 'admin' ELSE coalesce((SELECT m.role FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2),
+                                                   CASE WHEN t.full_source THEN 'reader' END) END AS role,
+           t.full_source AS "full"
       FROM phylo.tree t
      WHERE $1 OR EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.tree_id = t.id AND m.user_id = $2)
+        -- V0.8.135 the whole YFull tree: read by every contributor of a Y-SNP tree (changed by the administrator)
+        OR (t.full_source AND EXISTS (SELECT 1 FROM phylo.member_access m WHERE m.user_id = $2 AND m.role = 'contributor'))
      ORDER BY t.root_name`, [isAdmin(user), user.id]);
   return r.rows;
 }
@@ -45,14 +50,24 @@ phylo.get("/me/modules", async (req, res) => {
 phylo.get("/phylo/trees", async (req, res) => res.json({ trees: await treesFor(req.user), admin: isAdmin(req.user) }));
 
 phylo.get("/phylo/trees/:slug", async (req, res) => {
-  const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
+  const all = await treesFor(req.user);
+  const tree = all.find(t => t.slug === req.params.slug);
   if (!tree) {
     // V0.6.5: say whether the tree is missing (not imported yet) or only not shared with this account
     const exists = (await pool.query(`SELECT 1 FROM phylo.tree WHERE slug = $1`, [req.params.slug])).rowCount;
     return exists ? res.status(403).json({ error: "Accès à cet arbre non accordé" })
       : res.status(404).json({ error: isAdmin(req.user) ? "Arbre introuvable : il n’a pas encore été importé (Administration → Phylogénie)." : "Arbre introuvable." });
   }
-  res.json(await phyloPayload(tree, req.user));
+  const out = await phyloPayload(tree, req.user, { at: req.query.n, name: req.query.name });
+  out.fullTree = all.find(t => t.full && t.slug !== tree.slug && t.nodes > 0)?.slug || null;   // V0.8.135 « 🌍 Voir dans YFull complet »
+  res.json(out);
+});
+
+/** GET /api/phylo/trees/:slug/find?q= — V0.8.135 search of a big tree on the server (the browser only has a window of it) */
+phylo.get("/phylo/trees/:slug/find", async (req, res) => {
+  const tree = (await treesFor(req.user)).find(t => t.slug === req.params.slug);
+  if (!tree) return res.status(404).json({ error: "Arbre introuvable" });
+  res.json(await findIn(pool, tree.id, req.query.q, Math.min(50, Number(req.query.limit) || 50)));
 });
 
 /** GET /api/phylo/trees/:slug/log — V0.7.12 journal of the whole tree (admin or contributor of this tree) */
@@ -104,21 +119,28 @@ async function freshPositions() {
 }
 
 /** Data of a Y-SNP tree. V0.6.14: user = null → a PUBLIC shared link (read only, never any sample) */
-export async function phyloPayload(tree, user) {
+export async function phyloPayload(tree, user, opts = {}) {
   const admin = Boolean(user) && isAdmin(user);
+  // V0.8.135 a big tree (the whole YFull tree) is never sent whole: a window around a branch (?n=<id> or ?name=), with the
+  // number of sub-branches of every branch (those outside the window are loaded on demand)
+  const size = await treeSize(pool, tree.id);
+  const win = size > BIG_TREE ? await windowOf(pool, tree, opts) : null;
   const r = await pool.query(`
     SELECT n.id, n.name, n.parent_id AS "parentId", n.is_paragroup AS paragroup, n.in_source AS "inSource", n.notes,
            n.manual, n.manual_parent AS "manualParent", n.split, n.inserted, n.source_name AS "sourceName",
            n.formed, n.formed_low AS "formedLow", n.formed_high AS "formedHigh", n.tmrca, n.tmrca_low AS "tmrcaLow", n.tmrca_high AS "tmrcaHigh",
            coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'aliases', s.aliases, 'manual', s.manual,
                                                        'moved', EXISTS (SELECT 1 FROM phylo.snp_move m WHERE m.tree_id = s.tree_id AND m.snp_name = s.name)) ORDER BY s.manual, s.id)
-                       FROM phylo.snp s WHERE s.node_id = n.id), '[]') AS snps,
+                       FROM ${win ? "(SELECT * FROM phylo.snp x WHERE x.node_id = n.id ORDER BY x.manual DESC, x.id LIMIT 300)" : "phylo.snp"} s WHERE s.node_id = n.id), '[]') AS snps,
+           ${win ? "(SELECT count(*)::int FROM phylo.snp s WHERE s.node_id = n.id) AS \"snpTotal\"," : ""}
            coalesce((SELECT json_agg(json_build_object('id', x.id, 'name', x.name, 'aliases', x.aliases) ORDER BY x.id)
                        FROM phylo.snp_recurrent x WHERE x.node_id = n.id), '[]') AS recurrent,
            coalesce((SELECT json_agg(json_build_object('source', x.source, 'name', x.ext_name, 'url', x.url, 'version', x.version)) FROM phylo.node_source x WHERE x.node_id = n.id), '[]') AS sources,
            coalesce((SELECT json_agg(json_build_object('code', c.country, 'source', c.source) ORDER BY c.added_at, c.country)
                        FROM phylo.node_country c WHERE c.node_id = n.id), '[]') AS countries
-      FROM phylo.node n WHERE n.tree_id = $1 ORDER BY n.id`, [tree.id]);
+           ${win ? `, (SELECT count(*)::int FROM phylo.node c WHERE c.parent_id = n.id) AS kids,
+                    CASE WHEN n.post >= n.pre THEN n.post - n.pre END AS below` : ""}
+      FROM phylo.node n WHERE n.tree_id = $1 ${win ? "AND n.id = ANY($2::int[])" : ""} ORDER BY n.id`, win ? [tree.id, win.ids] : [tree.id]);
   // V0.8.133 the FTDNA name of each branch, under its YFull name: given by the administrator, else (editors of the tree
   // only: it comes from the kits) deduced from the haplogroups written in the import files (server/phylo/ftdna.js)
   const editor = Boolean(user) && (admin || tree.role === "contributor");
@@ -134,7 +156,12 @@ export async function phyloPayload(tree, user) {
   const canEdit = Boolean(user) && (admin || tree.role === "contributor");
   // V0.8.10: members imported without a branch yet (« à classer »), for the editors
   const unassigned = canEdit ? (await pool.query(`SELECT count(*)::int AS n FROM phylo.sample WHERE tree_id = $1 AND node_id IS NULL`, [tree.id])).rows[0].n : 0;
-  return { tree, admin, canEdit, unassigned, nodes: r.rows };
+  const out = { tree, admin, canEdit, unassigned, nodes: r.rows };
+  if (win) {
+    const t = (await pool.query(`SELECT count(*)::int AS snps FROM phylo.snp WHERE tree_id = $1`, [tree.id])).rows[0];
+    out.window = { at: win.focus, depth: win.depth, max: WINDOW_MAX, size, snps: t.snps };
+  }
+  return out;
 }
 
 
@@ -158,7 +185,7 @@ export async function phyloImportHandler(req, res) {
 phyloAdmin.get("/admin/phylo/overview", async (_req, res) => {
   const [trees, grants, batches] = await Promise.all([
     pool.query(`
-      SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.source, t.source_version AS version, t.imported_at AS "importedAt",
+      SELECT t.id, t.slug, t.root_name AS root, t.upstream, t.source, t.source_version AS version, t.imported_at AS "importedAt", t.full_source AS "full",
              count(n.id)::int AS nodes, count(n.id) FILTER (WHERE n.is_paragroup)::int AS paragroups,
              count(n.id) FILTER (WHERE NOT n.in_source AND NOT n.manual)::int AS absent,
              count(n.id) FILTER (WHERE n.manual)::int AS manual, count(n.id) FILTER (WHERE n.manual_parent)::int AS moved,

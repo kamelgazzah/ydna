@@ -15,7 +15,7 @@ export const slugOf = root => String(root).toLowerCase().replace(/[^a-z0-9]+/g, 
 export const yfullUrl = name => `https://www.yfull.com/tree/${encodeURIComponent(String(name).replace(/\*$/, ""))}/`;
 
 /** Checks the file and returns { meta, nodes, errors, warnings }. errors → nothing can be imported. */
-export function parseExtract(content) {
+export function parseExtract(content, { maxNodes = MAX_NODES } = {}) {   // V0.8.135 maxNodes: the whole YFull tree
   let d;
   try { d = typeof content === "string" ? JSON.parse(content) : content; } catch { return { errors: ["Fichier JSON illisible"] }; }
   const errors = [], warnings = [];
@@ -23,7 +23,7 @@ export function parseExtract(content) {
   if (!/^YFull YTree$/.test(String(d.source || ""))) errors.push("Source non prise en charge (attendu : YFull YTree)");
   if (!NAME.test(String(d.root || ""))) errors.push("Racine absente ou invalide");
   if (d.nodes.length === 0) errors.push("Aucun nœud dans le fichier");
-  if (d.nodes.length > MAX_NODES) errors.push(`Trop de nœuds (maximum ${MAX_NODES})`);
+  if (d.nodes.length > maxNodes) errors.push(`Trop de nœuds (maximum ${maxNodes})`);
   if (errors.length) return { errors };
 
   const nodes = [], byName = new Map(), snpOwner = new Map();

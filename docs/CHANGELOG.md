@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.135] — 2026-12-23
+
+### Ajouté
+- **🌍 YFull complet** (Administration → Phylogénie, administrateur) : l’arbre YFull entier (YFull YTree, CC BY 4.0 : tous les haplogroupes de A à T, ≈ 70 000 branches, ≈ 450 000 SNP) importé comme arbre « yfull » (racine ROOT). Source : téléchargement depuis GitHub par le serveur (dernière version) ou fichier current_tree.json choisi. **Aperçu** d’abord (rien n’est écrit), puis **Importer** ; tout le travail (téléchargement, lecture, comparaison, écriture en une transaction, positions) tourne dans un worker en arrière-plan avec barre de progression et **Arrêter** (rien n’est écrit) ; le serveur et ses pages ne l’attendent pas. **Mise à jour** par la même carte avec aperçu : les modifications faites à la main sont toujours gardées (règles V0.8.108 : branches et SNP ajoutés ou déplacés, renommages, branches supprimées non remises, branches absentes gardées et signalées).
+- L’arbre complet devient automatiquement l’**arbre de référence** des autres arbres (J2, J-SK1382…) : les haplogroupes écrits absents de l’arbre d’un kit (E, R, branches au-dessus de J-SK1382…) y trouvent leur position. Lu par l’administrateur et par tous les contributeurs d’un arbre Y-SNP (lecteur) ; modifié par l’administrateur.
+- **Affichage par fenêtre** des grands arbres (plus de 8 000 branches) : le serveur n’envoie jamais l’arbre entier, mais une branche, ses ancêtres et ses sous-branches sur quelques niveaux (2 000 branches au plus, 300 SNP par branche affichés). Barre « 🔭 Fenêtre », **▸ / +n** pour charger les sous-branches hors de la fenêtre, bouton « 🔭 Afficher cette branche et ses sous-branches » dans la fiche, ⤒ Racine, adresse `?n=` / `?name=` ; toutes les vues dessinent la fenêtre ; Partager et Vues non proposés pour cet arbre.
+- Mémoire : le worker est limité (YFULL_WORKER_MB, 288 Mo par défaut) — un manque de mémoire arrête l’import, jamais le serveur ; le fichier choisi attend dans un fichier temporaire supprimé après l’import ; pic mesuré ≈ 330 Mo pour tout le serveur pendant l’import.
+- **Recherche côté serveur** dans l’arbre complet (nom, début de nom, ancien nom, SNP et alias, « J-SNP », nom FTDNA donné), index dédiés.
+- Fiche d’une branche des autres arbres : **🌍 Voir dans YFull complet**.
+- Aide : rubrique « Phylogénie Y-SNP — l’arbre YFull complet » (fr, en, ar).
+
+### Modifié
+- Pages 🧬 STR (synthèse par branche) et 👥 Sous-groupes : l’arbre complet est proposé en dernier, jamais par défaut ; il n’est pas proposé pour importer des STR. Sa sauvegarde JSON et la mise à jour d’extrait YFull ne sont pas proposées (il se recharge depuis YFull).
+
 ## [0.8.134] — 2026-12-23
 
 ### Ajouté

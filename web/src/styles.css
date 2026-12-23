@@ -2743,3 +2743,15 @@ button.hpg-lot { font: inherit; }
 .pk-min { width: 5rem; }
 .sg-pred { color: var(--teal); }
 .sg-bar .sg-usepred { align-self: center; flex-direction: row; align-items: center; gap: .35rem; }
+
+/* V0.8.135 the whole YFull tree: window, sub-branches outside it, admin card */
+.ph-row .ph-more { margin-inline-start: .35rem; padding: 0 .45rem; border: 1px solid var(--line, #2a3a48); border-radius: 999px; background: transparent; color: var(--accent, #2bb3a3); font-size: .78em; cursor: pointer; white-space: nowrap; }
+.ph-row .ph-more:hover, .ph-row .ph-more:focus-visible { background: var(--accent, #2bb3a3); color: #fff; }
+.ph-tog.ph-load { color: var(--accent, #2bb3a3); }
+.scope-bar.ph-window { flex-wrap: wrap; gap: .25rem .75rem; }
+.ph-win-acts { margin: .3rem 0 .5rem; }
+.ph-in-full { margin: .2rem 0 .5rem; }
+.yff-card .yff-src { border: 0; padding: 0; margin: .4rem 0 .6rem; display: flex; flex-direction: column; gap: .3rem; }
+.yff-card .yff-table { max-width: 640px; }
+.yff-card .yff-table th { font-weight: 500; text-align: start; }
+.yff-card .yff-state { margin: .3rem 0 .6rem; }

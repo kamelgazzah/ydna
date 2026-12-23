@@ -70,8 +70,8 @@ export async function migrateHaplos() {
 /** The trees the user may edit: { ids, trees: [{ id, slug, name }] }; nobody else comes here */
 export async function editable(db, user) {
   const r = isAdmin(user)
-    ? await db.query(`SELECT id, slug, root_name AS name FROM phylo.tree ORDER BY slug`)
-    : await db.query(`SELECT t.id, t.slug, t.root_name AS name FROM phylo.tree t JOIN phylo.member_access a ON a.tree_id = t.id
+    ? await db.query(`SELECT id, slug, root_name AS name, full_source AS full FROM phylo.tree ORDER BY slug`)
+    : await db.query(`SELECT t.id, t.slug, t.root_name AS name, t.full_source AS full FROM phylo.tree t JOIN phylo.member_access a ON a.tree_id = t.id
                        WHERE a.user_id = $1 AND a.role = 'contributor' ORDER BY t.slug`, [user.id]);
   if (!isAdmin(user) && !r.rowCount) throw new Bad(403, "Réservé à l’administrateur et aux contributeurs");
   // V0.8.115: « 0 » stands for the kits kept without Y-SNP tree (administrator only): coalesce(tree_id, 0) = ANY(ids)
@@ -449,9 +449,9 @@ async function kitRows(db, sub, from, args, tree) {
  *  kits of the filters q placed in the chosen one (q null: the trees only) */
 export async function kitsOnTree(db, user, q, on) {
   const { ids } = await editable(db, user);
-  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t
-                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY 5 DESC, 2`, [ids])).rows;
-  const offered = trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size }));
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size, t.full_source AS full FROM phylo.tree t
+                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY t.full_source, 5 DESC, 2`, [ids])).rows;
+  const offered = trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size, full: x.full }));
   if (!trees.length || !q) return { tree: null, trees: offered, kits: [] };
   let tree = trees.find(x => x.slug === on);
   if (!tree && q.project) {                                               // V0.8.134 by default the tree holding most kits of the project
@@ -461,7 +461,7 @@ export async function kitsOnTree(db, user, q, on) {
          AND (EXISTS (SELECT 1 FROM phylo.sample_batch sb JOIN phylo.str_batch b ON b.id = sb.batch_id WHERE sb.sample_id = s.id AND lower(b.project) = lower($2))
               OR EXISTS (SELECT 1 FROM phylo.sample_project sp WHERE sp.sample_id = s.id AND lower(sp.project) = lower($2)))
        GROUP BY t.id`, [ids, String(q.project)])).rows.map(x => [x.id, x.n]));
-    tree = [...trees].sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0))[0];   // stable: the biggest first among equals
+    tree = [...trees].sort((a, b) => (n.get(b.id) > 0) - (n.get(a.id) > 0) || a.full - b.full || (n.get(b.id) || 0) - (n.get(a.id) || 0))[0];   // V0.8.135 the whole YFull tree only when no other tree has kits of the project
   }
   tree ||= trees[0];
   return { tree, trees: offered, kits: await list(db, ids, q, { ref: await reference(db), kitsOn: tree }) };
@@ -491,14 +491,14 @@ haplos.get("/phylo/haplotypes", tx(async (db, req) => {
  *  those the user may edit and their reference trees (J2 for J-SK1382); default: the tree of the filter, else the biggest. */
 haplos.get("/phylo/haplotypes/by-branch", tx(async (db, req) => {
   const { ids } = await editable(db, req.user);
-  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size FROM phylo.tree t
-                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY 5 DESC, 2`, [ids])).rows;
+  const trees = (await db.query(`SELECT t.id, t.slug, t.root_name, t.ancestors, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size, t.full_source AS full FROM phylo.tree t
+                                  WHERE t.id = ANY($1::int[]) OR t.id IN (SELECT ref_tree_id FROM phylo.tree WHERE id = ANY($1::int[])) ORDER BY t.full_source, 5 DESC, 2`, [ids])).rows;
   if (!trees.length) return { tree: null, trees: [], total: 0, placed: 0, outside: {}, nodes: [] };
   const want = String(req.query.on || req.query.tree || "");
   const tree = trees.find(x => x.slug === want) || trees[0];
   const ref = await reference(db);
   const r = await list(db, ids, req.query, { ref, branchOn: tree, withProjects: req.query.projects === "1", withCountries: req.query.countries === "1", refProject: String(req.query.pref || "").slice(0, 200) });
-  return { ...r, trees: trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size })) };
+  return { ...r, trees: trees.map(x => ({ slug: x.slug, name: x.root_name, size: x.size, full: x.full })) };
 }));
 
 /** GET /api/phylo/haplotypes/meta — trees, import batches, origins, projects, tags and places used (for the filters) */

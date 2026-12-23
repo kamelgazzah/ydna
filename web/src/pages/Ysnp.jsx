@@ -194,11 +194,19 @@ function PhyloTreePage({ slug, shared = null }) {
   const liveReady = useRef(null);       // V0.8.1: slug whose remembered display has been read
   useEffect(() => {
     setData(null); setError(""); liveReady.current = null;
-    (shared?.viaPublic ? Promise.resolve(shared.data) : api(`/api/phylo/trees/${encodeURIComponent(slug)}`)).then(d => {   // V0.6.14 public link: its own data
+    // V0.8.135 a big tree (the whole YFull tree) comes by window: around ?n= / ?name= of the address, else the branch
+    // selected last time in this browser; the server never sends it whole
+    const sp0 = new URLSearchParams(window.location.search);
+    let last = null;
+    try { last = JSON.parse(store.get(`ysnp.live.${slug}`) || "null")?.sel ?? null; } catch { /* ignore */ }
+    const at0 = Number(sp0.get("n")) || null, name0 = sp0.get("name");
+    const q0 = shared ? "" : at0 ? `?n=${at0}` : name0 ? `?name=${encodeURIComponent(name0)}` : Number(last) ? `?n=${Number(last)}` : "";
+    (shared?.viaPublic ? Promise.resolve(shared.data) : api(`/api/phylo/trees/${encodeURIComponent(slug)}${q0}`)).then(d => {   // V0.6.14 public link: its own data
       setData(d);
       const { byId, root } = buildTree(d.nodes, d.tree.root);
-      setOpen(new Set([...byId.values()].filter(n => n.depth < 3).map(n => n.id)));
-      setSel(root?.id ?? null);
+      setOpen(new Set([...byId.values()].filter(n => (d.window ? n.children.length > 0 : n.depth < 3)).map(n => n.id)));
+      setSel(d.window ? d.window.at : root?.id ?? null);
+      if (d.window) { setScopeRaw(null); setFocusN(n => n + 1); liveReady.current = slug; return; }
       let saved = null;
       try { saved = JSON.parse(store.get(`ysnp.scope.${slug}`) || "null"); } catch { /* ignore */ }
       if (saved && byId.has(saved.id) && ["from", "to"].includes(saved.mode)) { setScopeRaw(saved); setSel(saved.id); sharedWide.current = saved.wide || null; sharedScoped.current = !!shared; } else setScopeRaw(null);
@@ -233,7 +241,17 @@ function PhyloTreePage({ slug, shared = null }) {
   const liveState = () => { store.set(`ysnp.live.${slug}`, JSON.stringify({ sel, open: [...open], hidePara, country, flags: showFlags })); return { store: snapshot([], ysnpKeys(slug)) }; };
   const tree = useMemo(() => (data ? buildTree(data.nodes, data.tree.root) : null), [data]);
   const tv = useMemo(() => (tree ? scoped(tree, data.nodes, scope) : null), [tree, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const found = useMemo(() => findBranches(tree, query), [tree, query]);   // V0.8.106 lib/snpFind.js
+  // V0.8.135 a big tree: only a window is in the browser, the search runs on the server
+  const big = !!data?.window;
+  const local = useMemo(() => (big ? null : findBranches(tree, query)), [tree, query, big]);   // V0.8.106 lib/snpFind.js
+  const [remote, setRemote] = useState({ results: [], more: 0 });
+  useEffect(() => {
+    if (!big || snpKey(query).length < 2) { setRemote({ results: [], more: 0 }); return; }
+    let live = true;
+    const id = setTimeout(() => api(`/api/phylo/trees/${encodeURIComponent(slug)}/find?q=${encodeURIComponent(query)}`).then(r => live && setRemote(r)).catch(() => {}), 250);
+    return () => { live = false; clearTimeout(id); };
+  }, [big, query, slug]);
+  const found = local || remote;
   // V0.8.125: countries of the STR kits under each branch (same numbers as the STR synthesis by branch), off by default,
   // only for users with STR rights and never on a shared view
   const mods = useModules();
@@ -256,7 +274,19 @@ function PhyloTreePage({ slug, shared = null }) {
   const info = data.tree, node = sel != null ? tree.byId.get(sel) : null;
   const rtl = i18n.dir() === "rtl";
 
+  // V0.8.135 a big tree: another window (a branch, its ancestors and its sub-branches, loaded from the server)
+  const goTo = (id, keepSel = null) => api(`/api/phylo/trees/${encodeURIComponent(slug)}${id ? `?n=${id}` : ""}`).then(d => {
+    setData(d); setScopeRaw(null); setQuery("");
+    const b = buildTree(d.nodes, d.tree.root);
+    setOpen(new Set([...b.byId.values()].filter(n => n.children.length > 0).map(n => n.id)));
+    setSel(keepSel != null && b.byId.has(keepSel) ? keepSel : d.window?.at ?? null); setFocusN(n => n + 1);
+    const p = new URLSearchParams(window.location.search);
+    p.delete("name"); if (d.window?.at) p.set("n", d.window.at); else p.delete("n");
+    setParams(p, { replace: true });
+  }).catch(e => setError(e.message));
+  const cut = n => big && (n.kids || 0) > n.children.length;     // sub-branches outside the window
   const focus = id => {
+    if (big && !tree.byId.has(id)) { goTo(id); return; }
     if (scope && !tv.byId.has(id)) setScope(null);           // a branch outside the part shown: back to the whole tree
     const next = new Set(open);
     for (let p = tree.byId.get(tree.byId.get(id).parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
@@ -266,7 +296,7 @@ function PhyloTreePage({ slug, shared = null }) {
     }, 50);
   };
   // V0.6.9: after an admin change, reload the tree and keep the opened branches; select (and reveal) a branch
-  const reload = selectId => api(`/api/phylo/trees/${encodeURIComponent(slug)}`).then(d => {
+  const reload = selectId => api(`/api/phylo/trees/${encodeURIComponent(slug)}${big ? `?n=${data.window.at}` : ""}`).then(d => {
     setData(d);
     const b = buildTree(d.nodes, d.tree.root), next = new Set(open);
     const target = selectId != null && b.byId.get(selectId) ? selectId : sel != null && b.byId.get(sel) ? sel : b.root?.id ?? null;
@@ -282,9 +312,10 @@ function PhyloTreePage({ slug, shared = null }) {
       for (let p = tree.byId.get(n.parentId); p; p = tree.byId.get(p.parentId)) next.add(p.id);
     setOpen(next);
   };
-  const toggle = id => { const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
+  const toggle = id => { const x = tree.byId.get(id); if (x && cut(x)) { goTo(id); return; } const next = new Set(open); next.has(id) ? next.delete(id) : next.add(id); setOpen(next); };
   // V0.7.6 « Racine »: the whole tree, only the root and its direct sub-branches open, the root selected and centred
   const goRoot = () => {
+    if (big) { goTo(null); return; }
     const r = tree.root;
     setScope(null); setQuery("");
     setOpen(new Set([r.id])); setSel(r.id); setFocusN(n => n + 1);
@@ -304,7 +335,7 @@ function PhyloTreePage({ slug, shared = null }) {
     if (s.wide === "near") chainOf(at).forEach(a => a.children.forEach(c => next.add(c.id)));   // sister branches open (their sub-branches shown)
     setOpen(next); setSel(s.id); setFocusN(n => n + 1);
   };
-  const stats = { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
+  const stats = big ? { nodes: data.window.size, snps: data.window.snps } : { nodes: data.nodes.length, snps: data.nodes.reduce((a, n) => a + n.snps.length, 0) };
 
   const rows = [];
   const walk = n => {
@@ -386,12 +417,19 @@ function PhyloTreePage({ slug, shared = null }) {
               </span>
             : <CountryPicker className="country-filter" keepOpen={false} onPick={pickCountry} placeholder={t("Pays…")} label={t("Mettre en lumière les branches trouvées dans un pays")} />}
         </>}
-        {!shared?.viaPublic && <ShareButton kind="phylo" target={slug} defaultLabel={view === "map" ? t("{{name}} — carte des membres", { name: (node || tv.root).name }) : node ? node.name : ""}
+        {!shared?.viaPublic && !big && <ShareButton kind="phylo" target={slug} defaultLabel={view === "map" ? t("{{name}} — carte des membres", { name: (node || tv.root).name }) : node ? node.name : ""}
           getState={liveState} note={view === "map" ? t("Carte : un lien privé montre à chaque personne connectée les membres qu’elle a le droit de voir. Un lien public (administrateur) ne montre que les membres dont la visibilité est « Public », comptés par ville et par branche, sans nom, kit, point exact ni STR, et les récits publiés sur le site public.") : null} />}
-        {!shared && <SavedViewsButton kind="phylo" target={slug} defaultName={node ? node.name : ""}
+        {!shared && !big && <SavedViewsButton kind="phylo" target={slug} defaultName={node ? node.name : ""}
           getState={liveState} />}
       </div>
 
+      {big && (
+        <div className="scope-bar ph-window" role="status">
+          <span>🔭 {t("Fenêtre")} : <bdi dir="ltr"><b>{tree.byId.get(data.window.at)?.name}</b></bdi>
+            {" · "}{t("{{n}} branches affichées sur {{total}}", { n: nf(data.nodes.length), total: nf(data.window.size) })}</span>
+          <span className="muted small">{t("Arbre trop grand pour être affiché en entier : on le parcourt branche par branche (▸ ou +n charge les sous-branches ; la recherche trouve toute branche ou tout SNP).")}</span>
+        </div>
+      )}
       {scopeAt && (
         <div className="scope-bar" role="status">
           <span>{scope.mode === "from" ? "↧ " : "↥ "}{scope.mode === "from" ? t("Sous-branches de") : t("Chemin jusqu’à")} <bdi dir="ltr"><b>{scopeAt.name}</b></bdi>
@@ -421,10 +459,12 @@ function PhyloTreePage({ slug, shared = null }) {
         {view === "timeline" && <PhyloTimeline tree={tv} rows={rows} open={open} toggle={toggle} sel={sel} onSelect={id => { setSel(id); setSheet("half"); }} focusN={focusN} />}
         {view === "list" && <div className="card ph-tree" role="tree" aria-label={info.root}>
           {rows.map(n => (
-            <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : undefined} aria-selected={sel === n.id}
+            <div key={n.id} id={`ph-${n.id}`} role="treeitem" aria-expanded={n.children.length ? open.has(n.id) : cut(n) ? false : undefined} aria-selected={sel === n.id}
                  className={["ph-row", sel === n.id && "sel", n.paragroup && "para", !n.inSource && "gone", flags.mark(n.id)].filter(Boolean).join(" ")}
                  style={{ paddingInlineStart: `${0.4 + n.depth * 1.1}rem` }}>
-              {n.children.length > 0
+              {cut(n) && !n.children.length
+                ? <button className="ph-tog ph-load" onClick={() => goTo(n.id)} aria-label={t("Afficher ses sous-branches")}>{rtl ? "◂" : "▸"}</button>
+                : n.children.length > 0
                 ? <button className="ph-tog" onClick={() => toggle(n.id)} aria-label={open.has(n.id) ? t("Replier") : t("Déplier")}>{open.has(n.id) ? "▾" : rtl ? "◂" : "▸"}</button>
                 : <span className="ph-tog" aria-hidden="true">·</span>}
               <button className="ph-name" onClick={() => focus(n.id)}>
@@ -434,6 +474,8 @@ function PhyloTreePage({ slug, shared = null }) {
                   .filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}<bdi>{x}</bdi></span>)}</span>
                 {flags.show && <FlagStack items={flags.of(n.id, !open.has(n.id) || !n.children.length)} max={flags.max} size={flags.phone ? 14 : 18} />}
               </button>
+              {cut(n) && <button type="button" className="ph-more" onClick={() => goTo(n.id)}
+                title={t("{{n}} sous-branche(s) hors de la fenêtre : afficher cette branche et ses sous-branches", { n: nf(n.kids - n.children.length) })}>+{nf(n.kids - n.children.length)}</button>}
             </div>
           ))}
         </div>}
@@ -456,7 +498,7 @@ function PhyloTreePage({ slug, shared = null }) {
                     title={t("Afficher le chemin depuis la racine jusqu’à cette branche")}>↥ {t("Jusqu’à cette branche")}</button>
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
-          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
+          {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} big={big} goTo={goTo} cut={cut(node)} fullTree={shared ? null : data.fullTree} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
                                               onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
@@ -485,7 +527,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, focus, onNotes, onReload }) {
+function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountry, strCc, admin, canEdit, focus, onNotes, onReload }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [allSnps, setAllSnps] = useState(false);
@@ -512,6 +554,9 @@ function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, 
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}
         {path.map((p, i) => <span key={p.id}>{i > 0 && " › "}{p.id === node.id ? <bdi dir="ltr">{p.name}</bdi> : <button className="link-btn" onClick={() => focus(p.id)}><bdi dir="ltr">{p.name}</bdi></button>}</span>)}
       </p>
+      {(big && (cut || node.children.length > 0)) && <p className="ph-win-acts"><button type="button" className="btn btn-ghost btn-sm ph-open-win" onClick={() => goTo(node.id)}>🔭 {t("Afficher cette branche et ses sous-branches")}</button>
+        {node.kids > 0 && <span className="muted small"> · {t("{{n}} sous-branche(s) directe(s)", { n: nf(node.kids) })}{node.below > 0 && <> · {t("{{n}} en tout", { n: nf(node.below) })}</>}</span>}</p>}
+      {fullTree && !big && <p className="small ph-in-full"><Link className="link-btn" to={`/ysnp/${encodeURIComponent(fullTree)}?name=${encodeURIComponent(node.sourceName || node.name)}`}>🌍 {t("Voir dans YFull complet")}</Link></p>}
       {node.paragroup && parent && <p className="muted small">{t("Paragroupe : lignées rattachées à {{parent}} mais à aucune de ses sous-branches connues.", { parent: parent.name })}</p>}
       {!node.inSource && !node.manual && <p className="warn">{t("Cette branche n’est plus dans la dernière version importée de la source (conservée ici).")}</p>}
 
@@ -526,7 +571,7 @@ function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, 
       <CountriesBlock node={node} canEdit={canEdit} onReload={onReload} onFilter={onCountry} />
       {!shared && strCc && <StrCountries node={node} data={strCc} onOpen={(n, cc) => navigate(`/haplotypes?haplo=${encodeURIComponent(n.name)}&country=${cc}`)} />}
 
-      <h3>{t("SNP")} <small className="muted">{node.snps.length}</small><HelpLink topic="ysnp-comprendre" section={1} /></h3>
+      <h3>{t("SNP")} <small className="muted">{node.snpTotal ?? node.snps.length}</small><HelpLink topic="ysnp-comprendre" section={1} /></h3>
       {node.snps.length === 0 ? <p className="muted small">{t("Aucun SNP propre (paragroupe).")}</p> : (
         <>
           <ul className="ph-snps" dir="ltr">{snps.map(s => <li key={s.name} title={s.aliases.length ? `${t("Alias")} : ${s.aliases.join(", ")}` : undefined}>{s.name}{s.aliases.length > 0 && <span className="muted"> / {s.aliases.join(" / ")}</span>}
@@ -534,6 +579,7 @@ function NodeCard({ node, shared, tree, info, onCountry, strCc, admin, canEdit, 
             {canEdit && s.manual && <><span className="ph-badge" title={t("ajouté à la main")}>{t("main")}</span><button className="link-btn danger ph-snp-x" onClick={() => removeSnp(s, t, onReload, node.id)} aria-label={t("Retirer le SNP {{name}} ajouté à la main ?", { name: s.name })}>✕</button></>}
             {(alsoOn.get(snpKey(s.name)) || []).map(x => <button key={x.id} type="button" className="ph-badge ph-rec link-btn" onClick={() => focus(x.id)} title={t("Mutation apparue aussi dans une autre lignée")}>↻ {t("aussi sur")} {x.name}</button>)}</li>)}</ul>
           {node.snps.length > 40 && <button className="link-btn" onClick={() => setAllSnps(!allSnps)}>{allSnps ? t("Afficher moins") : t("Afficher les {{n}} SNP", { n: node.snps.length })}</button>}
+          {node.snpTotal > node.snps.length && allSnps && <p className="muted small">{t("… et {{n}} autre(s) SNP, sur la fiche YFull de la branche", { n: nf(node.snpTotal - node.snps.length) })}</p>}
         </>
       )}
       {(node.recurrent || []).length > 0 && <>

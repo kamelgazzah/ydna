@@ -80,7 +80,9 @@ export default function HaplotypesPage() {
   const [imp, setImp] = useState(null);              // { slug, tree } while the import window is open
   const [impBusy, setImpBusy] = useState(false);
   const openImport = async () => {
-    const slug = impSlug || f.tree || meta?.trees[0]?.slug || (meta?.admin ? NO_TREE : "");
+    const impTrees = (meta?.trees || []).filter(x => !x.full);       // V0.8.135 never into the whole YFull tree (too big for this window)
+    const want = impSlug || f.tree;
+    const slug = (impTrees.some(x => x.slug === want) || want === NO_TREE ? want : null) || impTrees[0]?.slug || (meta?.admin ? NO_TREE : "");
     if (!slug) return;
     if (slug === NO_TREE) { setImp({ slug, tree: null }); return; }      // V0.8.115 kits kept without tree (administrator)
     setImpBusy(true); setError("");
@@ -195,8 +197,8 @@ export default function HaplotypesPage() {
       </div>
       <div className="hpg-tools">
         {(meta?.trees.length > 0 || meta?.admin) && <span className="hpg-imp">
-          {(meta.trees.length > 1 || meta.admin) && <select value={impSlug || f.tree || meta.trees[0]?.slug || NO_TREE} onChange={e => setImpSlug(e.target.value)} aria-label={t("Arbre Y-SNP de l’import")}>
-            {meta.trees.map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}
+          {(meta.trees.length > 1 || meta.admin) && <select value={impSlug === NO_TREE ? NO_TREE : [impSlug, f.tree].find(s => s && meta.trees.some(x => x.slug === s && !x.full)) || meta.trees.find(x => !x.full)?.slug || NO_TREE} onChange={e => setImpSlug(e.target.value)} aria-label={t("Arbre Y-SNP de l’import")}>
+            {meta.trees.filter(x => !x.full).map(x => <option key={x.slug} value={x.slug}>{x.name || x.slug}</option>)}
             {meta.admin && <option value={NO_TREE}>{t("Sans arbre (administrateur)")}</option>}</select>}
           <button type="button" className="btn btn-primary btn-sm" disabled={impBusy} onClick={openImport}
             title={t("Fichier CSV, TSV ou texte collé ; les lignes sans haplogroupe reconnu dans l’arbre sont mises « à classer »")}>⇪ {t("Importer des STR")}</button>

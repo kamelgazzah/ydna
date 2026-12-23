@@ -8,6 +8,7 @@ import { resetModules } from "../../lib/modules.js";
 import { PHYLO_ROLES } from "./PhyloRoles.jsx";
 import { BackupCell, RestoreCard, useBackupStatus } from "./TreeBackup.jsx";
 import YfullUpdate from "../ysnp/YfullUpdate.jsx";
+import YfullFullCard from "./YfullFullCard.jsx";
 import { isFullYTree, extractSubtree } from "../../../../server/phylo/yfull-extract.js";
 
 // V0.6.3 (lot Y1) — Administration → Phylogénie: haplogroup trees, import of a YFull extract (dry run, then commit),
@@ -36,16 +37,16 @@ export default function PhyloAdmin() {
             <thead><tr><th>{t("Haplogroupe")}</th><th>{t("Source")}</th><th className="num">{t("Branches")}</th><th className="num">{t("SNP")}</th><th className="num">{t("Paragroupes")}</th><th className="num">{t("Absentes de la source")}</th><th className="num">{t("Ajouts manuels")}</th><th>{t("Importé")}</th><th></th></tr></thead>
             <tbody>{ov.trees.map(x => (
               <tr key={x.id}>
-                <td><strong><bdi dir="ltr">{x.root}</bdi></strong>{x.upstream && <><br /><span className="muted small">{t("sous")} <bdi dir="ltr">{x.upstream}</bdi></span></>}</td>
+                <td><strong><bdi dir="ltr">{x.root}</bdi></strong>{x.full && <> <span className="site-tag">🌍 {t("YFull complet")}</span></>}{x.upstream && <><br /><span className="muted small">{t("sous")} <bdi dir="ltr">{x.upstream}</bdi></span></>}</td>
                 <td className="small">{x.source} <bdi dir="ltr">v{x.version}</bdi></td>
                 <td className="num">{x.nodes}</td><td className="num">{x.snps}</td><td className="num">{x.paragroups}</td><td className="num">{x.absent}</td>
                 <td className="num small" title={t("branches ajoutées · branches déplacées · SNP ajoutés")}>{x.manual} · {x.moved} · {x.manualSnps}</td>
                 <td className="small">{fmt(x.importedAt)}</td>
                 <td><Link to={`/ysnp/${x.slug}`} className="link-btn">{t("Voir l’arbre")}</Link>
-                  {x.source === "YFull YTree" && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
+                  {x.source === "YFull YTree" && !x.full && <><br /><button className="link-btn" aria-pressed={upd?.id === x.id} onClick={() => setUpd(upd?.id === x.id ? null : x)}>{t("Mettre à jour depuis YFull")}</button></>}
                   <br /><button className="link-btn" aria-pressed={para?.id === x.id} onClick={() => setPara(para?.id === x.id ? null : x)}>{t("Paragroupes manquants")}</button>
                   {" · "}<Link className="link-btn" to={`/ysnp/${encodeURIComponent(x.slug)}?journal=1`}>🕘 {t("Journal")}</Link>
-                  <BackupCell kind="phylo" id={x.id} slug={x.slug} status={bk} onSaved={reloadBk} /></td>
+                  {!x.full && <BackupCell kind="phylo" id={x.id} slug={x.slug} status={bk} onSaved={reloadBk} />}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -54,6 +55,7 @@ export default function PhyloAdmin() {
                              onDone={text => { setMsg({ type: "ok", text }); reload(); }} />}
         {para && <ParagroupFix key={para.id} tree={para} onClose={() => setPara(null)} onDone={text => { setMsg({ type: "ok", text }); setPara(null); reload(); }} />}
       </div>
+      <YfullFullCard onDone={() => { resetModules(); reload(); }} />
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />
       <RestoreCard kind="phylo" onDone={() => { resetModules(); reload(); reloadBk(); }} />
       <Access ov={ov} users={users} onChange={reload} setMsg={setMsg} />

@@ -12,6 +12,7 @@ import { haploKey } from "./str.js";
 import { ftdnaNames } from "./ftdna.js";
 import { ensurePositions } from "./position.js";
 import { BIG_TREE, WINDOW_MAX, treeSize, windowOf, findIn } from "./yfullFull.js";
+import { undoFtdnaApply, undoFtdnaNames } from "./ftdnaScan.js";
 
 const isAdmin = u => u.role === "admin";
 
@@ -307,7 +308,7 @@ export const snpKey = v => String(v ?? "").toUpperCase().replace(/[\s-]/g, "");
 const KEY_SQL = x => `regexp_replace(upper(${x}), '[[:space:]-]', '', 'g')`;
 const keysOf = s => [s.name, ...(s.aliases || [])].map(snpKey);
 /** SNPs of the tree (phylo.snp) whose name or one alias has one of these keys */
-async function snpHits(db, treeId, keys) {
+export async function snpHits(db, treeId, keys) {
   if (!keys.length) return [];
   return (await db.query(`SELECT s.id, s.name, s.aliases, s.manual, s.node_id, n.name AS node FROM phylo.snp s JOIN phylo.node n ON n.id = s.node_id
      WHERE s.tree_id = $1 AND (${KEY_SQL("s.name")} = ANY($2::text[]) OR EXISTS (SELECT 1 FROM unnest(s.aliases) a WHERE ${KEY_SQL("a")} = ANY($2::text[])))`,
@@ -327,7 +328,7 @@ async function nameClash(db, treeId, name, exceptId = 0) {
   if (r.rowCount) throw new Bad(409, `Une branche « ${name} » existe déjà dans cet arbre`);
 }
 
-const insertSnps = (db, treeId, nodeId, snps) => Promise.all(snps.map(s =>
+export const insertSnps = (db, treeId, nodeId, snps) => Promise.all(snps.map(s =>
   db.query(`INSERT INTO phylo.snp (tree_id, node_id, name, aliases, manual) VALUES ($1, $2, $3, $4, true)`, [treeId, nodeId, s.name, s.aliases])));
 
 // V0.7.9 — paragroups (YFull convention): a branch with sub-branches has its « X* » (samples of X in none of its
@@ -366,7 +367,7 @@ async function syncParagroup(db, id, email) {
   return {};
 }
 /** syncs several branches; returns { added: [...], removed: [...] } (empty arrays left out) */
-async function syncParagroups(db, nodeIds, email) {
+export async function syncParagroups(db, nodeIds, email) {
   const out = { added: [], removed: [] };
   for (const id of [...new Set(nodeIds.filter(Boolean))]) {
     const r = await syncParagroup(db, id, email);
@@ -375,7 +376,7 @@ async function syncParagroups(db, nodeIds, email) {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v.length));
 }
 /** removes the manual paragroups under a branch that disappears (persons attached go to `toId`) */
-async function dropManualStars(db, id, toId) {
+export async function dropManualStars(db, id, toId) {
   const st = (await db.query(`SELECT id, name FROM phylo.node WHERE parent_id = $1 AND is_paragroup AND manual
                                AND NOT EXISTS (SELECT 1 FROM phylo.snp s WHERE s.node_id = phylo.node.id)`, [id])).rows;
   for (const k of st) {
@@ -923,12 +924,12 @@ async function uninsert(db, n, comment, email, undoOf = null) {
 // (undone_at) and the undo is logged (action 'undo', or node-unsplit / node-uninsert, with undoOf).
 // ---------------------------------------------------------------------------------------------------------------
 export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert",
-                         "country-add", "country-remove", "notes", "snp-recurrent-remove"];
+                         "country-add", "country-remove", "notes", "snp-recurrent-remove", "ftdna-apply", "ftdna-names"];
 const LABEL = { "node-add": "branche ajoutée", "node-edit": "branche modifiée", "node-move": "branche déplacée", "node-delete": "branche supprimée",
   "snp-add": "SNP ajouté(s)", "snp-remove": "SNP retiré", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré", "node-split": "découpage", "node-insert": "insertion de branche parente",
   "country-add": "pays ajouté", "country-remove": "pays retiré", notes: "notes", "sample-add": "personne rattachée", "sample-edit": "personne rattachée modifiée",
   "sample-remove": "personne rattachée retirée", "ftdna-link": "lien FTDNA", "yfull-update": "mise à jour YFull", undo: "annulation", "str-edit": "valeurs STR",
-  "sample-tags": "étiquettes d’un kit", "kit-project-join": "kits ayant rejoint un projet", "kit-project-leave": "projet retiré de kits", "subgroups-export": "sous-groupes d’un projet exportés", "kit-predict-adopt": "haplogroupe prédit adopté", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "informations des kits d’un lot modifiées", "batch-kits-undo": "modification des kits d’un lot annulée", "predict-site": "prédiction publiée sur le site public" };
+  "sample-tags": "étiquettes d’un kit", "kit-project-join": "kits ayant rejoint un projet", "kit-project-leave": "projet retiré de kits", "subgroups-export": "sous-groupes d’un projet exportés", "kit-predict-adopt": "haplogroupe prédit adopté", "str-batch-edit": "lot d’import modifié", "sample-kin-add": "personne de même lignée reliée", "sample-kin-remove": "personne de même lignée retirée", "tree-ancestors": "chaîne des ancêtres modifiée", "tree-host": "arbre de référence modifié", "sample-person": "personne testée reliée (import)", "sample-place": "kit rangé dans l’arbre", "predict-build": "version du modèle de prédiction STR construite", "predict-publish": "modèle de prédiction STR mis en service", "predict-delete": "brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "informations des kits d’un lot modifiées", "batch-kits-undo": "modification des kits d’un lot annulée", "predict-site": "prédiction publiée sur le site public", "ftdna-scan": "balayage FTDNA", "ftdna-apply": "branche FTDNA ajoutée", "ftdna-decide": "décisions du balayage FTDNA", "ftdna-names": "noms FTDNA notés" };
 
 /** marks the operation of the row `op` undone (all its rows) */
 async function markUndone(db, treeId, op, email) {
@@ -943,7 +944,7 @@ async function laterOn(db, treeId, afterId, ids, names) {
   return (await db.query(`
     SELECT c.id, c.action, c.at, coalesce(x.name, c.changes->>'name') AS name FROM phylo.change_log c LEFT JOIN phylo.node x ON x.id = c.node_id
      WHERE c.tree_id = $1 AND c.id > $2 AND c.undone_at IS NULL AND NOT (coalesce(c.changes, '{}'::jsonb) ? 'undoOf')
-       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'kit-project-join', 'kit-project-leave', 'subgroups-export', 'kit-predict-adopt', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete', 'batch-kits-edit', 'batch-kits-undo', 'predict-site')
+       AND c.action NOT IN ('node-unsplit', 'node-uninsert', 'paragroup-sync', 'import', 'str-export', 'str-export-full', 'str-batch-edit', 'sample-tags', 'kit-project-join', 'kit-project-leave', 'subgroups-export', 'kit-predict-adopt', 'sample-kin-add', 'sample-kin-remove', 'tree-ancestors', 'tree-host', 'sample-person', 'sample-place', 'predict-build', 'predict-publish', 'predict-delete', 'batch-kits-edit', 'batch-kits-undo', 'predict-site', 'ftdna-scan', 'ftdna-decide', 'ftdna-names')
        AND (c.node_id = ANY($3::int[]) OR c.changes->>'parent' = ANY($4::text[]) OR c.changes->>'child' = ANY($4::text[])
             OR c.changes->'before'->>'parent' = ANY($4::text[]) OR c.changes->'after'->>'parent' = ANY($4::text[]))
      ORDER BY c.id LIMIT 1`, [treeId, afterId, ids.filter(x => x != null), names.filter(Boolean)])).rows[0];
@@ -977,6 +978,22 @@ phylo.post("/phylo/log/:id/undo", tx(async (db, req) => {
     await check([n.id], [n.name]);
     const out = e.action === "node-split" ? await unsplit(db, n, comment, email, Number(e.id)) : await uninsert(db, n, comment, email, Number(e.id));
     return { ...out, undone: e.action };
+  }
+
+  // V0.8.137: a branch added from the FTDNA scan / FTDNA names noted
+  if (e.action === "ftdna-apply") {
+    if (!n) throw gone();
+    await check([n.id], [n.name]);
+    const back = await undoFtdnaApply(db, n, main.changes || {}, email);
+    await markUndone(db, tree, e, email);
+    await log(db, tree, back, "undo", { undoOf: Number(e.id), action: e.action, name: n.name, original: main.changes, comment }, email);
+    return { ok: true, undone: e.action, nodeId: back };
+  }
+  if (e.action === "ftdna-names") {
+    await undoFtdnaNames(db, tree, c);
+    await markUndone(db, tree, e, email);
+    await log(db, tree, null, "undo", { undoOf: Number(e.id), action: e.action, name: c.under ?? null, original: c, comment }, email);
+    return { ok: true, undone: e.action };
   }
 
   let target = n?.id ?? main.node_id;
@@ -1237,8 +1254,8 @@ phylo.put("/phylo/nodes/:id/notes", tx(async (db, req) => {
 }));
 
 // V0.6.23: link « Histoire sur FTDNA Discover ». By default built in the browser from the branch name
-// (https://discover.familytreedna.com/y-dna/<name>/story, never for a paragroup *); the app never reads FTDNA
-// (its robots.txt forbids /resources/y-dna/, no licence). The admin may give the FTDNA name or hide the link:
+// (https://discover.familytreedna.com/y-dna/<name>/story, never for a paragroup *); here the app never reads FTDNA
+// (its robots.txt forbids /resources/y-dna/, no licence; V0.8.137 « Balayage FTDNA » reads it only on the administrator's decision, ftdnaScan.js). The admin may give the FTDNA name or hide the link:
 // row phylo.node_source source 'ftdna' (ext_name + url = shown with that name; both NULL = hidden; no row = default).
 const ftdnaUrl = name => `https://discover.familytreedna.com/y-dna/${encodeURIComponent(name)}/story`;
 /** PUT /api/admin/phylo/nodes/:id/ftdna { mode: "default" | "name" | "hidden", name } (admin) */

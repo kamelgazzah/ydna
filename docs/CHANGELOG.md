@@ -7,6 +7,16 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.137] — 2026-12-23
+
+### Ajouté
+- **🧭 Balayage FTDNA** (fiche d’une branche Y-SNP) : comparaison d’une branche et de ses sous-branches avec l’arbre de FamilyTreeDNA (FTDNA Discover), pour trouver les branches que FTDNA connaît et que l’arbre (YFull) n’a pas.
+  - **Lecture FTDNA** (administrateur) : départ = nom ou adresse d’une branche FTDNA ; « Estimer » lit un seul fichier (branches annoncées, déjà lues, SNP en commun, durée) ; puis lecture sur le serveur, branche par branche, **un fichier par seconde au plus**, sous le nom de l’application, avec progression, **Arrêter**, limite de fichiers et **reprise** sans relire ce qui l’a déjà été (même version de l’arbre FTDNA). Arrêt immédiat si FTDNA refuse (401, 403, 429). Avertissement à confirmer à chaque lancement : le robots.txt de FTDNA interdit ces fichiers aux programmes et leur contenu n’a pas de licence libre ; la lecture est la décision de l’administrateur. Seule la structure est gardée (noms, parent, sous-branches, SNP et alias, version) ; rien n’est envoyé à FTDNA.
+  - **Comparaison** de haut en bas : chaque branche FTDNA cherchée seulement sous la branche de l’arbre de sa parente, par ses SNP et alias (récurrents exclus) : retrouvée, FTDNA seulement, découpe une branche, douteuse, introuvable (404).
+  - **Synthèse** avec pourcentages : branches de l’arbre retrouvées chez FTDNA, connues de l’arbre seulement, pas encore balayées ; lecture FTDNA (lues / annoncées) ; branches FTDNA par cas ; détail par sous-branche (on descend d’un clic) ; fichiers pas encore lus ; historique des lectures. Option **🧭 Balayage FTDNA** de la barre d’outils : anneaux de couleur dans les vues (vert, orange, gris).
+  - **Propositions** à décider (administrateur) : **Accepter** crée la branche FTDNA dans l’arbre (branche manuelle gardée par les mises à jour YFull, SNP absents ajoutés, SNP de la branche du dessus descendus, branches que FTDNA place dessous déplacées), une opération du journal par branche, **↶ Annuler** depuis le journal ; **Refuser** ; pour une douteuse **C’est cette branche** ou **Nouvelle branche**. **Noter les noms FTDNA** (sous les noms de l’arbre, annulable) et **↻ Recomparer**.
+  - Synthèse et propositions visibles des contributeurs de l’arbre ; lecture et décisions réservées à l’administrateur. Aide « Phylogénie Y-SNP — balayage FTDNA » (fr, en, ar) ; document docs/BALAYAGE_FTDNA.md.
+
 ## [0.8.136] — 2026-12-23
 
 ### Ajouté

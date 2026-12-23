@@ -5,7 +5,7 @@
 //  2. else a name deduced from the kits (editors of the tree only, it comes from genetic data): the haplogroup written in
 //     the import files that the app placed on this branch through one of its SNPs which is not the YFull name — the one
 //     written for the most kits. Kits of the trees that take this tree for reference count too (J-SK1382 → J2).
-// The app never reads FTDNA pages.
+// This never reads FTDNA. V0.8.137: the FTDNA scan (ftdnaScan.js) reads it only when the administrator decides to.
 // ---------------------------------------------------------------------------------------------------------------
 const KEY = x => `regexp_replace(upper(${x}), '[[:space:]-]', '', 'g')`;
 const BARE = x => KEY(`regexp_replace(regexp_replace(trim(${x}), '\\*+$', ''), '^[A-Za-z]{1,2}[0-9]*[a-z0-9]*-', '')`);

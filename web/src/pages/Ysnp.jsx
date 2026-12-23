@@ -24,6 +24,7 @@ import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
 import Classify from "../components/ysnp/Classify.jsx";
 import Haplotypes from "../components/ysnp/Haplotypes.jsx";
+import FtdnaScan from "../components/ysnp/FtdnaScan.jsx";
 import { FlagsCtx, useFlagsValue, FlagStack, CountryPicker, CountriesBlock, StrCountries, flagUrl } from "../components/ysnp/Flags.jsx";
 import { useModules } from "../lib/modules.js";
 import { countryName } from "../lib/countries.js";
@@ -148,6 +149,7 @@ function PhyloTreePage({ slug, shared = null }) {
   // V0.7.12: journal of the whole tree (admin, contributors); /ysnp/<slug>?journal=1 opens it (Administration → Phylogénie)
   const [params, setParams] = useSearchParams();
   const [journal, setJournal] = useState(() => params.get("journal") === "1");
+  const [ftdnaAt, setFtdnaAt] = useState(null);       // V0.8.137 « 🧭 Balayage FTDNA » of a branch
   const [haplos, setHaplos] = useState(false);       // V0.8.42: every STR haplotype of the tree
   const [classify, setClassify] = useState(false);   // V0.8.10: members imported without a branch
   useEffect(() => { const o = () => setClassify(true); window.addEventListener("ysnp:classify", o); return () => window.removeEventListener("ysnp:classify", o); }, []);
@@ -267,7 +269,21 @@ function PhyloTreePage({ slug, shared = null }) {
       .catch(() => live && setStrCc(new Map()));
     return () => { live = false; };
   }, [strOk, showStr, slug]);
-  const flags = useFlagsValue(tree, showFlags, country, strOk && showStr ? strCc : null);
+  const flags0 = useFlagsValue(tree, showFlags, country, strOk && showStr ? strCc : null);
+  // V0.8.137: rings of the FTDNA scan (found at FTDNA / known by the tree only / not swept yet), editors only, off by default
+  const fxOk = !shared && !!data?.canEdit;
+  const [showFx, setShowFx] = useState(() => store.get("ysnp.ftdnamarks") === "1");
+  useEffect(() => { store.set("ysnp.ftdnamarks", showFx ? "1" : "0"); }, [showFx]);
+  const [fx, setFx] = useState(null);
+  const [fxN, setFxN] = useState(0);
+  useEffect(() => {
+    if (!fxOk || !showFx || !data) { setFx(null); return; }
+    let live = true;
+    const ids = data.window ? `&ids=${data.nodes.map(n => n.id).join(",")}` : "";
+    api(`/api/phylo/ftdna/marks?tree=${encodeURIComponent(slug)}${ids}`).then(r => live && setFx(r)).catch(() => live && setFx({ any: false, marks: {} }));
+    return () => { live = false; };
+  }, [fxOk, showFx, data, slug, fxN]);
+  const flags = useMemo(() => (fx?.any ? { ...flags0, mark: id => [flags0.mark(id), fx.marks[id] && `fx-${fx.marks[id]}`].filter(Boolean).join(" ") } : flags0), [flags0, fx]);
 
   if (error) return <section className="container page"><p className="kicker">{t("Phylogénie Y-SNP")}</p><p className="error">{error}</p></section>;
   if (!data || !tree) return <div className="center muted">{t("Chargement…")}</div>;
@@ -407,6 +423,10 @@ function PhyloTreePage({ slug, shared = null }) {
         {strOk && <label className="check small ph-strflags" title={t("Drapeaux des pays des kits STR placés dans chaque branche (sous-branches comprises), avec le nombre de kits et le %")}>
           <input type="checkbox" checked={showStr} onChange={e => setShowStr(e.target.checked)} /> 🧬 {t("Pays des kits STR")}
           {showStr && strCc && !strCc.size && <span className="muted"> — {t("aucun kit STR placé dans cet arbre")}</span>}</label>}
+        {fxOk && <label className="check small ph-fxmarks" title={t("Couleur des branches d’après le balayage FTDNA : retrouvées chez FTDNA, connues de l’arbre seulement, pas encore balayées")}>
+          <input type="checkbox" checked={showFx} onChange={e => setShowFx(e.target.checked)} /> 🧭 {t("Balayage FTDNA")}
+          {showFx && fx && (fx.any ? <span className="fx-legend-inline"> <span className="fx-key fx-same" aria-hidden="true" />{t("retrouvée")} <span className="fx-key fx-only" aria-hidden="true" />{t("arbre seulement")} <span className="fx-key fx-todo" aria-hidden="true" />{t("non balayée")}</span>
+                                    : <span className="muted"> — {t("aucun balayage FTDNA pour cet arbre")}</span>)}</label>}
         {flags.any && <>
           {flags.pub && <label className="check small"><input type="checkbox" checked={showFlags} onChange={e => setShowFlags(e.target.checked)} /> {t("Afficher les pays")}</label>}
           {country
@@ -499,12 +519,14 @@ function PhyloTreePage({ slug, shared = null }) {
             <HelpLink topic="ysnp-vues" section={6} />
           </div>}
           {node ? <NodeCard node={node} shared={!!shared} tree={tree} info={info} big={big} goTo={goTo} cut={cut(node)} fullTree={shared ? null : data.fullTree} onCountry={pickCountry} strCc={flags.strOn ? flags.str(node.id) : null} admin={data.admin && !shared} canEdit={data.canEdit && !shared} focus={focus} onReload={reload}
-                                              onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
+                                              onFtdna={() => setFtdnaAt(node)} onNotes={notes => setData({ ...data, nodes: data.nodes.map(x => (x.id === node.id ? { ...x, notes } : x)) })} />
                                   : <div className="card muted">{t("Cliquez sur une branche pour voir sa fiche.")}</div>}</div>}
       </div>
       </FlagsCtx.Provider>
       {haplos && data.canEdit && !shared && <Haplotypes slug={slug} tree={tree} onClose={() => setHaplos(false)} />}
       {classify && data.canEdit && !shared && <Classify slug={slug} tree={tree} onClose={() => setClassify(false)} onReload={() => reload(sel)} />}
+      {ftdnaAt && data.canEdit && !shared && <FtdnaScan slug={slug} node={ftdnaAt} admin={data.admin} onClose={() => { setFtdnaAt(null); setFxN(n => n + 1); }}
+        onFocus={id => { setFtdnaAt(null); focus(id); }} onReload={() => { reload(sel); setFxN(n => n + 1); }} />}
       {journal && data.canEdit && !shared && <ChangeJournal kind="phylo" url={`/api/phylo/trees/${encodeURIComponent(slug)}/log`} title={info.root} admin={data.admin}
         onClose={closeJournal} onOpen={r => { if (tree.byId.has(r.nodeId)) { closeJournal(); focus(r.nodeId); } }} onChanged={id => reload(id ?? sel)} />}
       </div>
@@ -527,7 +549,7 @@ function Age({ label, v, low, high }) {
   );
 }
 
-function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountry, strCc, admin, canEdit, focus, onNotes, onReload }) {
+function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountry, strCc, admin, canEdit, focus, onNotes, onReload, onFtdna }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [allSnps, setAllSnps] = useState(false);
@@ -549,6 +571,8 @@ function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountr
         {canEdit && node.manual && <span className="ph-badge">{node.split ? t("issue d’un découpage") : node.inserted ? t("branche parente insérée") : t("ajout manuel")}</span>}
         {canEdit && node.manualParent && <span className="ph-badge">{t("déplacée à la main")}</span>}</h2>
       {node.ftdna && <p className="ph-ftdna-line small">{t("Nom FTDNA :")} <bdi dir="ltr">{node.ftdna.name}</bdi>{node.ftdna.auto && <span className="muted"> — {t("déduit des haplogroupes écrits de {{n}} kit(s)", { n: node.ftdna.n })}</span>}</p>}
+      {canEdit && !node.paragroup && onFtdna && <p className="small ph-fx-open"><button type="button" className="link-btn" onClick={onFtdna}
+        title={t("Comparer cette branche et ses sous-branches avec l’arbre de FamilyTreeDNA")}>🧭 {t("Balayage FTDNA")}</button></p>}
       {node.sourceName && node.sourceName !== node.name && <p className="muted small">{t("Nom dans la source (YFull) :")} <bdi dir="ltr">{node.sourceName}</bdi></p>}
       <p className="ph-path small">
         {info.upstream && <><bdi dir="ltr" className="muted">{info.upstream}</bdi> › </>}

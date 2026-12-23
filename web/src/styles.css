@@ -2755,3 +2755,60 @@ button.hpg-lot { font: inherit; }
 .yff-card .yff-table { max-width: 640px; }
 .yff-card .yff-table th { font-weight: 500; text-align: start; }
 .yff-card .yff-state { margin: .3rem 0 .6rem; }
+
+/* V0.8.137 — « 🧭 Balayage FTDNA »: window, bars, chips, rings in the tree views */
+.fx-dialog { width: min(880px, calc(100vw - 1.6rem)); }
+.fx-tabs { display: flex; gap: .3rem; flex-wrap: wrap; margin: .4rem 0 .6rem; border-bottom: 1px solid rgba(159,178,196,.25); }
+.fx-tabs button { background: none; border: 0; color: inherit; padding: .35rem .7rem; border-bottom: 2px solid transparent; cursor: pointer; font: inherit; }
+.fx-tabs button.on { border-bottom-color: var(--gold); font-weight: 600; }
+.fx-tabs button:disabled { opacity: .45; cursor: default; }
+.fx-tabs .ph-badge { margin-inline-start: .3rem; }
+.fx-crumbs { margin: .2rem 0; }
+.fx-msg { background: rgba(79, 209, 192, .1); border-radius: 8px; padding: .35rem .6rem; }
+.fx-bar { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: rgba(159,178,196,.12); margin: .3rem 0; }
+.fx-mini .fx-bar { height: 9px; min-width: 110px; margin: 0; }
+.fx-seg { display: block; height: 100%; }
+.fx-seg.fx-same, .fx-key.fx-same { background: #4caf7a; }
+.fx-seg.fx-only, .fx-key.fx-only { background: #e0a03a; }
+.fx-seg.fx-todo, .fx-key.fx-todo { background: #7d8a96; }
+.fx-dialog input:not([type]), .fx-dialog input[type="number"], .fx-dialog select { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: .9rem var(--font); padding: .35rem .6rem; }
+.fx-dialog select option { background: #0b1a2a; }
+.fx-key { display: inline-block; width: .8em; height: .8em; border-radius: 3px; vertical-align: -.05em; margin-inline: .25em .2em; }
+.fx-legend { list-style: none; padding: 0; margin: .2rem 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .92em; }
+.fx-chips { list-style: none; padding: 0; margin: .3rem 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.fx-chip { border: 1px solid rgba(159,178,196,.35); border-radius: 999px; padding: .15rem .6rem; font-size: .9em; }
+.fx-chip.k-new, .fx-chip.k-split { border-color: #e0a03a; }
+.fx-chip.k-doubt { border-color: #c77dd6; }
+.fx-scroll { max-height: 46vh; overflow: auto; margin: .4rem 0; }
+.fx-kids td, .fx-ptable td { vertical-align: top; }
+.fx-go { margin-inline-start: .3rem; }
+.fx-snps { max-width: 22em; overflow-wrap: anywhere; }
+.fx-dec { white-space: normal; }
+.fx-dec .btn, .fx-dec .link-btn { margin: .1rem .15rem; }
+.fx-doubt { display: inline-flex; flex-wrap: wrap; gap: .2rem; align-items: center; }
+.fx-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.fx-kinds { display: flex; flex-wrap: wrap; gap: .25rem; }
+.fx-kinds .btn.on { border-color: var(--gold); color: var(--gold); }
+.fx-q { max-width: 14em; }
+.fx-front-list { columns: 2 14em; margin: .3rem 0; }
+.fx-read label { display: block; margin: .4rem 0; }
+.fx-read input[type="text"], .fx-start input { width: 100%; }
+.fx-probe { border: 1px solid rgba(159,178,196,.25); border-radius: 10px; padding: .5rem .8rem; margin: .6rem 0; }
+.fx-row { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; }
+.fx-row input[type="number"] { width: 7em; }
+.fx-progress { margin: .4rem 0; }
+.fx-src { margin-top: .8rem; }
+.fx-legend-inline { white-space: nowrap; }
+/* rings: graph cards, elbow / radial dots, list rows */
+.ph-node.fx-same .card { stroke: #4caf7a; stroke-width: 2; }
+.ph-node.fx-only .card { stroke: #e0a03a; stroke-width: 2; }
+.ph-node.fx-todo .card { stroke: #7d8a96; stroke-width: 2; stroke-dasharray: 4 3; }
+.fx-same .ph-edot { fill: #4caf7a; }
+.fx-only .ph-edot { fill: #e0a03a; }
+.fx-todo .ph-edot { fill: #7d8a96; }
+.ph-row.fx-same { box-shadow: inset 3px 0 0 #4caf7a; }
+.ph-row.fx-only { box-shadow: inset 3px 0 0 #e0a03a; }
+.ph-row.fx-todo { box-shadow: inset 3px 0 0 #7d8a96; }
+[dir="rtl"] .ph-row.fx-same { box-shadow: inset -3px 0 0 #4caf7a; }
+[dir="rtl"] .ph-row.fx-only { box-shadow: inset -3px 0 0 #e0a03a; }
+[dir="rtl"] .ph-row.fx-todo { box-shadow: inset -3px 0 0 #7d8a96; }

@@ -747,9 +747,9 @@ export const ACTIONS = { "node-add": "Branche ajoutée", "node-edit": "Branche m
   "sample-remove": "Personne rattachée retirée", import: "Import", "node-split": "Découpage", "node-unsplit": "Découpage annulé", "node-insert": "Branche parente insérée", "node-uninsert": "Insertion annulée", "paragroup-sync": "Paragroupe réparé", "yfull-update": "Mise à jour YFull", "ftdna-link": "Lien FTDNA Discover",
   "country-add": "Pays ajouté", "country-remove": "Pays retiré", undo: "Annulation", "snp-sync": "SNP mis en accord avec une liste", "snp-recurrent-remove": "SNP récurrent retiré",
   "sample-tags": "Étiquettes d’un kit", "kit-project-join": "Kits ayant rejoint un projet", "kit-project-leave": "Projet retiré de kits", "subgroups-export": "Export des sous-groupes d’un projet (CSV)", "kit-predict-adopt": "Haplogroupe prédit adopté", "str-batch-edit": "Lot d’import modifié", "str-export-full": "Export des haplotypes (CSV)",
-  "sample-kin-add": "Personne de même lignée reliée", "sample-kin-remove": "Personne de même lignée retirée", "tree-ancestors": "Chaîne des ancêtres modifiée", "tree-host": "Arbre de référence modifié", "sample-person": "Personne testée reliée (import)", "sample-place": "Kit rangé dans l’arbre", "predict-build": "Version du modèle de prédiction STR construite", "predict-publish": "Modèle de prédiction STR mis en service", "predict-delete": "Brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "Informations des kits d’un lot modifiées", "batch-kits-undo": "Modification des kits d’un lot annulée", "predict-site": "Prédiction publiée sur le site public" };
+  "sample-kin-add": "Personne de même lignée reliée", "sample-kin-remove": "Personne de même lignée retirée", "tree-ancestors": "Chaîne des ancêtres modifiée", "tree-host": "Arbre de référence modifié", "sample-person": "Personne testée reliée (import)", "sample-place": "Kit rangé dans l’arbre", "predict-build": "Version du modèle de prédiction STR construite", "predict-publish": "Modèle de prédiction STR mis en service", "predict-delete": "Brouillon du modèle de prédiction STR supprimé", "batch-kits-edit": "Informations des kits d’un lot modifiées", "batch-kits-undo": "Modification des kits d’un lot annulée", "predict-site": "Prédiction publiée sur le site public", "ftdna-scan": "Balayage FTDNA", "ftdna-apply": "Branche FTDNA ajoutée", "ftdna-decide": "Décisions du balayage FTDNA", "ftdna-names": "Noms FTDNA notés" };
 /** V0.8.98: operations that « ↶ Annuler » of the journal can undo (a deleted branch: only one added by hand) */
-export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes", "snp-recurrent-remove"];
+export const UNDOABLE = ["node-add", "node-edit", "node-move", "node-delete", "snp-add", "snp-remove", "snp-sync", "node-split", "node-insert", "country-add", "country-remove", "notes", "snp-recurrent-remove", "ftdna-apply", "ftdna-names"];
 // V0.8.108: a deleted source branch too (its undo lets the next import bring it back) — only if remembered (removedKept)
 export const canUndo = r => UNDOABLE.includes(r.action) && !r.undoneAt && !r.changes?.undoOf && !(r.action === "node-delete" && !r.changes?.manual && !r.changes?.removedKept);
 
@@ -775,6 +775,12 @@ function summaryOf(h, c) {
     return v.trim();
   }
   if (h.action === "country-add" || h.action === "country-remove") return [countryName(c.country, locale()), c.source].filter(Boolean).join(" — ");
+  // V0.8.137 FTDNA scan
+  if (h.action === "ftdna-apply") return [`${c.parent} › ${c.name}`, c.added?.length && `+ ${c.added.join(", ")}`, c.moved?.length && `${c.moved.map(m => m.snp).join(", ")} ↓`,
+                                          c.adopted?.length && `↳ ${c.adopted.map(a => a.name).join(", ")}`].filter(Boolean).join(" · ");
+  if (h.action === "ftdna-scan") return [c.start, c.status, c.fetched != null && `${c.fetched} / ${c.announced ?? "?"}`, c.version].filter(Boolean).join(" · ");
+  if (h.action === "ftdna-names") return `${c.under} · ${c.count}`;
+  if (h.action === "ftdna-decide") return (c.items || []).map(x => `${x.ftdna} ${x.action}${x.node ? ` → ${x.node}` : ""}`).join(", ");
   if (h.action === "ftdna-link") { const f = x => (!x ? "—" : x.name || "✕"); return `${f(c.before)} → ${f(c.after)}`; }
   if (h.action === "node-split" || h.action === "node-unsplit")
     return [`${c.parent} › ${c.name}`, c.snps?.length && c.snps.join(", "), typedSum(c), c.children?.length && `↳ ${c.children.join(", ")}`].filter(Boolean).join(" · ");

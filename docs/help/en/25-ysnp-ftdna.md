@@ -59,4 +59,4 @@ From the card of a branch of another tree (**🧭 FTDNA scan**), the box **Updat
 
 Update rules, as for YFull: **changes made by hand are kept**; a branch FTDNA no longer has is **flagged** (missing from the source), never deleted. **Preview of the update** shows what would change, then **Apply the update**.
 
-FTDNA's **ages** (years of the era) are converted to **years before present** (1950), like YFull's. The FTDNA tree is read by the administrator and the contributors and changed by the administrator; it is shown by window when it is big, and searched on the server. **YFull stays the reference tree** of the other trees.
+FTDNA's **ages** (years of the era) are converted to **years before present** (1950), like YFull's. The FTDNA tree is read by the administrator and the contributors and changed by the administrator; it is shown by window when it is big, and searched on the server. The **reference tree** of the other trees (FTDNA by default, or YFull) is chosen in Administration → Phylogeny → « 🧭 Reference tree » (see the help on the phylogeny administration).

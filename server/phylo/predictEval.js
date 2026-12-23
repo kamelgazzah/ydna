@@ -75,7 +75,7 @@ async function predictorOf(db, body) {
     router = liveRouter;
     zoneRows = [...live.filter(r => r.zone !== ROUTER && r.zone !== v.zone), v];
   } else zoneRows = [v];
-  const trees = (await db.query(`SELECT id, slug, root_name, full_source FROM phylo.tree WHERE id = ANY($1::int[])`, [zoneRows.map(r => r.tree_id).filter(Boolean)])).rows;
+  const trees = (await db.query(`SELECT id, slug, root_name, full_source, ftdna_source FROM phylo.tree WHERE id = ANY($1::int[])`, [zoneRows.map(r => r.tree_id).filter(Boolean)])).rows;
   const zones = zoneRows.map(r => ({ zone: r.zone, model: r.model, tree: trees.find(t => t.id === r.tree_id) || null }));
   const lost = zones.find(z => !z.tree);
   if (lost) throw new Bad(400, `L’arbre de la zone ${lost.zone} n’existe plus : pas de comparaison possible`);

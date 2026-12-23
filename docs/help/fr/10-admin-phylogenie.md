@@ -4,8 +4,8 @@ title: Administration — phylogénie Y-SNP
 audience: admin
 page: admin ysnp
 order: 31
-keywords: phylogénie | yfull | import | importer | télécharger | json | current_tree | extrait | haplogroupe | mise à jour | nouvelle version | analyser | accès | rôle | membre | lecteur | contributeur | zone danger | supprimer un arbre | personnes rattachées | échantillons | verrouillé | rgpd | supprimer une branche | supprimer cette branche | mettre à jour depuis yfull | comparer | appliquer | adresse de branche
-questions: Comment importer un arbre depuis YFull ? | Comment mettre à jour l’arbre avec une nouvelle version YFull ? | Comment supprimer un arbre SNP ? | Comment supprimer une branche ?
+keywords: phylogénie | yfull | import | importer | télécharger | json | current_tree | extrait | haplogroupe | mise à jour | nouvelle version | analyser | accès | rôle | membre | lecteur | contributeur | zone danger | supprimer un arbre | personnes rattachées | échantillons | verrouillé | rgpd | supprimer une branche | supprimer cette branche | mettre à jour depuis yfull | comparer | appliquer | adresse de branche | arbre de référence | référence | ftdna ou yfull | second recours | position approchée
+questions: Comment importer un arbre depuis YFull ? | Comment mettre à jour l’arbre avec une nouvelle version YFull ? | Comment supprimer un arbre SNP ? | Comment supprimer une branche ? | Quel arbre sert de référence, FTDNA ou YFull ?
 ---
 
 ## Importer depuis YFull
@@ -38,3 +38,11 @@ Rattacher des personnes à une branche revient à enregistrer des **données gé
 Chaque arbre indique d’où il est lu (**Lecture : base de données**) et la date de sa **dernière sauvegarde JSON**. **💾 Télécharger en JSON** enregistre la structure de l’arbre : branches, SNP, dates, notes, ajouts manuels, pays, sources et alias. **Jamais** les échantillons, kits, valeurs STR ni membres (données génétiques).
 
 **Restaurer depuis un fichier JSON** montre un aperçu et la **redondance** avec les arbres existants, d’après les noms des branches : si la racine du fichier est déjà une branche d’un arbre (fichier identique ou partie de cet arbre), rien n’est à restaurer et l’arbre s’ouvre ; si le fichier contient un arbre plus petit, il peut être restauré comme nouvel arbre, puis le plus petit supprimé (Zone danger) une fois ses échantillons déplacés. Créer un second arbre avec des branches déjà présentes demande une case de confirmation. Un id de branche libre est gardé, sinon un nouveau numéro est donné. La restauration peut être **annulée** tant qu’aucune branche n’a été modifiée et qu’aucun échantillon ni membre n’y a été ajouté.
+
+## Arbre de référence
+Administration → **Phylogénie** → « 🧭 Arbre de référence » choisit l’arbre complet préféré : **FTDNA** (par défaut) ou **YFull**. Il sert à rattacher les haplogroupes écrits dans les kits à une branche (page STR, « 📍 Positions des haplogroupes »), à classer les sous-groupes et à construire le prédicteur « Y entier ».
+
+- **FTDNA d’abord, YFull sinon** : l’arbre FTDNA ne sert de référence à un arbre que si sa partie FTDNA a été **balayée jusqu’au bout** (balayage terminé depuis la racine de l’arbre ou au-dessus). Sinon l’arbre YFull complet est utilisé, et le tableau de la carte l’indique (« l’arbre préféré ne couvre pas encore cette racine »).
+- **Second recours** : un haplogroupe inconnu de l’arbre de référence est cherché dans l’autre arbre complet, puis placé à la branche correspondante la plus proche de la référence, d’après le nom de ses ancêtres et leurs SNP (**position approchée**).
+- Un arbre réglé à la main dans « 📍 Positions des haplogroupes » (référence choisie ou « Aucun ») garde ce choix.
+- Après un changement, les positions sont recalculées automatiquement. Pour la prédiction, reconstruisez « Y entier » (Administration → Prédiction STR), mettez la nouvelle version en service, puis republiez sur le site. Le changement est inscrit au journal de chaque arbre.

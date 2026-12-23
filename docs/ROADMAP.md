@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.8.138**
+**Version actuelle : V0.8.139**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -202,6 +202,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.136 | Prédicteur « Y entier » (arbre YFull complet, passage à J2), profondeur selon les haplotypes différents, document de couverture par version (administration et page publique) | ✅ | Fait le 2026-12-23 | V0.8.135 |
 | V0.8.137 | Balayage FTDNA : lecture de l’arbre FTDNA depuis une branche choisie (sur décision de l’administrateur, 1 fichier/s, reprise), comparaison avec l’arbre, synthèse balayé / non balayé en %, propositions de branches FTDNA à ajouter (annulables) | ✅ | Fait le 2026-12-23 | V0.8.136 |
 | V0.8.138 | Arbre FTDNA unique créé et mis à jour par les balayages, même sans arbre YFull (ancêtres, âges, modifications manuelles gardées, aperçu, mise à jour en fin de balayage) | ✅ | Fait le 2026-12-23 | V0.8.137 |
+| V0.8.139 | Arbre de référence FTDNA (par défaut) ou YFull : positions des haplogroupes, sous-groupes et « Y entier » ; FTDNA seulement là où il a été balayé jusqu’au bout ; autre arbre complet en second recours (position approchée) | ✅ | Fait le 2026-12-23 | V0.8.138 |
 | V0.9.0 | Site public : résumés des liens (recherche par mot-clé) et langue du navigateur | ⏳ | | V0.8.99 |
 | V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

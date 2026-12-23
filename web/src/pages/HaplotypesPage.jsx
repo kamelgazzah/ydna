@@ -742,7 +742,9 @@ function Markers({ value, names, total, onApply }) {
     </section>);
 }
 
-const HOW = { alias: "alias choisi", name: "nom de branche", snp: "SNP ou synonyme", chain: "chaîne des ancêtres", host: "arbre de référence" };   // i18n
+const HOW = { alias: "alias choisi", name: "nom de branche", snp: "SNP ou synonyme", chain: "chaîne des ancêtres", host: "arbre de référence", second: "autre arbre complet (position approchée)" };   // i18n
+// V0.8.139 why this reference tree (« Arbre de référence » setting of Administration → Phylogénie)
+const WHY = { pref: "arbre de référence choisi dans l’administration", fallback: "l’arbre préféré ne couvre pas encore cette racine : l’autre arbre complet sert de référence", auto: "plus grand arbre contenant la racine", manual: "choisi pour cet arbre" };   // i18n
 const KIND = { node: "Placés dans l’arbre (au moins cette branche)", upstream: "Au-dessus de la racine", outside: "Autre lignée", unknown: "Non reconnus" };   // i18n
 
 /** V0.8.113 « 📍 Positions des haplogroupes »: the chain of ancestors of a tree (administrator), how the written
@@ -782,11 +784,12 @@ function Positions({ trees, current, onChanged }) {
         <div className="hpg-ref small">
           <strong>{t("Arbre de référence")}</strong>{" : "}
           {p.reference.slug ? <Link className="link" to={`/ysnp/${encodeURIComponent(p.reference.slug)}`}><bdi dir="ltr">{p.reference.name || p.reference.slug}</bdi></Link> : <span className="muted">{t("aucun")}</span>}
-          {" "}<span className="muted">({t(p.reference.mode === "auto" ? "automatique" : p.reference.mode === "none" ? "désactivé" : "choisi")})</span>
+          {" "}<span className="muted">({t(p.reference.mode === "auto" ? "automatique" : p.reference.mode === "none" ? "désactivé" : "choisi")}{p.reference.why && WHY[p.reference.why] && <> — {t(WHY[p.reference.why])}</>})</span>
           {p.admin && <select value={p.reference.mode === "manual" ? p.reference.manual : p.reference.mode} onChange={e => saveHost(e.target.value)} aria-label={t("Arbre de référence")}>
             <option value="auto">{t("Automatique")}</option><option value="none">{t("Aucun")}</option>
             {p.others.map(o => <option key={o.slug} value={o.slug}>{o.name || o.slug}</option>)}</select>}
           <p className="muted">{t("Un arbre plus grand qui contient la racine de cet arbre (par exemple J2 pour J-SK1382) : les haplogroupes absents de cet arbre y sont cherchés, pour savoir s’ils sont au-dessus de la racine, en dessous, ou sur une autre lignée.")}</p>
+          {p.reference.second && <p className="muted">{t("Un haplogroupe absent aussi de l’arbre de référence est cherché dans l’autre arbre complet ({{s}}), puis placé à la branche correspondante la plus proche de l’arbre de référence (position approchée).", { s: p.reference.second })}</p>}
         </div>
         <label className="hpg-chain"><span><button type="button" className="hpg-tip" title={chainTip(t)} aria-label={t("Qu’est-ce que la chaîne des ancêtres ?")} aria-expanded={tipOpen}
             onClick={e => { e.preventDefault(); setTipOpen(v => !v); }}>ⓘ</button> {t("Chaîne des ancêtres au-dessus de la racine {{r}}, du plus ancien au parent de la racine", { r: p.root })}

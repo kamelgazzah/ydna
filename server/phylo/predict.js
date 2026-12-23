@@ -5,7 +5,7 @@ import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 import { Bad, log, tx } from "./common.js";
 import { reference } from "./str.js";
-import { ensurePositions, resolverOf, resolveWritings } from "./position.js";
+import { ensurePositions, resolverOf, resolveWritings, referenceSource } from "./position.js";
 import { buildModel, evaluate, DEFAULTS, ROUTER, WHOLE, routerTree, prerequisites, controls, coverageOf, compareCoverage, PREREQ, CONTROLS } from "../../shared/predict.js";
 import { targetInfo, readFiles, writeFiles, PublishError } from "../site/target.js";
 import { VERSION } from "../version.js";
@@ -50,7 +50,7 @@ export async function trainingSet(db, zoneTree, { minValues = 12 } = {}) {   // 
   if (!root) throw new Bad(400, `Moins de ${DEFAULTS.minKits} kits dans la zone : pas de modèle possible`);
   const up = id => { const out = []; for (let x = id, i = 0; x != null && byId.has(x) && i < 1000; x = byId.get(x).parent, i++) out.push(x); return out; };
   // V0.8.136 the whole YFull tree: every haplogroup is inside; its writings are resolved by targeted queries (450 000 SNPs)
-  const full = Boolean(zoneTree.full_source);
+  const full = Boolean(zoneTree.full_source || zoneTree.ftdna_source);   // V0.8.139 or the whole FTDNA tree
   const resolver = full ? null : await resolverOf(db, zoneTree.id);
   const m = /^([A-Z])(\d?)/.exec(String(zoneTree.root_name).toUpperCase());
   const outside = h => {                                   // « E-M81 », « R1b », « J1-… » for the zone J2: another haplogroup
@@ -179,8 +179,11 @@ predictAdmin.get("/phylo/predict/method", (req, res) => {
 /** GET /api/phylo/predict — the versions (without the model), the trees that can be a zone (biggest first) */
 predictAdmin.get("/phylo/predict", tx(async db => {
   const versions = (await db.query(`${SEL} WHERE m.status <> 'deleted' ORDER BY m.zone, m.version DESC`)).rows.map(pick);
-  const trees = (await db.query(`SELECT t.slug, CASE WHEN t.full_source THEN $1 ELSE t.root_name END AS name, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size,
-                                         t.full_source AS full FROM phylo.tree t ORDER BY 3 DESC, 1`, [WHOLE])).rows;
+  // V0.8.139 the whole trees (YFull, FTDNA): the one of the « Arbre de référence » setting first
+  const pref = await referenceSource(db);
+  const trees = (await db.query(`SELECT t.slug, CASE WHEN t.full_source OR t.ftdna_source THEN $1 ELSE t.root_name END AS name, (SELECT count(*) FROM phylo.node n WHERE n.tree_id = t.id)::int AS size,
+                                         (t.full_source OR t.ftdna_source) AS full, CASE WHEN t.ftdna_source THEN 'ftdna' WHEN t.full_source THEN 'yfull' END AS whole
+                                    FROM phylo.tree t ORDER BY (CASE WHEN t.ftdna_source THEN 'ftdna' WHEN t.full_source THEN 'yfull' END) = $2 DESC NULLS LAST, 3 DESC, 1`, [WHOLE, pref])).rows;
   const site = (await db.query(`SELECT at, user_email AS by, changes FROM phylo.change_log WHERE action = 'predict-site' ORDER BY id DESC LIMIT 1`)).rows[0] || null;
   return { versions, trees, defaults: DEFAULTS, prereq: PREREQ, controls: CONTROLS, site, target: targetInfo() };
 }));
@@ -193,20 +196,20 @@ async function readSet(db, body) {
   let t, set;
   if (String(body?.tree || "") === ROUTER_KEY) { t = { id: null, slug: ROUTER_KEY, root_name: ROUTER }; set = await routerSet(db); }
   else {
-    t = (await db.query(`SELECT id, slug, root_name, full_source, title, source_version FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
+    t = (await db.query(`SELECT id, slug, root_name, full_source, ftdna_source, title, source_version FROM phylo.tree WHERE slug = $1`, [String(body?.tree || "")])).rows[0];
     if (!t) throw new Bad(404, "Arbre introuvable");
     set = await trainingSet(db, t);
-    if (t.full_source) {
+    if (t.full_source || t.ftdna_source) {
       // V0.8.136 « Y entier »: its zone is « Y »; links = the branch of this tree where each other tree starts (its root's anchor)
       t.zone = WHOLE;
       set.links = Object.fromEntries((await db.query(`
         SELECT t.root_name AS zone, r.anchor_id AS id FROM phylo.tree t JOIN phylo.node r ON r.tree_id = t.id AND lower(r.name) = lower(t.root_name)
           JOIN phylo.node a ON a.id = r.anchor_id AND a.tree_id = $1
-         WHERE t.id <> $1 AND NOT t.full_source ORDER BY t.id`, [t.id])).rows.map(x => [x.zone, x.id]));
+         WHERE t.id <> $1 AND NOT t.full_source AND NOT t.ftdna_source ORDER BY t.id`, [t.id])).rows.map(x => [x.zone, x.id]));
     }
   }
   t.zone ||= t.root_name;
-  const prereq = prerequisites(set.kits, set.tree, { conflictCount: set.counts.conflicts, router: t.root_name === ROUTER, whole: Boolean(t.full_source) });
+  const prereq = prerequisites(set.kits, set.tree, { conflictCount: set.counts.conflicts, router: t.root_name === ROUTER, whole: Boolean(t.full_source || t.ftdna_source) });
   return { t, set, prereq };
 }
 const controlsOf = r => (r?.evaluation ? controls(r.evaluation, { router: r.zone === ROUTER }) : null);
@@ -261,8 +264,8 @@ async function runBuild(j, body, email) {
     const minConfidence = Math.min(0.99, Math.max(0.5, Number(body?.minConfidence) || DEFAULTS.minConfidence));
     const families = new Set(set.kits.filter(k => !k.nonZone).map(k => k.group)).size;
     const { ev, text: body0, meta: model, coverage } = await inWorker({ kits: set.kits, tree: set.tree, order, minConfidence, zone: t.zone, date: new Date().toISOString().slice(0, 10),
-      whole: Boolean(t.full_source), links: set.links || null, families,
-      treeName: t.full_source ? "YFull" : t.root_name === ROUTER ? null : t.title || t.root_name, treeVersion: t.source_version || null }, at);
+      whole: Boolean(t.full_source || t.ftdna_source), links: set.links || null, families,
+      treeName: t.ftdna_source ? "FTDNA" : t.full_source ? "YFull" : t.root_name === ROUTER ? null : t.title || t.root_name, treeVersion: t.source_version || null }, at);
     at(95, "save");
     // 3) saved as a draft with the next number of its zone
     const db2 = await pool.connect();

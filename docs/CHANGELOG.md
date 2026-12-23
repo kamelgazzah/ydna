@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.139] — 2026-12-23
+
+### Ajouté
+- **🧭 Arbre de référence** (Administration → Phylogénie) : choix de l’arbre complet préféré, **FTDNA par défaut** ou YFull, pour rattacher les haplogroupes des kits à une branche, classer les sous-groupes et construire « Y entier ». Règle « FTDNA d’abord, YFull sinon » : FTDNA ne sert à un arbre que si sa partie FTDNA a été balayée jusqu’au bout ; tableau de la référence utilisée par chaque arbre et du pourquoi ; journal `tree-reference`.
+- **Second recours** : un haplogroupe inconnu de la référence est cherché dans l’autre arbre complet, puis placé à la branche correspondante la plus proche (position approchée, « 📍 Positions des haplogroupes »).
+- Ancrage des branches par leurs SNP quand les noms diffèrent entre FTDNA et YFull.
+- Prédiction : « Y entier » possible sur l’arbre FTDNA (arbre préféré proposé en premier) ; arbres proposés pour un kit : arbres ordinaires, puis arbre préféré.
+- Aide (fr, en, ar) « Arbre de référence » ; docs/POSITION_HAPLOGROUPES.md § H.
+
+### Modifié
+- Un balayage FTDNA terminé fait recalculer les positions ; la carte « Arbre FTDNA » et l’aide ne disent plus que YFull reste la référence.
+
 ## [0.8.138] — 2026-12-23
 
 ### Ajouté

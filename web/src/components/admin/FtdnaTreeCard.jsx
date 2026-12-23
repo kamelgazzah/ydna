@@ -66,7 +66,7 @@ export default function FtdnaTreeCard({ onDone }) {
   return (
     <div className="card fxt-card">
       <h2>🧭 {t("Arbre FTDNA")} <HelpLink topic="ysnp-ftdna" section={5} /></h2>
-      <p className="muted small">{t("Un seul arbre « ftdna », construit avec les branches lues chez FamilyTreeDNA : chaque balayage ajoute ou met à jour les branches lues sous sa branche de départ, rattachées à la racine de FTDNA par leurs ancêtres. Aucun arbre YFull n’est nécessaire. Les modifications faites à la main sont gardées ; une branche que FTDNA n’a plus est signalée, jamais supprimée. Lu par l’administrateur et les contributeurs, modifié par l’administrateur ; YFull reste l’arbre de référence.")}</p>
+      <p className="muted small">{t("Un seul arbre « ftdna », construit avec les branches lues chez FamilyTreeDNA : chaque balayage ajoute ou met à jour les branches lues sous sa branche de départ, rattachées à la racine de FTDNA par leurs ancêtres. Aucun arbre YFull n’est nécessaire. Les modifications faites à la main sont gardées ; une branche que FTDNA n’a plus est signalée, jamais supprimée. Lu par l’administrateur et les contributeurs, modifié par l’administrateur ; L’arbre de référence (FTDNA ou YFull) se choisit dans « Arbre de référence ».")}</p>
       {tree
         ? <p className="small fxt-state">✓ {t("Arbre FTDNA {{v}} · {{n}} branches · {{s}} SNP · {{m}} ajout(s) manuel(s) · {{a}} absente(s) de FTDNA · mis à jour le {{d}}",
             { v: tree.version || "?", n: num(tree.nodes), s: num(tree.snps), m: num(tree.manual), a: num(tree.absent), d: fmt(tree.importedAt) })}

@@ -4,8 +4,8 @@ title: Administration — Y-SNP phylogeny
 audience: admin
 page: admin ysnp
 order: 31
-keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche | update from yfull | compare | apply | branch address
-questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree? | How do I delete a branch?
+keywords: phylogeny | yfull | import | download | json | current_tree | extract | haplogroup | update | new version | analyse | analyze | access | role | member | reader | contributor | danger zone | delete a tree | attached persons | samples | locked | gdpr | delete a branch | supprimer cette branche | update from yfull | compare | apply | branch address | reference tree | reference | ftdna or yfull | second recourse | approximate position
+questions: How do I import a tree from YFull? | How do I update the tree with a new YFull version? | How do I delete a SNP tree? | How do I delete a branch? | Which tree is the reference, FTDNA or YFull?
 ---
 
 ## Import from YFull
@@ -38,3 +38,11 @@ Attaching persons to a branch means recording **genetic data** (GDPR art. 9): a 
 Each tree shows where it is read from (**Read from: database**) and the date of its **last JSON backup**. **💾 Download as JSON** saves the structure of the tree: branches, SNPs, dates, notes, manual additions, countries, sources and aliases. **Never** samples, kits, STR values or members (genetic data).
 
 **Restore from a JSON file** shows a preview and the **overlap** with the existing trees, from the branch names: if the root of the file is already a branch of a tree (same file or a part of that tree), nothing needs restoring and the tree opens; if the file holds a smaller tree, it can be restored as a new tree, then the smaller one deleted (Danger zone) once its samples are moved. Creating a second tree with branches already stored needs a confirmation box. A free branch id is kept, otherwise a new number is given. The restore can be **undone** as long as no branch was changed and no sample or member was added.
+
+## Reference tree
+Administration → **Phylogeny** → « 🧭 Reference tree » chooses the preferred whole tree: **FTDNA** (default) or **YFull**. It is used to hang the haplogroups written in the kits on a branch (STR page, « 📍 Positions of the haplogroups »), to classify the sub-groups and to build the « Whole Y » predictor.
+
+- **FTDNA first, otherwise YFull**: the FTDNA tree serves as the reference of a tree only if its FTDNA part was **scanned to the end** (scan finished from the tree's root or above). Otherwise the complete YFull tree is used, and the table of the card says so (« the preferred tree does not cover this root yet »).
+- **Second recourse**: a haplogroup the reference tree does not know is looked up in the other whole tree, then placed at the nearest matching branch of the reference, from the names of its ancestors and their SNPs (**approximate position**).
+- A tree set by hand in « 📍 Positions of the haplogroups » (chosen reference or « None ») keeps that choice.
+- After a change, the positions are computed again automatically. For the prediction, rebuild « Whole Y » (Administration → STR prediction), put the new version in service, then publish again on the site. The change is written in the log of every tree.

@@ -382,7 +382,7 @@ export default function PredictAdmin() {
       <div className="pred-build">
         <label>{t("Zone (arbre Y-SNP)")}
           <select value={zoneTree} onChange={e => setTree(e.target.value)}>
-            {(data?.trees || []).map(x => <option key={x.slug} value={x.slug}>{x.full ? t("Y entier — arbre YFull complet ({{n}} branches)", { n: x.size }) : `${x.name} — ${x.slug} (${t("{{n}} branches", { n: x.size })})`}</option>)}
+            {(data?.trees || []).map(x => <option key={x.slug} value={x.slug}>{x.full ? (x.whole === "ftdna" ? t("Y entier — arbre FTDNA ({{n}} branches)", { n: x.size }) : t("Y entier — arbre YFull complet ({{n}} branches)", { n: x.size })) : `${x.name} — ${x.slug} (${t("{{n}} branches", { n: x.size })})`}</option>)}
             <option value={ROUTER_KEY}>{t("Aiguillage — choix de la zone parmi les zones en service")}</option>
           </select>
         </label>

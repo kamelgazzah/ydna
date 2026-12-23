@@ -2093,4 +2093,6 @@ export default {
   "Mettre à jour l’arbre FTDNA à la fin du balayage": "扫描结束时更新 FTDNA 树",
   "Sans arbre à comparer, le balayage sert à l’arbre FTDNA : gardez « Mettre à jour l’arbre FTDNA »": "没有可比较的树时，扫描用于 FTDNA 树：请保留「更新 FTDNA 树」",
   "Une mise à jour de l’arbre FTDNA est en cours : attendez sa fin": "FTDNA 树正在更新：请等待其完成",
+  "Réglage de l’arbre de référence (FTDNA / YFull) modifié": "参考树设置（FTDNA / YFull）已更改",
+  "Choix invalide (ftdna ou yfull)": "无效的选择（ftdna 或 yfull）",
 };

@@ -83,6 +83,23 @@ YFull importé ensuite (J2, 6 467 branches) les connaît.
 - **Recalcul** : un changement de forme de n’importe quel arbre (déplacement, import YFull) ou du choix de référence marque tous les arbres ;
   ancrage et résolution sont refaits au premier affichage suivant.
 
+## H. Arbre de référence préféré : FTDNA ou YFull (V0.8.139)
+- **Réglage** `app_settings` clé `phylo.reference` (`{source: "ftdna" | "yfull"}`, défaut `ftdna`) ; `GET /api/phylo/reference`
+  (connecté : réglage + référence de chaque arbre), `PUT` (administrateur : marque tous les arbres `shape_dirty`, journal
+  `tree-reference` sur chaque arbre qui n’est pas complet). Carte « 🧭 Arbre de référence » d’Administration → Phylogénie.
+- **Choix automatique** (`chooseHosts`, `position.js`) : les arbres complets (`full_source` YFull, `ftdna_source` FTDNA) n’ont jamais de
+  référence ; « Aucun » et « choisi » (`why = manual`) gardent la main. Sinon, dans l’ordre du réglage : FTDNA **s’il couvre la racine**
+  (`ftdnaCovered` : un départ dont le dernier balayage est `done`, retrouvé dans l’arbre FTDNA par nom ou `node_source.ext_name`, dont
+  l’intervalle contient la racine), YFull s’il contient la racine. `why` = `pref` ou `fallback` ; à défaut, le plus grand arbre qui
+  contient la racine (`auto`). Un balayage terminé marque les arbres à recalculer.
+- **Second recours** (`phylo.tree.ref_second_id`) : quand la référence est un arbre complet, l’autre arbre complet. Une écriture
+  inconnue de l’arbre et de la référence y est cherchée ; on remonte ses ancêtres (CTE récursive, nom + 5 premiers SNP) jusqu’au premier
+  retrouvé dans la référence → `how = second` (position approchée), puis la même classification `node` / `upstream` / `outside`.
+- **Ancrage par SNP** : une branche sans nom commun avec la référence est ancrée par vote sur ses 5 premiers SNP (FTDNA et YFull
+  n’écrivent pas toujours les mêmes noms).
+- **Prédiction** : « Y entier » se construit sur l’arbre complet préféré (FTDNA si présent), l’autre ensuite ; les arbres proposés pour
+  un kit mettent les arbres ordinaires d’abord, puis l’arbre préféré.
+
 ## Mesures V0.8.114 (base locale, 8 808 kits, 3 046 écritures, J2 = 6 467 branches)
 - calcul complet (ancrage + résolution, les deux arbres) : 810 ms, une fois après un changement d’arbre ; sans changement : 1 ms ;
 - page de 50 lignes : 280 à 340 ms avec ou sans filtre d’haplogroupe, comme en V0.8.113 sur les mêmes données ;

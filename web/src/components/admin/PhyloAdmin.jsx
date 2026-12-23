@@ -10,6 +10,7 @@ import { BackupCell, RestoreCard, useBackupStatus } from "./TreeBackup.jsx";
 import YfullUpdate from "../ysnp/YfullUpdate.jsx";
 import YfullFullCard from "./YfullFullCard.jsx";
 import FtdnaTreeCard from "./FtdnaTreeCard.jsx";
+import RefSettingCard from "./RefSettingCard.jsx";
 import { isFullYTree, extractSubtree } from "../../../../server/phylo/yfull-extract.js";
 
 // V0.6.3 (lot Y1) — Administration → Phylogénie: haplogroup trees, import of a YFull extract (dry run, then commit),
@@ -56,6 +57,7 @@ export default function PhyloAdmin() {
                              onDone={text => { setMsg({ type: "ok", text }); reload(); }} />}
         {para && <ParagroupFix key={para.id} tree={para} onClose={() => setPara(null)} onDone={text => { setMsg({ type: "ok", text }); setPara(null); reload(); }} />}
       </div>
+      <RefSettingCard />
       <YfullFullCard onDone={() => { resetModules(); reload(); }} />
       <FtdnaTreeCard onDone={() => { resetModules(); reload(); }} />
       <Importer onDone={text => { setMsg({ type: "ok", text }); resetModules(); reload(); }} />

@@ -247,6 +247,8 @@ async function runScan(j) {
   }
   j.finished = true; j.finishedAt = new Date().toISOString();
   await pool.query(`UPDATE phylo.ftdna_scan SET status = $2, error = $3, built = $4, finished_at = now() WHERE id = $1`, [j.id, j.status, j.error || null, j.built || null]).catch(() => {});
+  // V0.8.139 a part of the FTDNA tree read to the end may become the reference of a tree: positions computed again
+  if (j.status === "done") await pool.query(`UPDATE phylo.tree SET shape_dirty = true WHERE NOT shape_dirty`).catch(() => {});
   if (j.treeId)
     await log(pool, j.treeId, j.nodeId, "ftdna-scan", { start: j.start, status: j.status, announced: j.announced, fetched: j.fetched, reused: j.reused,
                                                        missing: j.missing, failed: j.failed, version: j.version, error: j.error || null }, j.by).catch(() => {});

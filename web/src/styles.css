@@ -2817,3 +2817,6 @@ button.hpg-lot { font: inherit; }
 .fxt-card .fx-built { margin: .5rem 0; }
 .fxt-card .actions, .fxt-card .fxt-read > .btn { margin-top: .6rem; }
 .fxt-card .fxt-res { margin-top: .8rem; }
+/* V0.8.139 « Arbre de référence » */
+.ref-choice { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .9rem; margin: .6rem 0; }
+.ref-choice legend { padding: 0 .3rem; }

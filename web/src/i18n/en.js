@@ -5160,4 +5160,5 @@ export default {
   "Toujours sur le serveur": "Always on the server",
   "modèle téléchargé en {{s}} s": "model downloaded in {{s}} s",
   "prédicteur de {{s}}": "predictor of {{s}}",
+  "Résumé (facultatif : affiché sous le lien et trouvé par la recherche)": "Summary (optional: shown under the link and found by the search)",
 };

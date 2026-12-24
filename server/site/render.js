@@ -12,7 +12,7 @@
 //     articles: { intro: L, read: L, items: [ { id, url, icon (svg inner, from a fixed list), tag: L, title: L,
 //                 titleLang, sum: L, badge, keepCase, added, status } ] }
 //     text:     { text: L }
-//     links:    { items: [ { id, url | page, title: L, titleLang?, label?: L, added?, status? } ] }
+//     links:    { items: [ { id, url | page, title: L, titleLang?, label?: L, sum?: L (V0.9.0 summary), added?, status? } ] }
 //     contact:  { href, button: L }
 //   L = { en, fr, ar, cn, tur } or one string for every language. French is required for new texts; a missing
 //   language falls back to English, then French (and the text is then marked with its own language).
@@ -61,6 +61,14 @@ ${indent}    </span>
 ${indent}</a>`;
 }
 
+/** V0.9.0 the summary under a link (plain text), marked with its language when it is not the page's */
+function sumHtml(it, lang) {
+  const [s, used] = pickL(it.sum, lang);
+  if (!s) return "";
+  const l = it.sum && typeof it.sum === "object" && !it.sum[lang] ? used : null;
+  return `<small class="res-sum"${l && l !== lang ? langAttr(l) : ""}>${escText(s)}</small>`;
+}
+
 function pageHref(site, it, lang) {
   const target = site.pages.find(p => p.id === it.page);
   return escAttr(target?.files?.[lang] || it.page);
@@ -84,8 +92,8 @@ ${b.items.map(a => articleCard(a, b, lang, "            ")).join("\n")}
         </section>`;
   if (b.type === "links") {
     const lis = b.items.map(it => (it.page
-      ? `                <li><a href="${pageHref(site, it, lang)}"><strong>${T(it.title, lang)}</strong><span>${T(it.label, lang)}</span></a></li>`
-      : `                <li><a href="${escAttr(it.url)}" target="_blank" rel="noopener"${titleAttr(it, lang)}><strong>${T(it.title, lang)}</strong><span>${T(it.label, lang)}</span></a></li>`));
+      ? `                <li><a href="${pageHref(site, it, lang)}"><strong>${T(it.title, lang)}</strong><span>${T(it.label, lang)}</span>${sumHtml(it, lang)}</a></li>`
+      : `                <li><a href="${escAttr(it.url)}" target="_blank" rel="noopener"${titleAttr(it, lang)}><strong>${T(it.title, lang)}</strong><span>${T(it.label, lang)}</span>${sumHtml(it, lang)}</a></li>`));
     return `        <section>
             <h2>${T(b.title, lang)}</h2>
             <ul class="link-grid">
@@ -124,7 +132,7 @@ const dateLine = (it, ui, lang) => (it.added ? `<small class="res-date">${T(ui.a
 function linkLi(it, site, lang, ui, now, indent = "                ") {
   const label = pick(it.label, lang) ? T(it.label, lang) : escText(host(it.url));
   const attrs = ` data-search="${searchText(it, site)}"${it.added ? ` data-added="${escAttr(it.added)}"` : ""}`;
-  const inner = `<strong>${T(it.title, lang)}${newBadge(it, ui, lang, now)}</strong><span>${label}</span>${dateLine(it, ui, lang)}`;
+  const inner = `<strong>${T(it.title, lang)}${newBadge(it, ui, lang, now)}</strong><span>${label}</span>${sumHtml(it, lang)}${dateLine(it, ui, lang)}`;
   if (it.page) return `${indent}<li${attrs}><a href="${pageHref(site, it, lang)}">${inner}</a></li>`;
   return `${indent}<li${attrs}><a href="${escAttr(it.url)}" target="_blank" rel="noopener"${titleAttr(it, lang)}>${inner}</a></li>`;
 }

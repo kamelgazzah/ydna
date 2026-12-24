@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.0] — 2026-12-24
+
+### Ajouté
+- Site public : **résumé des liens** (facultatif, 600 caractères au plus, 5 langues) dans Administration → Site public → fiche d’un lien ; publié sous le lien sur les pages de ressources, échappé (texte simple), avec repli sur une autre langue marqué (`lang`, `dir`) ; pris en compte par la recherche de la page et par l’index de recherche du site. Style `.res-sum` dans le dépôt dna (à pousser avant SmartDNA).
+- Aide (fr, en, ar) « Ajouter une fiche ».
+
 ## [0.8.145] — 2026-12-24
 
 ### Ajouté

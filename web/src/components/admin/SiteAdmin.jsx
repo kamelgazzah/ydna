@@ -271,7 +271,7 @@ function ItemForm({ blocks, start, onClose, onSaved }) {
     e.preventDefault(); setBusy(true); setErr("");
     const body = { blockId: Number(blockId), url: f.url.trim(), title: f.title, titleLang: f.titleLang, status: f.status };
     if (articles) Object.assign(body, { tag: f.tag, sum: f.sum, keepCase: f.keepCase, ...(f.iconFrom ? { iconFrom: Number(f.iconFrom) } : {}) });
-    else body.label = f.label;
+    else Object.assign(body, { label: f.label, sum: f.sum });   // V0.9.0 summary of a link (optional)
     try {
       if (it) await api(`/api/admin/site/items/${it.dbId}`, { method: "PATCH", body });
       else await api("/api/admin/site/items", { method: "POST", body });
@@ -317,7 +317,10 @@ function ItemForm({ blocks, start, onClose, onSaved }) {
             </label>
           ))}
         </fieldset>
-      </> : langFields("label", t("Libellé sous le titre (facultatif : le nom du site par défaut)"), { max: 100, placeholder: hostOf(f.url) })}
+      </> : <>
+        {langFields("label", t("Libellé sous le titre (facultatif : le nom du site par défaut)"), { max: 100, placeholder: hostOf(f.url) })}
+        {langFields("sum", t("Résumé (facultatif : affiché sous le lien et trouvé par la recherche)"), { max: 600, area: true })}
+      </>}
       <button type="button" className="link-btn small" onClick={() => setMore(m => !m)} aria-expanded={more}>{more ? t("Masquer les autres langues") : t("Autres langues (facultatif)")}</button>
       <div className="row2">
         <label>{t("Langue du contenu lié")}

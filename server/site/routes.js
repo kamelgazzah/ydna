@@ -136,6 +136,9 @@ async function readItem(db, b, body, cur) {
   if (b.type === "links") {
     const label = i18n(body.label ?? cur?.data.label, 100, "Libellé");
     if (Object.keys(label).length) data.label = Object.keys(label).length === 1 && label.fr ? label.fr : label;
+    // V0.9.0 a short summary under the link (optional), shown on the page and found by the search
+    const sum = i18n(body.sum ?? cur?.data.sum, 600, "Résumé");
+    if (Object.keys(sum).length) data.sum = sum;
   } else {
     data.tag = i18n(body.tag ?? cur?.data.tag, 40, "Étiquette", true);
     data.sum = i18n(body.sum ?? cur?.data.sum, 600, "Résumé", true);

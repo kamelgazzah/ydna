@@ -5160,4 +5160,5 @@ export default {
   "Toujours sur le serveur": "دائمًا على الخادم",
   "modèle téléchargé en {{s}} s": "نُزِّل النموذج في {{s}} ث",
   "prédicteur de {{s}}": "متنبِّئ بحجم {{s}}",
+  "Résumé (facultatif : affiché sous le lien et trouvé par la recherche)": "الملخّص (اختياري: يظهر تحت الرابط ويجده البحث)",
 };

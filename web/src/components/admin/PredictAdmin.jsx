@@ -280,6 +280,38 @@ function SitePublish({ data, reload }) {
   );
 }
 
+/** V0.8.145 where the prediction of ONE kit (page 🧬 STR, 🔮) is computed: in the browser up to a size of the predictor, else
+ *  on the server */
+function WhereBox() {
+  const { t } = useTranslation();
+  const [w, setW] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/phylo/kit-predictions/where").then(setW).catch(e => setError(e.message)); }, []);
+  const save = async () => {
+    setMsg(""); setError("");
+    try { setW(await api("/api/phylo/kit-predictions/where", { method: "PUT", body: { mode: w.mode, mb: Number(w.mb) } })); setMsg(t("Enregistré")); }
+    catch (e) { setError(e.message); }
+  };
+  if (!w) return error ? <p className="error">{t(error)}</p> : null;
+  return (
+    <div className="pred-try pred-where">
+      <h3>{t("Prédiction d’un kit : où calculer")}</h3>
+      <p className="muted small">{t("Bouton 🔮 de la page STR. Dans le navigateur, le fichier du prédicteur est téléchargé une fois puis gardé : le serveur est déchargé et les kits suivants vont plus vite. Au-delà du seuil, le serveur calcule. En cas d’échec dans le navigateur, le serveur prend le relais.")}</p>
+      <div className="pred-row">
+        <select className="pw-mode" value={w.mode} onChange={e => setW({ ...w, mode: e.target.value })} aria-label={t("Où calculer")}>
+          <option value="auto">{t("Automatique (selon la taille du prédicteur)")}</option>
+          <option value="browser">{t("Toujours dans le navigateur")}</option>
+          <option value="server">{t("Toujours sur le serveur")}</option>
+        </select>
+        {w.mode === "auto" && <label className="small">{t("Navigateur jusqu’à")} <input className="pw-mb" type="number" min={1} max={500} value={w.mb} onChange={e => setW({ ...w, mb: e.target.value })} /> {t("Mo")}</label>}
+        <button type="button" className="btn btn-primary btn-sm pw-save" onClick={save}>{t("Enregistrer")}</button>
+        {msg && <span className="ok small">{msg}</span>}{error && <span className="error small">{t(error)}</span>}
+      </div>
+      {w.at && <p className="muted small">{t("Modifié le {{d}} par {{u}}", { d: new Date(w.at).toLocaleString(locale()), u: w.by })}</p>}
+    </div>);
+}
+
 export default function PredictAdmin() {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
@@ -438,6 +470,7 @@ export default function PredictAdmin() {
       </table></div>
       <p className="small"><a href="/api/phylo/predict/predict.js" download>{t("Télécharger la fonction de prédiction (predict.js)")}</a> <span className="muted">— {t("sans dépendance ; avec un fichier de modèle, elle prédit dans n’importe quelle page, sans base de données.")}</span></p>
       {versions.length > 0 && <TryBox versions={versions} />}
+      {versions.length > 0 && <WhereBox />}
       {versions.length > 0 && <SitePublish data={data} reload={load} />}
       {versions.length > 0 && <PredictEvals />}
     </div>

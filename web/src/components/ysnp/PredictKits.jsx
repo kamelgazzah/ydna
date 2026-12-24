@@ -226,6 +226,32 @@ export async function copyText(text) {
 }
 
 const STATUS = { published: "en service", draft: "brouillon", archived: "archivée" }; // i18n
+
+// V0.8.145 the prediction in the browser: one worker for the page, the models it downloaded stay in it
+let worker = null, reqN = 0;
+const waiting = new Map();
+function inBrowser(msg) {
+  if (!worker) {
+    worker = new Worker(new URL("../../lib/predictWorker.js", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => { const w = waiting.get(data.req); if (w) { waiting.delete(data.req); data.ok ? w.resolve(data) : w.reject(new Error(data.error)); } };
+    worker.onerror = e => { for (const w of waiting.values()) w.reject(new Error(e.message || "worker")); waiting.clear(); worker?.terminate(); worker = null; };
+  }
+  const req = ++reqN;
+  return new Promise((resolve, reject) => { waiting.set(req, { resolve, reject }); worker.postMessage({ ...msg, req }); });
+}
+const keyOf = m => `${m.id}-${m.zone}-${m.version}`;
+/** the models a choice uses: { router, zones, size } (size in bytes, null when unknown) */
+function planOf(list, choice) {
+  if (choice === "service") {
+    const s = list.service, all = [s.router, ...s.zones].filter(Boolean);
+    return { router: s.router ? { id: s.router.id, key: keyOf(s.router) } : null, zones: s.zones.map(z => ({ zone: z.zone, id: z.id, key: keyOf(z) })),
+             size: all.every(m => m.size != null) ? all.reduce((a, m) => a + m.size, 0) : null, used: all };
+  }
+  const m = list.models.find(x => String(x.id) === String(choice));
+  if (!m) return null;
+  return m.zone === "Y" ? { router: { id: m.id, key: keyOf(m) }, zones: [], size: m.size, used: [m] } : { router: null, zones: [{ zone: m.zone, id: m.id, key: keyOf(m) }], size: m.size, used: [m] };
+}
+const mbOf = (b, t) => t("{{n}} Mo", { n: Math.round((b / 1048576) * 10) / 10 });
 const CMP = {
   same: ["=", "Identique à l’haplogroupe du kit ({{k}})", "same"], // i18n
   finer: ["✓", "Plus précise : {{n}} niveau(x) sous l’haplogroupe du kit ({{k}})", "ok"], // i18n
@@ -255,13 +281,29 @@ export function KitPredict({ kit, onClose }) {
     return () => document.removeEventListener("keydown", k);
   }, [onClose]);
   useEffect(() => {
-    if (!choice) return;
+    if (!choice || !list) return;
     let live = true;
     setBusy(true); setError(""); setD(null);
-    api("/api/phylo/kit-predictions/one", { method: "POST", body: { sample: kit.id, model: choice === "service" ? "service" : Number(choice) } })
-      .then(r => { if (live) setD(r); }).catch(e => { if (live) setError(e.message); }).finally(() => { if (live) setBusy(false); });
+    const server = note => api("/api/phylo/kit-predictions/one", { method: "POST", body: { sample: kit.id, model: choice === "service" ? "service" : Number(choice) } })
+      .then(r => ({ ...r, where: "server", note }));
+    const browser = async plan => {
+      const t0 = performance.now();
+      const r = await inBrowser({ values: kit.values, router: plan.router, zones: plan.zones });
+      const ms = Math.round(performance.now() - t0);
+      const best = r.prediction.status === "ok" && !r.prediction.outside ? r.prediction.result?.best : null;
+      const c = best ? (await api("/api/phylo/kit-predictions/compare", { method: "POST", body: { sample: kit.id, best, probable: r.prediction.result.probable || [] } })).compare : null;
+      return { kit: { markers: Object.keys(kit.values || {}).length }, predictor: { service: choice === "service", models: plan.used, ms }, prediction: r.prediction, compare: c, where: "browser", loadMs: r.loadMs };
+    };
+    (async () => {
+      const plan = planOf(list, choice), w = list.where || { mode: "auto", mb: 10 };
+      const here = plan && kit.values && Object.keys(kit.values).length > 0 && typeof Worker !== "undefined" &&
+        (w.mode === "browser" || (w.mode === "auto" && plan.size != null && plan.size <= w.mb * 1048576));
+      if (!here) return server(null);
+      try { return await browser(plan); }
+      catch { return server("fallback"); }          // memory, network…: the server computes it
+    })().then(r => { if (live) setD(r); }).catch(e => { if (live) setError(e.message); }).finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [choice, kit.id]);
+  }, [choice, kit.id, list]);
   const name = m => (m.zone === "Y" ? t("Y entier v{{v}}", { v: m.version }) : `${m.zone} v${m.version}`);
   const service = list ? [list.service.router, ...list.service.zones].filter(Boolean) : [];
   const p = d?.prediction, r = p?.result, c = d?.compare;
@@ -301,6 +343,9 @@ export function KitPredict({ kit, onClose }) {
             {r.alternatives?.length > 1 && <p className="small kp-alt">{t("Hésitation au niveau suivant")} : {r.alternatives.map((x, i) => <span key={i}>{i > 0 && " · "}<bdi dir="ltr">{x.name}</bdi>{x.rest ? "*" : ""} {pctOf(x.p)}</span>)}</p>}
             <p className="muted small">{t("{{n}} marqueur(s) comparé(s)", { n: r.compared })} · {t("Modèle : {{m}}", { m: [r.model?.zone === "Y" ? t("Y entier v{{v}}", { v: r.model.via?.whole ?? r.model.version }) : `${r.model?.zone} v${r.model?.version}`, r.model?.via && `${r.model.via.zone} v${r.model.via.version}`].filter(Boolean).join(" → ") })}
               {d.predictor?.ms != null && ` · ${Math.round(d.predictor.ms / 100) / 10} s`}</p></>}
+          <p className="muted small kp-where" data-where={d.where}>{d.where === "browser" ? t("Calculé dans le navigateur") : d.note === "fallback" ? t("Calculé sur le serveur (le navigateur n’a pas pu)") : t("Calculé sur le serveur")}
+            {list && planOf(list, choice)?.size != null && ` · ${t("prédicteur de {{s}}", { s: mbOf(planOf(list, choice).size, t) })}`}
+            {d.where === "browser" && d.loadMs > 300 && ` · ${t("modèle téléchargé en {{s}} s", { s: Math.round(d.loadMs / 100) / 10 })}`}</p>
           <p className="muted small">{t("Consultation : rien n’est enregistré. Pour garder la prédiction, utilisez « Prédire l’haplogroupe » du projet.")}</p>
         </div>}
       </div>

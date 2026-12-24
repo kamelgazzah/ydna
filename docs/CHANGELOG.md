@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.145] — 2026-12-24
+
+### Ajouté
+- 🔮 Prédiction d’un kit (page STR) : calcul **dans le navigateur** quand le prédicteur choisi est petit (seuil réglable, 10 Mo par défaut), sinon **sur le serveur** ; réglage Administration → Prédiction STR → « Prédiction d’un kit : où calculer » (automatique, toujours le navigateur, toujours le serveur). Dans le navigateur, le fichier du modèle est téléchargé une fois (compressé, gardé en cache : une version ne change jamais) et le calcul tourne à part sans figer la page ; seule la comparaison avec l’haplogroupe du kit est demandée au serveur. Repli automatique sur le serveur si le navigateur échoue ; la fenêtre indique où le calcul a eu lieu et la taille du prédicteur.
+- Aide (fr, en, ar).
+
 ## [0.8.144] — 2026-12-24
 
 ### Ajouté

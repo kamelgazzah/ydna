@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { Worker } from "node:worker_threads";
 import { Router } from "express";
 import { pool } from "../db.js";
@@ -429,6 +430,13 @@ predictAdmin.get("/phylo/predict/:id/model.json", tx(async (db, req, res) => {
   if (!r) throw new Bad(404, "Version introuvable");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${fileOf(r.zone, r.version)}"`);
+  // V0.8.145 a version never changes once built: the browser keeps it (prediction of one kit on the STR page)
+  res.setHeader("Cache-Control", "private, max-age=604800, immutable");
+  res.setHeader("Vary", "Accept-Encoding");
+  if (/\bgzip\b/.test(String(req.headers["accept-encoding"] || "")) && r.model.length > 100000) {
+    res.setHeader("Content-Encoding", "gzip");
+    return res.send(gzipSync(r.model, { level: 6 }));
+  }
   res.send(r.model);
 }));
 

@@ -277,10 +277,41 @@ predictKits.post("/phylo/kit-predictions/undo/:op", tx(async (db, req) => {
 /** GET /api/phylo/kit-predictions/predictors — the choices of the dialog */
 predictKits.get("/phylo/kit-predictions/predictors", tx(async db => {
   const s = await inService(db);
-  const models = (await db.query(`SELECT m.id, m.zone, m.version, m.status, m.created_at, t.slug AS tree FROM phylo.predict_model m LEFT JOIN phylo.tree t ON t.id = m.tree_id
+  const models = (await db.query(`SELECT m.id, m.zone, m.version, m.status, m.created_at, t.slug AS tree, coalesce(m.size, length(m.model)) AS size FROM phylo.predict_model m LEFT JOIN phylo.tree t ON t.id = m.tree_id
                                    WHERE m.status <> 'deleted' AND m.zone <> $1 ORDER BY (m.zone = $2) DESC, m.zone, m.version DESC`, [ROUTER, WHOLE])).rows;
-  const lite = m => (m ? { id: m.id, zone: m.zone, version: m.version } : null);
-  return { service: { router: lite(s.router), zones: s.zones.map(lite) }, models };
+  const lite = m => (m ? { id: m.id, zone: m.zone, version: m.version, size: m.model?.length ?? null } : null);
+  return { service: { router: lite(s.router), zones: s.zones.map(lite) }, models, where: await whereSetting(db) };
+}));
+
+// V0.8.145 where the prediction of one kit is computed: in the browser (the model files are downloaded once, then kept) when
+// the predictor is small enough, else on the server. Setting « phylo.predict.where » { mode: auto | server | browser, mb }.
+const WHERE_KEY = "phylo.predict.where", WHERE_DEFAULT = { mode: "auto", mb: 10 };
+async function whereSetting(db) {
+  const r = (await db.query(`SELECT value, updated_at AS at, updated_by AS by FROM app_settings WHERE key = $1`, [WHERE_KEY])).rows[0];
+  const v = r?.value || {};
+  return { mode: ["auto", "server", "browser"].includes(v.mode) ? v.mode : WHERE_DEFAULT.mode,
+           mb: Number.isFinite(Number(v.mb)) && Number(v.mb) >= 1 && Number(v.mb) <= 500 ? Number(v.mb) : WHERE_DEFAULT.mb, at: r?.at || null, by: r?.by || null };
+}
+predictKits.get("/phylo/kit-predictions/where", tx(async db => whereSetting(db)));
+predictKits.put("/phylo/kit-predictions/where", tx(async (db, req) => {
+  const mode = String(req.body?.mode || ""), mb = Number(req.body?.mb);
+  if (!["auto", "server", "browser"].includes(mode)) throw new Bad(400, "Choix inconnu");
+  if (!Number.isFinite(mb) || mb < 1 || mb > 500) throw new Bad(400, "Seuil entre 1 et 500 Mo");
+  await db.query(`INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2, now(), $3)
+                  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`, [WHERE_KEY, { mode, mb: Math.round(mb) }, req.user.email]);
+  return whereSetting(db);
+}));
+
+/** V0.8.145 POST /api/phylo/kit-predictions/compare { sample, best: { id, name, cum, rest }, probable: [{ id, name, rest }] } — the
+ *  comparison of a prediction computed in the browser with the haplogroup of the kit (the tree is in the database) */
+predictKits.post("/phylo/kit-predictions/compare", tx(async (db, req) => {
+  const kit = (await db.query(`SELECT s.id, s.kit, s.tree_id, s.node_id, s.haplo_declared AS declared, n.name AS branch
+                                 FROM phylo.sample s LEFT JOIN phylo.node n ON n.id = s.node_id WHERE s.id = $1`, [Number(req.body?.sample) || 0])).rows[0];
+  if (!kit) throw new Bad(404, "Kit introuvable");
+  const b = req.body?.best, pr = Array.isArray(req.body?.probable) ? req.body.probable.slice(-1) : [];
+  if (!b || !Number.isFinite(Number(b.id))) throw new Bad(400, "Aucune branche prédite");
+  const node = x => ({ id: Number(x.id), name: String(x.name || "").slice(0, 200), rest: Boolean(x.rest) });
+  return { compare: await compareKit(kit, { status: "ok", outside: false, result: { best: node(b), probable: pr.filter(x => Number.isFinite(Number(x?.id))).map(node) } }) };
 }));
 
 let oneBusy = false;

@@ -2839,3 +2839,14 @@ button.hpg-lot { font: inherit; }
 .kp-best { font-size: 1.1rem; margin: .3rem 0; }
 .kp-cmp { margin: .4rem 0; font-weight: 600; }
 .kp-path p { line-height: 1.7; }
+/* V0.9.1 ftdnastat: import box (Administration → Phylogénie → Arbre FTDNA) and tests per country of a branch */
+.fxt-stat { margin-top: .8rem; border-top: 1px solid var(--border); padding-top: .6rem; }
+.fxt-stat > summary { cursor: pointer; font-weight: 600; }
+.fxt-credit { font-style: italic; opacity: .85; }
+.fxt-stat-opts { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .4rem 0; }
+.fxs-files-box { margin: .5rem 0; }
+.fxs-file { display: block; margin: .25rem 0; }
+.ph-fstat { margin-top: .6rem; }
+.ph-fstat-mode .active { font-weight: 600; text-decoration: underline; }
+.ph-fstat-c { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .3rem 0; }
+.ph-fstat-credit { font-size: .8rem; margin-top: .3rem; }

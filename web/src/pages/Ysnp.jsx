@@ -631,11 +631,46 @@ function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountr
         {yfull && <li>YFull YTree <bdi dir="ltr">v{yfull.version}</bdi> — <a className="link" href={yfull.url} target="_blank" rel="noopener noreferrer">{t("voir la branche sur YFull")} ↗</a></li>}
         <FtdnaLink key={node.id} node={node} admin={admin} onReload={onReload} />
       </ul>
+      <FtdnaStat key={"st" + node.id} node={node} />
 
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
       {!shared && <Members node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
       {!shared && <StrBlock node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
       {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
+    </div>
+  );
+}
+
+// V0.9.1: tests counted by FamilyTreeDNA for this branch (aggregated public numbers compiled by ftdnastat, CC BY 4.0):
+// the branch itself and its whole subtree, the 6 first countries, the YFull match and ages; nothing when not imported.
+function FtdnaStat({ node }) {
+  const { t } = useTranslation();
+  const row = node.sources.find(s => s.source === "ftdna");
+  const name = row ? row.name : node.paragroup ? null : node.sourceName || node.name;
+  const [d, setD] = useState(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => { if (name) api(`/api/phylo/ftdnastat/branch/${encodeURIComponent(name)}`).then(setD).catch(() => setD(null)); }, [name]);
+  const b = d?.branch;
+  if (!b) return null;
+  const top = c => Object.entries(c || {}).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+  const list = top(all ? b.subtree?.countries : b.countries);
+  const age = (v, ci) => v == null ? null : ci?.length === 2 ? t("{{n}} ans ({{a}}–{{b}})", { n: nf(v), a: nf(ci[1]), b: nf(ci[0]) }) : t("{{n}} ans", { n: nf(v) });
+  return (
+    <div className="ph-fstat small">
+      <h3>{t("Tests chez FamilyTreeDNA")} <small className="muted"><bdi dir="ltr">{b.version}</bdi></small></h3>
+      <p>{t("{{k}} test(s) sur cette branche (dont {{b}} Big Y) · {{s}} avec ses sous-branches ({{n}} branches)", { k: nf(b.kits), b: nf(b.bigy), s: nf(b.subtree?.kits ?? 0), n: nf(b.subtree?.branches ?? 0) })}</p>
+      {(b.countries && Object.keys(b.countries).length > 0) || (b.subtree?.countries && Object.keys(b.subtree.countries).length > 0) ? <>
+        <div className="ph-fstat-mode" role="group">
+          <button type="button" className={all ? "link-btn" : "link-btn active"} aria-pressed={!all} onClick={() => setAll(false)}>{t("cette branche")}</button>{" · "}
+          <button type="button" className={all ? "link-btn active" : "link-btn"} aria-pressed={all} onClick={() => setAll(true)}>{t("avec les sous-branches")}</button></div>
+        {list.length ? <ul className="plain ph-fstat-c">{list.slice(0, 6).map(([c, n]) => <li key={c}><bdi dir="ltr">{c}</bdi> <span className="muted">{nf(n)}</span></li>)}
+          {list.length > 6 && <li className="muted">{t("… et {{n}} autres", { n: nf(list.length - 6) })}</li>}</ul>
+          : <p className="muted">{t("Aucun pays sur cette branche seule.")}</p>}</> : null}
+      <ul className="plain">
+        {b.tmrca != null && <li>{t("FTDNA Discover : ancêtre commun il y a {{a}}", { a: age(b.tmrca, b.tmrca_high != null ? [b.tmrca_high, b.tmrca_low] : null) })}</li>}
+        {b.yf && <li>YFull <bdi dir="ltr">{b.yf}</bdi>{b.yf_formed != null && <> · {t("formée il y a {{a}}", { a: age(b.yf_formed, b.yf_formed_ci) })}</>}{b.yf_tmrca != null && <> · {t("ancêtre commun il y a {{a}}", { a: age(b.yf_tmrca, b.yf_ci) })}</>}</li>}
+      </ul>
+      <p className="muted ph-fstat-credit"><a className="link" href={d.source} target="_blank" rel="noopener noreferrer" dir="ltr">{d.credit}</a></p>
     </div>
   );
 }

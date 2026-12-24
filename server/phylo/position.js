@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { requireUser } from "../roles.js";
 import { Bad, log, tx, isAdmin } from "./common.js";
 import { haploKey } from "./str.js";
+import { ftdnastatScope } from "./ftdnastatScope.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.8.113 — position of a written haplogroup in the Y-SNP tree (docs/POSITION_HAPLOGROUPES.md).
@@ -182,7 +183,10 @@ async function rootNodeIn(db, wholeId, t) {
 
 /** the parts of the FTDNA tree read to the end: the intervals of the starts whose last scan is « done » → node id → bool */
 async function ftdnaCovered(db, fId) {
-  const starts = (await db.query(`SELECT start FROM (SELECT DISTINCT ON (start) start, status FROM phylo.ftdna_scan WHERE origin IS NULL OR origin = 'file' ORDER BY start, id DESC) x WHERE status = 'done'`)).rows.map(r => r.start);
+  // V0.9.1 an import of ftdnastat covers the subtree of its scope (ftdnastatScope.js), not the whole Y
+  const scope = await ftdnastatScope(db);
+  const starts = (await db.query(`SELECT start, origin FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan WHERE origin IS NULL OR origin IN ('file', 'ftdnastat') ORDER BY start, id DESC) x WHERE status = 'done'`))
+    .rows.map(r => (r.origin === "ftdnastat" && scope ? scope : r.start));
   if (!starts.length) return () => false;
   const iv = (await db.query(`SELECT DISTINCT n.pre, n.post FROM phylo.node n LEFT JOIN phylo.node_source s ON s.node_id = n.id AND s.source = 'ftdna'
                                WHERE n.tree_id = $1 AND n.pre IS NOT NULL AND (upper(n.name) = ANY($2::text[]) OR upper(s.ext_name) = ANY($2::text[]))`,

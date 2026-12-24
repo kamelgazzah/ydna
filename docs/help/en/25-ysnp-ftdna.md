@@ -71,6 +71,13 @@ The card « 🧭 FTDNA tree » shows **🎯 Scan propositions**: the **priority 
 
 For each step: state (**✓ complete**, **partial**, **not read**), branches read out of those announced by FTDNA, branches to read and estimated duration; the **next step** is marked. **🧭 Scan** opens the scan form on that branch (nothing is read before your confirmation); **Files to read** gives the JSON links of the missing files, to download and send them yourself (📂). Branches already read are never read again.
 
+### Whole tree compiled by ftdnastat
+**📦 Whole tree compiled by ftdnastat** (card « 🧭 FTDNA tree ») imports the whole FamilyTreeDNA Y tree as published every day by the ftdnastat site (CC BY 4.0 licence; credit shown: *Data by FamilyTreeDNA, processing by ftdnastat*). **Update from ftdnastat** downloads the files **only when you click** (no automatic update), checks their size and SHA-256 fingerprint, then writes the branches and, for each, the **number of tests per country** and the match with YFull (name, ages). A version already imported is not imported again (box **Import even if the version is already imported**). Boxes: **With the SNP index** (10 MB: YFull names of the SNPs) and **Update the FTDNA tree afterwards**. **Send the downloaded files** imports the three files you saved yourself (`ydna_tree.json.gz` required, `snp_index.tsv.gz`, `datapackage.json`).
+
+- A branch read at FTDNA Discover (scan, file) in a **newer version** is kept as read; a branch of an earlier import missing from the new file is flagged absent.
+- **Scope of the FTDNA tree**: the whole Y tree (over 110,000 branches and 900,000 SNPs) is too big for the FTDNA tree of the application. Only the ftdnastat branches **under the scope branch** (J-M172 by default) and its ancestors enter it; the branches read at FTDNA Discover stay in it. **Edit** changes this branch; then update the FTDNA tree (a branch left out of the scope is flagged absent, never deleted). Empty = the whole Y chromosome, only with a lot of memory.
+- The **numbers of tests** remain available for all branches: the card of a branch (FTDNA tree or another tree, by its FTDNA name) shows **Tests at FamilyTreeDNA**: tests on the branch (Big Y included), with its sub-branches, the first 6 countries (**this branch** or **with the sub-branches**), the FTDNA Discover age and the YFull match. These numbers are public totals; no kit is imported.
+
 ## Compare FTDNA and YFull, both directions
 None of these comparisons reads anything on the Internet.
 

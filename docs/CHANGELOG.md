@@ -7,6 +7,18 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.1] — 2026-12-24
+
+### Ajouté
+- Phylogénie → 🧭 Arbre FTDNA : **📦 Arbre complet compilé par ftdnastat** — tout l’arbre Y de FamilyTreeDNA publié chaque jour par ftdnastat (CC BY 4.0, crédit « Data by FamilyTreeDNA, processing by ftdnastat ») : téléchargement seulement sur clic (aucune mise à jour automatique) ou envoi des trois fichiers ; taille et empreinte SHA-256 vérifiées d’après `datapackage.json` ; version déjà importée ignorée (sauf « importer quand même ») ; index des SNP facultatif (noms YFull des SNP) ; journal des imports. Tables `phylo.ftdna_stat`, `phylo.ftdnastat_import`, `phylo.ftdnastat_file`, tables de travail non journalisées, colonne `phylo.ftdna_branch.source` (ajouts seulement). Adresse modifiable pour les tests : `FTDNASTAT_BASE`.
+- Les branches lues chez FTDNA Discover dans une version plus récente sont gardées ; une branche d’un import précédent absente du nouveau fichier est signalée absente.
+- **Portée de l’arbre FTDNA** (réglage `phylo.ftdnastat.scope`, J-M172 par défaut) : seules les branches de ftdnastat sous cette branche, avec ses ancêtres, entrent dans l’arbre FTDNA de l’application (l’arbre Y entier, 112 880 branches et 916 777 SNP, dépasse la mémoire du serveur) ; la couverture de l’arbre de référence suit la portée.
+- Fiche d’une branche : **Tests chez FamilyTreeDNA** — tests de la branche (dont Big Y) et de ses sous-branches, 6 premiers pays (cette branche ou avec les sous-branches), âge FTDNA Discover, correspondance et âges YFull, crédit ; utilisateurs connectés ; totaux publics seulement.
+- Aide (fr, en, ar) « Arbre complet compilé par ftdnastat ».
+
+### Corrigé
+- Mise à jour de l’arbre FTDNA : plus d’erreur « column "source" does not exist » quand le serveur n’a pas encore été redémarré après la mise à jour.
+
 ## [0.9.0] — 2026-12-24
 
 ### Ajouté

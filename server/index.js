@@ -28,6 +28,7 @@ import { predictKits, migratePredictKits } from "./phylo/predictKits.js";
 import { yfullFull, yfullCheckHandler, migrateYfullFull } from "./phylo/yfullFull.js";
 import { ftdnaScan, migrateFtdnaScan } from "./phylo/ftdnaScan.js";
 import { ftdnaTree, migrateFtdnaTree } from "./phylo/ftdnaTree.js";
+import { ftdnastat, migrateFtdnastat, ftdnastatUploadHandler } from "./phylo/ftdnastat.js";
 import { positions, migratePositions } from "./phylo/position.js";
 import { phylo, phyloAdmin, phyloImportHandler } from "./phylo/routes.js";
 import { views, migrateViews, createViewHandler, updateViewHandler } from "./views.js";
@@ -67,7 +68,8 @@ app.post("/api/admin/tree/import", requireAdmin, express.json({ limit: "8mb" }),
 app.post("/api/admin/tree/persons-import", requireAdmin, express.json({ limit: "6mb" }), personsImportHandler);   // V0.8.40 lists of persons
 // V0.6.3 Y-SNP tree import (extract of the YFull YTree, structure only)
 app.post("/api/admin/phylo/import", requireAdmin, express.json({ limit: "8mb" }), phyloImportHandler);
-app.post("/api/admin/phylo/yfull-full/check", requireAdmin, express.json({ limit: "40mb" }), yfullCheckHandler);   // V0.8.135 the whole YFull tree (file ≈ 16 MB)
+app.post("/api/admin/phylo/yfull-full/check", requireAdmin, express.json({ limit: "40mb" }), yfullCheckHandler);
+app.post("/api/admin/phylo/ftdnastat/upload", requireAdmin, express.raw({ type: () => true, limit: "64mb" }), ftdnastatUploadHandler);   // V0.9.1 ftdnastat files   // V0.8.135 the whole YFull tree (file ≈ 16 MB)
 
 // V0.6.0 public sign-up form: its own body size (lineage in Arabic can exceed 10 kB) and a rate limit per visitor
 app.post("/api/signup", signupLimit, express.json({ limit: "64kb" }), signupHandler);
@@ -136,6 +138,7 @@ app.use("/api", positions);
 app.use("/api", predictEval);                                   // V0.8.123 /api/phylo/predict/evals* (administrators)
 app.use("/api", predictAdmin);                                  // V0.8.116 /api/phylo/predict (administrators)                                     // V0.8.113 /api/phylo/haplotypes/positions, trees/:slug/ancestors
 app.use("/api", ftdnaScan);                                     // V0.8.137 /api/phylo/ftdna/*, /api/admin/phylo/ftdna/*
+app.use("/api", ftdnastat);                                     // V0.9.1 /api/admin/phylo/ftdnastat*, /api/phylo/ftdnastat/branch/:name
 app.use("/api", ftdnaTree);                                     // V0.8.138 /api/admin/phylo/ftdna-tree*
 app.use("/api", yfullFull);                                     // V0.8.135 /api/admin/phylo/yfull-full* (administrators)
 app.use("/api", predictKits);                                   // V0.8.134 /api/phylo/kit-predictions* (administrators)
@@ -191,6 +194,7 @@ async function migrations() {
   await migratePredictKits();
   await migrateFtdnaScan();                                       // V0.8.137
   await migrateFtdnaTree();                                       // V0.8.138
+  await migrateFtdnastat();                                       // V0.9.1
   await migrateYfullFull();                                        // V0.8.135                                      // V0.8.134
   await migratePopulation();
   await migrateSynth();

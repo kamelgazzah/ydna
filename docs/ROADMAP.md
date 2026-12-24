@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.9.0**
+**Version actuelle : V0.9.1**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -211,7 +211,8 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.8.145 | 🔮 Prédiction d’un kit : navigateur ou serveur selon la taille du prédicteur (seuil réglable, 10 Mo), modèle téléchargé une fois et gardé, repli sur le serveur | ✅ | Fait le 2026-12-24 | V0.8.144 |
 | V0.9.0 | Site public : résumés des liens (affichés sous le lien, trouvés par la recherche) | ✅ | Fait le 2026-12-24 | V0.8.145 |
 | — | Site public : langue du navigateur | ⏳ | Reportée de V0.9.0 | V0.9.0 |
-| V0.9.1 | Site public en russe (6e langue) | ⏳ | | V0.9.0 |
+| V0.9.1 | Arbre FTDNA complet compilé par ftdnastat (CC BY 4.0) : import sur clic ou par fichiers envoyés (taille et SHA-256 vérifiées), nombre de tests par pays et correspondance YFull de chaque branche, portée de l’arbre FTDNA de l’application (J-M172 par défaut), branches lues chez Discover plus récentes gardées | ✅ | Fait le 2026-12-24. Page publique « pays par branche » : plus tard, sur confirmation (comptes de moins de 5 regroupés) | V0.9.0 |
+| V0.9.2 | Site public en russe (6e langue) | ⏳ | Reportée de V0.9.1 | V0.9.1 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |

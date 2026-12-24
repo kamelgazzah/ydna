@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
+import { ftdnastatScope, scopeCondition } from "./ftdnastatScope.js";
 import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 
@@ -26,8 +27,12 @@ export async function migrateFtdnaTree() {
 /** the tree to write, from the FTDNA branches read: { meta, nodes (parents first), depth, warnings, stats } in the shape of
  *  importer.js parseExtract(); null when nothing was read */
 export async function buildFromCache(db) {
+  // V0.9.1 the column « source » may not exist yet when the server was not restarted after the update: then no ftdnastat row
+  const hasSource = Boolean((await db.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = 'phylo' AND table_name = 'ftdna_branch' AND column_name = 'source'`)).rowCount);
+  // V0.9.1 the branches from ftdnastat: only under the scope branch (ftdnastatScope.js), the whole Y being too big
+  const scope = hasSource ? await ftdnastatScope(db) : "";
   const rows = (await db.query(`SELECT name, parent, children, snps, status, version, ancestors, formed, formed_low, formed_high, tmrca, tmrca_low, tmrca_high
-                                  FROM phylo.ftdna_branch ORDER BY fetched_at, name`)).rows;
+                                  FROM phylo.ftdna_branch b ${hasSource ? `WHERE ${scopeCondition("b", 1)}` : ""} ORDER BY fetched_at, name`, hasSource ? [scope] : [])).rows;
   const ok = new Map(rows.filter(r => r.status === "ok").map(r => [r.name, r]));
   if (!ok.size) return null;
   const missing = new Set(rows.filter(r => r.status !== "ok").map(r => r.name));
@@ -78,9 +83,12 @@ export async function buildFromCache(db) {
   }
   if (order.length > MAX_NODES) throw new Error(`Trop de branches (maximum ${MAX_NODES})`);
   const version = (await db.query(`SELECT version FROM phylo.ftdna_branch WHERE status = 'ok' AND version IS NOT NULL ORDER BY fetched_at DESC LIMIT 1`)).rows[0]?.version || null;
+  // V0.9.1 the whole tree compiled by ftdnastat (ftdnastat.js): credited as such
+  const viaStat = hasSource && Boolean((await db.query(`SELECT 1 FROM phylo.ftdna_branch WHERE source = 'ftdnastat' AND status = 'ok' LIMIT 1`)).rowCount);
   return {
     nodes: order, depth, warnings, stats,
-    meta: { root: root.name, upstream: null, slug: FTDNA_SLUG, source: "FamilyTreeDNA Discover", version, license: null, licenseUrl: null,
+    meta: { root: root.name, upstream: null, slug: FTDNA_SLUG, source: viaStat ? "FamilyTreeDNA (ftdnastat)" : "FamilyTreeDNA Discover", version,
+            license: viaStat ? "CC BY 4.0 (ftdnastat)" : null, licenseUrl: viaStat ? "https://ftdnastat.github.io/en/data/" : null,
             url: "https://discover.familytreedna.com/", repo: null, sourceKey: "ftdna", urlOf: ftdnaStory },
   };
 }

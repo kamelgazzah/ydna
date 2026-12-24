@@ -71,6 +71,13 @@ La carte « 🧭 Arbre FTDNA » montre **🎯 Propositions de balayage** : la **
 
 Pour chaque étape : état (**✓ complète**, **partielle**, **pas lue**), branches lues sur celles annoncées par FTDNA, branches à lire et durée estimée ; la **prochaine étape** est signalée. **🧭 Balayer** ouvre le formulaire de balayage sur cette branche (rien n’est lu avant votre confirmation) ; **Fichiers à lire** donne les liens JSON des fichiers manquants, pour les télécharger et les envoyer vous-même (📂). Les branches déjà lues ne sont jamais relues.
 
+### Arbre complet compilé par ftdnastat
+**📦 Arbre complet compilé par ftdnastat** (carte « 🧭 Arbre FTDNA ») importe tout l’arbre Y de FamilyTreeDNA tel que le publie chaque jour le site ftdnastat (licence CC BY 4.0 ; crédit affiché : *Data by FamilyTreeDNA, processing by ftdnastat*). **Mettre à jour depuis ftdnastat** télécharge les fichiers **seulement sur votre clic** (aucune mise à jour automatique), vérifie leur taille et leur empreinte SHA-256, puis écrit les branches et, pour chacune, le **nombre de tests par pays** et la correspondance avec YFull (nom, âges). Une version déjà importée n’est pas réimportée (case **Importer même si la version est déjà importée**). Cases : **Avec l’index des SNP** (10 Mo : noms YFull des SNP) et **Mettre à jour l’arbre FTDNA ensuite**. **Envoyer les fichiers téléchargés** importe les trois fichiers enregistrés vous-même (`ydna_tree.json.gz` obligatoire, `snp_index.tsv.gz`, `datapackage.json`).
+
+- Une branche lue chez FTDNA Discover (balayage, fichier) dans une **version plus récente** est gardée telle qu’elle a été lue ; une branche d’un import précédent absente du nouveau fichier est signalée absente.
+- **Portée de l’arbre FTDNA** : tout l’arbre Y (plus de 110 000 branches et 900 000 SNP) est trop gros pour l’arbre FTDNA de l’application. Seules les branches de ftdnastat **sous la branche de portée** (J-M172 par défaut) et ses ancêtres y entrent ; les branches lues chez FTDNA Discover y restent. **Modifier** change cette branche ; mettez ensuite à jour l’arbre FTDNA (une branche sortie de la portée est signalée absente, jamais supprimée). Vide = tout le chromosome Y, seulement avec beaucoup de mémoire.
+- Les **nombres de tests** restent disponibles pour toutes les branches : la fiche d’une branche (arbre FTDNA ou autre arbre, d’après son nom FTDNA) montre **Tests chez FamilyTreeDNA** : tests sur la branche (dont Big Y), avec ses sous-branches, les 6 premiers pays (**cette branche** ou **avec les sous-branches**), l’âge FTDNA Discover et la correspondance YFull. Ces nombres sont des totaux publics ; aucun kit n’est importé.
+
 ## Comparer FTDNA et YFull, dans les deux sens
 Aucune de ces comparaisons ne lit quoi que ce soit sur Internet.
 

@@ -7,6 +7,11 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.143] — 2026-12-24
+
+### Corrigé
+- STR → « 🔮 Prédire l’haplogroupe » affichait « Aucun modèle de prédiction en service » (et bloquait le lancement) quand seul le prédicteur « Y entier » était en service : il compte désormais comme modèle en service (« Modèles en service : Y entier v… »), la prédiction se lance avec lui seul.
+
 ## [0.8.142] — 2026-12-23
 
 ### Ajouté

@@ -152,7 +152,7 @@ export default function PredictKits({ project: project0, onClose, onShow }) {
     } catch (e) { setError(e.message); }
   };
   const res = job && !job.running && !job.error ? job.result : null;
-  const none = d && !d.service.zones.length;
+  const none = d && !d.service.zones.length && !d.service.router;   // V0.8.143 « Y entier » alone in service predicts too
   return (
     <>
       <div className="help-backdrop" onClick={() => !job?.running && onClose()} />
@@ -173,7 +173,7 @@ export default function PredictKits({ project: project0, onClose, onShow }) {
               <input type="number" min={0} max={60} value={min} onChange={e => setMin(Math.max(0, Math.min(60, Number(e.target.value) || 0)))} disabled={job?.running} className="pk-min" /></label>
           </div>
           {d && <>
-            <p className="small">{d.service.zones.length
+            <p className="small">{!none
               ? t("Modèles en service : {{m}}", { m: [d.service.router && (d.service.router.zone === "Y" ? t("Y entier v{{v}}", { v: d.service.router.version }) : t("aiguillage v{{v}}", { v: d.service.router.version })), ...d.service.zones.map(z => `${z.zone} v${z.version}`)].filter(Boolean).join(", ") })
               : <span className="error">{t("Aucun modèle de prédiction en service (Administration → Prédiction STR)")}</span>}</p>
             <div className="pk-scroll">

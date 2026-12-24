@@ -7,6 +7,15 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.2] — 2026-12-24
+
+### Ajouté
+- Phylogénie → 🧭 Arbre FTDNA → **📦 Arbre FTDNA complet** : seconde source, **FTDNA directement (Y-DNA Haplotree public)**. Analyse de la page de FTDNA : elle charge tout l’arbre par une seule requête `GET /public/y-dna-haplotree/get` (`{roots, allNodes, allCountries}`), sans chargement progressif ni pagination ; `POST /public/metadata` ne donne que des totaux. SmartDNA fait cette seule requête, sur clic, lue en flux. La lecture s’arrête après 30 minutes au total, ou après 3 minutes sans données. On peut aussi envoyer la réponse enregistrée (JSON ou .gz). Adresses modifiables pour les tests : `FTDNA_HAPLOTREE_URL`, `FTDNA_HAPLOTREE_TIMEOUT_MS`, `FTDNA_HAPLOTREE_IDLE_MS`.
+- Mêmes tables de travail, même écriture que ftdnastat (source `haplotree`), même portée, même arbre FTDNA ; colonne `phylo.ftdnastat_import.source` (ajout seulement). Le Haplotree ne donne ni âge ni synonyme de SNP : les âges, synonymes et correspondances YFull déjà connus sont gardés, rien n’est inventé ; « A/B » donne deux SNP ; noms de famille, positions et allèles non lus ; même contenu (SHA-256) non réimporté.
+- Contrôles de cohérence, aussi pour ftdnastat : parents introuvables (import refusé), noms en double (gardés une fois), enfants incohérents, SNP sur plusieurs branches, nombre de SNP, âges connus.
+- Liens des fichiers lus à côté du bouton (les trois fichiers de ftdnastat, ou l’adresse du Haplotree) ; sources indiquées dans la liste des imports.
+- Aide (fr, en, ar).
+
 ## [0.9.1] — 2026-12-24
 
 ### Ajouté

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { pool } from "../db.js";
 import { requireAdmin, requireUser } from "../roles.js";
 import { startTreeJob, treeJobRunning } from "./ftdnaTree.js";
-import { ftdnastatScope, scopeCondition, SCOPE_KEY, SCOPE_DEFAULT } from "./ftdnastatScope.js";
+import { ftdnastatScope, scopeCondition, isBulk, SCOPE_KEY, SCOPE_DEFAULT } from "./ftdnastatScope.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // V0.9.1 — the whole public FamilyTreeDNA Y tree, as compiled by ftdnastat (https://ftdnastat.github.io/en/data/,
@@ -21,6 +21,15 @@ import { ftdnastatScope, scopeCondition, SCOPE_KEY, SCOPE_DEFAULT } from "./ftdn
 // Big Y, countries: aggregated numbers, no kit, no name) and the YFull match and ages go into phylo.ftdna_stat.
 // Files streamed (never the whole tree in memory), checked against the datapackage (bytes, SHA-256); one import at a
 // time; the administrator starts it (download) or sends the files (upload). Tests: FTDNASTAT_BASE (fictitious files).
+//
+// V0.9.2 — second whole-tree source, the public FTDNA Y-DNA Haplotree (https://www.familytreedna.com/public/y-dna-haplotree):
+// its page loads the whole tree with one request, GET /public/y-dna-haplotree/get → { roots, allNodes: { id: branch },
+// allCountries } (no lazy loading, no paging; POST /public/metadata gives only totals). A branch: haplogroupId, parentId,
+// name, children (ids), isRoot/root, kitsCount, bigYCount, countryCounts, variants (SNP name, position, alleles, region).
+// No ages and no SNP synonyms there: the ages and aliases already known (Discover, ftdnastat) are kept, never erased;
+// positions and alleles are not kept (the SNP model of the app has none); the surnames of the branches are NOT read.
+// Same stage, same merge (source « haplotree »), same scope, same FTDNA tree. One request, streamed; the administrator
+// starts it, or sends the file saved from the browser. Tests: FTDNA_HAPLOTREE_URL (fictitious file).
 // ---------------------------------------------------------------------------------------------------------------
 
 const BASE = (() => {
@@ -31,8 +40,18 @@ const BASE = (() => {
 export const FTDNASTAT_URL = "https://ftdnastat.github.io/en/data/";
 export const CREDIT = "Data by FamilyTreeDNA, processing by ftdnastat (CC BY 4.0)";
 const UA = "SmartDNA (ftdnastat import; https://kamelgazzah.github.io/dna/)";
-const FILES = { tree: "ydna_tree.json.gz", snps: "snp_index.tsv.gz", pkg: "datapackage.json" };
-const MAX = { tree: 40 * 1048576, snps: 60 * 1048576, pkg: 1048576 };
+const FILES = { tree: "ydna_tree.json.gz", snps: "snp_index.tsv.gz", pkg: "datapackage.json", haplo: "y-dna-haplotree.json" };
+const MAX = { tree: 40 * 1048576, snps: 60 * 1048576, pkg: 1048576, haplo: 400 * 1048576 };
+// V0.9.2 the public FTDNA Y-DNA Haplotree
+const HAPLO_URL = (() => {
+  const u = String(process.env.FTDNA_HAPLOTREE_URL || "https://www.familytreedna.com/public/y-dna-haplotree/get");
+  if (!/^https?:\/\/[^/]+\/\S*$/.test(u)) throw new Error("FTDNA_HAPLOTREE_URL invalide");
+  return u;
+})();
+export const HAPLO_PAGE = "https://www.familytreedna.com/public/y-dna-haplotree";
+export const HAPLO_CREDIT = "Data by FamilyTreeDNA (public Y-DNA Haplotree)";
+const HAPLO_TIMEOUT = Number(process.env.FTDNA_HAPLOTREE_TIMEOUT_MS) || 30 * 60000;   // the FTDNA server sends slowly (≈ 10 min)
+const HAPLO_IDLE = Number(process.env.FTDNA_HAPLOTREE_IDLE_MS) || 3 * 60000;         // nothing received for that long: stopped
 const FT_NAME = /^[A-Za-z0-9][A-Za-z0-9._*+-]{0,60}$/;
 const SNP_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$/;
 const BATCH = 2000;
@@ -66,6 +85,7 @@ export async function migrateFtdnastat() {
     CREATE TABLE IF NOT EXISTS phylo.ftdnastat_file (     -- files sent by the administrator, until the next import
       name TEXT PRIMARY KEY, bytes BYTEA NOT NULL, sent_by TEXT, sent_at TIMESTAMPTZ NOT NULL DEFAULT now());
     UPDATE phylo.ftdnastat_import SET status = 'interrupted', finished_at = now() WHERE status = 'running';
+    ALTER TABLE phylo.ftdnastat_import ADD COLUMN IF NOT EXISTS source TEXT;     -- V0.9.2 NULL = ftdnastat; « haplotree »
   `);
 }
 
@@ -116,6 +136,35 @@ export function jsonArraySplitter(onObject) {
   };
 }
 
+/** V0.9.2 the objects held by one member of the top object ({ "allNodes": { "1": {…}, … } } or { "key": [ {…} ] }), one at a
+ *  time, without the whole text in memory: onObject(text). Other members (roots, allCountries) are skipped. */
+export function jsonMemberSplitter(key, onObject) {
+  let depth = 0, inStr = false, esc = false, str = null, lastStr = null, top = null, buf = "", on = false;
+  return chunk => {
+    let from = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      if (inStr) {
+        if (esc) { esc = false; if (str !== null) str += c; }
+        else if (c === "\\") { esc = true; if (str !== null) str += c; }
+        else if (c === '"') { inStr = false; if (str !== null) { lastStr = str; str = null; } }
+        else if (str !== null && str.length < 200) str += c;
+        continue;
+      }
+      if (c === '"') { inStr = true; if (depth === 1) str = ""; continue; }
+      if (c === ":" && depth === 1) { top = lastStr; continue; }
+      if (c === "{" || c === "[") {
+        depth++;
+        if (depth === 3 && c === "{" && top === key) { on = true; buf = ""; from = i; }
+      } else if (c === "}" || c === "]") {
+        depth--;
+        if (depth === 2 && on && c === "}") { onObject(buf + chunk.slice(from, i + 1)); buf = ""; on = false; }
+      }
+    }
+    if (on) buf += chunk.slice(from);
+  };
+}
+
 const int = v => (Number.isInteger(v) ? v : null);
 const bp = y => (Number.isInteger(y) && Math.abs(y) < 1e6 ? 1950 - y : null);     // Discover years (CE, negative BCE) → before 1950
 const pair = a => (Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) ? a : null);
@@ -138,11 +187,31 @@ export function stageRow(o) {
   };
 }
 
+/** V0.9.2 one branch of the Haplotree (allNodes) → a row of the stage: no ages, no YFull match (kept from before by the
+ *  merge); the SNPs by their names (synonyms written « A/B » split); surnames, positions and alleles not read */
+export function haploRow(o) {
+  if (!o || !Number.isInteger(o.haplogroupId) || typeof o.name !== "string" || !FT_NAME.test(o.name)) return null;
+  const countries = {};
+  for (const c of (Array.isArray(o.countryCounts) ? o.countryCounts : []).slice(0, 400)) {
+    const k = typeof c?.name === "string" && c.name.trim() ? c.name.trim().slice(0, 80) : null;
+    if (k && Number.isInteger(c.kitsCounts) && c.kitsCounts > 0) countries[k] = (countries[k] || 0) + c.kitsCounts;
+  }
+  const snps = [];
+  for (const v of (Array.isArray(o.variants) ? o.variants : []).slice(0, 5000))
+    for (const n of String(v?.variant ?? "").split("/").map(x => x.trim())) if (SNP_RE.test(n)) snps.push(n);
+  return {
+    id: o.haplogroupId, parent: Number.isInteger(o.parentId) && o.parentId > 0 && o.parentId !== o.haplogroupId ? o.parentId : null, name: o.name,
+    children: (Array.isArray(o.children) ? o.children : []).filter(Number.isInteger).slice(0, 20000),
+    snps: [...new Set(snps)], kits: int(o.kitsCount), bigy: int(o.bigYCount), countries: Object.keys(countries).length ? countries : null,
+    tmrca: null, tmrca_low: null, tmrca_high: null, yf: null, yf_formed: null, yf_formed_ci: null, yf_tmrca: null, yf_ci: null, formed_open: null, tmrca_open: null,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // the import: a job (one at a time), its steps followed by the page
 // ---------------------------------------------------------------------------------------------------------------
 let job = null;
-const view = j => j && { id: j.id, running: !j.finished, step: j.step, n: j.n || 0, by: j.by, origin: j.origin, startedAt: j.startedAt,
+const view = j => j && { id: j.id, running: !j.finished, step: j.step, n: j.n || 0, by: j.by, origin: j.origin, source: j.source, startedAt: j.startedAt,
   finishedAt: j.finishedAt || null, result: j.result || null, error: j.error || null };
 export const ftdnastatRunning = () => !!(job && !job.finished);
 
@@ -173,6 +242,49 @@ async function stageTree(buf, j) {
   await pending; await insertStage(rows);
   return { bad };
 }
+/** V0.9.2 reads the Haplotree (an async iterable of JSON bytes) into the stage, streamed: { bad, bytes, sha256 } */
+async function stageHaplo(source, j) {
+  let rows = [], bad = 0, pending = Promise.resolve(), bytes = 0;
+  const hash = createHash("sha256"), dec = new TextDecoder("utf-8");
+  const split = jsonMemberSplitter("allNodes", text => {
+    let o; try { o = JSON.parse(text); } catch { bad++; return; }
+    const r = haploRow(o);
+    if (!r) { bad++; return; }
+    rows.push(r); j.n++;
+  });
+  const feed = async text => {
+    split(text);
+    if (rows.length >= BATCH) { const b = rows; rows = []; await pending; pending = insertStage(b); }
+  };
+  for await (const c0 of source) {
+    const c = Buffer.isBuffer(c0) ? c0 : Buffer.from(c0);
+    bytes += c.length; if (bytes > MAX.haplo) throw new Error("Haplotree : fichier trop gros");
+    hash.update(c); await feed(dec.decode(c, { stream: true }));
+  }
+  await feed(dec.decode());
+  await pending; await insertStage(rows);
+  return { bad, bytes, sha256: hash.digest("hex") };
+}
+/** V0.9.2 the Haplotree from FTDNA: one GET, its body streamed (no whole copy in memory) */
+async function* haploDownload() {
+  // the whole read limited (HAPLO_TIMEOUT), and stopped when FTDNA sends nothing for HAPLO_IDLE (seen: a transfer stalled)
+  const ac = new AbortController();
+  let why = null, idle = null;
+  const stop = w => { why = why || w; ac.abort(); };
+  const all = setTimeout(() => stop("délai dépassé"), HAPLO_TIMEOUT);
+  const arm = () => { clearTimeout(idle); idle = setTimeout(() => stop(`plus rien reçu depuis ${Math.round(HAPLO_IDLE / 1000)} s`), HAPLO_IDLE); };
+  try {
+    let r;
+    arm();
+    try { r = await fetch(HAPLO_URL, { headers: { "user-agent": UA, accept: "application/json" }, redirect: "follow", signal: ac.signal }); }
+    catch { throw new Error(`Haplotree FTDNA : ${why || "réseau indisponible"}`); }
+    if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`Haplotree FTDNA : HTTP ${r.status}`); }
+    if (!/json/i.test(r.headers.get("content-type") || "")) { await r.body?.cancel().catch(() => {}); throw new Error("Haplotree FTDNA : la réponse n’est pas du JSON"); }
+    try { for await (const c of r.body) { arm(); yield c; } }
+    catch { throw new Error(`Haplotree FTDNA : ${why || "lecture interrompue"}`); }
+  } finally { clearTimeout(all); clearTimeout(idle); }
+}
+
 /** reads snp_index.tsv.gz (gzip bytes): the Y rows (branch, SNP, YFull aliases) into the SNP stage, streamed */
 async function stageSnps(buf, j) {
   const rl = createInterface({ input: Readable.from([buf]).pipe(createGunzip()), crlfDelay: Infinity });
@@ -196,50 +308,78 @@ async function stageSnps(buf, j) {
   return { rows: n, bad };
 }
 
-/** the stage → phylo.ftdna_branch (FTDNA tree of the app) and phylo.ftdna_stat, in one transaction */
-async function mergeStage(version, importId, withSnps, email) {
+/** the stage → phylo.ftdna_branch (FTDNA tree of the app) and phylo.ftdna_stat, in one transaction. V0.9.2 `src`: the
+ *  source of the stage (« ftdnastat » or « haplotree », the latter without ages nor YFull match: those already known are
+ *  kept); coherence checked (one root, parents found, children agreeing, duplicate names kept once) */
+async function mergeStage(version, importId, withSnps, email, src = "ftdnastat") {
   const db = await pool.connect();
+  const haplo = src === "haplotree";
   try {
     await db.query("BEGIN");
+    // a parent missing from the file: the branch would hang alone (counted, refused below as a second root)
+    const orphans = (await db.query(`UPDATE phylo.ftdnastat_stage s SET parent = NULL WHERE s.parent IS NOT NULL
+                                        AND NOT EXISTS (SELECT 1 FROM phylo.ftdnastat_stage p WHERE p.id = s.parent)`)).rowCount;
     const counts = (await db.query(`SELECT count(*)::int AS nodes, count(*) FILTER (WHERE parent IS NULL)::int AS roots FROM phylo.ftdnastat_stage`)).rows[0];
     if (!counts.nodes) throw new Error("Aucune branche dans le fichier");
     if (counts.roots !== 1) throw new Error(`Le fichier doit avoir une seule racine (${counts.roots})`);
-    // grouped once (a lookup per branch in 900 000 SNP rows took minutes): SNPs with the YFull aliases when snp_index was read,
-    // else the names of the tree file; children by name through the parent links
     await db.query(`ANALYZE phylo.ftdnastat_stage`);
     if (withSnps) await db.query(`ANALYZE phylo.ftdnastat_snp_stage`);
+    const check = (await db.query(`
+      SELECT (SELECT count(*)::int FROM (SELECT name FROM phylo.ftdnastat_stage GROUP BY name HAVING count(*) > 1) d) AS "dupNames",
+             (SELECT count(*)::int FROM phylo.ftdnastat_stage s, unnest(s.children) AS u(c) LEFT JOIN phylo.ftdnastat_stage k ON k.id = u.c
+               WHERE k.id IS NULL OR k.parent IS DISTINCT FROM s.id) AS "childMismatch",
+             (SELECT count(*)::int FROM (SELECT v FROM phylo.ftdnastat_stage s, unnest(s.snps) v GROUP BY v HAVING count(*) > 1) d) AS "dupSnps",
+             (SELECT coalesce(sum(cardinality(snps)), 0)::int FROM phylo.ftdnastat_stage) AS "snpCount"`)).rows[0];
+    // grouped once (a lookup per branch in 900 000 SNP rows took minutes): SNPs with the YFull aliases when snp_index was read,
+    // else the names of the tree file; children by name through the parent links
     const snpsCte = withSnps
       ? `sn AS (SELECT name, jsonb_agg(to_jsonb(ARRAY[snp] || coalesce(aliases, '{}')) ORDER BY snp) AS j FROM phylo.ftdnastat_snp_stage GROUP BY name),`
       : `sn AS (SELECT NULL::text AS name, NULL::jsonb AS j WHERE false),`;
-    // a branch read at FTDNA Discover with a newer version stays as read; the ancestors read there are kept
+    const keep = c => (haplo ? `phylo.ftdna_branch.${c}` : `EXCLUDED.${c}`);   // the Haplotree has no ages: those known stay
+    // a branch read at FTDNA Discover with a newer version stays as read; the ancestors read there are kept; a SNP given
+    // without synonyms keeps the synonyms already known for it (YFull aliases of ftdnastat, Discover)
     const w = await db.query(`
       WITH ${snpsCte}
            own AS (SELECT s.id, jsonb_agg(jsonb_build_array(v) ORDER BY v) AS j FROM phylo.ftdnastat_stage s, unnest(s.snps) v GROUP BY s.id),
-           ch AS (SELECT parent AS id, array_agg(name ORDER BY name) AS a FROM phylo.ftdnastat_stage WHERE parent IS NOT NULL GROUP BY parent)
+           ch AS (SELECT parent AS id, array_agg(DISTINCT name ORDER BY name) AS a FROM phylo.ftdnastat_stage WHERE parent IS NOT NULL GROUP BY parent)
       INSERT INTO phylo.ftdna_branch (name, parent, children, snps, subclades, version, status, fetched_at, tmrca, tmrca_low, tmrca_high, source)
-      SELECT s.name, p.name, coalesce(ch.a, '{}'), coalesce(sn.j, own.j, '[]'::jsonb),
-             NULL, $1, 'ok', now(), s.tmrca, s.tmrca_low, s.tmrca_high, 'ftdnastat'
+      SELECT DISTINCT ON (s.name) s.name, p.name, coalesce(ch.a, '{}'), coalesce(sn.j, own.j, '[]'::jsonb),
+             NULL, $1, 'ok', now(), s.tmrca, s.tmrca_low, s.tmrca_high, $2
         FROM phylo.ftdnastat_stage s LEFT JOIN phylo.ftdnastat_stage p ON p.id = s.parent
              LEFT JOIN ch ON ch.id = s.id LEFT JOIN own ON own.id = s.id LEFT JOIN sn ON sn.name = s.name
-      ON CONFLICT (name) DO UPDATE SET parent = EXCLUDED.parent, children = EXCLUDED.children, snps = EXCLUDED.snps, version = EXCLUDED.version,
-             status = 'ok', fetched_at = now(), tmrca = EXCLUDED.tmrca, tmrca_low = EXCLUDED.tmrca_low, tmrca_high = EXCLUDED.tmrca_high, source = 'ftdnastat'
-       WHERE phylo.ftdna_branch.source = 'ftdnastat' OR phylo.ftdna_branch.status <> 'ok' OR phylo.ftdna_branch.version IS NULL
-          OR phylo.ftdna_branch.version !~ '^\\d{4}\\.\\d{2}\\.\\d{2}$' OR phylo.ftdna_branch.version <= EXCLUDED.version`, [version]);
-    const kept = counts.nodes - w.rowCount;
-    // branches of an earlier ftdnastat file that FTDNA no longer has: absent from the file → « missing » (the tree flags them)
-    const gone = (await db.query(`UPDATE phylo.ftdna_branch b SET status = 'missing', fetched_at = now() WHERE b.source = 'ftdnastat' AND b.status = 'ok'
+       ORDER BY s.name, s.id
+      ON CONFLICT (name) DO UPDATE SET parent = EXCLUDED.parent, children = EXCLUDED.children, version = EXCLUDED.version,
+             snps = (SELECT coalesce(jsonb_agg(CASE WHEN jsonb_array_length(n.e) = 1
+                                                    THEN coalesce((SELECT o FROM jsonb_array_elements(phylo.ftdna_branch.snps) o WHERE o->>0 = n.e->>0 LIMIT 1), n.e)
+                                                    ELSE n.e END ORDER BY n.i), '[]'::jsonb)
+                       FROM jsonb_array_elements(EXCLUDED.snps) WITH ORDINALITY AS n(e, i)),
+             status = 'ok', fetched_at = now(), tmrca = ${keep("tmrca")}, tmrca_low = ${keep("tmrca_low")}, tmrca_high = ${keep("tmrca_high")}, source = EXCLUDED.source
+       WHERE ${isBulk("phylo.ftdna_branch")} OR phylo.ftdna_branch.status <> 'ok' OR phylo.ftdna_branch.version IS NULL
+          OR phylo.ftdna_branch.version !~ '^\\d{4}\\.\\d{2}\\.\\d{2}$' OR phylo.ftdna_branch.version <= EXCLUDED.version`, [version, src]);
+    const distinct = counts.nodes - check.dupNames;
+    const kept = (await db.query(`SELECT count(DISTINCT name)::int AS n FROM phylo.ftdnastat_stage`)).rows[0].n - w.rowCount;
+    // branches of an earlier whole-tree import that FTDNA no longer has: absent from the file → « missing » (the tree flags them)
+    const gone = (await db.query(`UPDATE phylo.ftdna_branch b SET status = 'missing', fetched_at = now() WHERE ${isBulk("b")} AND b.status = 'ok'
                                     AND NOT EXISTS (SELECT 1 FROM phylo.ftdnastat_stage s WHERE s.name = b.name)`)).rowCount;
-    await db.query(`DELETE FROM phylo.ftdna_stat`);
+    // the counts per branch: the branches of the file only; the YFull match of ftdnastat kept by a Haplotree import
+    await db.query(`DELETE FROM phylo.ftdna_stat t WHERE NOT EXISTS (SELECT 1 FROM phylo.ftdnastat_stage s WHERE s.name = t.name)`);
+    const keepS = c => (haplo ? `phylo.ftdna_stat.${c}` : `EXCLUDED.${c}`);
     await db.query(`INSERT INTO phylo.ftdna_stat (name, kits, bigy, countries, yf, yf_formed, yf_formed_ci, yf_tmrca, yf_ci, formed_open, tmrca_open, version, import_id)
-                    SELECT name, kits, bigy, countries, yf, yf_formed, yf_formed_ci, yf_tmrca, yf_ci, formed_open, tmrca_open, $1, $2 FROM phylo.ftdnastat_stage
-                    ON CONFLICT (name) DO NOTHING`, [version, importId]);
+                    SELECT DISTINCT ON (name) name, kits, bigy, countries, yf, yf_formed, yf_formed_ci, yf_tmrca, yf_ci, formed_open, tmrca_open, $1, $2
+                      FROM phylo.ftdnastat_stage ORDER BY name, id
+                    ON CONFLICT (name) DO UPDATE SET kits = EXCLUDED.kits, bigy = EXCLUDED.bigy, countries = EXCLUDED.countries, version = EXCLUDED.version,
+                      import_id = EXCLUDED.import_id, ${["yf", "yf_formed", "yf_formed_ci", "yf_tmrca", "yf_ci", "formed_open", "tmrca_open"].map(c => `${c} = ${keepS(c)}`).join(", ")}`,
+                   [version, importId]);
     const root = (await db.query(`SELECT name FROM phylo.ftdnastat_stage WHERE parent IS NULL`)).rows[0].name;
     // the whole FTDNA tree read to the end (position.js: reference tree preferred everywhere)
     await db.query(`INSERT INTO phylo.ftdna_scan (tree_id, node_id, start, status, max_n, version, started_by, origin, announced, fetched, finished_at)
-                    VALUES (NULL, NULL, $1, 'done', 0, $2, $3, 'ftdnastat', $4, $4, now())`, [root, version, email, counts.nodes]);
+                    VALUES (NULL, NULL, $1, 'done', 0, $2, $3, $4, $5, $5, now())`, [root, version, email, src, counts.nodes]);
     const s = (await db.query(`SELECT count(*)::int AS stats, coalesce(sum(kits), 0)::int AS kits, count(*) FILTER (WHERE yf IS NOT NULL)::int AS yfull FROM phylo.ftdna_stat`)).rows[0];
+    // the ages known for the branches (FTDNA Discover TMRCA, from a scan or ftdnastat; never from the Haplotree itself)
+    const ages = (await db.query(`SELECT count(*) FILTER (WHERE tmrca IS NOT NULL)::int AS tmrca, count(*) FILTER (WHERE formed IS NOT NULL)::int AS formed
+                                    FROM phylo.ftdna_branch WHERE status = 'ok'`)).rows[0];
     await db.query("COMMIT");
-    return { nodes: counts.nodes, written: w.rowCount, kept, gone, root, kits: s.kits, yfull: s.yfull };
+    return { nodes: counts.nodes, distinct, written: w.rowCount, kept, gone, root, kits: s.kits, yfull: s.yfull, orphans, ...check, ages };
   } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
 }
 
@@ -257,7 +397,7 @@ async function runImport(j, opts) {
     if (!version) throw new Error("Version de l’arbre FTDNA introuvable dans datapackage.json");
     importId = (await pool.query(`INSERT INTO phylo.ftdnastat_import (origin, version, snapshot, started_by) VALUES ($1, $2, $3, $4) RETURNING id`,
       [opts.origin, version, snap, j.by])).rows[0].id;
-    const last = (await pool.query(`SELECT version, counts FROM phylo.ftdnastat_import WHERE status = 'done' ORDER BY id DESC LIMIT 1`)).rows[0];
+    const last = (await pool.query(`SELECT version, counts FROM phylo.ftdnastat_import WHERE status = 'done' AND source IS NULL ORDER BY id DESC LIMIT 1`)).rows[0];
     if (!opts.force && last && last.version === version && (!opts.snps || last.counts?.snpRows)) {
       j.result = { same: true, version };
       await pool.query(`UPDATE phylo.ftdnastat_import SET status = 'same', finished_at = now() WHERE id = $1`, [importId]);
@@ -302,11 +442,56 @@ async function runImport(j, opts) {
     j.finished = true; j.finishedAt = new Date().toISOString(); j.step = j.error ? "error" : "done";
   }
 }
+/** V0.9.2 the import of the public FTDNA Y-DNA Haplotree: one request (or the file sent), streamed into the stage, then
+ *  the same merge as ftdnastat (source « haplotree »). Version = the day it was read; same content (SHA-256) → nothing done. */
+async function runHaplo(j, opts) {
+  let importId = null;
+  try {
+    const version = versionOf(new Date().toISOString());
+    importId = (await pool.query(`INSERT INTO phylo.ftdnastat_import (origin, version, started_by, source) VALUES ($1, $2, $3, 'haplotree') RETURNING id`,
+      [opts.origin, version, j.by])).rows[0].id;
+    await pool.query(`TRUNCATE phylo.ftdnastat_stage; TRUNCATE phylo.ftdnastat_snp_stage`);
+    j.step = opts.origin === "upload" ? "tree" : "download"; j.n = 0;
+    let source;
+    if (opts.origin === "upload") {
+      const buf = opts.files.haplo;
+      source = buf[0] === 0x1f && buf[1] === 0x8b ? Readable.from([buf]).pipe(createGunzip()) : [buf];
+    } else source = haploDownload();
+    const t = await stageHaplo(source, j);
+    const files = { [FILES.haplo]: { bytes: t.bytes, sha256: t.sha256 } };
+    const last = (await pool.query(`SELECT files FROM phylo.ftdnastat_import WHERE status = 'done' AND source = 'haplotree' ORDER BY id DESC LIMIT 1`)).rows[0];
+    if (!opts.force && last?.files?.[FILES.haplo]?.sha256 === t.sha256) {
+      await pool.query(`TRUNCATE phylo.ftdnastat_stage`);
+      j.result = { same: true, version };
+      await pool.query(`UPDATE phylo.ftdnastat_import SET status = 'same', files = $2, finished_at = now() WHERE id = $1`, [importId, files]);
+      return;
+    }
+    j.step = "merge";
+    const m = await mergeStage(version, importId, false, j.by, "haplotree");
+    await pool.query(`TRUNCATE phylo.ftdnastat_stage`);
+    if (opts.origin === "upload") await pool.query(`DELETE FROM phylo.ftdnastat_file WHERE name = $1`, [FILES.haplo]);
+    const counts = { ...m, bad: t.bad, bytes: t.bytes };
+    await pool.query(`UPDATE phylo.ftdnastat_import SET status = 'done', counts = $2, files = $3, finished_at = now() WHERE id = $1`, [importId, counts, files]);
+    j.result = { version, source: "haplotree", ...counts };
+    if (opts.build) {
+      j.step = "build";
+      if (treeJobRunning()) j.result.build = { skipped: "busy" };
+      else { const v = await startTreeJob("commit", j.by, { auto: true }).done; j.result.build = v.error ? { error: v.error } : { ok: true, nodes: v.result?.nodes ?? null }; }
+    }
+  } catch (e) {
+    j.error = e.message || String(e);
+    if (importId) await pool.query(`UPDATE phylo.ftdnastat_import SET status = 'error', error = $2, finished_at = now() WHERE id = $1`, [importId, j.error.slice(0, 500)]).catch(() => {});
+    await pool.query(`TRUNCATE phylo.ftdnastat_stage; TRUNCATE phylo.ftdnastat_snp_stage`).catch(() => {});
+  } finally {
+    j.finished = true; j.finishedAt = new Date().toISOString(); j.step = j.error ? "error" : "done";
+  }
+}
+
 function start(by, opts) {
-  if (ftdnastatRunning()) throw Object.assign(new Error("Un import ftdnastat est déjà en cours"), { status: 409 });
+  if (ftdnastatRunning()) throw Object.assign(new Error("Un import de l’arbre FTDNA complet est déjà en cours"), { status: 409 });
   if (treeJobRunning()) throw Object.assign(new Error("Une mise à jour de l’arbre FTDNA est en cours : réessayez ensuite"), { status: 409 });
-  job = { id: randomUUID(), by, origin: opts.origin, step: "start", n: 0, startedAt: new Date().toISOString(), finished: false };
-  runImport(job, opts);
+  job = { id: randomUUID(), by, origin: opts.origin, source: opts.source || "ftdnastat", step: "start", n: 0, startedAt: new Date().toISOString(), finished: false };
+  (opts.source === "haplotree" ? runHaplo : runImport)(job, opts);
   return job;
 }
 
@@ -318,18 +503,19 @@ ftdnastat.use("/admin/phylo/ftdnastat", requireAdmin);
 
 /** GET /api/admin/phylo/ftdnastat — the last imports, the files sent, the job */
 ftdnastat.get("/admin/phylo/ftdnastat", async (_req, res) => {
-  const imports = (await pool.query(`SELECT id, origin, status, version, snapshot, counts, error, started_by AS "by", started_at AS "startedAt", finished_at AS "finishedAt"
-                                       FROM phylo.ftdnastat_import ORDER BY id DESC LIMIT 8`)).rows;
+  const imports = (await pool.query(`SELECT id, origin, coalesce(source, 'ftdnastat') AS source, status, version, snapshot, counts, error, started_by AS "by", started_at AS "startedAt", finished_at AS "finishedAt"
+                                       FROM phylo.ftdnastat_import ORDER BY id DESC LIMIT 10`)).rows;
   const files = (await pool.query(`SELECT name, length(bytes)::int AS bytes, sent_at AS "sentAt" FROM phylo.ftdnastat_file ORDER BY name`)).rows;
   const stat = (await pool.query(`SELECT count(*)::int AS branches, coalesce(sum(kits), 0)::int AS kits, max(version) AS version FROM phylo.ftdna_stat`)).rows[0];
-  res.json({ imports, files, stat, job: view(job), source: FTDNASTAT_URL, credit: CREDIT, base: BASE, scope: await scopeView(pool) });
+  res.json({ imports, files, stat, job: view(job), source: FTDNASTAT_URL, credit: CREDIT, base: BASE, scope: await scopeView(pool),
+             haplo: { page: HAPLO_PAGE, url: HAPLO_URL, credit: HAPLO_CREDIT, file: FILES.haplo } });
 });
 
 /** the scope of the FTDNA tree of the app (ftdnastatScope.js) with its size: branches and SNPs of ftdnastat it takes */
 async function scopeView(db, branch) {
   const b = branch ?? await ftdnastatScope(db);
   const r = (await db.query(`SELECT count(*)::int AS branches, coalesce(sum(jsonb_array_length(b.snps)), 0)::int AS snps
-                               FROM phylo.ftdna_branch b WHERE b.source = 'ftdnastat' AND b.status = 'ok' AND ${scopeCondition("b", 1)}`, [b])).rows[0];
+                               FROM phylo.ftdna_branch b WHERE ${isBulk("b")} AND b.status = 'ok' AND ${scopeCondition("b", 1)}`, [b])).rows[0];
   const found = !b || Boolean((await db.query(`SELECT 1 FROM phylo.ftdna_branch WHERE upper(name) = upper($1)`, [b])).rowCount);
   return { branch: b, def: SCOPE_DEFAULT, found, ...r };
 }
@@ -346,32 +532,41 @@ ftdnastat.put("/admin/phylo/ftdnastat/scope", async (req, res) => {
 });
 ftdnastat.get("/admin/phylo/ftdnastat/status", (_req, res) => res.json({ job: view(job) }));
 
-/** POST /api/admin/phylo/ftdnastat/import { snps, build, force } — download from ftdnastat (202, then /status) */
+/** POST /api/admin/phylo/ftdnastat/import { source, snps, build, force } — download from ftdnastat, or V0.9.2 (source
+ *  « haplotree ») from the public FTDNA Y-DNA Haplotree (202, then /status) */
 ftdnastat.post("/admin/phylo/ftdnastat/import", (req, res) => {
-  try { res.status(202).json({ job: view(start(req.user.email, { origin: "download", snps: req.body?.snps !== false, build: req.body?.build !== false, force: Boolean(req.body?.force) })) }); }
+  const source = req.body?.source === "haplotree" ? "haplotree" : "ftdnastat";
+  try { res.status(202).json({ job: view(start(req.user.email, { origin: "download", source, snps: source === "ftdnastat" && req.body?.snps !== false, build: req.body?.build !== false, force: Boolean(req.body?.force) })) }); }
   catch (e) { res.status(e.status || 500).json({ error: e.message, job: view(job) }); }
 });
 
 /** POST /api/admin/phylo/ftdnastat/upload?file=ydna_tree.json.gz|snp_index.tsv.gz|datapackage.json — raw bytes (index.js) */
 export async function ftdnastatUploadHandler(req, res) {
   const name = String(req.query.file || "");
-  if (!Object.values(FILES).includes(name)) return res.status(400).json({ error: "Fichier attendu : ydna_tree.json.gz, snp_index.tsv.gz ou datapackage.json" });
+  if (!Object.values(FILES).includes(name)) return res.status(400).json({ error: "Fichier attendu : ydna_tree.json.gz, snp_index.tsv.gz, datapackage.json ou y-dna-haplotree.json" });
   const buf = Buffer.isBuffer(req.body) ? req.body : null;
   if (!buf?.length) return res.status(400).json({ error: "Fichier vide" });
   try {
     if (name.endsWith(".gz")) gunzipSync(buf.subarray(0, Math.min(buf.length, 65536)), { finishFlush: 2 });
-    else JSON.parse(buf.toString("utf8"));
+    else if (name === FILES.haplo) {   // V0.9.2 the Haplotree saved from the browser (plain or gzip): its start only
+      const head = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf.subarray(0, Math.min(buf.length, 65536)), { finishFlush: 2 }).toString("utf8") : buf.subarray(0, 4096).toString("utf8");
+      if (!/^\s*\{[\s\S]*"(allNodes|roots)"/.test(head)) throw new Error("not a haplotree");
+    } else JSON.parse(buf.toString("utf8"));
   } catch { return res.status(400).json({ error: `${name} : fichier illisible` }); }
   await pool.query(`INSERT INTO phylo.ftdnastat_file (name, bytes, sent_by) VALUES ($1, $2, $3) ON CONFLICT (name) DO UPDATE SET bytes = EXCLUDED.bytes, sent_by = EXCLUDED.sent_by, sent_at = now()`,
     [name, buf, req.user.email]);
   res.json({ ok: true, name, bytes: buf.length });
 }
 
-/** POST /api/admin/phylo/ftdnastat/import-files { build } — import of the files sent (202) */
+/** POST /api/admin/phylo/ftdnastat/import-files { source, build } — import of the files sent (202) */
 ftdnastat.post("/admin/phylo/ftdnastat/import-files", async (req, res) => {
   try {
     const rows = (await pool.query(`SELECT name, bytes FROM phylo.ftdnastat_file`)).rows;
     const f = Object.fromEntries(rows.map(r => [r.name, r.bytes]));
+    if (req.body?.source === "haplotree") {   // V0.9.2
+      if (!f[FILES.haplo]) return res.status(400).json({ error: "Envoyez d’abord y-dna-haplotree.json" });
+      return res.status(202).json({ job: view(start(req.user.email, { origin: "upload", source: "haplotree", files: { haplo: f[FILES.haplo] }, build: req.body?.build !== false, force: true })) });
+    }
     if (!f[FILES.tree]) return res.status(400).json({ error: "Envoyez d’abord ydna_tree.json.gz" });
     res.status(202).json({ job: view(start(req.user.email, { origin: "upload", files: { tree: f[FILES.tree], snps: f[FILES.snps] || null, pkg: f[FILES.pkg] || null },
       snps: Boolean(f[FILES.snps]), build: req.body?.build !== false, force: true })) });

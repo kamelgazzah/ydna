@@ -185,8 +185,8 @@ async function rootNodeIn(db, wholeId, t) {
 async function ftdnaCovered(db, fId) {
   // V0.9.1 an import of ftdnastat covers the subtree of its scope (ftdnastatScope.js), not the whole Y
   const scope = await ftdnastatScope(db);
-  const starts = (await db.query(`SELECT start, origin FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan WHERE origin IS NULL OR origin IN ('file', 'ftdnastat') ORDER BY start, id DESC) x WHERE status = 'done'`))
-    .rows.map(r => (r.origin === "ftdnastat" && scope ? scope : r.start));
+  const starts = (await db.query(`SELECT start, origin FROM (SELECT DISTINCT ON (start) start, status, origin FROM phylo.ftdna_scan WHERE origin IS NULL OR origin IN ('file', 'ftdnastat', 'haplotree') ORDER BY start, id DESC) x WHERE status = 'done'`))
+    .rows.map(r => ((r.origin === "ftdnastat" || r.origin === "haplotree") && scope ? scope : r.start));   // V0.9.2 Haplotree too
   if (!starts.length) return () => false;
   const iv = (await db.query(`SELECT DISTINCT n.pre, n.post FROM phylo.node n LEFT JOIN phylo.node_source s ON s.node_id = n.id AND s.source = 'ftdna'
                                WHERE n.tree_id = $1 AND n.pre IS NOT NULL AND (upper(n.name) = ANY($2::text[]) OR upper(s.ext_name) = ANY($2::text[]))`,

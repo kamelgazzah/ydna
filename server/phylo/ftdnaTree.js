@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
-import { ftdnastatScope, scopeCondition } from "./ftdnastatScope.js";
+import { ftdnastatScope, scopeCondition, isBulk } from "./ftdnastatScope.js";
 import { pool } from "../db.js";
 import { requireAdmin } from "../roles.js";
 
@@ -83,11 +83,14 @@ export async function buildFromCache(db) {
   }
   if (order.length > MAX_NODES) throw new Error(`Trop de branches (maximum ${MAX_NODES})`);
   const version = (await db.query(`SELECT version FROM phylo.ftdna_branch WHERE status = 'ok' AND version IS NOT NULL ORDER BY fetched_at DESC LIMIT 1`)).rows[0]?.version || null;
-  // V0.9.1 the whole tree compiled by ftdnastat (ftdnastat.js): credited as such
-  const viaStat = hasSource && Boolean((await db.query(`SELECT 1 FROM phylo.ftdna_branch WHERE source = 'ftdnastat' AND status = 'ok' LIMIT 1`)).rowCount);
+  // V0.9.1 the whole tree compiled by ftdnastat (ftdnastat.js): credited as such; V0.9.2 or read from the public FTDNA
+  // Y-DNA Haplotree: the source of the last whole-tree import
+  const bulk = hasSource ? (await db.query(`SELECT source FROM phylo.ftdna_branch b WHERE ${isBulk("b")} AND status = 'ok' ORDER BY fetched_at DESC LIMIT 1`)).rows[0]?.source : null;
+  const viaStat = bulk === "ftdnastat";
   return {
     nodes: order, depth, warnings, stats,
-    meta: { root: root.name, upstream: null, slug: FTDNA_SLUG, source: viaStat ? "FamilyTreeDNA (ftdnastat)" : "FamilyTreeDNA Discover", version,
+    meta: { root: root.name, upstream: null, slug: FTDNA_SLUG, version,
+            source: viaStat ? "FamilyTreeDNA (ftdnastat)" : bulk === "haplotree" ? "FamilyTreeDNA (Y-DNA Haplotree)" : "FamilyTreeDNA Discover",
             license: viaStat ? "CC BY 4.0 (ftdnastat)" : null, licenseUrl: viaStat ? "https://ftdnastat.github.io/en/data/" : null,
             url: "https://discover.familytreedna.com/", repo: null, sourceKey: "ftdna", urlOf: ftdnaStory },
   };

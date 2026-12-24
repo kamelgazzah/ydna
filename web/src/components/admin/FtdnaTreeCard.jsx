@@ -261,12 +261,14 @@ function Plan({ n, busy, onScan }) {
 const SSTEP = { start: "Préparation", package: "Description des fichiers", download: "Téléchargement", tree: "Lecture de l’arbre",
                 snps: "Lecture de l’index des SNP", merge: "Écriture des branches et des comptes", build: "Mise à jour de l’arbre FTDNA", done: "Terminé", error: "Erreur" };  // i18n
 const ISTATUS = { running: "en cours", done: "importé", same: "déjà à jour", error: "erreur", interrupted: "interrompu (redémarrage du serveur)" };  // i18n
-const SFILES = ["ydna_tree.json.gz", "snp_index.tsv.gz", "datapackage.json"];
-const ACCEPT = { "ydna_tree.json.gz": ".gz", "snp_index.tsv.gz": ".gz", "datapackage.json": "application/json" }, acceptOf = name => ACCEPT[name];
+const SFILES = ["ydna_tree.json.gz", "snp_index.tsv.gz", "datapackage.json"], HFILE = "y-dna-haplotree.json";
+const SRC = { ftdnastat: "ftdnastat (avec âges et synonymes YFull)", haplotree: "FTDNA directement (Y-DNA Haplotree, sans âges)" };   // i18n
+const ACCEPT = { "ydna_tree.json.gz": ".gz", "snp_index.tsv.gz": ".gz", "datapackage.json": "application/json", "y-dna-haplotree.json": ".json,.gz,application/json" }, acceptOf = name => ACCEPT[name];
 function StatPanel({ onDone }) {
   const { t } = useTranslation();
   const [d, setD] = useState(null);
   const [snps, setSnps] = useState(true), [build, setBuild] = useState(true), [force, setForce] = useState(false);
+  const [src, setSrc] = useState("ftdnastat");     // V0.9.2 ftdnastat | haplotree (the public FTDNA Y-DNA Haplotree)
   const [sent, setSent] = useState({});            // file name → File chosen
   const [step, setStep] = useState("");
   const [error, setError] = useState("");
@@ -285,13 +287,13 @@ function StatPanel({ onDone }) {
   };
   const go = async () => {
     setError("");
-    try { const r = await api("/api/admin/phylo/ftdnastat/import", { method: "POST", body: { snps, build, force } }); setD(x => ({ ...x, job: r.job })); watch(); }
+    try { const r = await api("/api/admin/phylo/ftdnastat/import", { method: "POST", body: { source: src, snps, build, force } }); setD(x => ({ ...x, job: r.job })); watch(); }
     catch (e) { setError(e.message); }
   };
   const upload = async () => {
     setError("");
     try {
-      for (const name of SFILES) {
+      for (const name of src === "haplotree" ? [HFILE] : SFILES) {
         const f = sent[name]; if (!f) continue;
         setStep(t("Envoi de {{f}}", { f: name }));
         const r = await fetch(`/api/admin/phylo/ftdnastat/upload?file=${encodeURIComponent(name)}`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream" }, body: f });
@@ -299,37 +301,49 @@ function StatPanel({ onDone }) {
         if (!r.ok) throw new Error(j.error || t("Erreur {{status}}", { status: r.status }));
       }
       setStep(""); setSent({});
-      const r = await api("/api/admin/phylo/ftdnastat/import-files", { method: "POST", body: { build } });
+      const r = await api("/api/admin/phylo/ftdnastat/import-files", { method: "POST", body: { source: src, build } });
       setD(x => ({ ...x, job: r.job })); watch();
     } catch (e) { setStep(""); setError(e.message); }
   };
   if (!d) return error ? <p className="error">{t(error)}</p> : null;
   const job = d.job, running = !!job?.running, last = d.imports.find(i => i.status === "done");
+  const hap = src === "haplotree", first = hap ? HFILE : SFILES[0];
   const res = job && !running ? job.result : null;
   return (
     <details className="fxt-stat" open={!!job}>
-      <summary>📦 {t("Arbre complet compilé par ftdnastat")}{last && <span className="muted"> — <bdi dir="ltr">{last.version}</bdi></span>}</summary>
-      <p className="muted small">{t("ftdnastat publie chaque jour tout l’arbre Y de FamilyTreeDNA (branches, SNP, nombre de tests par pays, correspondances et âges YFull) sous licence CC BY 4.0. SmartDNA télécharge ces fichiers seulement quand vous cliquez (rien d’automatique), vérifie leur taille et leur empreinte SHA-256, puis met à jour les branches FTDNA. Une branche lue chez FTDNA Discover dans une version plus récente est gardée. Vous pouvez aussi envoyer les fichiers téléchargés vous-même.")}
+      <summary>📦 {t("Arbre FTDNA complet (ftdnastat ou FTDNA)")}{last && <span className="muted"> — <bdi dir="ltr">{last.version}</bdi> · {t(SRC[last.source] || last.source)}</span>}</summary>
+      <div className="fxs-src small" role="radiogroup" aria-label={t("Source de l’arbre complet")}>
+        {Object.keys(SRC).map(k => <label key={k} className="check"><input type="radio" name="fxs-src" className={`fxs-src-${k}`} checked={src === k} disabled={running} onChange={() => setSrc(k)} /> {t(SRC[k])}</label>)}
+      </div>
+      {hap
+        ? <><p className="muted small fxs-hap-info">{t("SmartDNA lit directement l’arbre public Y-DNA Haplotree de FamilyTreeDNA : une seule requête, la même que celle de la page de FTDNA, seulement quand vous cliquez (environ 10 minutes, le serveur de FTDNA envoie lentement). On y trouve les branches, leurs SNP et le nombre de tests par pays, mais aucun âge ni synonyme de SNP : les âges et les synonymes déjà connus (FTDNA Discover, ftdnastat) sont gardés. Les noms de famille, positions et allèles ne sont pas lus. Vous pouvez aussi envoyer la réponse enregistrée depuis votre navigateur.")}
+            {" "}<a className="link" href={d.haplo?.page} target="_blank" rel="noopener noreferrer">Y-DNA Haplotree ↗</a></p>
+          <p className="small fxt-credit" dir="ltr">{d.haplo?.credit}</p></>
+        : <><p className="muted small">{t("ftdnastat publie chaque jour tout l’arbre Y de FamilyTreeDNA (branches, SNP, nombre de tests par pays, correspondances et âges YFull) sous licence CC BY 4.0. SmartDNA télécharge ces fichiers seulement quand vous cliquez (rien d’automatique), vérifie leur taille et leur empreinte SHA-256, puis met à jour les branches FTDNA. Une branche lue chez FTDNA Discover dans une version plus récente est gardée. Vous pouvez aussi envoyer les fichiers téléchargés vous-même.")}
         {" "}<a className="link" href={d.source} target="_blank" rel="noopener noreferrer">ftdnastat ↗</a></p>
-      <p className="small fxt-credit" dir="ltr">{d.credit}</p>
+      <p className="small fxt-credit" dir="ltr">{d.credit}</p></>}
       {d.scope && <Scope v={d.scope} onSaved={scope => { setD(x => ({ ...x, scope })); }} />}
       {d.stat?.branches > 0 && <p className="small fxt-stat-state">✓ {t("{{n}} branches · {{k}} tests comptés · version {{v}}", { n: num(d.stat.branches), k: num(d.stat.kits), v: d.stat.version || "?" })}</p>}
       {running
         ? <p className="small fxt-stat-progress" role="status">⏳ {t(SSTEP[job.step] || SSTEP.start)}{job.n > 0 && <> · {num(job.n)}</>} <span className="muted">· {t("lancé par {{who}}", { who: job.by })}</span></p>
         : <>
           <div className="fxt-stat-opts small">
-            <label className="check"><input type="checkbox" className="fxs-snps" checked={snps} onChange={e => setSnps(e.target.checked)} /> {t("Avec l’index des SNP (10 Mo : noms YFull des SNP)")}</label>
+            {!hap && <label className="check"><input type="checkbox" className="fxs-snps" checked={snps} onChange={e => setSnps(e.target.checked)} /> {t("Avec l’index des SNP (10 Mo : noms YFull des SNP)")}</label>}
             <label className="check"><input type="checkbox" className="fxs-build" checked={build} onChange={e => setBuild(e.target.checked)} /> {t("Mettre à jour l’arbre FTDNA ensuite")}</label>
             <label className="check"><input type="checkbox" className="fxs-force" checked={force} onChange={e => setForce(e.target.checked)} /> {t("Importer même si la version est déjà importée")}</label>
           </div>
-          <div className="actions"><button type="button" className="btn btn-primary btn-sm fxs-go" onClick={go}>📦 {t("Mettre à jour depuis ftdnastat")}</button></div>
+          <div className="actions"><button type="button" className="btn btn-primary btn-sm fxs-go" onClick={go}>📦 {hap ? t("Lire l’arbre chez FTDNA") : t("Mettre à jour depuis ftdnastat")}</button>
+            <span className="small fxs-links">{t("Fichiers lus :")}{" "}
+              {(hap ? [[d.haplo?.url, "y-dna-haplotree/get"]] : SFILES.map(f => [d.base + f, f])).map(([href, label], i) =>
+                <span key={label}>{i > 0 && " · "}<a className="link" href={href} target="_blank" rel="noopener noreferrer" dir="ltr">{label} ↗</a></span>)}</span></div>
           <details className="small fxs-files-box"><summary>{t("Envoyer les fichiers téléchargés")}</summary>
-            <p className="muted">{t("Les trois fichiers de {{u}} : ydna_tree.json.gz (obligatoire), snp_index.tsv.gz et datapackage.json (pour vérifier l’empreinte et connaître la version).", { u: "ftdnastat.github.io/data/latest/" })}</p>
-            {SFILES.map(name => <label key={name} className="fxs-file"><bdi dir="ltr">{name}</bdi>{" "}
+            <p className="muted">{hap ? t("La réponse de {{u}} enregistrée depuis votre navigateur (JSON, ou compressée en .gz).", { u: d.haplo?.url })
+              : t("Les trois fichiers de {{u}} : ydna_tree.json.gz (obligatoire), snp_index.tsv.gz et datapackage.json (pour vérifier l’empreinte et connaître la version).", { u: "ftdnastat.github.io/data/latest/" })}</p>
+            {(hap ? [HFILE] : SFILES).map(name => <label key={name} className="fxs-file"><bdi dir="ltr">{name}</bdi>{" "}
               <input type="file" data-file={name} accept={acceptOf(name)} disabled={!!step}
                 onChange={e => setSent(x => ({ ...x, [name]: e.target.files[0] }))} /></label>)}
             {d.files.length > 0 && <p className="muted">{t("Déjà envoyés : {{f}}", { f: d.files.map(f => f.name).join(", ") })}</p>}
-            <div className="actions"><button type="button" className="btn btn-ghost btn-sm fxs-send" disabled={!!step || (!sent[SFILES[0]] && !d.files.some(f => f.name === SFILES[0]))} onClick={upload}>{t("Importer les fichiers envoyés")}</button>
+            <div className="actions"><button type="button" className="btn btn-ghost btn-sm fxs-send" disabled={!!step || (!sent[first] && !d.files.some(f => f.name === first))} onClick={upload}>{t("Importer les fichiers envoyés")}</button>
               {step && <span className="muted" role="status">⏳ {step}</span>}</div>
           </details>
         </>}
@@ -337,9 +351,10 @@ function StatPanel({ onDone }) {
       {res?.same && <p className="small fxs-same">✓ {t("Version {{v}} déjà importée : rien à faire.", { v: res.version })}</p>}
       {res && !res.same && <p className="success small fxs-done">{t("Import {{v}} : {{n}} branches lues, {{w}} écrites, {{k}} gardées (lues chez Discover, plus récentes), {{g}} disparues · {{t}} tests", { v: res.version, n: num(res.nodes), w: num(res.written), k: num(res.kept), g: num(res.gone), t: num(res.kits) })}
         {res.build?.error && <span className="error"> — {t(res.build.error)}</span>}</p>}
+      {res && !res.same && res.snpCount != null && <p className="small muted fxs-check">{t("Contrôles : {{s}} SNP · {{d}} noms en double · {{o}} parents introuvables · {{c}} enfants incohérents · {{p}} SNP sur plusieurs branches · âges connus : {{a}} branches", { s: num(res.snpCount), d: num(res.dupNames), o: num(res.orphans), c: num(res.childMismatch), p: num(res.dupSnps), a: num(res.ages?.tmrca) })}</p>}
       {error && <p className="error">{t(error)}</p>}
       {d.imports.length > 0 && <div className="table-scroll"><table className="table small fxs-imports"><tbody>{d.imports.map(i => (
-        <tr key={i.id}><td>{fmt(i.startedAt)}</td><td><bdi dir="ltr">{i.version || "—"}</bdi></td><td>{i.origin === "upload" ? "📂 " : "📦 "}{t(ISTATUS[i.status] || i.status)}{i.error && <span className="error"> — {i.error}</span>}</td>
+        <tr key={i.id}><td>{fmt(i.startedAt)}</td><td><bdi dir="ltr">{i.version || "—"}</bdi></td><td>{i.origin === "upload" ? "📂 " : "📦 "}{t(SRC[i.source] || i.source)} · {t(ISTATUS[i.status] || i.status)}{i.error && <span className="error"> — {i.error}</span>}</td>
           <td className="num">{i.counts?.nodes != null ? t("{{n}} branches", { n: num(i.counts.nodes) }) : ""}</td></tr>))}</tbody></table></div>}
     </details>
   );

@@ -4,6 +4,10 @@
 // at FTDNA Discover (scans, files) enter as before. The counts per branch (phylo.ftdna_stat) stay for the whole Y.
 // Setting app_settings « phylo.ftdnastat.scope » = { branch } (empty: the whole Y — only with memory to spare).
 export const SCOPE_KEY = "phylo.ftdnastat.scope", SCOPE_DEFAULT = "J-M172";
+// V0.9.2 the whole-tree sources of phylo.ftdna_branch.source: ftdnastat (V0.9.1) and the public FTDNA Y-DNA Haplotree (V0.9.2)
+export const BULK_SOURCES = ["ftdnastat", "haplotree"];
+const BULK_SQL = BULK_SOURCES.map(s => `'${s}'`).join(", ");
+export const isBulk = alias => `${alias}.source IN (${BULK_SQL})`;
 
 /** the scope branch ("" = the whole tree) */
 export async function ftdnastatScope(db) {
@@ -14,7 +18,7 @@ export async function ftdnastatScope(db) {
 
 /** SQL condition (on phylo.ftdna_branch aliased `alias`) keeping the branches of the FTDNA tree: every branch not from
  *  ftdnastat, and from ftdnastat the subtree of the scope and its ancestors. $n = the scope parameter. */
-export const scopeCondition = (alias, n) => `(${alias}.source IS DISTINCT FROM 'ftdnastat' OR $${n} = '' OR ${alias}.name IN (
+export const scopeCondition = (alias, n) => `(${alias}.source IS NULL OR ${alias}.source NOT IN (${BULK_SQL}) OR $${n} = '' OR ${alias}.name IN (
     WITH RECURSIVE sub AS (SELECT name FROM phylo.ftdna_branch WHERE upper(name) = upper($${n})
                            UNION SELECT u.n FROM sub JOIN phylo.ftdna_branch b ON b.name = sub.name, unnest(b.children) AS u(n)),
                    anc AS (SELECT name, parent FROM phylo.ftdna_branch WHERE upper(name) = upper($${n})

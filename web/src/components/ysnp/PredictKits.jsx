@@ -214,3 +214,95 @@ export default function PredictKits({ project: project0, onClose, onShow }) {
       </div>
     </>);
 }
+
+/** V0.8.144 the haplotype of a kit as text, markers in FTDNA order: « DYS393=13, DYS390=24, … » (the format of the
+ *  prediction pages: it pastes as it is) */
+export const hapText = (values, names) => names.filter(m => values?.[m] != null && values[m] !== "").map(m => `${m}=${values[m]}`).join(", ");
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    const a = document.createElement("textarea"); a.value = text; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.opacity = "0";
+    document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch { ok = false; } a.remove(); return ok;
+  }
+}
+
+const STATUS = { published: "en service", draft: "brouillon", archived: "archivée" }; // i18n
+const CMP = {
+  same: ["=", "Identique à l’haplogroupe du kit ({{k}})", "same"], // i18n
+  finer: ["✓", "Plus précise : {{n}} niveau(x) sous l’haplogroupe du kit ({{k}})", "ok"], // i18n
+  coarser: ["↑", "Moins précise : {{n}} niveau(x) au-dessus de l’haplogroupe du kit ({{k}}), sur la même lignée", "same"], // i18n
+  conflict: ["✗", "En désaccord avec l’haplogroupe du kit ({{k}}) : branche commune {{c}}", "bad"], // i18n
+};
+
+/** V0.8.144 the dialog « 🔮 Prédire l’haplogroupe » of ONE kit (button of a row of the STR page, administrator): choose the
+ *  predictor (those in service, or one version, drafts included), see the prediction and how it stands against the kit's
+ *  haplogroup. Nothing is saved. */
+export function KitPredict({ kit, onClose }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState(null);
+  const [choice, setChoice] = useState("");
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api("/api/phylo/kit-predictions/predictors").then(r => {
+      setList(r);
+      setChoice(r.service.router || r.service.zones.length ? "service" : r.models[0] ? String(r.models[0].id) : "");
+    }).catch(e => setError(e.message));
+  }, []);
+  useEffect(() => {
+    const k = e => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [onClose]);
+  useEffect(() => {
+    if (!choice) return;
+    let live = true;
+    setBusy(true); setError(""); setD(null);
+    api("/api/phylo/kit-predictions/one", { method: "POST", body: { sample: kit.id, model: choice === "service" ? "service" : Number(choice) } })
+      .then(r => { if (live) setD(r); }).catch(e => { if (live) setError(e.message); }).finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [choice, kit.id]);
+  const name = m => (m.zone === "Y" ? t("Y entier v{{v}}", { v: m.version }) : `${m.zone} v${m.version}`);
+  const service = list ? [list.service.router, ...list.service.zones].filter(Boolean) : [];
+  const p = d?.prediction, r = p?.result, c = d?.compare;
+  const ok = p?.status === "ok" && !p.outside && r?.best;
+  const link = (tree, id, nm) => (tree && id ? <Link className="link" to={`/ysnp/${encodeURIComponent(tree)}?n=${id}`} target="_blank" rel="noopener"><bdi dir="ltr">{nm}</bdi></Link> : <bdi dir="ltr">{nm}</bdi>);
+  const cmp = c && CMP[c.rel];
+  return (
+    <>
+      <div className="help-backdrop" onClick={onClose} />
+      <div className="share-dialog card pev-dialog kp-dialog" role="dialog" aria-modal="true" aria-labelledby="kp-title">
+        <div className="share-head">
+          <h2 id="kp-title">🔮 {t("Prédire l’haplogroupe")} · <bdi dir="ltr">{kit.kit || `S${kit.id}`}</bdi> <HelpLink topic="ysnp-sous-groupes" section={5} /></h2>
+          <button type="button" className="help-close" onClick={onClose} aria-label={t("Fermer")}>✕</button>
+        </div>
+        <p className="small kp-kit">{t("Haplogroupe déclaré")} : <b><bdi dir="ltr">{kit.declared || "—"}</bdi></b>
+          {kit.nodeId && <> · {t("Position")} : {link(kit.tree, kit.nodeId, kit.branch)}</>}
+          {d?.kit && <span className="muted"> · {t("{{n}} marqueur(s)", { n: d.kit.markers })}</span>}</p>
+        <div className="pev-form">
+          <label>{t("Prédicteur")}<select className="kp-model" value={choice} onChange={e => setChoice(e.target.value)} disabled={busy || !list}>
+            {service.length > 0 && <option value="service">{t("En service : {{m}}", { m: service.map(name).join(" + ") })}</option>}
+            {(list?.models || []).map(m => <option key={m.id} value={m.id}>{name(m)} — {t(STATUS[m.status] || m.status)}{m.tree ? ` (${m.tree})` : ""}</option>)}
+          </select></label>
+          {list && !list.models.length && <p className="error small">{t("Aucun modèle de prédiction (Administration → Prédiction STR)")}</p>}
+        </div>
+        {busy && <p className="muted kp-busy">{t("Prédiction en cours…")}</p>}
+        {error && <p className="error">{t(error)}</p>}
+        {d && <div className="kp-result">
+          {!ok ? <p className="kp-fail"><b>{t(p?.outside ? FAIL.outside : FAIL[p?.status] || p?.status || FAIL.none)}</b>{p?.compared != null && <span className="muted small"> · {t("{{n}} marqueur(s) comparé(s)", { n: p.compared })}</span>}</p> : <>
+            <p className="kp-best">{t("Haplogroupe prédit")} : <b>{link(c?.tree, r.best.id, r.best.name)}</b> <span className="muted">{pctOf(r.best.cum)}</span>
+              {r.best.rest && <small className="muted"> ({t("ou une sous-branche encore inconnue du modèle")})</small>}</p>
+            {r.probable?.length > 0 && <p className="small kp-prob" title={t("Chemin probable, jamais donné pour sûr")}>{t("probablement")} → {r.probable.map((x, i) => <span key={i}>{i > 0 && " → "}<bdi dir="ltr">{x.name}</bdi></span>)} <span className="muted">{pctOf(r.probable[r.probable.length - 1].cum)}</span></p>}
+            {cmp ? <p className={`kp-cmp hpg-pred-rel ${cmp[2]}`}>{cmp[0]} {t(cmp[1], { k: c.kit?.name, n: c.levels, c: c.common?.name || "—" })}
+                {c.probableAgrees === false && c.rel !== "conflict" && <small className="muted"> · {t("le chemin probable s’en écarte")}</small>}</p>
+              : <p className="kp-cmp muted">{kit.declared || kit.branch ? t("L’haplogroupe du kit ({{k}}) n’est pas dans l’arbre de la prédiction : comparaison impossible", { k: kit.branch || kit.declared }) : t("Le kit n’a pas d’haplogroupe : rien à comparer")}</p>}
+            <details className="small kp-path"><summary>{t("Chemin sûr ({{n}} branches)", { n: r.path.length })}</summary>
+              <p>{r.path.map((x, i) => <span key={i}>{i > 0 && " › "}<bdi dir="ltr">{x.name}</bdi> <small className="muted">{pctOf(x.cum)}</small></span>)}</p></details>
+            {r.alternatives?.length > 1 && <p className="small kp-alt">{t("Hésitation au niveau suivant")} : {r.alternatives.map((x, i) => <span key={i}>{i > 0 && " · "}<bdi dir="ltr">{x.name}</bdi>{x.rest ? "*" : ""} {pctOf(x.p)}</span>)}</p>}
+            <p className="muted small">{t("{{n}} marqueur(s) comparé(s)", { n: r.compared })} · {t("Modèle : {{m}}", { m: [r.model?.zone === "Y" ? t("Y entier v{{v}}", { v: r.model.via?.whole ?? r.model.version }) : `${r.model?.zone} v${r.model?.version}`, r.model?.via && `${r.model.via.zone} v${r.model.via.version}`].filter(Boolean).join(" → ") })}
+              {d.predictor?.ms != null && ` · ${Math.round(d.predictor.ms / 100) / 10} s`}</p></>}
+          <p className="muted small">{t("Consultation : rien n’est enregistré. Pour garder la prédiction, utilisez « Prédire l’haplogroupe » du projet.")}</p>
+        </div>}
+      </div>
+    </>);
+}

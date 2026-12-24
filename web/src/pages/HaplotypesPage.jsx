@@ -15,7 +15,7 @@ import { memberName } from "../components/ysnp/Members.jsx";
 import { diffOf, cls, sign, BatchLists, StrImport } from "../components/ysnp/Str.jsx";
 import BranchSynth from "../components/ysnp/BranchSynth.jsx";
 import PredictEval from "../components/ysnp/PredictEval.jsx";
-import PredictKits, { PredCell, AdoptBar, PRED_OPTS } from "../components/ysnp/PredictKits.jsx";
+import PredictKits, { PredCell, AdoptBar, PRED_OPTS, KitPredict, hapText, copyText } from "../components/ysnp/PredictKits.jsx";
 import { flagUrl } from "../components/ysnp/Flags.jsx";
 import { countryName } from "../lib/countries.js";
 import { buildTree } from "./Ysnp.jsx";
@@ -58,6 +58,7 @@ export default function HaplotypesPage() {
   const [loading, setLoading] = useState(false);
   const [n, setN] = useState(0);                     // reload the rows
   const [sel, setSel] = useState(() => new Set());   // V0.8.132 kits ticked in the list « Absents du projet … » (V0.8.134: or to adopt their prediction)
+  const [kp, setKp] = useState(null);                 // V0.8.144 dialog « 🔮 » of one kit
   const [pk, setPk] = useState(false);               // V0.8.134 dialog « 🔮 Prédire l’haplogroupe »
   const [m, setM] = useState(0);                     // reload the batches, tags, places
   const [typed, setTyped] = useState(f.q);
@@ -242,6 +243,7 @@ export default function HaplotypesPage() {
         onCountry={(name, cc) => { setHaplo(name); set({ haplo: name, kids: "", country: cc }); setTimeout(() => document.querySelector(".hp-table")?.scrollIntoView({ block: "start", behavior: "smooth" }), 400); }}
         onAbsent={(name, p) => { setHaplo(name); set({ haplo: name, kids: "", absent: p }); setTimeout(() => document.querySelector(".hp-table")?.scrollIntoView({ block: "start", behavior: "smooth" }), 400); }} />}
       {pk && <PredictKits project={f.project} onClose={() => setPk(false)} onShow={p => { setPk(false); if (!show("pred")) toggleCol("pred"); set({ project: p, pred: "done" }); setN(k => k + 1); }} />}
+      {kp && <KitPredict kit={kp} onClose={() => setKp(null)} />}
       {ev && <PredictEval filters={Object.fromEntries(new URLSearchParams(qsFilters))} branch={ev.branch} onClose={() => setEv(null)} />}
       {(d?.projects || meta?.projectStats)?.length > 0 && <Projects rows={d?.projects || meta.projectStats} matches={filtered} current={f.project} onPick={x => set({ project: x })} />}
       {d?.panels && <Panels panels={d.panels} current={f.min} onPick={x => set({ min: x })} />}
@@ -267,7 +269,7 @@ export default function HaplotypesPage() {
             </thead>
             <tbody>{d.rows.map(x => <Row key={x.id} x={x} many={many} used={d.used} modal={d.modal} admin={d.admin} tags={meta?.tags || []} projectNames={meta?.projectNames || []}
               pick={f.absent || (f.pred && d.admin) ? { on: sel.has(x.id), toggle: () => setSel(s => { const o = new Set(s); o.has(x.id) ? o.delete(x.id) : o.add(x.id); return o; }) } : null}
-              onLike={hap => { set({ hap }); setMkTab("hap"); setMkOpen(true); }} names={(d.markerList || []).map(m => m.name)} show={show} hap={Boolean(f.hap)}
+              onLike={hap => { set({ hap }); setMkTab("hap"); setMkOpen(true); }} onPredict={d.admin ? () => setKp(x) : null} names={(d.markerList || []).map(m => m.name)} show={show} hap={Boolean(f.hap)}
               onChanged={() => { setN(k => k + 1); setM(k => k + 1); }} />)}</tbody>
           </table>
         </div>
@@ -278,8 +280,10 @@ export default function HaplotypesPage() {
   );
 }
 
-function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged, onLike, names, show, hap }) {
+function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged, onLike, onPredict, names, show, hap }) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState(null);           // V0.8.144 📋 the haplotype copied (true) or not (false)
+  const copy = async () => { const ok = await copyText(hapText(x.values, names)); setCopied(ok); setTimeout(() => setCopied(null), 1800); };
   const origin = x.nodeId ? x.evidence : "unassigned";
   const mapUrl = x.tree ? `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}` : null;
   return (
@@ -287,7 +291,10 @@ function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged,
       <th className="str-sticky" dir="auto">{pick && <input type="checkbox" className="hpg-pick" checked={pick.on} onChange={pick.toggle} aria-label={t("Cocher ce kit")} />}<bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
         {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
         <button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
-          aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button></th>
+          aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button>
+        <button type="button" className="link-btn hpg-copy" onClick={copy} aria-label={t("Copier l’haplotype")} title={t("Copier l’haplotype (« DYS393=13, DYS390=24, … », ordre FTDNA)")}>{copied ? "✓" : copied === false ? "✗" : "📋"}</button>
+        {onPredict && <button type="button" className="link-btn hpg-kp" onClick={onPredict} aria-label={t("Prédire l’haplogroupe de ce kit")} title={t("Prédire l’haplogroupe de ce kit et le comparer avec l’haplogroupe déclaré")}>🔮</button>}
+        {copied != null && <span className={copied ? "ok small hpg-copied" : "error small hpg-copied"} role="status"> {copied ? t("Copié") : t("Copie impossible")}</span>}</th>
       {many && <td className="small">{x.tree ? <bdi dir="ltr">{x.treeName || x.tree}</bdi> : <span className="ph-badge hpg-free">{t("Sans arbre")}</span>}</td>}
       {hap && <td className="small num hpg-dist" title={t("Somme des écarts sur {{n}} marqueur(s) comparés", { n: x.hapShared })}>{x.hapDist ?? "—"}{x.hapShared < x.hapTyped && <small className="muted"> ({x.hapShared}/{x.hapTyped})</small>}</td>}
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>

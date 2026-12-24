@@ -267,3 +267,86 @@ predictKits.post("/phylo/kit-predictions/undo/:op", tx(async (db, req) => {
   await db.query(`UPDATE phylo.change_log SET undone_at = now(), undone_by = $2 WHERE id = ANY($1::bigint[])`, [logs.map(l => l.id), req.user.email]);
   return { ok: true, kits: n, kept };
 }));
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.8.144 — one kit, on demand (page 🧬 STR, button 🔮 of a row, administrator): the predictor chosen (the ones in service
+// together, or one version of any zone, drafts included, to try it), its answer (sure branch, probable path, alternatives)
+// and how it stands against the haplogroup of the kit (its branch, else its written haplogroup), compared in the tree of the
+// predicted branch. Nothing is saved: a consultation. The models are parsed in a worker (« Y entier » is large).
+// ---------------------------------------------------------------------------------------------------------------
+/** GET /api/phylo/kit-predictions/predictors — the choices of the dialog */
+predictKits.get("/phylo/kit-predictions/predictors", tx(async db => {
+  const s = await inService(db);
+  const models = (await db.query(`SELECT m.id, m.zone, m.version, m.status, m.created_at, t.slug AS tree FROM phylo.predict_model m LEFT JOIN phylo.tree t ON t.id = m.tree_id
+                                   WHERE m.status <> 'deleted' AND m.zone <> $1 ORDER BY (m.zone = $2) DESC, m.zone, m.version DESC`, [ROUTER, WHOLE])).rows;
+  const lite = m => (m ? { id: m.id, zone: m.zone, version: m.version } : null);
+  return { service: { router: lite(s.router), zones: s.zones.map(lite) }, models };
+}));
+
+let oneBusy = false;
+/** POST /api/phylo/kit-predictions/one { sample, model: "service" | id } → { kit, predictor, prediction, compare } */
+predictKits.post("/phylo/kit-predictions/one", async (req, res) => {
+  if (oneBusy) return res.status(409).json({ error: "Une prédiction est déjà en cours : réessayez dans un instant" });
+  oneBusy = true;
+  try {
+    const id = Number(req.body?.sample) || 0, choice = req.body?.model === "service" || req.body?.model == null ? "service" : Number(req.body.model) || 0;
+    let kit, values, router = null, modelTexts = {}, predictor;
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      kit = (await db.query(`SELECT s.id, s.kit, s.tree_id, s.node_id, s.haplo_declared AS declared, s.evidence, n.name AS branch, t.slug AS tree
+                               FROM phylo.sample s LEFT JOIN phylo.node n ON n.id = s.node_id LEFT JOIN phylo.tree t ON t.id = s.tree_id WHERE s.id = $1`, [id])).rows[0];
+      if (!kit) throw new Bad(404, "Kit introuvable");
+      values = (await db.query(`SELECT json_object_agg(marker, value) AS v FROM phylo.str_value WHERE sample_id = $1`, [id])).rows[0]?.v || null;
+      if (!values) throw new Bad(400, "Ce kit n’a pas de valeurs STR");
+      if (choice === "service") {
+        const s = await inService(db);
+        if (!s.zones.length && !s.whole) throw new Bad(400, "Aucun modèle de prédiction en service (Administration → Prédiction STR)");
+        router = s.router?.model || null; modelTexts = Object.fromEntries(s.zones.map(z => [z.zone, z.model]));
+        predictor = { service: true, models: [...(s.router ? [s.router] : []), ...s.zones].map(m => ({ id: m.id, zone: m.zone, version: m.version })) };
+      } else {
+        const m = (await db.query(`SELECT id, zone, version, status, model FROM phylo.predict_model WHERE id = $1 AND status <> 'deleted' AND zone <> $2`, [choice, ROUTER])).rows[0];
+        if (!m) throw new Bad(404, "Version introuvable");
+        if (m.zone === WHOLE) router = m.model; else modelTexts = { [m.zone]: m.model };
+        predictor = { service: false, models: [{ id: m.id, zone: m.zone, version: m.version, status: m.status }] };
+      }
+      await db.query("COMMIT");
+    } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
+    const t0 = Date.now();
+    const [p] = await inWorker({ kits: [{ id, values }], routerText: router, modelTexts, full: true }, () => {});
+    predictor.ms = Date.now() - t0;
+    res.json({ kit: { id: kit.id, kit: kit.kit, tree: kit.tree, branch: kit.branch, nodeId: kit.node_id, declared: kit.declared, evidence: kit.evidence, markers: Object.keys(values).length },
+               predictor, prediction: p, compare: await compareKit(kit, p) });
+  } catch (e) {
+    if (!(e instanceof Bad)) console.error("kit prediction:", e);
+    res.status(e instanceof Bad ? e.status : 500).json({ error: e.message || String(e) });
+  } finally { oneBusy = false; }
+});
+
+/** the predicted branch against the kit's haplogroup, in the tree of the predicted branch: the kit's branch when it is in that
+ *  tree, else the branch of the same name as the kit's branch or its written haplogroup. rel: same | finer (the prediction is
+ *  below: it refines) | coarser (above, on its line) | conflict (another line; common: the deepest branch of both) | none */
+async function compareKit(kit, p) {
+  const r = p?.result, best = p?.status === "ok" && !p.outside ? r?.best : null;
+  if (!best) return null;
+  const last = r.probable?.length ? r.probable[r.probable.length - 1] : null;
+  const q = async (sql, a) => (await pool.query(sql, a)).rows[0] || null;
+  const pn = await q(`SELECT id, name, tree_id, pre, post FROM phylo.node WHERE id = $1`, [best.id]);
+  if (!pn) return { rel: "none", predicted: best.name };
+  const kn = kit.tree_id === pn.tree_id && kit.node_id ? await q(`SELECT id, name, pre, post FROM phylo.node WHERE id = $1`, [kit.node_id])
+    : await q(`SELECT id, name, pre, post FROM phylo.node WHERE tree_id = $1 AND lower(name) = ANY($2::text[]) ORDER BY (lower(name) = $3) DESC LIMIT 1`,
+              [pn.tree_id, [kit.branch, kit.declared].filter(Boolean).map(x => x.toLowerCase()), String(kit.branch || "").toLowerCase()]);
+  const tree = (await q(`SELECT slug FROM phylo.tree WHERE id = $1`, [pn.tree_id]))?.slug || null;
+  const base = { tree, predicted: { id: pn.id, name: pn.name }, probable: last && !last.rest ? last.name : null };
+  if (!kn) return { ...base, rel: "none", kit: kit.branch || kit.declared || null };
+  const under = (a, b) => a.pre != null && b.pre != null && a.pre > b.pre && a.pre <= b.post;       // a strictly below b
+  const rel = kn.id === pn.id ? "same" : under(pn, kn) ? "finer" : under(kn, pn) ? "coarser" : "conflict";
+  const depth = async n => Number((await q(`SELECT count(*) AS n FROM phylo.node a WHERE a.tree_id = $1 AND a.pre < $2 AND $2 <= a.post`, [pn.tree_id, n.pre]))?.n || 0);
+  const levels = rel === "finer" || rel === "coarser" ? Math.abs((await depth(pn)) - (await depth(kn))) : null;
+  const common = rel === "conflict" ? await q(`SELECT id, name FROM phylo.node a WHERE a.tree_id = $1 AND a.pre <= $2 AND $2 <= a.post AND a.pre <= $3 AND $3 <= a.post ORDER BY a.pre DESC LIMIT 1`,
+                                              [pn.tree_id, pn.pre, kn.pre]) : null;
+  // the probable path agrees with the kit when it goes through its branch or below it
+  const pb = last && !last.rest ? await q(`SELECT pre, post FROM phylo.node WHERE id = $1`, [last.id]) : null;
+  const probableAgrees = pb ? (kn.id === last.id || under(pb, kn) || under(kn, pb)) : null;
+  return { ...base, rel, kit: { id: kn.id, name: kn.name }, levels, common, probableAgrees };
+}

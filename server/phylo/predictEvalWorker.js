@@ -6,7 +6,7 @@ import { routedPredict } from "../../shared/predict.js";
 
 // V0.8.136 the models may come as JSON text (routerText, modelTexts: { zone: text }): « Y entier » is ~100 MB of objects,
 // parsed here only, never in the main thread
-const { kits } = workerData;
+const { kits, full } = workerData;           // V0.8.144 full: the whole answer of routedPredict (one kit, dialog of the STR page)
 const router = workerData.routerText ? JSON.parse(workerData.routerText) : workerData.router || null;
 const models = workerData.modelTexts ? Object.fromEntries(Object.entries(workerData.modelTexts).map(([z, t]) => [z, JSON.parse(t)])) : workerData.models || {};
 let last = -1;
@@ -14,6 +14,7 @@ try {
   const preds = [];
   for (const [i, k] of kits.entries()) {
     const r = routedPredict(k.values, router, models);
+    if (full) { const { steps, trace, ...result } = r.result || {}; preds.push({ id: k.id, ...r, result: r.result ? result : null }); continue; }
     const res = r.result;
     let p = { status: r.status === "ok" ? "ok" : r.status, compared: res?.compared ?? r.compared ?? null };
     if (p.status === "ok") {

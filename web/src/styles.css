@@ -2829,3 +2829,13 @@ button.hpg-lot { font: inherit; }
 .fxt-plan > summary { cursor: pointer; font-weight: 600; }
 .fxt-plan-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: .4rem 0; }
 .fxt-plan-table tr.fxt-next td { background: color-mix(in srgb, var(--accent, #2bb39a) 12%, transparent); }
+/* V0.8.144 STR page: copy the haplotype (📋), predict one kit (🔮) */
+.hpg-copy, .hpg-kp { margin-inline-start: .25rem; opacity: .7; }
+.hpg-copy:hover, .hpg-kp:hover { opacity: 1; }
+.hpg-copied { font-weight: 400; }
+.kp-dialog { max-width: 680px; }
+.kp-dialog .kp-model { min-width: 18rem; max-width: 100%; }
+.kp-result { border-top: 1px solid var(--line, #ddd); margin-top: .6rem; padding-top: .4rem; }
+.kp-best { font-size: 1.1rem; margin: .3rem 0; }
+.kp-cmp { margin: .4rem 0; font-weight: 600; }
+.kp-path p { line-height: 1.7; }

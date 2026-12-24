@@ -7,6 +7,12 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.8.144] — 2026-12-24
+
+### Ajouté
+- Page 🧬 STR, sur chaque ligne : **📋 Copier l’haplotype** du kit (« DYS393=13, DYS390=24, … », ordre FTDNA, à coller dans la page de prédiction du site) et **🔮 Prédire l’haplogroupe de ce kit** (administrateur) : fenêtre avec le choix du prédicteur (ceux en service ensemble, ou une version d’une zone, brouillon compris, pour l’essayer), l’haplogroupe prédit et sa probabilité, le chemin probable, le chemin sûr, l’hésitation au niveau suivant, et la comparaison avec l’haplogroupe du kit (identique, plus précise de n niveaux, moins précise sur la même lignée, en désaccord avec la branche commune). Consultation : rien n’est enregistré. Calcul sur le serveur dans un processus séparé (« Y entier » est volumineux).
+- Aide (fr, en, ar) « Haplogroupe prédit des kits » : un seul kit.
+
 ## [0.8.143] — 2026-12-24
 
 ### Corrigé

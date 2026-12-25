@@ -199,7 +199,7 @@ export const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_repla
 
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
-router.use("/admin/pop", (req, _res, next) => { if (req.method !== "GET") { placesCache = null; usesCache = null; } next(); });   // V0.9.4 places of the summary, V0.9.7 uses of the rules
+router.use("/admin/pop", (req, _res, next) => { if (req.method !== "GET") { placesCache = null; usesCache = null; scriptsCache = null; } next(); });   // V0.9.4 places of the summary, V0.9.7 uses of the rules, V0.9.8 scripts
 /** V0.8.63: one tree person for one population line at most (also checked when linking) */
 async function ensureLinkIndex() {
   try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS pop_person_tree_one ON pop.person (tree_person_id) WHERE tree_person_id IS NOT NULL`); }
@@ -604,7 +604,11 @@ router.get("/admin/pop/persons", search(async (req, res, q) => {
 }));
 
 // script of the name cells: Arabic, Latin, mixed, empty (by column), and the Latin already written
+// V0.9.8 — the scripts of the names (whole table: more than a minute on 9.6 M persons) kept until a change of the population
+let scriptsCache = null;
 router.get("/admin/pop/scripts", async (_req, res) => {
+  if (scriptsCache && Date.now() - scriptsCache.at < PLACES_TTL_MS) return res.json(scriptsCache.data);
+  const stamp = scriptsCache;
   const cnt = c => `count(*) FILTER (WHERE coalesce(${c}, '') = '')::int AS "${c}:empty",
     count(*) FILTER (WHERE ${c} ~ '[\\u0600-\\u06FF]' AND NOT ${LATIN_SQL(c)})::int AS "${c}:ar",
     count(*) FILTER (WHERE ${LATIN_SQL(c)} AND NOT ${c} ~ '[\\u0600-\\u06FF]')::int AS "${c}:lat",
@@ -614,7 +618,9 @@ router.get("/admin/pop/scripts", async (_req, res) => {
     count(*) FILTER (WHERE lat_edited)::int AS "latEdited",
     count(*) FILTER (WHERE ${NAME_FIELDS.map(f => LATIN_SQL(f.col)).join(" OR ")})::int AS "toArabic" FROM pop.person`)).rows[0];
   const fields = Object.fromEntries(NAME_FIELDS.map(f => [f.key, Object.fromEntries(["ar", "lat", "mixed", "empty"].map(k => [k, r[`${f.col}:${k}`]]))]));
-  res.json({ fields, withLatin: r.withLatin, latEdited: r.latEdited, toArabic: r.toArabic });
+  const data = { fields, withLatin: r.withLatin, latEdited: r.latEdited, toArabic: r.toArabic };
+  if (scriptsCache === stamp) scriptsCache = { at: Date.now(), data };   // not kept when the population changed meanwhile
+  res.json(data);
 });
 
 // Arabic → Latin for the cells in Arabic (the cells in Latin are left for the admin to write again in Arabic)

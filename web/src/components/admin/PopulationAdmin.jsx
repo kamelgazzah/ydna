@@ -2005,9 +2005,12 @@ const NameCell = ({ p, k }) => {
   );
 };
 
-/** A card whose content folds with +/− (kept mounted: an import goes on while folded) */
-function Fold({ title, extra, open: initial = false, openAt = 0, className = "", children }) {
+/** A card whose content folds with +/− (kept mounted: an import goes on while folded).
+ *  V0.9.8 lazy: the content is made (and asks the server) only when the card is opened the first time, then kept */
+function Fold({ title, extra, open: initial = false, openAt = 0, lazy = false, className = "", children }) {
   const [open, setOpen] = useState(initial);
+  const [seen, setSeen] = useState(initial);
+  useEffect(() => { if (open) setSeen(true); }, [open]);
   const box = useRef(null);
   // V0.9.7: a link elsewhere on the page (openAt changes) opens the card and brings it into view
   useEffect(() => { if (openAt) { setOpen(true); box.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, [openAt]);
@@ -2019,7 +2022,7 @@ function Fold({ title, extra, open: initial = false, openAt = 0, className = "",
         </button>
         {extra}
       </h2>
-      <div hidden={!open}>{children}</div>
+      <div hidden={!open}>{(!lazy || seen || open) && children}</div>
     </div>
   );
 }
@@ -2282,7 +2285,7 @@ export default function PopulationAdmin() {
         {sum?.all > 0 && <div className="actions"><button className="btn btn-ghost btn-sm danger" onClick={erase}>{t("Tout effacer")}</button></div>}
       </Fold>
 
-      <Fold className="pop-admin" title={t("Population")} extra={sum && <small>{t("{{n}} personne(s)", { n: num(sum.all) })} · {mb(sum.bytes)}</small>}>
+      <Fold lazy className="pop-admin" title={t("Population")} extra={sum && <small>{t("{{n}} personne(s)", { n: num(sum.all) })} · {mb(sum.bytes)}</small>}>
         <p className="muted small">{t("Visible des administrateurs seulement. Ces personnes ne sont reliées à aucun arbre ; elles serviront aux statistiques des noms de famille et aux propositions d’arbre.")}</p>
         {sum && sum.places.length > 0 && (
           <div className="pop-stats">
@@ -2323,41 +2326,41 @@ export default function PopulationAdmin() {
       </Fold>
 
       {sum?.all > 0 && (
-        <Fold className="pop-clans" title={t("Grandes familles")}>
+        <Fold lazy className="pop-clans" title={t("Grandes familles")}>
           <Clans stamp={stamp} onChanged={() => setStamp(s => s + 1)} onFilter={clan => set({ clan }, true)} />
         </Fold>
       )}
 
-      <Fold className="pop-synth-data-fold" title={t("Données de synthèse")}>
+      <Fold lazy className="pop-synth-data-fold" title={t("Données de synthèse")}>
         <SynthData stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
       </Fold>
 
       {(sum?.all > 0 || synthLots?.length > 0) && (
-        <Fold className="pop-clan-stats" title={t("Statistiques des grandes familles")}>
+        <Fold lazy className="pop-clan-stats" title={t("Statistiques des grandes familles")}>
           <ClanStats stamp={stamp} places={sum?.places} onPublished={() => setPubStamp(x => x + 1)} />
         </Fold>
       )}
 
       {(sum?.all > 0 || synthLots?.length > 0) && (
-        <Fold className="pop-pub-charts" title={t("Graphiques publiés")}>
+        <Fold lazy className="pop-pub-charts" title={t("Graphiques publiés")}>
           <PublishedCharts stamp={pubStamp} />
         </Fold>
       )}
 
       {sum?.all > 0 && (
-        <Fold className="pop-places-fold" title={t("Lieux")}>
+        <Fold lazy className="pop-places-fold" title={t("Lieux")}>
           <Places stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
         </Fold>
       )}
 
       {sum?.all > 0 && (
-        <Fold className="pop-synth-fold" title={t("Exporter la synthèse")}>
+        <Fold lazy className="pop-synth-fold" title={t("Exporter la synthèse")}>
           <SynthExport />
         </Fold>
       )}
 
       {sum?.all > 0 && (
-        <Fold className="pop-to-ar" title={t("Remettre en arabe")}>
+        <Fold lazy className="pop-to-ar" title={t("Remettre en arabe")}>
           <ToArabic count={stamp} onChanged={() => setStamp(s => s + 1)} />
         </Fold>
       )}
@@ -2370,7 +2373,7 @@ export default function PopulationAdmin() {
       )}
 
       {sum?.all > 0 && (
-        <Fold className="pop-gender" title={t("Sexe d’après le prénom")}>
+        <Fold lazy className="pop-gender" title={t("Sexe d’après le prénom")}>
           <GenderRules stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
           <MissingFirst stamp={stamp} onChanged={() => setStamp(s => s + 1)}
             onShow={(firstKey, label) => { setFirstLabel(label || firstKey); localStorage.setItem("pop.firstLabel", label || firstKey); set({ firstKey, gender: "none" }, true); document.querySelector(".pop-persons")?.scrollIntoView({ behavior: "smooth" }); }} />

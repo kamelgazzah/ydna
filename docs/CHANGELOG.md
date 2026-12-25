@@ -7,6 +7,10 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+### Modifié
+- **Population : page plus légère** (prévu V0.9.8) — les cartes fermées (Population, Grandes familles, Données de synthèse, Statistiques, Graphiques publiés, Lieux, Exporter la synthèse, Remettre en arabe, Sexe d’après le prénom) ne demandent plus rien au serveur avant leur première ouverture (avant : chaque ouverture de la page et chaque modification relançaient leurs calculs sur toute la table, dont « Remettre en arabe » ≈ 4 s et 200 Mo, et le comptage des écritures > 1 min sur 9,6 M personnes) ; le comptage des écritures est gardé jusqu’à une modification de la population ; « Remettre en arabe » laisse passer les autres requêtes pendant son calcul.
+- **Liens à valider avec les arbres** (nom de famille choisi) environ 10 fois plus rapides : formes « souples » des noms faites une fois par nom et non pour chaque paire (1 270 lignes face à un arbre de 1 105 personnes : 1,7 s → 0,16 s, résultats identiques), en laissant passer les autres requêtes. Aide (fr, en, ar) : « Vitesse des recherches ».
+
 ## [0.9.7] — 2026-12-25
 
 ### Ajouté

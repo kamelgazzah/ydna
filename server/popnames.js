@@ -170,9 +170,13 @@ export async function toArabicList({ page = 1, size = 50, field = "" } = {}) {
   const rows = (await pool.query(`SELECT src_id AS "srcId", full_name AS "fullName", ${fields.map(f => f.col).join(", ")} FROM pop.person
     WHERE ${fields.map(f => LATIN_SQL(f.col)).join(" OR ")} ORDER BY src_id`)).rows;
   const items = [];
-  for (const r of rows) for (const f of fields) {
-    if (!LAT.test(r[f.col] || "")) continue;
-    items.push({ srcId: r.srcId, fullName: r.fullName, field: f.key, value: r[f.col], proposal: proposeArabic(r[f.col], dict) });
+  for (let i = 0; i < rows.length; i++) {
+    if (i % 20_000 === 19_999) await new Promise(r => setImmediate(r));   // V0.9.8: the other requests go on meanwhile
+    const r = rows[i];
+    for (const f of fields) {
+      if (!LAT.test(r[f.col] || "")) continue;
+      items.push({ srcId: r.srcId, fullName: r.fullName, field: f.key, value: r[f.col], proposal: proposeArabic(r[f.col], dict) });
+    }
   }
   const withProposal = items.filter(x => x.proposal).length;
   return { total: items.length, withProposal, page, size, items: items.slice((page - 1) * size, page * size),
@@ -209,7 +213,7 @@ async function treeIndex() {
     if (!p.gf_ar && !p.fa_first_ar) p.gf_ar = pick(textWords, 1);
     if (!p.gf_lat && !p.fa_first_lat) p.gf_lat = pick(latWords, 1);
     const fi = keysOf(p.first_name_ar, p.first_name_lat), fa = keysOf(p.fa_ar, p.fa_lat), gr = keysOf(p.gf_ar, p.gf_lat);
-    l.push({ id: p.id, first: fi.k, father: fa.k, grand: gr.k, titled: fi.titled || fa.titled || gr.titled || text.titled,
+    l.push({ id: p.id, first: fi.k, father: fa.k, grand: gr.k, soft: { first: soft2(fi.k), father: soft2(fa.k), grand: soft2(gr.k) }, titled: fi.titled || fa.titled || gr.titled || text.titled,
       fam: [p.family_name_ar ? noAl(arKey(p.family_name_ar)) : "", p.family_name_lat ? latNoEl(latinKey(p.family_name_lat)) : ""],
       // V0.8.63: what the admin compares before linking a population line to this person
       show: { firstAr: p.first_name_ar, firstLat: p.first_name_lat, fatherAr: p.fa_ar, fatherLat: p.fa_lat, grandAr: p.gf_ar, grandLat: p.gf_lat,
@@ -268,13 +272,26 @@ export const nearKey = (a, b, soft) => {
 };
 /** "exact" (the same name, ways of writing aside), "close" (typing error possible) or "" ; a = [arKey, latinKey] */
 const cmp = (a, b) => (same(a, b) ? "exact" : nearKey(a[0], b[0], softAr) || nearKey(a[1], b[1], softLat) ? "close" : "");
+// V0.9.8 — the same comparison with the soft forms made once (a line against every person of a tree: the soft forms were
+// made again for each pair, 80 % of the time of the links to validate)
+const soft2 = k => [k[0] ? softAr(k[0]) : "", k[1] ? softLat(k[1]) : ""];
+const nearSoft = (a, b, x, y) => Boolean(a && b) && (x === y || (Math.min(x.length, y.length) >= 5 && lev1(x, y)));
+const cmpSoft = (a, as, b, bs) => (same(a, b) ? "exact" : nearSoft(a[0], b[0], as[0], bs[0]) || nearSoft(a[1], b[1], as[1], bs[1]) ? "close" : "");
 const knownBoth = (a, b) => Boolean((a[0] || a[1]) && (b[0] || b[1]));
 /** For each line: the persons of the trees with the same (or a close) first name, father and family name; at least two of
  *  the three exact, a close one marked « ~ »; the grandfather agreeing when both sides know it; sex never contradicting;
  *  issues (death) noted, never hidden */
 export async function linkCandidates(rows) {
   const { byName, byFamily, trees } = await treeIndex();
-  return rows.map(r => {
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i % 250 === 249) await new Promise(r => setImmediate(r));   // V0.9.8: the other requests go on meanwhile
+    out.push(linkCandidatesOf(rows[i], byName, byFamily, trees));
+  }
+  return out;
+}
+function linkCandidatesOf(r, byName, byFamily, trees) {
+  {
     const ka = r.family && arKey(r.family), kl = latinKey(r.familyLat || r.family_lat);
     const exactFams = [...new Set([`a:${ka}`, `a:${noAl(ka || "")}`, `l:${kl}`, `l:${latNoEl(kl || "")}`]
       .filter(k => k.length > 2).flatMap(k => byName.get(k) || []))];
@@ -282,17 +299,17 @@ export async function linkCandidates(rows) {
     const fa = ka ? noAl(ka) : "", fl = kl ? latNoEl(kl) : "";
     const closeFams = trees.filter(f => !exactIds.has(f.id) && (nearKey(fa, f.ka, softAr) || nearKey(fl, f.kl, softLat)));
     const k1 = keysOf(r.first, r.firstLat), k2 = keysOf(r.father, r.fatherLat), k3 = keysOf(r.grandfather, r.grandfatherLat);
-    const me = { first: k1.k, father: k2.k, grand: k3.k };
+    const me = { first: k1.k, father: k2.k, grand: k3.k }, ms = { first: soft2(k1.k), father: soft2(k2.k), grand: soft2(k3.k) };
     const meTitled = k1.titled || k2.titled || k3.titled;
     const popDeath = r.deathDate ? Number(String(r.deathDate).slice(0, 4)) || null : null;
     const seen = new Map();
     for (const [f, famLevel] of [...exactFams.map(f => [f, "exact"]), ...closeFams.map(f => [f, "close"])]) for (const p of byFamily.get(f.id) || []) {
       if (seen.has(p.id)) continue;
-      const lv = { first: cmp(me.first, p.first), father: cmp(me.father, p.father), family: famLevel };
+      const lv = { first: cmpSoft(me.first, ms.first, p.first, p.soft.first), father: cmpSoft(me.father, ms.father, p.father, p.soft.father), family: famLevel };
       if (!lv.first || !lv.father) continue;
       if (!Object.values(lv).includes("exact")) continue;   // V0.8.69: one of first name, father, family name exact at least
       const bothGrand = knownBoth(me.grand, p.grand);
-      const g = bothGrand ? cmp(me.grand, p.grand) : "";
+      const g = bothGrand ? cmpSoft(me.grand, ms.grand, p.grand, p.soft.grand) : "";
       if (bothGrand && !g) continue;   // another grandfather: another person
       const close = [...Object.keys(lv).filter(k => lv[k] === "close"), ...(g === "close" ? ["grandfather"] : [])];
       if (r.gender && p.show.gender && r.gender !== p.show.gender) continue;
@@ -305,7 +322,7 @@ export async function linkCandidates(rows) {
     }
     const rank = { found: 0, probable: 1, close: 2, far: 3 };
     return [...seen.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.id - b.id);
-  });
+  }
 }
 
 /** V0.8.69 — the persons of the trees for the names typed by the admin (each one exact or close, titles left out) */

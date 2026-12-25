@@ -5398,4 +5398,6 @@ export default {
   "Activer la recherche rapide": "Turn on fast search",
   "Construire les index…": "Build the indexes…",
   "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "Indexes missing on a table of {{n}} persons: each “contains” search reads the whole table again (several seconds). Build the indexes below.",
+  "Comptage des noms concernés dans toute la population…": "Counting the names concerned in the whole population…",
+  "Comptage trop long : les règles restent utilisables, réessayez plus tard.": "Counting took too long: the rules can still be used, try again later.",
 };

@@ -508,15 +508,31 @@ function Rules({ stamp }) {
   const [edit, setEdit] = useState(null);
   const [add, setAdd] = useState({ ar: "", lat: "" });
   const [msg, setMsg] = useState(null);
-  const load = () => api("/api/admin/pop/rules").then(d => setList(d.rules)).catch(e => setMsg({ type: "error", text: e.message }));
+  // V0.9.7: the names concerned are counted only when the rules are unfolded (the whole population is read), then kept by the server
+  const [open, setOpen] = useState(false);
+  const [uses, setUses] = useState({ state: "idle" });   // idle | busy | done (by: rule id → count) | error
+  const askUses = () => {
+    setUses({ state: "busy" });
+    api("/api/admin/pop/rules/uses").then(d => setUses({ state: "done", by: d.uses })).catch(e => setUses({ state: "error", message: e.message }));
+  };
+  const load = () => api("/api/admin/pop/rules").then(d => {
+    setList(d.rules);
+    if (d.rules.every(r => r.uses != null)) setUses({ state: "done", by: Object.fromEntries(d.rules.map(r => [r.id, r.uses])) });
+    else setUses(u => (u.state === "busy" ? u : { state: "idle" }));
+  }).catch(e => setMsg({ type: "error", text: e.message }));
   useEffect(() => { load(); }, [stamp]);
+  useEffect(() => { if (open && uses.state === "idle" && list?.length) askUses(); }, [open, uses.state, list]);
   const act = async (fn, after) => { setMsg(null); try { await fn(); after?.(); load(); } catch (e) { setMsg({ type: "error", text: e.message }); } };
+  const usesOf = r => (uses.state === "done" ? num(uses.by?.[r.id] ?? 0) : uses.state === "busy" ? <span className="muted" aria-busy="true">…</span>
+    : uses.state === "error" ? <span className="muted" title={t(uses.message)}>—</span> : "");
   if (!list) return null;
   return (
-    <details className="pop-rules">
+    <details className="pop-rules pop-name-rules" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>{t("Règles retenues ({{n}})", { n: num(list.length) })}</summary>
       <p className="small muted">{t("Une règle donne l’écriture latine d’un nom arabe (nom entier ou un mot). Elle passe avant les arbres, le dictionnaire et le lettre par lettre, et sert aussi aux propositions en arabe. Relancez « Translittérer en latin » pour l’appliquer aux noms déjà traités.")}</p>
       {msg && <div className={msg.type === "ok" ? "success" : "error"} role="status">{msg.text}</div>}
+      {uses.state === "busy" && <p className="small muted" role="status">{t("Comptage des noms concernés dans toute la population…")}</p>}
+      {uses.state === "error" && <p className="small muted" role="status">{t(uses.message)} <button type="button" className="link-btn" onClick={askUses}>{t("Réessayer")}</button></p>}
       <table className="table small">
         <thead><tr><th>{t("Arabe")}</th><th>{t("Latin")}</th><th className="num">{t("Noms concernés")}</th><th></th></tr></thead>
         <tbody>
@@ -524,13 +540,13 @@ function Rules({ stamp }) {
             <tr key={r.id}>
               <td><input className="pop-ar-input" dir="rtl" value={edit.ar} onChange={e => setEdit(x => ({ ...x, ar: e.target.value }))} /></td>
               <td><input className="pop-ar-input" dir="ltr" value={edit.lat} onChange={e => setEdit(x => ({ ...x, lat: e.target.value }))} /></td>
-              <td className="num">{num(r.uses)}</td>
+              <td className="num">{usesOf(r)}</td>
               <td><button className="btn btn-ghost btn-sm" onClick={() => act(() => api(`/api/admin/pop/rules/${r.id}`, { method: "PATCH", body: edit }), () => setEdit(null))}>{t("Enregistrer")}</button>
                 <button className="link-btn small" onClick={() => setEdit(null)}>{t("Annuler")}</button></td>
             </tr>
           ) : (
             <tr key={r.id}>
-              <td dir="rtl">{r.ar}</td><td dir="ltr">{r.lat}</td><td className="num">{num(r.uses)}</td>
+              <td dir="rtl">{r.ar}</td><td dir="ltr">{r.lat}</td><td className="num">{usesOf(r)}</td>
               <td><button className="link-btn" onClick={() => setEdit({ id: r.id, ar: r.ar, lat: r.lat })}>{t("Modifier")}</button>{" · "}
                 <button className="link-btn danger" onClick={() => confirm(t("Supprimer la règle {{ar}} → {{lat}} ?", { ar: r.ar, lat: r.lat })) && act(() => api(`/api/admin/pop/rules/${r.id}`, { method: "DELETE" }))}>{t("Supprimer")}</button></td>
             </tr>

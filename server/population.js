@@ -199,7 +199,7 @@ export const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_repla
 
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
-router.use("/admin/pop", (req, _res, next) => { if (req.method !== "GET") placesCache = null; next(); });   // V0.9.4 places of the summary
+router.use("/admin/pop", (req, _res, next) => { if (req.method !== "GET") { placesCache = null; usesCache = null; } next(); });   // V0.9.4 places of the summary, V0.9.7 uses of the rules
 /** V0.8.63: one tree person for one population line at most (also checked when linking) */
 async function ensureLinkIndex() {
   try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS pop_person_tree_one ON pop.person (tree_person_id) WHERE tree_person_id IS NOT NULL`); }
@@ -1964,21 +1964,41 @@ function rulePair(b) {
   return { ar, lat };
 }
 const ruleError = (e, res) => { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e; };
-router.get("/admin/pop/rules", async (_req, res) => {
-  const list = (await pool.query(`SELECT id, ar, lat, ar_key AS key, updated_at AS "updatedAt" FROM pop.name_rule ORDER BY ar`)).rows;
-  // how many name cells each rule applies to (the whole name or one of its words)
-  const uses = new Map(list.map(r => [r.key, 0]));
-  if (uses.size) {
-    const cells = (await pool.query(`SELECT ${NAME_FIELDS.map(f => f.col).join(", ")} FROM pop.person`)).rows;
-    for (const c of cells) for (const f of NAME_FIELDS) {
-      const v = c[f.col];
-      if (!v) continue;
-      const keys = new Set([arKey(v), ...v.split(" ").map(arKey)]);
-      for (const k of keys) if (uses.has(k)) uses.set(k, uses.get(k) + 1);
-    }
+// V0.9.7 — how many name cells each rule applies to (the whole name or one of its words). Before, every cell of the
+// population was read into the server at each opening of the page (9.6 M persons × 5 names: the server blocked for
+// more than an hour). Now: the database groups the cells into distinct names with their count, the keys are made on
+// those names only (giving way to the other requests now and then), on demand (rules unfolded), and the result is kept
+// until a change of the population (any write request of this module) or 6 hours.
+const USES_TIMEOUT_MS = Number(process.env.POP_RULE_USES_TIMEOUT_MS) || 120_000;   // env: tests only
+let usesCache = null;
+const ruleList = async () => (await pool.query(`SELECT id, ar, lat, ar_key AS key, updated_at AS "updatedAt" FROM pop.name_rule ORDER BY ar`)).rows;
+const cachedUses = keys => (usesCache && Date.now() - usesCache.at < PLACES_TTL_MS && keys.every(k => usesCache.byKey.has(k)) ? usesCache.byKey : null);
+async function ruleUses(q, keys) {
+  const hit = cachedUses(keys);
+  if (hit) return hit;
+  const stamp = usesCache;
+  const rows = (await q(`SELECT v, count(*)::int AS n FROM (SELECT unnest(ARRAY[${NAME_FIELDS.map(f => f.col).join(", ")}]) AS v FROM pop.person) x
+    WHERE coalesce(v, '') <> '' GROUP BY v`)).rows;
+  const byKey = new Map(keys.map(k => [k, 0]));
+  for (let i = 0; i < rows.length; i++) {
+    const { v, n } = rows[i];
+    for (const k of new Set([arKey(v), ...v.split(" ").map(arKey)])) if (byKey.has(k)) byKey.set(k, byKey.get(k) + n);
+    if (i % 20_000 === 19_999) await new Promise(r => setImmediate(r));   // the other requests go on meanwhile
   }
-  res.json({ rules: list.map(({ key, ...r }) => ({ ...r, uses: uses.get(key) || 0 })) });
+  if (usesCache === stamp) usesCache = { at: Date.now(), byKey };       // not kept when the population changed meanwhile
+  return byKey;
+}
+router.get("/admin/pop/rules", async (_req, res) => {
+  const list = await ruleList(), uses = cachedUses(list.map(r => r.key));
+  res.json({ rules: list.map(({ key, ...r }) => ({ ...r, uses: uses ? uses.get(key) || 0 : null })) });
 });
+/** V0.9.7 — the uses of the rules (asked when the rules are unfolded); a timeout gives a clear 503, the rules stay usable */
+router.get("/admin/pop/rules/uses", search(async (req, res, q) => {
+  const list = await ruleList();
+  const uses = list.length ? await ruleUses(q, list.map(r => r.key)) : new Map();
+  if (res.writableEnded || res.destroyed) return;
+  res.json({ uses: Object.fromEntries(list.map(r => [r.id, uses.get(r.key) || 0])) });
+}, { timeout: USES_TIMEOUT_MS, message: "Comptage trop long : les règles restent utilisables, réessayez plus tard." }));
 // keep a rule (a new one, or the new Latin of an Arabic name already kept)
 router.post("/admin/pop/rules", async (req, res) => {
   try {

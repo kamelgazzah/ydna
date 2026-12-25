@@ -5398,4 +5398,6 @@ export default {
   "Activer la recherche rapide": "تفعيل البحث السريع",
   "Construire les index…": "إنشاء الفهارس…",
   "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "الفهارس غير موجودة في جدول يضم {{n}} شخصًا: كل بحث «يحتوي على» يعيد قراءة الجدول كله (عدة ثوانٍ). أنشئ الفهارس أدناه.",
+  "Comptage des noms concernés dans toute la population…": "جارٍ عدّ الأسماء المعنية في كامل السكان…",
+  "Comptage trop long : les règles restent utilisables, réessayez plus tard.": "استغرق العدّ وقتًا طويلًا: تبقى القواعد قابلة للاستعمال، أعد المحاولة لاحقًا.",
 };

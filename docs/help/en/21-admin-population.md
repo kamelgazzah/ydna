@@ -34,7 +34,7 @@ The **✎** button opens the card: names in Arabic and Latin, place, sex, date o
 
 ## Script of the names
 
-The Population zone shows, by column, the names written in Arabic, in Latin, mixed or empty. **Transliterate into Latin** fills the Latin columns from the names in Arabic only: your rules first, then your trees, the dictionary, and last letter by letter (to check). The names written in Latin are marked **to write again in Arabic**: the **Write again in Arabic** zone proposes an Arabic spelling when every word is known, otherwise you write it. A Latin corrected by hand is never replaced; tick **Keep this rule** so that it serves the next transliterations.
+The Population zone shows, by column, the names written in Arabic, in Latin, mixed or empty. **Transliterate into Latin** fills the Latin columns from the names in Arabic only: your rules first, then your trees, the dictionary, and last letter by letter (to check). The names written in Latin are marked **to write again in Arabic**: the **Write again in Arabic** zone proposes an Arabic spelling when every word is known, otherwise you write it. A Latin corrected by hand is never replaced; tick **Keep this rule** so that it serves the next transliterations. In **Rules kept**, the **Names concerned** column is counted over the whole population when you unfold the list (V0.9.7: « … » while counting), then kept until the next change of the population; if counting takes too long, the rules can still be used and **Try again** starts it again.
 
 ## Sex from the first name
 

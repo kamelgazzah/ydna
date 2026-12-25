@@ -34,7 +34,7 @@ Le bouton **✎** ouvre la fiche : noms en arabe et en latin, lieu, sexe, date d
 
 ## Écriture des noms
 
-La zone Population montre, par colonne, les noms écrits en arabe, en latin, mélangés ou vides. **Translittérer en latin** remplit les colonnes latines à partir des noms en arabe seulement : vos règles d’abord, puis vos arbres, le dictionnaire, et en dernier le lettre par lettre (à vérifier). Les noms écrits en latin sont signalés **à remettre en arabe** : la zone **Remettre en arabe** propose une écriture arabe quand chaque mot est connu, sinon vous l’écrivez. Un latin corrigé à la main n’est jamais remplacé ; cochez **Retenir cette règle** pour qu’il serve aux prochaines translittérations.
+La zone Population montre, par colonne, les noms écrits en arabe, en latin, mélangés ou vides. **Translittérer en latin** remplit les colonnes latines à partir des noms en arabe seulement : vos règles d’abord, puis vos arbres, le dictionnaire, et en dernier le lettre par lettre (à vérifier). Les noms écrits en latin sont signalés **à remettre en arabe** : la zone **Remettre en arabe** propose une écriture arabe quand chaque mot est connu, sinon vous l’écrivez. Un latin corrigé à la main n’est jamais remplacé ; cochez **Retenir cette règle** pour qu’il serve aux prochaines translittérations. Dans **Règles retenues**, la colonne **Noms concernés** est comptée sur toute la population quand vous dépliez la liste (V0.9.7 : « … » pendant le calcul), puis gardée jusqu’à la prochaine modification de la population ; si le comptage est trop long, les règles restent utilisables et **Réessayer** le relance.
 
 ## Sexe d’après le prénom
 

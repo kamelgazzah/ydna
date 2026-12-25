@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.9.8**
+**Version actuelle : V0.9.9**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -219,7 +219,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.9.6 | Noms de famille : lignées paternelles (branche partagée par au moins 3 testeurs ayant accepté la publication, haplotype modal à partir de 5), case « publiable » et testeurs à écarter par fiche ; une page par nom et par langue (`noms/`, plan du site) | ✅ | Fait le 2026-12-25 | V0.9.5 |
 | V0.9.7 | Prédicteur autonome : frein `τ` par grand haplogroupe et par profondeur relative, grands haplogroupes de l’arbre FTDNA, contrôle d’égalité de précision avec les modèles spécialisés (rapport, couverture, aide, document de méthode 3.9) ; Population : recherche rapide en tête des filtres, bandeau des recherches lentes, index absents signalés, serveur qui ne se bloque plus à l’ouverture de la page (noms concernés par les règles comptés à la demande) | ✅ | Fait le 2026-12-25 ; reconstruction de « Y entier » à faire par l’administrateur | V0.9.6 |
 | V0.9.8 | Population plus rapide : cartes chargées à la demande, comptage des écritures gardé en mémoire, liens à valider avec les arbres environ 10 fois plus rapides | ✅ | Fait le 2026-12-25 | V0.9.7 |
-| V0.9.9 | Carte sans WebGL : message clair et étapes pour réactiver WebGL au lieu de l’erreur brute du navigateur (carte et Galaxie 3D) | 🔄 | Fait le 2026-12-25, à publier | V0.9.8 |
+| V0.9.9 | Carte sans WebGL : message clair et étapes pour réactiver WebGL au lieu de l’erreur brute du navigateur (carte et Galaxie 3D) | ✅ | Fait le 2026-12-25 | V0.9.8 |
 | V0.9.10 | Site public en russe (6e langue) | ⏳ | Reportée de V0.9.5, puis de V0.9.7, V0.9.8 et V0.9.9 | V0.9.9 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |

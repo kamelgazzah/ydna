@@ -7,6 +7,17 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.4] — 2026-12-25
+
+### Ajouté
+- Administration → Population → **⚡ Vitesse des recherches** : index « trigrammes » (extension PostgreSQL `pg_trgm`) sur le nom de famille (arabe et latin) et sur le texte de la recherche générale, construits sur demande de l’administrateur sans bloquer la liste (`CREATE INDEX CONCURRENTLY`), avec progression, bouton d’arrêt et suppression ; taille de la table et de chaque index affichée. Mesure sur 3 millions de personnes fictives : « Nom de famille contenant… » 1,4 s → 0,06 s, « Rechercher » 15,8 s → 0,09 s, mêmes résultats ; construction ≈ 1 min 30, ≈ 15 % de la taille de la table sur le disque.
+- Journal des recherches lentes (au-delà de 2 s, réglable par `POP_SLOW_MS`) : les 30 dernières, avec le type de recherche, la durée, la fin (terminée, abandonnée, délai dépassé, erreur) et le **nom** des filtres utilisés — jamais les valeurs tapées.
+- Option **« Listes à jour selon les filtres »** (cochée par défaut, retenue par le navigateur) : décochée, les listes de noms (prénom, nom, grande famille, père, grand-père) ne sont plus recalculées après chaque filtre — on tape la valeur puis Entrée — et les « noms de famille les plus fréquents » ne sont pas calculés (`fam=0`) : synthèse 0,3 s → 0,02 s sur 3 millions de personnes.
+- Aide (fr, en, ar) : « Vitesse des recherches ».
+
+### Modifié
+- Synthèse de la population : le tableau « Par lieu » est gardé en mémoire par le serveur (6 h, oublié à tout changement des données) au lieu d’être recalculé sur toute la table à chaque ouverture.
+
 ## [0.9.3] — 2026-12-25
 
 ### Ajouté

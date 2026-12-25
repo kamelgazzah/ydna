@@ -2867,3 +2867,10 @@ button.hpg-lot { font: inherit; }
 .str-table .hpg-kitcell { white-space: normal; }
 .str-table .hpg-kitcell > bdi { white-space: nowrap; }
 .hpg-acts { display: inline-block; white-space: nowrap; }
+
+/* V0.9.4 — Population: ⚡ search speed, lists not kept up to date */
+.pop-speed-idx { max-width: 40rem; }
+.pop-speed-run { color: var(--teal-2); }
+.pop-speed-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pop-live { display: inline-flex; align-items: center; gap: .3rem; }
+.pop-fam-typed li { cursor: pointer; }

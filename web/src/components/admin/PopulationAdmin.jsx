@@ -8,6 +8,7 @@ import { ClanChart, MEASURES, CHART_TYPES, SWATCHES, TILE_COLORS, TILE_VALUES, T
 import { PublishPanel, PublishedCharts } from "./ChartPublish.jsx";
 import { Places, SynthExport } from "./PopSynth.jsx";
 import ViewBar from "./ViewBar.jsx";
+import PopSpeed from "./PopSpeed.jsx";   // V0.9.4
 import SearchStatus from "./SearchStatus.jsx";
 import { fold, sameName } from "../../lib/fold.js";
 import { ExactBar, ExactCell, ExactPick, IdLinks } from "./ExactCheck.jsx";
@@ -150,7 +151,9 @@ function pickNarrow(base, k) {
   }
   return null;
 }
-function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
+// V0.9.4 live = false (option « Listes à jour selon les filtres » off): no list asked to the server, the value typed is applied
+// with Entrée (ways of writing set aside as for a name chosen)
+function FamilyPick({ value, filters, onPick, of = "family", shown = "", live = true }) {
   const { t } = useTranslation();
   const label = { family: [t("Nom de famille…"), t("Nom de famille")], clan: [t("Grande famille…"), t("Grande famille")],
     father: [t("Père…"), t("Père")], grandfather: [t("Grand-père…"), t("Grand-père")], first: [t("Prénom…"), t("Prénom")] }[of];
@@ -166,7 +169,7 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
   let k = fold(text.trim());
   if (of === "first") k = k.replace(/\s+/g, ""); else k = k.replace(/\s+/g, " ");
   useEffect(() => {
-    if (!open) return;
+    if (!open || !live) return;
     if (k.length === 1) { setSt({ phase: "short" }); return; }
     const key = `${base}|${k}`;
     const show = d => { setItems(d.families); setActive(0); setSt({ phase: "done", complete: d.complete, stale: d.stale }); };
@@ -180,7 +183,7 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
         .catch(e => { if (e.name !== "AbortError" && !ctl.signal.aborted) setSt({ phase: "error", error: e.message }); });
     }, k ? PICK_DELAY : 0);
     return () => { clearTimeout(id); ctl.abort(); };
-  }, [open, k, base, retry]);
+  }, [open, k, base, retry, live]);
   useEffect(() => {
     const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", out);
@@ -188,7 +191,9 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
   }, []);
   const pick = x => { if (of === "first") onPick(x.key || "", x.family || ""); else onPick(x.family || ""); setText(""); setOpen(false); };   // first name: its folded key
   const list = st.phase === "short" ? [] : items;
+  const typed = () => { const v = text.trim(); if (!v) return; if (of === "first") onPick(k, v); else onPick(v); setText(""); setOpen(false); };
   const key = e => {
+    if (!live) { if (e.key === "Enter") { e.preventDefault(); typed(); } else if (e.key === "Escape") setOpen(false); return; }
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, list.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
     else if (e.key === "Enter" && open && st.phase === "done" && list[active]) { e.preventDefault(); pick(list[active]); }
@@ -201,7 +206,14 @@ function FamilyPick({ value, filters, onPick, of = "family", shown = "" }) {
       <input className={loading && open ? "search pop-fam-busy" : "search"} dir="auto" value={text} placeholder={label[0]} aria-label={label[1]}
              role="combobox" aria-expanded={open} aria-autocomplete="list" aria-busy={loading}
              onFocus={() => setOpen(true)} onChange={e => { setText(e.target.value); setOpen(true); }} onKeyDown={key} />
-      {open && (
+      {open && !live && (
+        <ul className="pop-fam-list pop-fam-typed" role="listbox">
+          {text.trim()
+            ? <li role="option" aria-selected="true" className="on" onMouseDown={e => { e.preventDefault(); typed(); }}><span dir="auto">{t("Appliquer « {{v}} »", { v: text.trim() })}</span></li>
+            : <li className="muted pop-fam-note">{t("Listes non mises à jour : tapez la valeur puis Entrée.")}</li>}
+        </ul>
+      )}
+      {open && live && (
         <ul className={loading ? "pop-fam-list pop-fam-loading" : "pop-fam-list"} role="listbox" aria-busy={loading}>
           {st.phase === "short" && <li className="muted pop-fam-note">{t("Tapez au moins 2 lettres.")}</li>}
           {loading && <li className="muted pop-fam-note" role="status"><span className="ss-spin" aria-hidden="true" /> {t("Recherche des noms…")}</li>}
@@ -2019,6 +2031,9 @@ export default function PopulationAdmin() {
   const { t } = useTranslation();
   const [sum, setSum] = useState(null);
   const [list, setList] = useState(null);
+  // V0.9.4 « Listes à jour selon les filtres » (remembered on this browser): off, the lists of names and the most frequent family
+  // names are not computed again after each filter (the value is typed)
+  const [live, setLive] = useState(() => localStorage.getItem("pop.liveLists") !== "0");
   const [pubStamp, setPubStamp] = useState(0);   // V0.8.74: list of the published charts reloaded after a publication
   const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "", named: "", homonym: "" };
   // sort by the column clicked, remembered on this browser
@@ -2107,7 +2122,7 @@ export default function PopulationAdmin() {
     const sameFilters = !!prev?.f && prev.total != null && prev.stamp === stamp && filtersKey(prev.f) === filtersKey(mine);
     let sumPart = null;
     const lite = !!sumRef.current?.places && sumStamp.current === stamp;
-    const sumP = sameFilters ? Promise.resolve() : api(`/api/admin/pop/summary?${query({ ...filters, ...(lite ? { lite: 1 } : {}) })}`, { signal: c.signal })
+    const sumP = sameFilters ? Promise.resolve() : api(`/api/admin/pop/summary?${query({ ...filters, ...(lite ? { lite: 1 } : {}), ...(live ? {} : { fam: 0 }) })}`, { signal: c.signal })
       .then(d => { if (c.signal.aborted) return; sumPart = d; if (!d.lite) sumStamp.current = stamp; setSum(x => ({ ...(x || {}), ...d })); })
       .catch(e => { if (!gaveUp(e)) setError(e.message); });
     let rows = null, total = sameFilters ? prev.total : null;
@@ -2258,7 +2273,8 @@ export default function PopulationAdmin() {
             <section>
               <h3>{t("Noms de famille les plus fréquents")} {filtered && <small className="muted">({t("selon les filtres")})</small>}</h3>
               <div className="pop-families">
-                {sum.families.map(x => (
+                {!sum.families && <span className="muted small">{t("Non calculés : listes non mises à jour selon les filtres.")}</span>}
+                {(sum.families || []).map(x => (
                   <button key={x.family || "-"} className={sameName(applied.family, x.family) ? "chip on" : "chip"} disabled={!x.family}
                           onClick={() => set({ family: sameName(applied.family, x.family) ? "" : x.family }, true)}>
                     {x.family || t("(sans nom)")} <b>{num(x.n)}</b>
@@ -2316,6 +2332,12 @@ export default function PopulationAdmin() {
       )}
 
       {sum?.all > 0 && (
+        <Fold className="pop-speed-fold" title={`⚡ ${t("Vitesse des recherches")}`}>
+          <PopSpeed />
+        </Fold>
+      )}
+
+      {sum?.all > 0 && (
         <Fold className="pop-gender" title={t("Sexe d’après le prénom")}>
           <GenderRules stamp={stamp} onChanged={() => setStamp(s => s + 1)} />
           <MissingFirst stamp={stamp} onChanged={() => setStamp(s => s + 1)}
@@ -2338,17 +2360,19 @@ export default function PopulationAdmin() {
           <select value={f.gender} onChange={e => set({ gender: e.target.value })} aria-label={t("Sexe")}>
             <option value="">{t("Tous")}</option><option value="M">{t("Hommes")}</option><option value="F">{t("Femmes")}</option><option value="none">{t("Sexe inconnu")}</option>
           </select>
-          <FamilyPick of="first" value={f.firstKey} shown={firstLabel} filters={f} onPick={(firstKey, label = "") => { set({ firstKey }); setFirstLabel(label); localStorage.setItem("pop.firstLabel", label); }} />
-          <FamilyPick value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
+          <FamilyPick live={live} of="first" value={f.firstKey} shown={firstLabel} filters={f} onPick={(firstKey, label = "") => { set({ firstKey }); setFirstLabel(label); localStorage.setItem("pop.firstLabel", label); }} />
+          <FamilyPick live={live} value={f.family} filters={f} onPick={family => { set({ family }); if (!family) { setSib(false); setLinks(false); } }} />
           <span className="pop-has">
             <input className="search" dir="auto" value={has} maxLength={60} onChange={e => setHas(e.target.value)} onKeyDown={searchKeys} data-field="has"
               placeholder={t("Nom de famille contenant…")} aria-label={t("Nom de famille contenant…")} />
             <label className="small" title={t("« علي » trouve « بن علي » mais pas « العليمي »")}>
               <input type="checkbox" checked={f.familyWord === "1"} onChange={e => set({ familyWord: e.target.checked ? "1" : "" })} /> {t("mot entier")}</label>
           </span>
-          <FamilyPick of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
-          <FamilyPick of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
-          <FamilyPick of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
+          <FamilyPick live={live} of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
+          <FamilyPick live={live} of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
+          <FamilyPick live={live} of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
+          <label className="small pop-live" title={t("Décoché : les listes de noms et les noms les plus fréquents ne sont plus recalculés après chaque filtre ; tapez la valeur puis Entrée (recherche plus rapide)")}>
+            <input type="checkbox" checked={live} onChange={e => { setLive(e.target.checked); localStorage.setItem("pop.liveLists", e.target.checked ? "1" : "0"); if (e.target.checked) setStamp(x => x + 1); }} /> {t("Listes à jour selon les filtres")}</label>
           <select value={f.inTree} onChange={e => set({ inTree: e.target.value })} aria-label={t("Dans l’arbre")}>
             <option value="">{t("Dans l’arbre : tous")}</option><option value="yes">{t("Dans l’arbre : oui")}</option><option value="no">{t("Dans l’arbre : non")}</option>
           </select>

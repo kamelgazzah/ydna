@@ -199,6 +199,7 @@ export const VKEY_SQL = folded => `regexp_replace(${GLUE_SQL(`btrim(regexp_repla
 
 const router = express.Router();
 router.use("/admin/pop", requireAdmin);
+router.use("/admin/pop", (req, _res, next) => { if (req.method !== "GET") placesCache = null; next(); });   // V0.9.4 places of the summary
 /** V0.8.63: one tree person for one population line at most (also checked when linking) */
 async function ensureLinkIndex() {
   try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS pop_person_tree_one ON pop.person (tree_person_id) WHERE tree_person_id IS NOT NULL`); }
@@ -390,29 +391,149 @@ function stoppable(res, timeout = SEARCH_TIMEOUT_MS) {
 }
 /** runs a search route: nothing is sent when the browser has given up; a timeout gives a clear 503 */
 const search = (fn, { timeout = SEARCH_TIMEOUT_MS, message = TIMEOUT_MSG } = {}) => async (req, res) => {
-  const st = stoppable(res, timeout);
+  const st = stoppable(res, timeout), t0 = Date.now();
+  let end = "ok";
   try { await fn(req, res, st.q); }
   catch (e) {
-    if (st.gone || e.gone) return;
-    if (e.code === "57014") return res.status(503).json({ error: message, timeout: true });
+    if (st.gone || e.gone) { end = "abandon"; return; }
+    if (e.code === "57014") { end = "timeout"; return res.status(503).json({ error: message, timeout: true }); }
+    end = "erreur";
     throw e;
-  }
+  } finally { noteSlow(req, Date.now() - t0, end); }
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.9.4 — speed of the searches (Administration → Population → ⚡ Vitesse des recherches):
+// 1. the slow searches (≥ SLOW_MS) are noted: route, duration, end (ok, abandon, timeout) and the NAMES of the filters used,
+//    never their values (no name of a person in the log nor in the screen);
+// 2. trigram indexes (extension pg_trgm) on the very expressions of « contient » (family name, Arabic and Latin) and of the
+//    general search: the planner uses them by itself; built on demand by the administrator, CONCURRENTLY (the table stays
+//    usable), never at start-up (9.6 M rows: minutes); removable to free the space;
+// 3. the places of the summary (the whole table grouped, the same for every filter) kept in memory until a change.
+// ---------------------------------------------------------------------------------------------------------------
+const SLOW_MS = Number(process.env.POP_SLOW_MS) || 2000;
+const QUIET = new Set(["page", "sort", "dir", "count", "lite", "fam"]);
+const slow = [];
+function noteSlow(req, ms, end) {
+  if (ms < SLOW_MS) return;
+  const filters = Object.keys(req.query || {}).filter(k => !QUIET.has(k) && String(req.query[k] ?? "") !== "").sort();
+  slow.unshift({ at: new Date().toISOString(), route: req.path.replace(/^\/admin\/pop\/?/, "") || "/", ms, end, filters });
+  slow.length = Math.min(slow.length, 30);
+  console.log(`[pop] recherche lente : ${req.path} ${(ms / 1000).toFixed(1)} s, ${end}${filters.length ? ` (filtres : ${filters.join(", ")})` : ""}`);
+}
+export const TRGM = [
+  { name: "pop_person_family_trgm", expr: GLUE_SQL("family_key"), label: "Nom de famille contient (arabe)" },
+  { name: "pop_person_family_lat_trgm", expr: FOLD_SQL("coalesce(family_lat, '')"), label: "Nom de famille contient (latin)" },
+  { name: "pop_person_search_trgm", expr: GLUE_SQL("search_key"), label: "Recherche générale" },
+];
+let speedJob = null;
+const speedView = () => speedJob && { kind: speedJob.kind, step: speedJob.step, running: !speedJob.finished, error: speedJob.error || null,
+  startedAt: speedJob.startedAt, finishedAt: speedJob.finishedAt || null, by: speedJob.by };
+async function speedState() {
+  const ext = (await pool.query(`SELECT (SELECT count(*) FROM pg_available_extensions WHERE name = 'pg_trgm')::int AS available,
+                                        (SELECT extversion FROM pg_extension WHERE extname = 'pg_trgm') AS installed`)).rows[0];
+  const idx = new Map((await pool.query(`SELECT c.relname AS name, i.indisvalid AS valid, pg_relation_size(c.oid)::bigint AS bytes
+      FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'pop' AND c.relname = ANY($1::text[])`, [TRGM.map(x => x.name)])).rows.map(r => [r.name, r]));
+  let progress = null;
+  if (speedJob && !speedJob.finished && speedJob.pid) {
+    progress = (await pool.query(`SELECT phase, blocks_done::bigint AS "blocksDone", blocks_total::bigint AS "blocksTotal", tuples_done::bigint AS "tuplesDone", tuples_total::bigint AS "tuplesTotal"
+                                    FROM pg_stat_progress_create_index WHERE pid = $1`, [speedJob.pid])).rows[0] || null;
+  }
+  const rows = (await pool.query(`SELECT reltuples::bigint AS n, pg_relation_size('pop.person')::bigint AS bytes FROM pg_class WHERE oid = 'pop.person'::regclass`)).rows[0];
+  return { ext: { available: !!ext.available, installed: ext.installed || null },
+           indexes: TRGM.map(x => ({ name: x.name, label: x.label, exists: idx.has(x.name), valid: idx.get(x.name)?.valid ?? false, bytes: Number(idx.get(x.name)?.bytes || 0) })),
+           table: { rows: Number(rows?.n || 0), bytes: Number(rows?.bytes || 0) }, job: speedView(), progress, slow, slowMs: SLOW_MS,
+           places: placesCache ? { at: new Date(placesCache.at).toISOString() } : null };
+}
+function speedRun(kind, email, work) {
+  if (speedJob && !speedJob.finished) throw Object.assign(new Error("Une opération sur les index de recherche est déjà en cours"), { status: 409 });
+  const j = speedJob = { kind, step: "start", by: email, startedAt: new Date().toISOString(), finished: false, pid: null, client: null };
+  (async () => {
+    const c = j.client = await ownClient();
+    try {
+      j.pid = c.processID;
+      await c.query(`SET statement_timeout = 0`);
+      await c.query(`SET maintenance_work_mem = '${Math.max(32, Math.min(1024, Number(process.env.POP_INDEX_MEM_MB) || 128))}MB'`);
+      await work(c, j);
+      j.step = "done";
+    } catch (e) {
+      j.error = e.code === "57014" ? "Opération arrêtée" : /pg_trgm|extension/i.test(String(e.message)) && kind === "build"
+        ? "L’extension pg_trgm n’est pas disponible sur ce serveur PostgreSQL : index impossibles" : String(e.message || e).slice(0, 300);
+      console.error(`[pop] index de recherche (${kind}) : ${j.error}`);
+    } finally {
+      j.finished = true; j.finishedAt = new Date().toISOString(); j.client = null;
+      await c.end().catch(() => {});
+    }
+  })();
+  return j;
+}
+/** a trigram index left invalid (stopped build) is removed before building it again */
+async function dropInvalid(c) {
+  for (const r of (await c.query(`SELECT c.relname FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                   WHERE n.nspname = 'pop' AND c.relname = ANY($1::text[]) AND NOT i.indisvalid`, [TRGM.map(x => x.name)])).rows)
+    await c.query(`DROP INDEX CONCURRENTLY IF EXISTS pop.${r.relname}`);
+}
+// places of the summary (V0.9.4): kept until a change made through this module (any write request below) or 6 hours
+let placesCache = null;
+const PLACES_TTL_MS = 6 * 3600_000;
+async function placesOf(q) {
+  if (placesCache && Date.now() - placesCache.at < PLACES_TTL_MS) return placesCache.rows;
+  const rows = (await q(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`)).rows;
+  placesCache = { at: Date.now(), rows };
+  return rows;
+}
+
+/** GET /api/admin/pop/search-speed — extension, indexes (size, valid), build in progress, slow searches noted */
+router.get("/admin/pop/search-speed", async (_req, res) => res.json(await speedState()));
+/** POST /api/admin/pop/search-speed/build — pg_trgm and the trigram indexes (202; the state says the progress) */
+router.post("/admin/pop/search-speed/build", (req, res) => {
+  try {
+    speedRun("build", req.user?.email, async (c, j) => {
+      j.step = "extension";
+      await c.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+      await dropInvalid(c);
+      for (const x of TRGM) {
+        j.step = x.name;
+        await c.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${x.name} ON pop.person USING gin ((${x.expr}) gin_trgm_ops)`);
+      }
+      j.step = "analyze";
+      await c.query(`ANALYZE pop.person`);
+    });
+    res.status(202).json({ job: speedView() });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+/** POST /api/admin/pop/search-speed/drop — removes the trigram indexes (space given back; searches as before) */
+router.post("/admin/pop/search-speed/drop", (req, res) => {
+  try {
+    speedRun("drop", req.user?.email, async (c, j) => {
+      for (const x of TRGM) { j.step = x.name; await c.query(`DROP INDEX CONCURRENTLY IF EXISTS pop.${x.name}`); }
+    });
+    res.status(202).json({ job: speedView() });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+/** POST /api/admin/pop/search-speed/stop — stops a build (the index left unfinished is removed at the next build) */
+router.post("/admin/pop/search-speed/stop", async (_req, res) => {
+  if (speedJob && !speedJob.finished && speedJob.pid) await pool.query(`SELECT pg_cancel_backend($1)`, [speedJob.pid]);
+  res.json({ job: speedView() });
+});
 
 router.get("/admin/pop/summary", search(async (req, res, q) => {
   const w = where(req.query);
+  // V0.9.4 fam=0 (option « Listes à jour selon les filtres » off): the most frequent family names are not computed (null)
+  const noFam = req.query.fam === "0", NOFAM = Promise.resolve({ rows: null });
   // V0.8.102: lite=1 → only what depends on the filters (the places, imports and size do not: the screen keeps them)
   if (req.query.lite === "1") {
     const [total, families] = await Promise.all([
       q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
-      q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
+      noFam ? NOFAM : q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
     ]);
     return res.json({ ...total.rows[0], families: families.rows, lite: true });
   }
   const [total, places, families, batches, size] = await Promise.all([
     q(`SELECT count(*)::int n, count(gender)::int g, count(death_date)::int d FROM pop.person ${w.sql}`, w.args),
-    q(`SELECT wilaya, delegation, imada, count(*)::int n FROM pop.person GROUP BY 1, 2, 3 ORDER BY n DESC`),
-    q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
+    placesOf(q).then(rows => ({ rows })),                                   // V0.9.4 kept in memory
+    noFam ? NOFAM : q(`SELECT mode() WITHIN GROUP (ORDER BY family) AS family, count(*)::int n FROM pop.person ${w.sql} GROUP BY family_key ORDER BY n DESC, 1 LIMIT 40`, w.args),   // V0.8.103: writings of one name together
     q(`SELECT id, file_name AS "fileName", created_at AS "createdAt", finished_at AS "finishedAt", rows_read AS "rowsRead",
       added, updated, rejected, kept, note, note_at AS "noteAt" FROM pop.import_batch ORDER BY id DESC LIMIT 10`),
     q(`SELECT pg_total_relation_size('pop.person')::bigint AS bytes`),

@@ -190,7 +190,7 @@ as `Map`s; the computation runs in a separate memory-capped thread (`PREDICT_WOR
 recomputed): 10,930 kits, 10,084 different haplotypes, 1,987 branches, about 8 minutes, process peak 377 MB, lineage 93.2 % in
 cross-validation, model file 8 MB.
 
-### 3.9 Wide coverage and precision: confidence drop, hand-over or autonomy (V0.9.6)
+### 3.9 Wide coverage and precision: confidence drop, hand-over or autonomy (V0.9.7)
 
 **Observation.** The same 111-marker haplotype, of branch J-L271 (under J-SK1382 › J-L192), given to two models built on the same
 J2 kits:
@@ -241,9 +241,10 @@ combination “Whole Y then J2” gives exactly the result of the J2 model (J-L1
 - *Limits*: one model per zone must be built, evaluated and put into service (J2 today; J1, E, R…). Outside the zones, the
   precision stays that of the Whole Y model. The answer depends on two files and on their consistency (versions, trees).
 
-**Solution 2 — autonomous model: tempering per haplogroup and per relative depth (proposed).** The Whole Y model keeps its tree
+**Solution 2 — autonomous model: tempering per haplogroup and per relative depth (V0.9.7).** The Whole Y model keeps its tree
 and its kits, but `τ` is no longer estimated per absolute level: it is estimated per **group** `g` (major haplogroup, defined as in
-the coverage document: J2, J1, E1b, R1b…) and per **relative depth** `d` (level of the decision minus the level of the root of the
+the coverage document: YFull name J2, J1, E1, R1…; in the FTDNA tree, which names its branches « letter-SNP », the SNP that
+defines the haplogroup, J-M172 = J2, R-M173 = R1…, and otherwise a group starts where the letter changes: B, C…) and per **relative depth** `d` (level of the decision minus the level of the root of the
 group):
 
 ```
@@ -255,19 +256,23 @@ group):
 
 A decision takes the `τ` of its group and relative depth. The J2 decisions of the Whole Y model are then tempered as in the J2
 model, since `τ` is estimated on the same decisions, at the same rank under the J2 root. The decisions above the groups
-(A › BT › CT…) keep the per-level `τ`. The model file holds `params.tauGroups = { g: [τ(g,0), τ(g,1), …] }` and, for each branch,
-its group; the computation of the prediction is unchanged, only the choice of `τ` changes.
+(A › BT › CT…) keep the per-level `τ`. The model file holds `params.tauGroups = { g: { root, taus: [τ(g,0), τ(g,1), …] } }`:
+`root` is the branch where the group starts; the group of a branch is the nearest group root at or above it, and `d` the number
+of levels between them. A group without enough decisions has an empty list: its branches keep the per-level `τ` instead of
+taking that of the enclosing group. The computation of the prediction is unchanged, only the choice of `τ` changes; a file
+without `tauGroups` (earlier versions) keeps the per-level `τ`.
 - *Advantages*: a single, autonomous file over the whole tree; each haplogroup with enough kits gets back the calibration a zone
   model would have, without building a zone model.
 - *Limits*: factor 2 (`Δℒ`, how the whole tree is cut) remains: a finer tree or other kits can make a decision truly more
   uncertain, and the confidence shown says so. For our example, the tempering alone takes the decision from 60.8 % to about 79 %,
   not to 91 %. A group with few decisions keeps the per-level tempering.
 
-**Equal-precision check.** To check that a wide model is as precise as a zone model, the internal evaluation (section 5) compares,
-on the same test kits of the zone and the same folds, the right lineage, the precision, the mean depth and the calibration of the
-wide model and of the zone model. A gap above 2 points on the right lineage or on the precision is flagged before putting into
-service. As long as a zone model in service is better on its zone, solution 1 stays applied to that zone. The site uses either
-one without any change of page.
+**Equal-precision check (V0.9.7).** To check that a wide model is as precise as a zone model, the internal evaluation
+(section 5) of the wide model also measures, on the kits under the start of each zone (J2) only, the right lineage, the precision
+and the mean depth counted from that start. These measures are compared with the evaluation of the zone model in service on its
+own kits (both are cross-validations by family, with their own folds). A gap above 2 points on the right lineage or on the
+precision, in favour of the zone model, is flagged before putting into service, without blocking it. As long as a zone model in
+service is better on its zone, solution 1 stays applied to that zone. The site uses either one without any change of page.
 
 ---
 
@@ -524,7 +529,7 @@ they are **to be checked** with their authors and documentation before publicati
 | Reproducible versions, prerequisites and controls before service | Narrower coverage than general-purpose tools |
 
 ### 11.4 Ways to improve
-- **Autonomous wide model**: tempering `τ` per major haplogroup and per relative depth, and equal-precision check against the zone models (section 3.9).
+- **Autonomous wide model**: tempering `τ` per major haplogroup and per relative depth, and equal-precision check against the zone models (section 3.9): in place since V0.9.7, its effect remains to be measured on a new « whole Y » version.
 - **Common benchmark**: compare, on the same set of SNP-tested kits kept out of training, our predictor, NevGen and Athey's
   predictor, with the same scoring rule (section 6.2) and per panel (Y-12 to Y-111).
 - **Dependence between markers**: model linked markers explicitly (DYS389i/ii, multi-copy markers), or move to a model on

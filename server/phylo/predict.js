@@ -216,6 +216,21 @@ async function readSet(db, body) {
   return { t, set, prereq };
 }
 const controlsOf = r => (r?.evaluation ? controls(r.evaluation, { router: r.zone === ROUTER }) : null);
+/** V0.9.7 control of equal precision: a « Y entier » version measured on the kits under the start of each zone model
+ *  (evaluation.links) against the zone model in service on its own kits. A gap over CONTROLS.equalGap points is shown, not
+ *  blocking: while the zone model is better, the hand-over keeps its answer (docs/METHODOLOGIE_PREDICTION_STR.md 3.9) */
+async function equalOf(db, r) {
+  const L = r?.zone === WHOLE ? r.evaluation?.links : null;
+  if (!L || !Object.keys(L).length) return null;
+  const live = (await db.query(`SELECT zone, version, evaluation FROM phylo.predict_model WHERE status = 'published' AND zone = ANY($1::text[])`, [Object.keys(L)])).rows;
+  const gap = (a, b) => (a == null || b == null ? null : Math.round((a - b) * 10) / 10);
+  return Object.entries(L).map(([zone, w]) => {
+    const z = live.find(x => x.zone === zone), e = z?.evaluation?.zone;
+    const gaps = e ? { lineage: gap(e.consistent, w.consistent), precise: gap(e.precise, w.precise), depth: gap(e.meanDepth, w.meanDepth) } : null;
+    return { zone, version: z?.version ?? null, whole: w, own: e ? { n: e.n, consistent: e.consistent, precise: e.precise, meanDepth: e.meanDepth } : null, gaps,
+             ok: gaps ? (gaps.lineage ?? 0) <= CONTROLS.equalGap && (gaps.precise ?? 0) <= CONTROLS.equalGap : null };
+  });
+}
 
 /** GET /api/phylo/predict/check?tree=… — the prerequisites of a zone, without building anything */
 predictAdmin.get("/phylo/predict/check", tx(async (db, req) => {
@@ -293,8 +308,9 @@ async function runBuild(j, body, email) {
       await log(db2, t.id, null, "predict-build", { modelId: r.id, version: model.version }, email);
       const row = (await db2.query(`${SEL} WHERE m.id = $1`, [r.id])).rows[0];
       const live = (await db2.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published'`, [model.zone])).rows[0];
+      const equal = await equalOf(db2, row);
       await db2.query("COMMIT");
-      j.result = { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [], controls: controlsOf(row) };
+      j.result = { ok: true, version: pick(row), published: live ? pick(live) : null, worse: live ? worseThan(ev, live.evaluation) : [], controls: controlsOf(row), equal };
     } catch (e) { await db2.query("ROLLBACK").catch(() => {}); throw e; } finally { db2.release(); }
     at(100, "done");
   } catch (e) {
@@ -413,7 +429,7 @@ predictAdmin.get("/phylo/predict/:id", tx(async (db, req) => {
   const r = (await db.query(`${SEL} WHERE m.id = $1 AND m.status <> 'deleted'`, [Number(req.params.id) || 0])).rows[0];
   if (!r) throw new Bad(404, "Version introuvable");
   const live = (await db.query(`${SEL} WHERE m.zone = $1 AND m.status = 'published' AND m.id <> $2`, [r.zone, r.id])).rows[0];
-  return { version: pick(r), published: live ? pick(live) : null, worse: live ? worseThan(r.evaluation, live.evaluation) : [], controls: controlsOf(r) };
+  return { version: pick(r), published: live ? pick(live) : null, worse: live ? worseThan(r.evaluation, live.evaluation) : [], controls: controlsOf(r), equal: await equalOf(db, r) };
 }));
 
 /** V0.8.136 GET /api/phylo/predict/:id/coverage — the coverage document of a version (computed from its model file for a

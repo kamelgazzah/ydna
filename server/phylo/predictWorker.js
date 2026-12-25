@@ -19,9 +19,10 @@ const send = (pct, step) => {
 };
 
 try {
-  const ev = evaluate(kits, tree, { order, minConfidence, onProgress: (x, s) => send(5 + x * 80, s === "fold" ? "evaluate" : "check") });
+  // V0.9.7 links: the evaluation also measures the kits under the start of each zone model (control of equal precision)
+  const ev = evaluate(kits, tree, { order, minConfidence, links: whole ? links : null, onProgress: (x, s) => send(5 + x * 80, s === "fold" ? "evaluate" : "check") });
   send(85, "model");
-  const model = buildModel(kits, tree, { order, minConfidence, tau: ev.tau, tauLevels: ev.tauLevels, zone, date, whole, maps: true, onProgress: x => send(85 + x * 10, "model") });
+  const model = buildModel(kits, tree, { order, minConfidence, tau: ev.tau, tauLevels: ev.tauLevels, tauGroups: ev.tauGroups, zone, date, whole, maps: true, onProgress: x => send(85 + x * 10, "model") });
   if (whole) {
     // only the zones whose start is a branch the model knows can take over from it
     const known = new Set(model.nodes.map(n => n.id));

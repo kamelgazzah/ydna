@@ -26,7 +26,7 @@ const L = {
     links: "Quand le chemin sûr atteint {list}, le modèle spécialisé de cette zone (en service) prend la suite, s’il va au moins aussi profond.",
     cmpBranches: "Branches prédites", cmpKits: "Kits", cmpDepth: "Profondeur maximale", cmpLineage: "Bonne lignée", before: "Avant", now: "Maintenant",
     cmpRule: "La version {v} comptait les kits, celle-ci les haplotypes différents : la profondeur est plus prudente.", cmpNone: "Aucun haplogroupe n’a changé.",
-    print: "Imprimer / PDF", close: "Fermer", rebuilt: "Version antérieure à la V0.8.136 : document reconstitué à partir du fichier du modèle (sans haplotypes différents ni mesures par haplogroupe).",
+    tauT: "Frein τ propre à chaque haplogroupe (V0.9.7), de son premier choix vers les plus profonds : {list}. Les autres haplogroupes gardent le frein par niveau de l’arbre. Un modèle large décide ainsi sous J2 comme un modèle de J2 seul.", print: "Imprimer / PDF", close: "Fermer", rebuilt: "Version antérieure à la V0.8.136 : document reconstitué à partir du fichier du modèle (sans haplotypes différents ni mesures par haplogroupe).",
   },
   en: {
     title: "Coverage of the {zone} predictor — version {v}", built: "Built on {date}", whole: "Whole Y (complete YFull tree)",
@@ -47,7 +47,7 @@ const L = {
     links: "When the sure path reaches {list}, the specialised model of that zone (in service) takes over, if it goes at least as deep.",
     cmpBranches: "Branches predicted", cmpKits: "Kits", cmpDepth: "Maximum depth", cmpLineage: "Right lineage", before: "Before", now: "Now",
     cmpRule: "Version {v} counted kits, this one counts different haplotypes: the depth is more cautious.", cmpNone: "No haplogroup changed.",
-    print: "Print / PDF", close: "Close", rebuilt: "Version older than V0.8.136: document rebuilt from the model file (without different haplotypes or measures per haplogroup).",
+    tauT: "Brake τ of each haplogroup (V0.9.7), from its first choice to the deepest: {list}. The other haplogroups keep the brake per tree level. A wide model thus decides under J2 as a model of J2 alone would.", print: "Print / PDF", close: "Close", rebuilt: "Version older than V0.8.136: document rebuilt from the model file (without different haplotypes or measures per haplogroup).",
   },
   ar: {
     title: "تغطية المتنبّئ {zone} — الإصدار {v}", built: "بُني في {date}", whole: "كروموسوم Y كاملًا (شجرة YFull الكاملة)",
@@ -68,7 +68,7 @@ const L = {
     links: "عندما يبلغ المسار المؤكَّد {list}، يتولّى النموذج المتخصّص لهذه المنطقة (في الخدمة) المتابعة، إذا ذهب إلى العمق نفسه على الأقل.",
     cmpBranches: "الفروع المتنبَّأ بها", cmpKits: "العيّنات", cmpDepth: "العمق الأقصى", cmpLineage: "السلالة الصحيحة", before: "قبل", now: "الآن",
     cmpRule: "كان الإصدار {v} يعدّ العيّنات، وهذا الإصدار يعدّ الأنماط الفردانية المختلفة: العمق أكثر حذرًا.", cmpNone: "لم تتغيّر أي مجموعة فردانية.",
-    print: "طباعة / PDF", close: "إغلاق", rebuilt: "إصدار أقدم من V0.8.136: وثيقة أُعيد بناؤها من ملف النموذج (دون الأنماط الفردانية المختلفة ولا القياسات حسب المجموعة).",
+    tauT: "معامل الكبح τ الخاص بكل مجموعة فردانية (V0.9.7)، من أول اختيار فيها إلى الأعمق: {list}. تحتفظ المجموعات الأخرى بالكبح حسب مستوى الشجرة. وهكذا يقرّر النموذج الواسع تحت J2 كما يقرّر نموذج J2 وحده.", print: "طباعة / PDF", close: "إغلاق", rebuilt: "إصدار أقدم من V0.8.136: وثيقة أُعيد بناؤها من ملف النموذج (دون الأنماط الفردانية المختلفة ولا القياسات حسب المجموعة).",
   },
   zh: {
     title: "{zone} 预测器的覆盖范围 — 第 {v} 版", built: "构建于 {date}", whole: "整条 Y（完整 YFull 树）",
@@ -89,7 +89,7 @@ const L = {
     links: "当确定路径到达 {list} 时，该区域的专用模型（服务中）接手，前提是它至少同样深入。",
     cmpBranches: "预测的分支", cmpKits: "样本", cmpDepth: "最大深度", cmpLineage: "父系正确", before: "之前", now: "现在",
     cmpRule: "第 {v} 版按样本计数，本版按不同单倍型计数：深度更为谨慎。", cmpNone: "没有单倍群发生变化。",
-    print: "打印 / PDF", close: "关闭", rebuilt: "早于 V0.8.136 的版本：根据模型文件重建的文档（没有不同单倍型，也没有按单倍群的测量）。",
+    tauT: "每个单倍群自己的制动系数 τ（V0.9.7），从其第一个选择到最深处：{list}。其他单倍群沿用按树层级的制动系数。这样，宽覆盖模型在 J2 之下的判断与仅针对 J2 的模型相同。", print: "打印 / PDF", close: "关闭", rebuilt: "早于 V0.8.136 的版本：根据模型文件重建的文档（没有不同单倍型，也没有按单倍群的测量）。",
   },
   tr: {
     title: "{zone} tahmin aracının kapsamı — {v}. sürüm", built: "{date} tarihinde oluşturuldu", whole: "Tüm Y (eksiksiz YFull ağacı)",
@@ -110,7 +110,7 @@ const L = {
     links: "Kesin yol {list} dalına ulaştığında, o bölgenin uzman modeli (hizmette) en az aynı derinliğe iniyorsa devralır.",
     cmpBranches: "Tahmin edilen dallar", cmpKits: "Kitler", cmpDepth: "En büyük derinlik", cmpLineage: "Doğru soy hattı", before: "Önce", now: "Şimdi",
     cmpRule: "{v}. sürüm kitleri sayıyordu, bu sürüm farklı haplotipleri sayıyor: derinlik daha temkinli.", cmpNone: "Hiçbir haplogrup değişmedi.",
-    print: "Yazdır / PDF", close: "Kapat", rebuilt: "V0.8.136’dan eski sürüm: model dosyasından yeniden oluşturulan belge (farklı haplotipler ve haplogrup başına ölçümler olmadan).",
+    tauT: "Her haplogrubun kendi fren katsayısı τ (V0.9.7), ilk seçiminden en derine: {list}. Diğer haplogruplar ağaç düzeyine göre freni korur. Böylece geniş bir model J2 altında yalnızca J2 modeli gibi karar verir.", print: "Yazdır / PDF", close: "Kapat", rebuilt: "V0.8.136’dan eski sürüm: model dosyasından yeniden oluşturulan belge (farklı haplotipler ve haplogrup başına ölçümler olmadan).",
   },
 };
 const LOCALES = { fr: "fr-FR", en: "en-GB", ar: "ar-TN", zh: "zh-CN", tr: "tr-TR" };
@@ -149,7 +149,13 @@ export function coverageHtml(cov, opts = {}) {
   out.push(`<section><h3>2. ${esc(T.s2)}</h3><div class="pcov-scroll"><table class="pcov-table"><thead><tr><th>${esc(T.hg)}</th><th>${esc(T.hgKits)}</th><th>${esc(T.hgHaps)}</th><th>${esc(T.hgBranches)}</th><th>${esc(T.hgDepth)}</th><th>${esc(T.hgDeep)}</th><th>${esc(T.lineage)}</th><th>${esc(T.precise)}</th><th>${esc(T.depthAvg)}</th></tr></thead><tbody>${
     groups.map(g => `<tr><th>${esc(g.name)}</th><td>${esc(kits(g))}</td><td>${esc(g.haplotypes != null ? num(g.haplotypes) : "—")}</td><td>${esc(num(g.branches))}</td><td>${esc(`${num(g.depth)} ${T.levels}`)}</td><td>${esc((g.deepest || []).join(", ") || "—")}</td>${
       g.eval ? `<td>${esc(pct(g.eval.lineage))}</td><td>${esc(pct(g.eval.precise))}</td><td>${esc(g.eval.depth == null ? "—" : `${num(g.eval.depth)} ${T.levels}`)}</td>` : `<td colspan="3" class="pcov-muted">${esc(T.noEval)}</td>`}</tr>`).join("")
-  }</tbody></table></div></section>`);
+  }</tbody></table></div>`);
+  // V0.9.7 the brake of each haplogroup that has its own (run-length: « 0,25 ×8 · 0,15 ×4 · 0,1 »)
+  const runs = taus => { const o = []; for (const x of taus) { const l = o[o.length - 1]; if (l && l[0] === x) l[1]++; else o.push([x, 1]); }
+    return o.map(([x, n]) => `${new Intl.NumberFormat(loc).format(x)}${n > 1 ? ` ×${n}` : ""}`).join(" · "); };
+  const withTau = groups.filter(g => g.tau?.length);
+  if (withTau.length) out.push(`<p class="pcov-muted">${esc(fill(T.tauT, { list: withTau.map(g => `${g.name} ${runs(g.tau)}`).join(" ; ") }))}</p>`);
+  out.push(`</section>`);
   // 3) the branches, per haplogroup (folded)
   const by = new Map();
   for (const x of cov.branches || []) { if (!by.has(x.group)) by.set(x.group, []); by.get(x.group).push(x); }

@@ -88,7 +88,37 @@ function Controls({ ctl }) {
   );
 }
 
-function Report({ v, live, ctl }) {
+// V0.9.7 run-length of a list of tau: « 0.25 ×8 · 0.15 ×4 · 0.1 »
+const runs = taus => { const o = []; for (const x of taus || []) { const l = o[o.length - 1]; if (l && l[0] === x) l[1]++; else o.push([x, 1]); }
+  return o.map(([x, n]) => `${x}${n > 1 ? ` ×${n}` : ""}`).join(" · "); };
+/** V0.9.7 control of equal precision: the « Y entier » version under the start of each specialised model vs that model */
+function Equal({ equal }) {
+  const { t } = useTranslation();
+  if (!equal?.length) return null;
+  const d = x => (x == null ? "—" : `${x > 0 ? "+" : ""}${x}`);
+  return (
+    <div className="pred-controls">
+      <h4>{t("Égalité de précision avec les modèles spécialisés")} <HelpLink topic="admin-prediction" section={8} /></h4>
+      <p className="muted small">{t("Les kits sous le départ de chaque modèle spécialisé, prédits par cette version seule (validation croisée), comparés au modèle spécialisé en service sur ses propres kits. Un écart de plus de 2 points est signalé ; tant que le modèle spécialisé est meilleur, le passage de main garde sa réponse.")}</p>
+      <table className="table small pred-checks">
+        <thead><tr><th /><th>{t("Zone")}</th><th>{t("Kits")}</th><th>{t("Bonne lignée")}</th><th>{t("Aussi précise")}</th><th>{t("Profondeur moyenne")}</th><th>{t("Écart (spécialisé − Y entier)")}</th></tr></thead>
+        <tbody>{equal.map(q => (
+          <tr key={q.zone} className={q.ok === false ? "pred-check-warn" : ""}>
+            <td aria-hidden="true">{q.ok == null ? "ℹ" : q.ok ? "✅" : "⚠"}</td>
+            <td>{q.zone}{q.version != null && <span className="muted"> v{q.version}</span>}</td>
+            <td>{q.whole?.n ?? "—"}{q.own && <span className="muted"> / {q.own.n}</span>}</td>
+            <td>{pc(q.whole?.consistent)}{q.own && <span className="muted"> / {pc(q.own.consistent)}</span>}</td>
+            <td>{pc(q.whole?.precise)}{q.own && <span className="muted"> / {pc(q.own.precise)}</span>}</td>
+            <td>{q.whole?.meanDepth ?? "—"}{q.own && <span className="muted"> / {q.own.meanDepth ?? "—"}</span>}</td>
+            <td>{q.gaps ? `${d(q.gaps.lineage)} / ${d(q.gaps.precise)} ${t("pt")} · ${d(q.gaps.depth)}` : <span className="muted">{t("pas de modèle spécialisé en service")}</span>}</td>
+          </tr>))}</tbody>
+      </table>
+      <p className="muted small">{t("Chaque cellule : Y entier / modèle spécialisé.")}</p>
+    </div>
+  );
+}
+
+function Report({ v, live, ctl, equal }) {
   const { t } = useTranslation();
   const e = v.evaluation || {};
   const cmp = (a, b) => (b == null || a == null ? null : Math.round((a - b) * 10) / 10);
@@ -101,6 +131,7 @@ function Report({ v, live, ctl }) {
     <div className="pred-report">
       {v.stats?.trial && <p className="pred-worse">{t("Version d’essai : construite alors que les prérequis n’étaient pas remplis ; elle ne peut pas être mise en service.")}</p>}
       <Controls ctl={ctl} />
+      <Equal equal={equal} />
       <p className="muted small">{t("Chaque kit est prédit par un modèle construit sans sa famille (validation croisée en {{n}} parts) : les haplotypes presque identiques d’une même famille ne gonflent pas les résultats.", { n: e.folds ?? 5 })}</p>
       <ul className="pred-kpi">
         {v.zone === ROUTER && <li><b>{pc(e.zone?.consistent)}</b> {t("bonne zone choisie (zones : {{z}} ; autre haplogroupe)", { z: (v.stats?.zones || []).join(", ") })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>}
@@ -131,6 +162,14 @@ function Report({ v, live, ctl }) {
             <table className="table small">
               <thead><tr><th>{t("Étage")}</th><th>{t("Décisions")}</th><th>τ</th></tr></thead>
               <tbody>{e.levels.filter(l => l.n > 0 || l.level === 0).map(l => <tr key={l.level}><td>{l.level === 0 ? t("{{zone}} / non {{zone}}", { zone: v.zone }) : l.level}</td><td>{l.n}</td><td>{l.tau}{l.best != null && l.best !== l.tau && <small className="muted"> ({t("meilleur seul : {{x}}", { x: l.best })})</small>}</td></tr>)}</tbody>
+            </table>
+          </>}
+          {e.groupLevels?.some(g => g.levels.some(l => l.n > 0)) && <>
+            <h4>{t("Frein par haplogroupe (τ)")} <HelpLink topic="admin-prediction" section={8} /></h4>
+            <p className="muted small">{t("Chaque grand haplogroupe a son propre τ, profondeur par profondeur sous lui (au moins 300 décisions) : un modèle large décide sous J2 comme un modèle de J2 seul. Les haplogroupes sans assez de décisions gardent le frein par étage.")}</p>
+            <table className="table small">
+              <thead><tr><th>{t("Haplogroupe")}</th><th>{t("Décisions")}</th><th>{t("τ par profondeur sous l’haplogroupe")}</th></tr></thead>
+              <tbody>{e.groupLevels.filter(g => g.levels.some(l => l.n > 0)).map(g => <tr key={g.name}><td>{g.name}</td><td>{g.n}</td><td>{runs(g.levels.map(l => l.tau))}</td></tr>)}</tbody>
             </table>
           </>}
         </div>
@@ -461,7 +500,7 @@ export default function PredictAdmin() {
                   {v.status === "draft" && <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(v)}>{t("Supprimer")}</button>}
                 </td>
               </tr>
-              {openId === v.id && <tr><td colSpan={10}>{detail ? <Report v={detail.version} live={detail.published} ctl={detail.controls} /> : <p className="muted">…</p>}
+              {openId === v.id && <tr><td colSpan={10}>{detail ? <Report v={detail.version} live={detail.published} ctl={detail.controls} equal={detail.equal} /> : <p className="muted">…</p>}
                 {detail?.worse?.length > 0 && <p className="pred-worse small">{t("Moins bonne que la version en service sur :")} {detail.worse.map(w => `${w.what} ${w.now} % < ${w.before} %`).join(" · ")}</p>}
               </td></tr>}
             </Fragment>

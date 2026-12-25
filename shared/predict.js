@@ -161,7 +161,8 @@ export function buildModel(kits, tree, options = {}) {
   const model = {
     format: FORMAT, formatVersion: FORMAT_VERSION, zone: o.zone || T.nodes.get(T.root).name, version: o.version ?? null, date: o.date || null,
     root: T.root, markers: order, order: o.order || order, values: Object.fromEntries(order.map(m => [m, seen.get(m).size])),
-    params: { minKits: o.minKits, alpha: o.alpha, tau: o.tau, ...(o.tauLevels?.length ? { tauLevels: o.tauLevels } : {}), minConfidence: o.minConfidence,
+    params: { minKits: o.minKits, alpha: o.alpha, tau: o.tau, ...(o.tauLevels?.length ? { tauLevels: o.tauLevels } : {}),
+              ...(o.tauGroups && Object.keys(o.tauGroups).length ? { tauGroups: o.tauGroups } : {}), minConfidence: o.minConfidence,
               probableMin: o.probableMin, minMarkers: o.minMarkers, snpWeight: o.snpWeight, ood: null, areaBy: byHap ? "haplotypes" : "kits", ...(byHap ? { core } : {}) },
     stats: { haplotypes: zone.length + non.length, zoneKits: zone.length, snpTested: zone.filter(k => k.exact).length, nonZone: non.length,
              branches: area.size, markers: order.length, ...(byHap ? { distinct: haps.get(T.root)?.size || 0 } : {}) },
@@ -206,24 +207,40 @@ function treeIndex(tree) {
 
 /** V0.8.136 the major haplogroups as YFull names them (A00, A0-T, A0, A1, B…T, with one digit: J2, R1, I2…) */
 export const MAJOR = /^(A00|A0-T|A0|A1[ab]?|[B-T]\d?)$/;
+/** V0.9.7 the FTDNA tree names its branches « letter-SNP » (J-M172): the defining SNP of the major haplogroups with a digit */
+export const MAJOR_SNP = Object.freeze({ "C-F3393": "C1", "C-M217": "C2", "E-P147": "E1", "E-M75": "E2", "G-M285": "G1", "G-P287": "G2",
+                                         "I-M253": "I1", "I-M438": "I2", "I-P215": "I2", "J-M267": "J1", "J-M172": "J2", "O-F265": "O1", "O-M122": "O2",
+                                         "R-M173": "R1", "R-M479": "R2", "T-L206": "T1" });
+/** the major haplogroup a branch name stands for (YFull « J2 », FTDNA « J-M172 »), else null */
+export const majorName = name => (MAJOR.test(name) ? name : MAJOR_SNP[name] || null);
+const letterOf = name => /^([A-T][A-Z]*)-[A-Z]/.exec(name)?.[1] || null;           // « J » of « J-Z7706 », « IJ » of « IJ-M429 »
 /** id → { id, name } of the nearest major haplogroup at or above the branch (the zone root when there is none, e.g.
- *  J-SK1382); T = treeIndex() or { root, nodes: Map } */
+ *  J-SK1382); T = treeIndex() or { root, nodes: Map }. V0.9.7: in a tree named « letter-SNP » (FTDNA), where the letter
+ *  changes (B-M181 under A-…) a group of that letter starts (« B »), refined by MAJOR_SNP (J-M172 = J2) */
 export function majorOf(T) {
   const memo = new Map(), root = T.nodes.get(T.root);
-  const rootG = { id: T.root, name: root?.name ?? String(T.root) };
+  const own = (id, n) => { const m = majorName(n.name); return m ? { id, name: m, letter: /^[A-T][A-Z]*/.exec(m)[0] } : null; };
+  const rootG = (root && own(T.root, root)) || { id: T.root, name: root?.name ?? String(T.root), letter: root ? letterOf(root.name) : null };
   return id => {
-    const seen = [];
+    const chain = [];                                          // from the branch up to a known group (or the top)
     let x = id, g = null;
     for (let i = 0; x != null && i < 1000; i++) {
       if (memo.has(x)) { g = memo.get(x); break; }
       const n = T.nodes.get(x);
       if (!n) break;
-      if (MAJOR.test(n.name)) { g = { id: x, name: n.name }; memo.set(x, g); break; }
-      seen.push(x);
+      chain.push([x, n]);
+      if (x === T.root) break;
       x = n.parent;
     }
     g ||= rootG;
-    for (const s of seen) memo.set(s, g);
+    for (let i = chain.length - 1; i >= 0; i--) {              // down again: each branch inherits its parent's group
+      const [cid, n] = chain[i];
+      if (cid === T.root) { g = rootG; memo.set(cid, g); continue; }
+      const mine = own(cid, n), letter = letterOf(n.name);
+      if (mine) g = mine;
+      else if (letter && g.letter !== letter) g = { id: cid, name: letter, letter };
+      memo.set(cid, g);
+    }
     return g;
   };
 }
@@ -279,10 +296,32 @@ function reasons(model, a, b, hap, marks) {
  */
 /** tau of a decision at this level: options.tau forces one value for every level (evaluation); else params.tauLevels, the last
  *  value serving the deeper levels; else the single params.tau (versions before V0.8.118) */
-export function tauAt(model, options, level) {
+export function tauAt(model, options, level, node) {
   if (options?.tau != null) return options.tau;
+  // V0.9.7 the tau of the major haplogroup of the branch, at its depth below that haplogroup (« autonomous » predictor)
+  const G = options?.tauGroups !== undefined ? options.tauGroups : model.params.tauGroups;
+  if (G && node != null) { const g = groupTau(model, G, node); if (g) return g.taus[Math.min(g.r, g.taus.length - 1)]; }
   const L = options?.tauLevels || model.params.tauLevels;
   return L?.length ? L[Math.min(level, L.length - 1)] : model.params.tau;
+}
+/** V0.9.7 params.tauGroups = { name: { root: branch id, taus: [tau at depth 0 below the root, 1, …] } } (the groups with enough
+ *  decisions at the evaluation): the group of a branch = the nearest root at or above it; r = levels below that root */
+const groupCache = new WeakMap();
+export function groupTau(model, G, node) {
+  if (!groupCache.has(G)) groupCache.set(G, new WeakMap());
+  const per = groupCache.get(G);
+  if (!per.has(model)) per.set(model, { roots: new Map(Object.entries(G).map(([name, g]) => [String(g.root), { name, taus: g.taus }])), memo: new Map() });
+  const c = per.get(model), key = String(node);
+  if (c.memo.has(key)) return c.memo.get(key);
+  const idx = indexOf(model);
+  let x = idx.node.get(node) ?? idx.node.get(Number(node)), r = 0, out = null;
+  for (let i = 0; x && i < 1000; i++, r++) {
+    const g = c.roots.get(String(x.id));
+    if (g) { out = g.taus.length ? { name: g.name, taus: g.taus, r } : null; break; }      // a group without values: tau per level
+    x = x.parent != null ? idx.node.get(x.parent) : null;
+  }
+  c.memo.set(key, out);
+  return out;
 }
 const classesOf = (model, idx, d, rootKey) => d.slice(0, 6).map(x => {
   if (x.key === NON) return { key: x.key, id: null, name: null, non: true, p: x.p };
@@ -328,7 +367,7 @@ export function predict(input, model, options = {}) {
   let n = root, cum = pZone, rest = false, alternatives = [], level = 1, stopped = null;
   while (n.kids.length) {
     const keys = [...n.kids.map(String), ...(n.rest ? [`${n.id}*`] : [])];
-    const d = decide(model, idx, keys, hap, marks, tauAt(model, options, level));
+    const d = decide(model, idx, keys, hap, marks, tauAt(model, options, level, n.id));
     trace.push({ node: n.id, classes: d.map(x => ({ key: x.key, p: x.p })) });
     const b = d[0];
     alternatives = d.slice(0, 3).map(x => { const nd = nodeOfKey(idx, x.key); return { id: nd.id, name: nd.name, p: x.p, rest: x.key.endsWith("*") }; });
@@ -359,7 +398,7 @@ export function predict(input, model, options = {}) {
       probable.push({ id: nd.id, name: nd.name, p: b.p, cum: pc, rest: false });
       at = nd; lv++;
       if (!at.kids.length) break;
-      d = decide(model, idx, [...at.kids.map(String), ...(at.rest ? [`${at.id}*`] : [])], hap, marks, tauAt(model, options, lv));
+      d = decide(model, idx, [...at.kids.map(String), ...(at.rest ? [`${at.id}*`] : [])], hap, marks, tauAt(model, options, lv, at.id));
     }
     // the choice where the descent stopped stays visible in the charts even when no probable step follows
     if (!probable.length) steps.push({ node: n.id, level: stopped.level, certain: false, chosen: stopped.d[0].key, classes: classesOf(model, idx, stopped.d, rootKey) });
@@ -377,16 +416,18 @@ const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.char
 
 /** The decisions a test kit's truth is known for, each with the log-likelihood of every class (tau not applied yet): the
  *  zone / not zone choice (level 0), then down the kit's own line (« teacher forcing »: each level is judged on its own) */
-function knownDecisions(k, model, idx, T, depthOf, minMarkers) {
+function knownDecisions(k, model, idx, T, depthOf, minMarkers, groupAt) {
   const hap = parseHaplotype(k.values), marks = model.markers.filter(m => hap[m] != null);
   if (marks.length < minMarkers) return [];
   const rootKey = String(model.root), out = [];
   // V0.8.136 compact (typed arrays): the whole tree gives hundreds of thousands of decisions
-  const one = (keys, truth, level) => {
+  const one = (keys, truth, level, node) => {
     const total = keys.reduce((a, x) => a + model.tables[x].n, 0);
     const p = new Float64Array(keys.length), l = new Float64Array(keys.length);
     keys.forEach((x, i) => { p[i] = Math.log((model.tables[x].n + 1) / (total + keys.length)); l[i] = loglik(model, idx, x, hap, marks); });
-    out.push({ level, t: keys.indexOf(truth), p, l });
+    // V0.9.7 g = major haplogroup of the branch where the choice is made, r = its depth below that haplogroup
+    const g = node != null && groupAt ? groupAt(node) : null;
+    out.push({ level, t: keys.indexOf(truth), p, l, g: g ? g.name : null, gid: g ? g.id : null, r: g ? g.r : 0 });
   };
   if (model.tables[NON]) one([rootKey, NON], k.nonZone ? NON : rootKey, 0);
   if (k.nonZone) return out;
@@ -400,7 +441,7 @@ function knownDecisions(k, model, idx, T, depthOf, minMarkers) {
     if (next !== undefined) truth = nd.kids.includes(next) ? String(next) : nd.rest ? `${nd.id}*` : null;
     else if (k.exact && nd.rest) truth = `${nd.id}*`;
     if (!truth) break;
-    if (keys.length > 1) one(keys, truth, depthOf.get(nd.id) + 1);      // V0.8.136 one class: no decision to learn from
+    if (keys.length > 1) one(keys, truth, depthOf.get(nd.id) + 1, nd.id);      // V0.8.136 one class: no decision to learn from
     if (truth.endsWith("*")) break;
   }
   return out;
@@ -423,8 +464,8 @@ export function evaluate(kits, tree, options = {}) {
   const fold = k => hash(k.group || k.id) % o.folds;
   // 1) per fold: a model without the fold, and the known decisions of its test kits (55 % of the work). V0.8.136: one model
   //    in memory at a time (the whole tree: ~2 000 branches per model); it is built again for step 3
-  const folds = [], decisions = [], A = 0.55;
-  const foldModel = (f, train, at) => buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1, tauLevels: null, maps: true, onProgress: at });
+  const folds = [], decisions = [], A = 0.55, major = majorOf(T), seenGroups = new Map();
+  const foldModel = (f, train, at) => buildModel(train.map(k => ({ ...k })), tree, { ...o, tau: 1, tauLevels: null, tauGroups: null, maps: true, onProgress: at });
   for (let f = 0; f < o.folds; f++) {
     progress((f / o.folds) * A, "fold");
     const train = usable.filter(k => fold(k) !== f), test = usable.filter(k => fold(k) === f);
@@ -435,12 +476,15 @@ export function evaluate(kits, tree, options = {}) {
     const depthOf = new Map();
     const walk = (id, d) => { depthOf.set(id, d); for (const c of idx.node.get(id)?.kids || []) walk(c, d + 1); };
     walk(model.root, 0);
+    // V0.9.7 the major haplogroup of each branch (same rule as the final model: majorOf on the tree), depth below it
+    const groupAt = id => { const g = major(id); return depthOf.has(g.id) ? { name: g.name, id: g.id, r: depthOf.get(id) - depthOf.get(g.id) } : null; };
+    for (const n of model.nodes) { const g = major(n.id); if (!seenGroups.has(g.name)) seenGroups.set(g.name, g.id); }
     folds.push({ f, train, test });
     progress(((f + 0.5) / o.folds) * A, "fold");
     const every = Math.max(1, Math.floor(test.length / 10));
     for (const [i, k] of test.entries()) {
       if (i % every === 0) progress(((f + 0.5 + (0.5 * i) / test.length) / o.folds) * A, "fold");
-      for (const d of knownDecisions(k, model, idx, T, depthOf, o.minMarkers)) decisions.push(d);
+      for (const d of knownDecisions(k, model, idx, T, depthOf, o.minMarkers, groupAt)) decisions.push(d);
     }
   }
   // 2) tau per level: the lowest logarithmic error of the known decisions of that level; a level with too few decisions
@@ -471,6 +515,46 @@ export function evaluate(kits, tree, options = {}) {
   if (!levels.length) levels.push({ level: 0, n: decisions.length, tau: tauAll, taus });
   if (levels[0].level !== 0) levels.unshift({ level: 0, n: 0, tau: tauAll, taus: [] });
   const tauLevels = levels.map(x => x.tau);
+  // 2b) V0.9.7 tau per major haplogroup and per depth below it (the same rules within each group): a wide model (the whole
+  //     Y) brakes the choices of J2 as a model of J2 alone would, instead of with the tau of an absolute level shared by
+  //     every haplogroup. A depth with too few decisions ends the list of its group (the last value serves deeper); a
+  //     group without enough decisions at its first choice keeps the tau per level. o.tauGroups === false: per level only.
+  const tauGroups = {}, groupLevels = [];
+  if (o.tauGroups !== false) {
+    const byG = new Map();
+    for (const d of decisions) {
+      if (d.g == null) continue;
+      if (!byG.has(d.g)) byG.set(d.g, { root: d.gid, n: 0, at: new Map() });
+      const e = byG.get(d.g);
+      e.n++;
+      if (!e.at.has(d.r)) e.at.set(d.r, []);
+      e.at.get(d.r).push(d);
+    }
+    const minSteps = o.minGroupSteps ?? o.minLevelSteps;
+    for (const [name, e] of [...byG].sort((a, b) => b[1].n - a[1].n)) {
+      const rows = [], maxR = Math.max(...e.at.keys());
+      for (let r = 0; r <= maxR; r++) {
+        const list = e.at.get(r) || [];
+        if (!list.length) { rows.push({ r, n: 0, tau: null }); continue; }     // no choice at that depth (one sub-branch)
+        if (list.length < minSteps) break;
+        const tried = o.taus.map(tau => ({ tau, logloss: r3(logloss(list, tau)) }));
+        const best = tried.reduce((a, b) => (b.logloss < a.logloss ? b : a)).tau;
+        const above = rows.filter(x => x.n > 0).pop();
+        rows.push({ r, n: list.length, tau: o.monotone !== false && above ? Math.min(best, above.tau) : best, best });
+      }
+      while (rows.length && rows[rows.length - 1].n === 0) rows.pop();
+      const first = rows.find(x => x.n > 0);
+      // an empty depth (one class: the tau changes nothing there) takes the value of the depth above, or below at the top
+      let prev = first ? first.tau : null;
+      for (const x of rows) { if (x.tau == null) x.tau = prev; prev = x.tau; }
+      // every group is kept, even without values: a branch of a small group inside a big one keeps the tau per level
+      tauGroups[name] = { root: e.root, taus: first ? rows.map(x => x.tau) : [] };
+      groupLevels.push({ name, n: e.n, levels: rows.map(({ r, n, tau, best }) => ({ r, n, tau, ...(best != null ? { best } : {}) })) });
+    }
+    // the groups of the model without any decision also stop the search of the group above (their branches: tau per level)
+    for (const [name, id] of seenGroups) if (!tauGroups[name]) tauGroups[name] = { root: id, taus: [] };
+  }
+  const useGroups = Object.values(tauGroups).some(g => g.taus.length) ? tauGroups : null;
   decisions.length = 0; perLevel.clear();
   // 3) the predictions of the test kits with these taus (the report below), 55 → 100 %: each fold model built again
   const rows = [];
@@ -480,7 +564,7 @@ export function evaluate(kits, tree, options = {}) {
     const every = Math.max(1, Math.floor(test.length / 10));
     for (const [j, k] of test.entries()) {
       if (j % every === 0) progress(A + ((i + 0.4 + (0.6 * j) / test.length) / folds.length) * (1 - A), "predict");
-      rows.push(score(k, predict(k.values, model, { tauLevels, trace: true }), model, idx, T));
+      rows.push(score(k, predict(k.values, model, { tauLevels, tauGroups: useGroups, trace: true }), model, idx, T));
     }
   });
   progress(1, "predict");
@@ -504,20 +588,33 @@ export function evaluate(kits, tree, options = {}) {
   const branches = [...byNode].filter(([, b]) => b.n >= 20).map(([id, b]) => ({ id, name: T.nodes.get(id)?.name, depth: T.up(id).length - 1, n: b.n, reach: pct(b.reach, b.n) }))
     .sort((a, b) => a.depth - b.depth || b.n - a.n).slice(0, 60);
   // V0.8.136 per major haplogroup (J2, R1, E…, or the zone itself): the same measures, for the coverage document
-  const major = majorOf(T), byGroup = new Map();
+  const byGroup = new Map();
   for (const r of zoneRows) {
     const g = major(r.label);
-    if (!byGroup.has(g.name)) byGroup.set(g.name, { name: g.name, depth0: T.up(g.id).length - 1, rows: [] });
+    if (!byGroup.has(g.name)) byGroup.set(g.name, { name: g.name, id: g.id, depth0: T.up(g.id).length - 1, rows: [] });
     byGroup.get(g.name).rows.push(r);
   }
   const groups = [...byGroup.values()].map(g => {
     const ok = g.rows.filter(r => r.status === "ok");
-    return { name: g.name, n: g.rows.length, consistent: pct(ok.filter(r => r.consistent).length, g.rows.length), precise: pct(ok.filter(r => r.precise).length, g.rows.length),
+    return { name: g.name, id: g.id, n: g.rows.length, consistent: pct(ok.filter(r => r.consistent).length, g.rows.length), precise: pct(ok.filter(r => r.precise).length, g.rows.length),
              meanDepth: ok.length ? Math.round((ok.reduce((a, r) => a + Math.max(0, r.depth - g.depth0), 0) / ok.length) * 10) / 10 : null };
   }).sort((a, b) => b.n - a.n);
+  // V0.9.7 « Y entier »: the same measures for the kits under the branch where each zone model starts (links), depth counted
+  // from that branch: what the zone model in service reaches on its own kits (control of equal precision)
+  const links = {};
+  for (const [z, id] of Object.entries(o.links || {})) {
+    if (!T.nodes.has(id)) continue;
+    const depth0 = T.up(id).length - 1, list = zoneRows.filter(r => r.path.includes(id)), ok = list.filter(r => r.status === "ok");
+    if (!list.length) continue;
+    links[z] = { id, n: list.length, reach: pct(list.filter(r => r.reached.has(id)).length, list.length),
+                 consistent: pct(ok.filter(r => r.consistent).length, list.length), precise: pct(ok.filter(r => r.precise).length, list.length),
+                 meanDepth: ok.length ? Math.round((ok.reduce((a, r) => a + Math.max(0, r.depth - depth0), 0) / ok.length) * 10) / 10 : null };
+  }
   for (const k of usable) delete k._path;
   return {
     folds: o.folds, tau: best.tau, taus, tauLevels, levels,
+    ...(useGroups ? { tauGroups: useGroups, groupLevels } : {}),
+    ...(Object.keys(links).length ? { links } : {}),
     tested: rows.length,
     root: { n: rows.filter(r => r.status === "ok" && r.rootKnown).length, right: pct(rows.filter(r => r.rootRight).length, rows.filter(r => r.status === "ok" && r.rootKnown).length) },
     zone: { n: zoneRows.length, consistent: pct(okRows.filter(r => r.consistent).length, zoneRows.length), wrong: pct(okRows.filter(r => !r.consistent).length, zoneRows.length),
@@ -572,7 +669,7 @@ function score(k, r, model, idx, T) {
 // ---------------------------------------------------------------------------------------------------------------
 export const PREREQ = Object.freeze({ zoneKits: 100, families: 20, maxFamily: 0.5, maxFamilyWarn: 0.2, rootBranches: 2, rootBranchKits: 5,
                                       coreMarkers: 12, coreShare: 0.8, nonZone: 50, snpPlaced: 30, conflicts: 0.05, medianValues: 25, solidKits: 20 });
-export const CONTROLS = Object.freeze({ lineage: 85, zoneRight: 95, routerZone: 95, calibrationGap: 5, calibrationMin: 50 });
+export const CONTROLS = Object.freeze({ lineage: 85, zoneRight: 95, routerZone: 95, calibrationGap: 5, calibrationMin: 50, equalGap: 2 });
 const r1 = x => Math.round(x * 10) / 10;
 
 /**
@@ -788,7 +885,8 @@ export function coverageOf(model, extra = {}) {
   const list = [...groups.values()].filter(g => g.kits > 0 || g.branches > 0).map(g => {
     const e = evG.get(g.name);
     const h = g.haps.size || g.hapN || 0;
-    return { name: g.name, ...kitsOf(g.kits), haplotypes: h >= FEW ? h : null, branches: g.branches, depth: g.depth, deepest: g.deepest,
+    const tau = ev?.tauGroups?.[g.name]?.taus;                                       // V0.9.7 the brake of the group, when it has its own
+    return { name: g.name, ...kitsOf(g.kits), haplotypes: h >= FEW ? h : null, branches: g.branches, depth: g.depth, deepest: g.deepest, ...(tau?.length ? { tau } : {}),
              eval: e && e.n >= FEW ? { n: e.n, lineage: e.consistent, precise: e.precise, depth: e.meanDepth } : null };
   }).sort((a, b) => (b.kits ?? 0) - (a.kits ?? 0) || (a.name < b.name ? -1 : 1));
   // limits: major haplogroups with kits but no branch of their own; those of the tree without any kit; rare markers
@@ -796,7 +894,7 @@ export function coverageOf(model, extra = {}) {
   let absent = [];
   if (T) {
     const seen = new Set(list.map(g => g.name));
-    absent = [...T.nodes.values()].filter(n => MAJOR.test(n.name) && !seen.has(n.name)).map(n => n.name).sort();
+    absent = [...new Set([...T.nodes.values()].map(n => majorName(n.name)).filter(m => m && !seen.has(m)))].sort();     // V0.9.7 FTDNA names too
   }
   let markers = [], median = null;
   if (extra.kits) {

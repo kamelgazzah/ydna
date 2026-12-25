@@ -201,7 +201,7 @@ forme compacte et les tables en `Map` ; le calcul a lieu dans un fil séparé li
 Mesures locales (V0.8.136, à recalculer) : 10 930 kits, 10 084 haplotypes différents, 1 987 branches, environ 8 minutes,
 pic du processus 377 Mo, bonne lignée 93,2 % en validation croisée, fichier du modèle 8 Mo.
 
-### 3.9 Couverture large et précision : chute de confiance, passage de main ou autonomie (V0.9.6)
+### 3.9 Couverture large et précision : chute de confiance, passage de main ou autonomie (V0.9.7)
 
 **Constat.** Un même haplotype de 111 marqueurs, de la branche J-L271 (sous J-SK1382 › J-L192), soumis à deux modèles construits
 sur les mêmes kits J2 :
@@ -252,9 +252,10 @@ l’haplotype ci-dessus, la combinaison « Y entier puis J2 » redonne exactemen
 - *Limites* : il faut construire, évaluer et mettre en service un modèle par zone (J2 aujourd’hui ; J1, E, R…). Hors des zones,
   la précision reste celle du modèle Y entier. La réponse dépend de deux fichiers et de leur cohérence (versions, arbres).
 
-**Solution 2 — modèle autonome : frein par haplogroupe et par profondeur relative (proposée).** Le modèle Y entier garde son
+**Solution 2 — modèle autonome : frein par haplogroupe et par profondeur relative (V0.9.7).** Le modèle Y entier garde son
 arbre et ses kits, mais `τ` n’est plus estimé par niveau absolu : il est estimé par **groupe** `g` (grand haplogroupe, défini
-comme dans le document de couverture : J2, J1, E1b, R1b…) et par **profondeur relative** `d` (niveau de la décision moins le niveau
+comme dans le document de couverture : nom YFull J2, J1, E1, R1… ; dans l’arbre FTDNA, qui nomme ses branches « lettre-SNP », le SNP
+qui définit l’haplogroupe, J-M172 = J2, R-M173 = R1…, et à défaut un groupe commence là où la lettre change : B, C…) et par **profondeur relative** `d` (niveau de la décision moins le niveau
 de la racine du groupe) :
 
 ```
@@ -266,19 +267,24 @@ de la racine du groupe) :
 
 Une décision prend le `τ` de son groupe et de sa profondeur relative. Les décisions J2 du modèle Y entier sont alors freinées
 comme dans le modèle J2, puisque `τ` est estimé sur les mêmes décisions, au même rang sous la racine J2. Les décisions au-dessus
-des groupes (A › BT › CT…) gardent le `τ` par niveau. Le fichier du modèle porte `params.tauGroups = { g: [τ(g,0), τ(g,1), …] }`
-et, pour chaque branche, son groupe ; le calcul de la prédiction reste le même, seul le choix de `τ` change.
+des groupes (A › BT › CT…) gardent le `τ` par niveau. Le fichier du modèle porte `params.tauGroups = { g: { root, taus: [τ(g,0), τ(g,1), …] } }` :
+`root` est la branche où commence le groupe ; le groupe d’une branche est la racine de groupe la plus proche au-dessus d’elle,
+et `d` le nombre de niveaux qui l’en séparent. Un groupe sans assez de décisions a une liste vide : ses branches gardent le `τ`
+par niveau au lieu de prendre celui du groupe englobant. Le calcul de la prédiction reste le même, seul le choix de `τ` change ;
+un fichier sans `tauGroups` (versions antérieures) garde le `τ` par niveau.
 - *Avantages* : un seul fichier, autonome, sur tout l’arbre ; chaque haplogroupe bien fourni en kits retrouve la calibration
   qu’aurait un modèle de zone, sans construire de modèle de zone.
 - *Limites* : le facteur 2 (`Δℒ`, découpage de l’arbre complet) demeure : un arbre plus fin ou d’autres kits peuvent rendre
   une décision réellement plus incertaine, et la confiance affichée le dit. Pour notre exemple, le seul frein ramène la décision
   de 60,8 % à environ 79 %, pas à 91 %. Un groupe pauvre en décisions garde le frein par niveau.
 
-**Contrôle d’égalité de précision.** Pour vérifier qu’un modèle large est aussi précis qu’un modèle de zone, l’évaluation
-interne (section 5) compare, sur les mêmes kits de test de la zone et les mêmes plis, la bonne lignée, la précision, la
-profondeur moyenne et la calibration du modèle large et du modèle de zone. Un écart supérieur à 2 points sur la bonne lignée ou
-sur la précision est signalé avant la mise en service. Tant qu’un modèle de zone en service est meilleur sur sa zone, la
-solution 1 reste appliquée pour cette zone. Le site utilise l’une ou l’autre sans changement de page.
+**Contrôle d’égalité de précision (V0.9.7).** Pour vérifier qu’un modèle large est aussi précis qu’un modèle de zone,
+l’évaluation interne (section 5) du modèle large mesure aussi, sur les seuls kits situés sous le départ de chaque zone (J2),
+la bonne lignée, la précision et la profondeur moyenne comptée depuis ce départ. Ces mesures sont comparées à l’évaluation du
+modèle de zone en service sur ses propres kits (les deux évaluations sont des validations croisées par famille, avec leurs
+propres plis). Un écart supérieur à 2 points sur la bonne lignée ou sur la précision, au profit du modèle de zone, est signalé
+avant la mise en service, sans la bloquer. Tant qu’un modèle de zone en service est meilleur sur sa zone, la solution 1 reste
+appliquée pour cette zone. Le site utilise l’une ou l’autre sans changement de page.
 
 ---
 
@@ -548,7 +554,7 @@ connaissance de ces outils ; elles sont **à vérifier** auprès de leurs auteur
   modèle à paires de marqueurs.
 - **Vitesse de mutation** : pondérer les marqueurs selon leur taux de mutation connu.
 - **Recalibrage** des probabilités à partir de la table annoncé / observé.
-- **Modèle large autonome** : frein `τ` par grand haplogroupe et par profondeur relative, et contrôle d’égalité de précision avec les modèles de zone (section 3.9).
+- **Modèle large autonome** : frein `τ` par grand haplogroupe et par profondeur relative, et contrôle d’égalité de précision avec les modèles de zone (section 3.9) : en place depuis la V0.9.7, son effet reste à mesurer sur une nouvelle version « Y entier ».
 - **Second avis par distance génétique** avec les kits voisins de la base, à confronter au résultat bayésien.
 - **Conseil de SNP à tester** là où la descente s’arrête, pour passer de « probable » à « certain » au moindre coût.
 - **Nouvelles zones** (J1, E, R) et aiguillage entre zones mesuré sur des kits hors zone.

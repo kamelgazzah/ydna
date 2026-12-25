@@ -7,6 +7,8 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.7] — 2026-12-25
+
 ### Ajouté
 - **Prédicteur autonome** (prévu V0.9.7) : le frein `τ` est estimé **par grand haplogroupe et par profondeur sous cet haplogroupe** (au moins 300 décisions de la validation croisée ; jamais moins freiné que la profondeur au-dessus ; les autres haplogroupes gardent le frein par étage). Un modèle large (« Y entier ») décide ainsi sous J2 comme un modèle de J2 seul, au lieu de prendre le `τ` d’un étage absolu commun à tous les haplogroupes. Fichier du modèle : `params.tauGroups = { groupe: { root, taus } }` ; les versions antérieures gardent leur frein par étage. Une nouvelle construction de « Y entier » est nécessaire pour en profiter.
 - Grands haplogroupes reconnus aussi dans l’arbre FTDNA (« lettre-SNP ») : SNP définissants (J-M172 = J2, R-M173 = R1, I-M253 = I1…), sinon un groupe par lettre (B, C…) ; le document de couverture d’un « Y entier » FTDNA détaille donc ses haplogroupes au lieu d’un seul groupe « Y ».

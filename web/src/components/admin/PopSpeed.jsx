@@ -20,12 +20,12 @@ const PHASES = { "building index: scanning table": "lecture de la table", "build
   "waiting for writers before validation": "attente des écritures en cours", "index validation: scanning index": "validation",
   "index validation: scanning table": "validation", "waiting for old snapshots": "attente des lectures en cours" };
 
-export default function PopSpeed() {
+export default function PopSpeed({ onState }) {
   const { t } = useTranslation();
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = () => api("/api/admin/pop/search-speed").then(r => { setD(r); setError(""); return r; }).catch(e => setError(e.message));
+  const load = () => api("/api/admin/pop/search-speed").then(r => { setD(r); setError(""); onState?.(r); return r; }).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
   useEffect(() => {
     if (!d?.job?.running) return;
@@ -51,6 +51,9 @@ export default function PopSpeed() {
           ? t("extension pg_trgm {{v}} installée", { v: d.ext.installed })
           : d.ext.available ? t("extension pg_trgm disponible, pas encore installée") : <span className="error">{t("extension pg_trgm non disponible sur ce serveur")}</span>}
       </p>
+      {!ready && !running && d.table.rows >= 200_000 && (
+        <p className="pop-speed-warn small" role="note">⚠ {t("Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.", { n: num(d.table.rows) })}</p>
+      )}
       <table className="table small pop-speed-idx">
         <thead><tr><th scope="col">{t("Index")}</th><th scope="col">{t("État")}</th><th scope="col" className="num">{t("Taille")}</th></tr></thead>
         <tbody>{d.indexes.map(x => (

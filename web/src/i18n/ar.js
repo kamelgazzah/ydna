@@ -5389,4 +5389,13 @@ export default {
   "{{n}} à retirer (noms qui ne sont plus publiés)": "{{n}} للحذف (ألقاب لم تعد منشورة)",
   "{{n}} écarté(s)": "{{n}} مستبعَد(ون)",
   "Écarter": "استبعاد",
+  "Cochée : les listes déroulantes de noms et les noms les plus fréquents ne sont plus recalculés après chaque filtre ; tapez la valeur puis Entrée. Décochée : les listes proposent les valeurs présentes avec les autres filtres (plus lent sur une grande table).": "عند التحديد: لا يُعاد حساب القوائم المنسدلة للأسماء ولا الأسماء الأكثر تكرارًا بعد كل مرشّح؛ اكتب القيمة ثم اضغط Entrée. عند إلغاء التحديد: تقترح القوائم القيم الموجودة مع المرشّحات الأخرى (أبطأ في جدول كبير).",
+  "Recherche rapide (listes fixes)": "بحث سريع (قوائم ثابتة)",
+  "Index de recherche absents": "فهارس البحث غير موجودة",
+  "index absents": "الفهارس غير موجودة",
+  "Recherche abandonnée : trop lente.": "تم التخلي عن البحث: بطيء جدًا.",
+  "Recherche lente ({{s}} s).": "بحث بطيء ({{s}} ث).",
+  "Activer la recherche rapide": "تفعيل البحث السريع",
+  "Construire les index…": "إنشاء الفهارس…",
+  "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "الفهارس غير موجودة في جدول يضم {{n}} شخصًا: كل بحث «يحتوي على» يعيد قراءة الجدول كله (عدة ثوانٍ). أنشئ الفهارس أدناه.",
 };

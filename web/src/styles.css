@@ -2873,6 +2873,10 @@ button.hpg-lot { font: inherit; }
 .pop-speed-run { color: var(--teal-2); }
 .pop-speed-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .pop-live { display: inline-flex; align-items: center; gap: .3rem; }
+.pop-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.pop-quick .pop-live { font-weight: 600; }
+.pop-speed-warn { color: #ffe1a6; font-weight: 500; }
+.pop-slow-tip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; padding: .4rem .6rem; color: #ffe1a6; border: 1px solid rgba(243, 208, 138, .3); border-inline-start: 4px solid var(--gold); border-radius: 10px; background: rgba(243, 208, 138, .08); }
 .pop-fam-typed li { cursor: pointer; }
 
 /* V0.9.5 — Administration → Noms de famille (SurnamesAdmin.jsx) */

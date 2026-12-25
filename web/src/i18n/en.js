@@ -5389,4 +5389,13 @@ export default {
   "{{n}} à retirer (noms qui ne sont plus publiés)": "{{n}} to remove (names no longer published)",
   "{{n}} écarté(s)": "{{n}} set aside",
   "Écarter": "Set aside",
+  "Cochée : les listes déroulantes de noms et les noms les plus fréquents ne sont plus recalculés après chaque filtre ; tapez la valeur puis Entrée. Décochée : les listes proposent les valeurs présentes avec les autres filtres (plus lent sur une grande table).": "Ticked: the drop-down lists of names and the most frequent names are no longer computed again after each filter; type the value then Enter. Unticked: the lists offer the values present with the other filters (slower on a large table).",
+  "Recherche rapide (listes fixes)": "Fast search (fixed lists)",
+  "Index de recherche absents": "Search indexes missing",
+  "index absents": "indexes missing",
+  "Recherche abandonnée : trop lente.": "Search abandoned: too slow.",
+  "Recherche lente ({{s}} s).": "Slow search ({{s}} s).",
+  "Activer la recherche rapide": "Turn on fast search",
+  "Construire les index…": "Build the indexes…",
+  "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "Indexes missing on a table of {{n}} persons: each “contains” search reads the whole table again (several seconds). Build the indexes below.",
 };

@@ -1990,10 +1990,13 @@ const NameCell = ({ p, k }) => {
 };
 
 /** A card whose content folds with +/− (kept mounted: an import goes on while folded) */
-function Fold({ title, extra, open: initial = false, className = "", children }) {
+function Fold({ title, extra, open: initial = false, openAt = 0, className = "", children }) {
   const [open, setOpen] = useState(initial);
+  const box = useRef(null);
+  // V0.9.7: a link elsewhere on the page (openAt changes) opens the card and brings it into view
+  useEffect(() => { if (openAt) { setOpen(true); box.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, [openAt]);
   return (
-    <div className={`card pop-fold ${className}`}>
+    <div ref={box} className={`card pop-fold ${className}`}>
       <h2>
         <button type="button" className="pop-fold-btn" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <span className="pop-fold-sign" aria-hidden="true">{open ? "−" : "+"}</span>{title}
@@ -2026,6 +2029,7 @@ const filtersKey = x => JSON.stringify(FILTER_KEYS.map(k => x?.[k] || ""));
 const searchKey = x => JSON.stringify([filtersKey(x), x?.page || 1, x?.sort || "", x?.dir || ""]);
 const NAV_KEYS = ["page", "sort", "dir"];
 const CACHE_SIZE = 10;
+const BIG_TABLE = 200_000;   // V0.9.7: from this many persons, missing speed indexes are flagged
 
 export default function PopulationAdmin() {
   const { t } = useTranslation();
@@ -2034,6 +2038,11 @@ export default function PopulationAdmin() {
   // V0.9.4 « Listes à jour selon les filtres » (remembered on this browser): off, the lists of names and the most frequent family
   // names are not computed again after each filter (the value is typed)
   const [live, setLive] = useState(() => localStorage.getItem("pop.liveLists") !== "0");
+  const toggleLive = on => { setLive(on); localStorage.setItem("pop.liveLists", on ? "1" : "0"); if (on) setStamp(x => x + 1); };
+  // V0.9.7 — state of the speed indexes (given by the ⚡ card, mounted even folded), « open the ⚡ card », slow banner closed
+  const [speed, setSpeed] = useState(null);
+  const [openSpeed, setOpenSpeed] = useState(0);
+  const [slowShut, setSlowShut] = useState(null);
   const [pubStamp, setPubStamp] = useState(0);   // V0.8.74: list of the published charts reloaded after a publication
   const EMPTY = { q: "", imada: "", scope: "", family: "", familyHas: "", familyWord: "", clan: "", clanVs: "", father: "", grandfather: "", inTree: "", firstKey: "", gender: "", script: "", tree: "", named: "", homonym: "" };
   // sort by the column clicked, remembered on this browser
@@ -2199,6 +2208,12 @@ export default function PopulationAdmin() {
     if (e.key === "Escape" && e.currentTarget.value) { e.preventDefault(); (e.currentTarget.dataset.field === "has" ? setHas : setQ)(""); }
   };
   const busy = typing || run.phase === "loading";
+  // V0.9.7 — the trigram indexes are missing on a large table (not all built and valid) and no build is running
+  const noIndex = !!speed && speed.table?.rows >= BIG_TABLE && !speed.job?.running && !speed.indexes.every(x => x.exists && x.valid);
+  // a search slower than the threshold of the server (or abandoned) suggests what would make it faster, if anything can
+  const slowRun = (run.phase === "done" || run.phase === "empty") && !run.cached && run.ms >= (speed?.slowMs || 2000)
+    || run.phase === "error" && run.timeout;
+  const slowTip = slowRun && slowShut !== run && (live || noIndex);
   useEffect(() => { setExact(null); setExactPick(null); }, [filterKey]);
   // V0.8.91: a saved view of the list: filters, sort, columns shown (not the page)
   const { page: _page, ...fNoPage } = f;
@@ -2332,8 +2347,9 @@ export default function PopulationAdmin() {
       )}
 
       {sum?.all > 0 && (
-        <Fold className="pop-speed-fold" title={`⚡ ${t("Vitesse des recherches")}`}>
-          <PopSpeed />
+        <Fold className="pop-speed-fold" title={`⚡ ${t("Vitesse des recherches")}`} openAt={openSpeed}
+          extra={noIndex && <small className="pop-speed-warn">⚠ {t("index absents")}</small>}>
+          <PopSpeed onState={setSpeed} />
         </Fold>
       )}
 
@@ -2347,6 +2363,11 @@ export default function PopulationAdmin() {
 
       <Fold className="pop-persons" open title={t("Personnes")} extra={list && <small aria-busy={stale}>{stale || list.total == null ? "…" : t("{{n}} résultat(s)", { n: num(list.total) })}</small>}>
         <ViewBar zone="list" current={listView} onApply={applyListView} />
+        <div className="pop-quick">
+          <label className="small pop-live" title={t("Cochée : les listes déroulantes de noms et les noms les plus fréquents ne sont plus recalculés après chaque filtre ; tapez la valeur puis Entrée. Décochée : les listes proposent les valeurs présentes avec les autres filtres (plus lent sur une grande table).")}>
+            <input type="checkbox" checked={!live} onChange={e => toggleLive(!e.target.checked)} /> ⚡ {t("Recherche rapide (listes fixes)")}</label>
+          {noIndex && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpenSpeed(x => x + 1)}>⚠ {t("Index de recherche absents")}</button>}
+        </div>
         <div className="pop-filters" onKeyDown={e => { if (e.key === "Enter" && e.target.tagName === "SELECT") { e.preventDefault(); apply(); } }}>
           <span className={busy ? "pop-search busy" : "pop-search"}>
             <input className="search" placeholder={t("Rechercher (prénom, père, grand-père, nom)…")} value={q} onChange={e => setQ(e.target.value)} onKeyDown={searchKeys}
@@ -2371,8 +2392,6 @@ export default function PopulationAdmin() {
           <FamilyPick live={live} of="clan" value={f.clan} filters={f} onPick={clan => set({ clan })} />
           <FamilyPick live={live} of="father" value={f.father} filters={f} onPick={father => { set({ father }); if (!father) setSib(false); }} />
           <FamilyPick live={live} of="grandfather" value={f.grandfather} filters={f} onPick={grandfather => set({ grandfather })} />
-          <label className="small pop-live" title={t("Décoché : les listes de noms et les noms les plus fréquents ne sont plus recalculés après chaque filtre ; tapez la valeur puis Entrée (recherche plus rapide)")}>
-            <input type="checkbox" checked={live} onChange={e => { setLive(e.target.checked); localStorage.setItem("pop.liveLists", e.target.checked ? "1" : "0"); if (e.target.checked) setStamp(x => x + 1); }} /> {t("Listes à jour selon les filtres")}</label>
           <select value={f.inTree} onChange={e => set({ inTree: e.target.value })} aria-label={t("Dans l’arbre")}>
             <option value="">{t("Dans l’arbre : tous")}</option><option value="yes">{t("Dans l’arbre : oui")}</option><option value="no">{t("Dans l’arbre : non")}</option>
           </select>
@@ -2396,6 +2415,14 @@ export default function PopulationAdmin() {
         </div>
         <div id="pop-search-status"><SearchStatus s={status} onCancel={cancelSearch} onRetry={() => setRetry(x => x + 1)}
           onClear={clearAll} onApply={apply} onDiscard={discard} onRefresh={refresh} /></div>
+        {slowTip && (
+          <div className="pop-slow-tip" role="status">
+            <span>🐢 {run.phase === "error" ? t("Recherche abandonnée : trop lente.") : t("Recherche lente ({{s}} s).", { s: (run.ms / 1000).toFixed(1) })}</span>
+            {live && <button type="button" className="btn btn-gold btn-sm" onClick={() => toggleLive(false)}>⚡ {t("Activer la recherche rapide")}</button>}
+            {noIndex && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpenSpeed(x => x + 1)}>{t("Construire les index…")}</button>}
+            <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Fermer")} onClick={() => setSlowShut(run)}>✕</button>
+          </div>
+        )}
         {applied.father && !applied.family && <p className="small muted">{t("Choisissez aussi un nom de famille pour rattacher ces personnes à un même père.")}
           {applied.familyHas && <> {t("Le filtre « contenant » ne suffit pas : choisissez le nom exact (un clic sur un nom des plus fréquents).")}</>}</p>}
         {applied.father && applied.family && !sib && list?.total > 0 && (

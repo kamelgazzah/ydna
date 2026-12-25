@@ -1,0 +1,45 @@
+---
+id: admin-surnames
+title: Administration — family names of Msaken
+audience: admin
+page: admin
+order: 37
+keywords: family name | family names | surname | surnames | lakab | laqab | card | cards | qsar | qsour | ksar | writing | spelling | associated names | wider family | notable people | famous | wikipedia | link | links | frequency | estimated number | reference population | publish | publication | public site | public page
+questions: How do I create the card of a family name? | How do I publish the family names on the site? | How is the estimated number computed? | How do I add a qsar? | Why does a card not appear on the site? | Can a card be deleted?
+---
+
+## The principle
+Administration → **Family names** manages the cards of the public page “Family names of Msaken” (`surnames_<lang>.html`, 5 languages). A card holds: the name in Arabic and in Latin letters, the **qsar** (optional, chosen from a fixed list), the possible **writings**, the **associated names**, a presentation, **notable people**, **links** (Wikipedia…) and the **estimated number** and **frequency** of the name in Msaken.
+
+The site asks nothing from SmartDNA: validated cards are **published** as static files and the search runs in the visitor’s browser. Nothing appears online before “Publish”.
+
+## Creating a card
+- **Suggest from the population**: the 100 most frequent names of the city of Msaken in the population list (Administration → Population), with their number and wider family. “Create the card” fills a draft: name in Arabic and in Latin letters, writings found in the list.
+- **+ New card**: a name typed by hand.
+
+In the card:
+- **Writings**: one per line, in Arabic and in Latin letters (“Ouertani”, “Wertani”…). The search of the site recognises all of them, and also tolerates small spelling differences. The Arabic writings are also used to count the name in the population list.
+- **Associated names**: same wider family, branch, other form of the name. A link set on one side shows on both sides. The names of the same wider family in the population are suggested.
+- **Notable people**: **public** figures only, with a source; never a private person.
+- **Links**: http or https only.
+- **Internal note**: never published.
+
+## The qsours
+“List of the qsours”: the fixed list of the qsours of Msaken (name in Arabic, in Latin letters, order). A qsar used by a card cannot be deleted; renamed, it is published again with the cards.
+
+## The numbers published
+They are computed from the population list, **city of Msaken** (perimeter set in Population):
+- **estimated number** = persons of the name in the city × reference population ÷ persons of the city in the list; without a reference population, the number in the list;
+- **frequency** = share of the persons of the city, in ‰, only from 20 persons.
+
+They are published **rounded**: “fewer than 20”, then to the ten up to 1,000, then to two digits. The reference population, its year and the source shown are set in “Numbers published”. A card can also be given a number or a frequency typed by hand. No person of the list is published.
+
+## Validating and publishing
+A card is a **draft**, **validated** or **hidden**. Only validated cards are published.
+1. **1. Preview of the publication**: the files that change (`surnames/index.json`, `surnames/cards-00.json` to `cards-15.json`, `js/surnames-core.js`).
+2. **2. Publish on the site**: a single commit on the repository of the site; the site is online a few minutes later.
+
+The address of a card (`surnames_en.html#n=…`) no longer changes once published, so that shared links stay valid. A published card is not deleted: hide it, it leaves the site at the next publication. A draft never published can be deleted.
+
+## The public page
+The visitor types a name in Arabic or in Latin letters; results show while typing, Enter opens the first one. All the names can also be browsed, by qsar. A name not found offers “Suggest this name”, a card “Suggest a correction”: these messages arrive in Administration → Site messages. Searches without result are counted anonymously (Site messages → Searches without result).

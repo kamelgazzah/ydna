@@ -13,6 +13,7 @@ import { api } from "../lib/api.js";
 import SharesAdmin from "../components/admin/SharesAdmin.jsx";
 import ProposalsAdmin from "../components/admin/ProposalsAdmin.jsx";
 import SiteAdmin from "../components/admin/SiteAdmin.jsx";
+import SurnamesAdmin from "../components/admin/SurnamesAdmin.jsx";
 import SiteMessages from "../components/admin/SiteMessages.jsx";
 import PopulationAdmin from "../components/admin/PopulationAdmin.jsx";
 import PredictAdmin from "../components/admin/PredictAdmin.jsx";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "population", label: "Population" },
   { id: "prediction", label: "Prédiction STR" },
   { id: "site", label: "Site public" },
+  { id: "surnames", label: "Noms de famille" },
   { id: "messages", label: "Messages du site" },
   { id: "proposals", label: "Propositions" },
   { id: "shares", label: "Partages" },
@@ -75,7 +77,7 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "population" ? <PopulationAdmin /> : tab === "prediction" ? <PredictAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "messages" ? <SiteMessages onCount={setMessages} /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
+      {tab === "signups" ? <SignupsAdmin onCount={setPending} /> : tab === "users" ? <UsersAdmin /> : tab === "trees" ? <TreeAdmin /> : tab === "phylo" ? <PhyloAdmin /> : tab === "population" ? <PopulationAdmin /> : tab === "prediction" ? <PredictAdmin /> : tab === "site" ? <SiteAdmin /> : tab === "surnames" ? <SurnamesAdmin /> : tab === "messages" ? <SiteMessages onCount={setMessages} /> : tab === "shares" ? <SharesAdmin /> : tab === "proposals" ? <ProposalsAdmin onCount={setProposals} /> :tab === "system" ? <SystemAdmin /> : tab === "email" ? <EmailSettings /> : <MarkdownDoc name={tab} />}
     </section>
   );
 }

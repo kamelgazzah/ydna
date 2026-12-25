@@ -46,6 +46,7 @@ import { charts, chartsAdmin, chartBody } from "./site/charts.js";
 import { population, migratePopulation } from "./population.js";
 import { popSynth, migrateSynth } from "./popsynth.js";
 import { popViews, migratePopViews } from "./popviews.js";
+import { surnames, migrateSurnames } from "./surnames.js";
 import { backup, migrateBackup } from "./backup.js";
 import { rescue, degradedGate, healthPayload, startDatabase, dbState } from "./rescue.js";
 
@@ -101,6 +102,7 @@ app.use("/api/admin/library/articles", express.json({ limit: "64kb" }));   // V0
 // V0.8.74 published charts: the preview image (≤ 1.5 MB) comes with the publication, admin checked BEFORE the body is read
 app.post("/api/admin/pop/charts", requireAdmin, chartBody);
 app.post("/api/admin/pop/charts/:id", requireAdmin, chartBody);
+app.use("/api/admin/surnames", requireAdmin, express.json({ limit: "256kb" }));   // V0.9.5 a card of a family name (texts in 3 languages)
 app.use(express.json({ limit: "10kb" }));
 app.get("/api/config", (_req, res) => res.json({ google: googleEnabled(), version: VERSION, db: dbState.status }));
 app.use("/api", visits);
@@ -114,6 +116,7 @@ app.use("/api", treeAdmin);
 app.use("/api", phyloAdmin);
 app.use("/api", inquiryAdmin);                                 // V0.8.37 /api/admin/site/inquiries, inquiry-settings, search-misses
 app.use("/api", socialAdmin);                                  // V0.8.19 /api/admin/site/social, /api/admin/site/comments
+app.use("/api", surnames);                                      // V0.9.5 /api/admin/surnames/* (Administration → Noms de famille)
 app.use("/api", siteAdmin);                                    // V0.7.0 /api/admin/site/* (Administration → Site public)
 app.use("/api", chartsAdmin);                                   // V0.8.74 /api/admin/pop/charts/* (published charts)
 app.use("/api", backup);                                        // V0.8.96 /api/admin/backup/* (tree JSON backups and restores)
@@ -198,6 +201,7 @@ async function migrations() {
   await migrateYfullFull();                                        // V0.8.135                                      // V0.8.134
   await migratePopulation();
   await migrateSynth();
+  await migrateSurnames();                                      // V0.9.5 family names of Msaken (after pop: keys of the list)
   await migratePopViews();
   await migrateBackup();
 }

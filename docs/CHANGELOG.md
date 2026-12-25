@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.5] — 2026-12-25
+
+### Ajouté
+- Administration → **Noms de famille** (nouvel onglet) : fiches des noms de famille de Msaken pour le site public — nom en arabe et en lettres latines, **qsar** (liste fixe des qsours, ordonnée par l’administrateur), écritures possibles, **noms associés** (même grande famille, branche, autre forme ; affichés des deux côtés), présentation (fr, en, ar), **personnalités** publiques avec source, **liens** (Wikipédia, article, vidéo, site ; http/https seulement), note interne jamais publiée. Statuts brouillon / validée / masquée ; seules les fiches validées sont publiées ; l’adresse d’une fiche publiée ne change plus ; une fiche publiée se masque, un brouillon jamais publié se supprime.
+- « Proposer à partir de la population » : les 100 noms les plus fréquents de la ville de Msaken dans la liste de population, avec leur grande famille ; « Créer la fiche » remplit un brouillon (noms, écritures trouvées). Dans une fiche : nombre par écriture (ville / toute la liste) et noms de la même grande famille proposés comme noms associés.
+- **Nombres publiés** : nombre estimé (personnes de la ville × population de référence ÷ personnes de la ville dans la liste) et fréquence en ‰ (à partir de 20 personnes), publiés arrondis (« moins de 20 », dizaines jusqu’à 1 000, puis deux chiffres), avec la source et l’année réglées par l’administrateur ; saisie à la main possible. Aucune personne publiée.
+- Publication statique sur le site (un commit) : `surnames/index.json` (noms et clés de recherche), `surnames/cards-00.json` … `cards-15.json` (fiches), `js/surnames-core.js` (= `shared/surnames.js`) ; aperçu des fichiers qui changent, rien d’écrit si rien n’a changé.
+- `shared/surnames.js` : recherche commune à SmartDNA et au site — arabe (voyelles brèves, tatwil, formes de l’alif, ة/ه, ى/ي, « عبد » collé, article « ال » facultatif) et lettres latines (accents, espaces, ou/w/u, ch/sh, kh/k, q/k, dh/d, th/t, ph/f, y/i, lettres doublées, article « el/al » facultatif), puis consonnes (« Mhamed » / « Mohamed ») et une ou deux lettres de différence.
+- Site public (dépôt dna) : page « Noms de famille de Msaken » `surnames_<langue>.html` en 5 langues (menu Ressources) : recherche pendant la frappe, fiche à l’adresse `#n=<nom>`, liste de tous les noms par qsar, « Proposer ce nom » et « Proposer une correction » (assistant du site → Messages du site), recherches sans résultat comptées anonymement.
+- Aide (fr, en, ar) : « Administration — noms de famille de Msaken ».
+
+### Corrigé
+- Site public : depuis la page de prédiction STR, le changement de langue menait à l’accueil au lieu de la même page.
+
 ## [0.9.4] — 2026-12-25
 
 ### Ajouté

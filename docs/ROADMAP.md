@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.9.4**
+**Version actuelle : V0.9.5**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -215,7 +215,9 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.9.2 | Arbre FTDNA complet lu directement chez FTDNA (Y-DNA Haplotree public, une requête, sur clic ou fichier envoyé) : branches, SNP, tests par pays ; âges et synonymes déjà connus gardés ; noms de famille non lus ; mêmes tables et même écriture que ftdnastat ; liens des fichiers ftdnastat à côté du bouton | ✅ | Fait le 2026-12-24 | V0.9.1 |
 | V0.9.3 | Haplotypes d’une branche dans tous les arbres (fenêtre au clic : kits, pays, lieux, tribus, sources, marqueurs) ; bouton 📋 toujours visible ; lecture tolérante « marqueur=valeur » de la prédiction ; arbre réel (FTDNA/YFull) du modèle « Y entier » | ✅ | Fait le 2026-12-25 | V0.9.2 |
 | V0.9.4 | Vitesse des recherches de la population : index trigrammes construits par l’administrateur (arrêt, suppression), journal des recherches lentes (noms des filtres seulement), lieux gardés en mémoire, option « Listes à jour selon les filtres » | ✅ | Fait le 2026-12-25 | V0.9.3 |
-| V0.9.5 | Site public en russe (6e langue) | ⏳ | Reportée de V0.9.4 | V0.9.4 |
+| V0.9.5 | Noms de famille de Msaken : fiches saisies et validées dans SmartDNA (qsar, écritures, noms associés, personnalités, liens, nombre et fréquence estimés depuis la liste de population), publiées en fichiers statiques ; page publique en 5 langues avec recherche arabe / latine dans le navigateur | ✅ | Fait le 2026-12-25 | V0.9.4 |
+| V0.9.6 | Noms de famille : haplogroupe et haplotype modal publiés seulement à partir de 3 testeurs ayant accepté la publication, case « publiable » par fiche ; pages par nom (référencement) | ⏳ | Décidée le 2026-12-25 | V0.9.5 |
+| V0.9.7 | Site public en russe (6e langue) | ⏳ | Reportée de V0.9.5 | V0.9.6 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |
 | (en attente) | Module Y-SNP — droits d’accès de la carte | ⏸ | Droit « Carte » distinct : administrateur lecture + écriture, contributeur écriture (attribuée à la création / approbation du compte), utilisateur lecture (à l’attribution) ; réglage dans Administration (demandes d’inscription, rôles Y-SNP). Détail à confirmer avec l’admin | — |
 | V0.8.14 | Module Y-SNP — recherche par correspondance STR | ⬜ | Distance génétique sur les **seuls marqueurs communs** (« distance / nombre comparé ») : différence de répétitions, ensembles pour les multi-copies, plafond par marqueur ; estimation de l’ancêtre commun avec intervalle (taux publiés) | V0.8.7 |

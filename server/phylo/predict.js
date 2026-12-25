@@ -151,8 +151,10 @@ export function oldCoverage(text) {
 export const coverageFile = (zone, version) => fileOf(zone, version).replace(/^predict-/, "coverage-");
 
 const pick = r => ({ id: r.id, zone: r.zone, tree: r.tree, version: r.version, status: r.status, note: r.note, stats: r.stats, evaluation: r.evaluation, params: r.params,
-                     size: r.size, createdAt: r.created_at, createdBy: r.created_by, publishedAt: r.published_at, publishedBy: r.published_by });
-const SEL = `SELECT m.id, m.zone, t.slug AS tree, m.version, m.status, m.note, m.stats, m.evaluation, m.params, m.size, m.created_at, m.created_by, m.published_at, m.published_by
+                     size: r.size, createdAt: r.created_at, createdBy: r.created_by, publishedAt: r.published_at, publishedBy: r.published_by,
+                     wholeTree: r.whole_tree || null });   // V0.9.3 « FTDNA » | « YFull » for a version of « Y entier »
+const SEL = `SELECT m.id, m.zone, t.slug AS tree, m.version, m.status, m.note, m.stats, m.evaluation, m.params, m.size, m.created_at, m.created_by, m.published_at, m.published_by,
+                    CASE WHEN t.ftdna_source THEN 'FTDNA' WHEN t.full_source THEN 'YFull' END AS whole_tree
                FROM phylo.predict_model m LEFT JOIN phylo.tree t ON t.id = m.tree_id`;
 /** worse than the version in service: lineage right (zone) or zone / not zone right drop by more than half a point */
 export function worseThan(a, b) {
@@ -356,7 +358,8 @@ async function siteFiles(db) {
     format: "smartdna-predict-index", formatVersion: 1, updated: new Date().toISOString(), app: `SmartDNA ${VERSION}`,
     router: router ? { version: router.version, date: day(router.created_at), file: fileOf(router.zone, router.version), zones: whole ? Object.keys(JSON.parse(whole.model).links || {}) : router.stats?.zones || [],
                        ...(whole ? { whole: true, zone: WHOLE, haplotypes: whole.stats?.haplotypes ?? null, distinct: whole.stats?.distinct ?? null, branches: whole.stats?.branches ?? null,
-                                     lineage: whole.evaluation?.zone?.consistent ?? null } : {}),
+                                     lineage: whole.evaluation?.zone?.consistent ?? null,
+                                     tree: whole.coverage?.tree?.name || null } : {}),   // V0.9.3 the whole tree it was built on (FTDNA, YFull)
                        ...(hasCov(router) ? { coverage: coverageFile(router.zone, router.version) } : {}) } : null,
     zones: zones.map(z => ({ zone: z.zone, version: z.version, date: day(z.created_at), file: fileOf(z.zone, z.version), haplotypes: z.stats?.haplotypes ?? null,
                              branches: z.stats?.branches ?? null, markers: z.stats?.markers ?? null, lineage: z.evaluation?.zone?.consistent ?? null, zoneRight: z.evaluation?.root?.right ?? null,

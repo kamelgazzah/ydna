@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { locale } from "../../i18n/index.js";
-import { parseHaplotype } from "../../../../shared/predict.js";
+import { parseHaplotype, parseHaplotypeReport } from "../../../../shared/predict.js";
 import { BRAND, THEMES, cardSvg, savePng, saveSvg, screenSvg } from "../../lib/predictSvg.js";
 
 // V0.8.118 — result of a haplogroup prediction: the sure path, the probable path below it (never given as sure), a chart
@@ -24,6 +24,8 @@ export default function PredictResult({ out, model, input, at }) {
   };
   const minConfidence = model?.params?.minConfidence ?? 0.9;
   const ok = out.status === "ok" && out.inZone;
+  // V0.9.3 names typed that the model does not know (« STR12=… »): said, not silently dropped
+  const ignored = useMemo(() => (input && typeof input !== "object" ? [...new Set(parseHaplotypeReport(input, model).ignored)] : []), [input, model]);
   const svg = useMemo(() => (ok ? screenSvg(out, { mode, L, pct, minConfidence, theme: THEMES.dark, width: 820 }) : ""),
     [out, mode, ok, minConfidence, t]);                                                                         // eslint-disable-line react-hooks/exhaustive-deps
   const pick = m => { setMode(m); try { localStorage.setItem(KEY, m); } catch { /* private mode */ } };
@@ -70,6 +72,7 @@ export default function PredictResult({ out, model, input, at }) {
             {!probableLine && out.alternatives.length > 0 && <p className="small">{t("Ensuite, sans certitude :")} {out.alternatives.map(a => `${a.name}${a.rest ? " *" : ""} ${pct(a.p)}`).join(" · ")}</p>}
           </>}
       {out.reasons?.length > 0 && <p className="muted small">{t("Marqueurs décisifs :")} {out.reasons.map(r => `${r.marker}=${r.value}`).join(", ")}</p>}
+      {ignored.length > 0 && <p className="muted small pred-ignored">{t("Marqueurs non reconnus, ignorés : {{list}}", { list: ignored.slice(0, 12).join(", ") + (ignored.length > 12 ? " …" : "") })}</p>}
       {ok && (
         <>
           <div className="pred-modes" role="group" aria-label={t("Mode du graphique")}>

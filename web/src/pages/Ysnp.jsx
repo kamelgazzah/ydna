@@ -22,6 +22,7 @@ import { findBranches, snpKey, snpOwners } from "../lib/snpFind.js";
 import { NodeAdminActions, SnpAdd, removeSnp, removeRecurrent } from "../components/ysnp/NodeAdmin.jsx";
 import { Members, membersUnder } from "../components/ysnp/Members.jsx";
 import { StrBlock } from "../components/ysnp/Str.jsx";
+import { NodeKits } from "../components/ysnp/NodeKits.jsx";   // V0.9.3
 import Classify from "../components/ysnp/Classify.jsx";
 import Haplotypes from "../components/ysnp/Haplotypes.jsx";
 import FtdnaScan from "../components/ysnp/FtdnaScan.jsx";
@@ -636,6 +637,7 @@ function NodeCard({ node, shared, tree, info, big, goTo, cut, fullTree, onCountr
       <Notes node={node} admin={canEdit} onNotes={onNotes} />
       {!shared && <Members node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
       {!shared && <StrBlock node={node} tree={tree} slug={info.slug} canEdit={canEdit} admin={admin} onReload={onReload} />}
+      {!shared && <NodeKits key={"nk" + node.id} node={node} slug={info.slug} />}
       {canEdit && <NodeAdminActions node={node} tree={tree} info={info} onReload={onReload} admin={admin} />}
     </div>
   );

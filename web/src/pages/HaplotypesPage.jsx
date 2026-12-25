@@ -288,13 +288,14 @@ function Row({ x, many, used, modal, admin, tags, projectNames, pick, onChanged,
   const mapUrl = x.tree ? `/map/${encodeURIComponent(x.tree)}${x.branch ? `?branche=${encodeURIComponent(x.branch)}&sous=0` : ""}` : null;
   return (
     <tr>
-      <th className="str-sticky" dir="auto">{pick && <input type="checkbox" className="hpg-pick" checked={pick.on} onChange={pick.toggle} aria-label={t("Cocher ce kit")} />}<bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
-        {(x.nameLat || x.nameAr) && <small className="muted"> · <bdi>{memberName({ ...x, personId: null, personLat: null, personAr: null })}</bdi></small>}
-        <button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
+      <th className="str-sticky hpg-kitcell" dir="auto">{pick && <input type="checkbox" className="hpg-pick" checked={pick.on} onChange={pick.toggle} aria-label={t("Cocher ce kit")} />}<bdi dir="ltr">{x.kit || `S${x.id}`}</bdi>
+        <span className="hpg-acts"><button type="button" className="link-btn hpg-like" onClick={() => onLike(names.map(m => x.values[m] ?? "").join(",").replace(/,+$/, ""))}
           aria-label={t("Haplotypes comme ce kit")} title={t("Haplotypes comme ce kit : toutes ses valeurs deviennent l’haplotype saisi, à alléger ensuite")}>≈</button>
         <button type="button" className="link-btn hpg-copy" onClick={copy} aria-label={t("Copier l’haplotype")} title={t("Copier l’haplotype (« DYS393=13, DYS390=24, … », ordre FTDNA)")}>{copied ? "✓" : copied === false ? "✗" : "📋"}</button>
         {onPredict && <button type="button" className="link-btn hpg-kp" onClick={onPredict} aria-label={t("Prédire l’haplogroupe de ce kit")} title={t("Prédire l’haplogroupe de ce kit et le comparer avec l’haplogroupe déclaré")}>🔮</button>}
-        {copied != null && <span className={copied ? "ok small hpg-copied" : "error small hpg-copied"} role="status"> {copied ? t("Copié") : t("Copie impossible")}</span>}</th>
+        {copied != null && <span className={copied ? "ok small hpg-copied" : "error small hpg-copied"} role="status"> {copied ? t("Copié") : t("Copie impossible")}</span>}</span>
+        {/* V0.9.3 the name under the kit, cut with « … » (full name on hover): the buttons ≈ 📋 🔮 always stay visible */}
+        {(x.nameLat || x.nameAr) && (() => { const nm = memberName({ ...x, personId: null, personLat: null, personAr: null }); return <small className="muted hpg-name" title={nm}><bdi>{nm}</bdi></small>; })()}</th>
       {many && <td className="small">{x.tree ? <bdi dir="ltr">{x.treeName || x.tree}</bdi> : <span className="ph-badge hpg-free">{t("Sans arbre")}</span>}</td>}
       {hap && <td className="small num hpg-dist" title={t("Somme des écarts sur {{n}} marqueur(s) comparés", { n: x.hapShared })}>{x.hapDist ?? "—"}{x.hapShared < x.hapTyped && <small className="muted"> ({x.hapShared}/{x.hapTyped})</small>}</td>}
       <td className="small hpg-cell"><Branch x={x} onChanged={onChanged} /></td>

@@ -7,6 +7,20 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+## [0.9.3] — 2026-12-25
+
+### Ajouté
+- Arbre Y-SNP, tous les arbres (J2, YFull complet, FTDNA complet…) : dans le panneau d’une branche, ligne **🧬 Haplotypes** — nombre de kits sur cette branche et avec les sous-branches ; un clic ouvre la fenêtre des kits : case « Inclure les sous-branches », recherche (kit, lieu, tribu, haplogroupe, source), pastilles de pays avec drapeau et nombre (filtre), tableau paginé et triable : kit (lien vers Haplotypes STR) et son arbre, branche dans l’arbre ouvert, haplogroupe du kit et son origine, pays, région, lieu, tribu, source, laboratoire, test, nombre de marqueurs et panel complet. Kits des arbres que l’utilisateur peut modifier (éditeurs seulement, jamais dans une vue partagée), placés par leur branche (ou l’arbre de référence), sinon par le nom de leur branche dans un autre arbre, sinon par l’haplogroupe écrit ; mis en cache quelques minutes par arbre et recalculés dès qu’un kit, une branche ou un import change (`GET /api/phylo/trees/:slug/nodes/:id/kits`).
+- Aide (fr, en, ar) : « Haplotypes d’une branche ».
+
+### Modifié
+- Prédiction STR : lecture plus tolérante d’un haplotype « marqueur=valeur » — noms sans tenir compte des majuscules, tirets, points ni du préfixe « Y- » (`dys389i`, `GATA-H4`, `YCA-II`), copies séparées par une virgule rattachées au même marqueur (`DYS385=11,14` = 11-14) ; les noms inconnus du modèle sont signalés (« Marqueurs non reconnus, ignorés ») au lieu d’être perdus sans message (`parseHaplotypeReport` dans `shared/predict.js`, publié sur le site comme `js/predict-core.js`).
+- « Y entier » : l’administration et l’index publié (`predict/index.json`, champ `router.tree`) donnent l’arbre complet sur lequel la version a été construite (FTDNA ou YFull) au lieu de « YFull » en dur.
+- Placement des kits sur un arbre complet (sous-groupes, haplotypes d’une branche) : haplogroupes écrits cherchés par requêtes ciblées au lieu de charger tous les SNP en mémoire (arbre FTDNA complet : 0,7 s et ~70 Mo au lieu de 3 s et ~400 Mo).
+
+### Corrigé
+- Haplotypes STR : le bouton 📋 « Copier l’haplotype » (et ≈, 🔮) n’est plus caché par un nom long ou un écran étroit : le nom passe sous le kit, raccourci par « … » (nom complet au survol), les boutons vont à la ligne si besoin.
+
 ## [0.9.2] — 2026-12-24
 
 ### Ajouté

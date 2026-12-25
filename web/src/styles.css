@@ -2850,3 +2850,20 @@ button.hpg-lot { font: inherit; }
 .ph-fstat-mode .active { font-weight: 600; text-decoration: underline; }
 .ph-fstat-c { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .3rem 0; }
 .ph-fstat-credit { font-size: .8rem; margin-top: .3rem; }
+
+/* V0.9.3 — « Haplotypes » of a branch (NodeKits.jsx) */
+.nk-line h3 { margin-bottom: .2rem; }
+.nk-panel { max-width: min(96vw, 78rem); }
+.nk-filters { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.nk-countries { display: flex; flex-wrap: wrap; gap: .3rem; margin: .5rem 0; }
+.nk-countries .active { outline: 2px solid var(--teal-2); }
+.nk-flag { width: 1.1em; height: .8em; object-fit: cover; vertical-align: -.05em; border-radius: 2px; }
+.nk-wrap { max-height: 60vh; overflow: auto; }
+.nk-table td, .nk-table th { white-space: nowrap; }
+.nk-o-snp { color: var(--teal-2); }
+.nk-o-unassigned { opacity: .7; }
+/* V0.9.3 the name of a kit under its code, cut with « … »: the buttons ≈ 📋 🔮 of the sticky cell are never pushed out */
+.str-table .str-sticky .hpg-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.str-table .hpg-kitcell { white-space: normal; }
+.str-table .hpg-kitcell > bdi { white-space: nowrap; }
+.hpg-acts { display: inline-block; white-space: nowrap; }

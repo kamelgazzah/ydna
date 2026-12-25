@@ -34,25 +34,55 @@ export function normValue(v) {
   return s.split("-").map(Number).sort((a, b) => a - b).map(String).join("-");
 }
 
-/** { marker: value } from an object, from « DYS393=13, DYS390=24 », or from values in the order of the model (FTDNA) */
-export function parseHaplotype(input, model) {
-  const out = {};
+// V0.9.3 marker names typed without care: case, spaces, dashes and dots set aside, « Y- » optional (« dys389i » = DYS389I,
+// « GATA-H4 » = Y-GATA-H4, « YCA-II » = YCAII)
+const markerKey = m => String(m ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^Y(?=GATA|GGAAT|CAII)/, "");
+
+/** { values: { marker: value }, ignored: [names not in the model] } from an object, from « DYS393=13, DYS390=24 », or from
+ *  values in the order of the model (FTDNA). With a model, the names are those of the model (see markerKey); V0.9.3: in
+ *  « DYS385=11,14 » the number alone after a comma continues the marker before it (11-14). */
+export function parseHaplotypeReport(input, model) {
+  const values = {}, ignored = [];
+  const names = model?.markers || [];
+  const byKey = new Map(names.map(m => [markerKey(m), m]));
+  const nameOf = m => (names.length ? byKey.get(markerKey(m)) || null : m);
+  const put = (m, v) => {
+    const n = normValue(v);
+    if (n == null) return null;
+    const k = nameOf(m);
+    if (!k) { ignored.push(String(m)); return null; }
+    values[k] = n;
+    return k;
+  };
   if (input && typeof input === "object") {
-    for (const [m, v] of Object.entries(input)) { const n = normValue(v); if (n != null) out[m] = n; }
-    return out;
+    for (const [m, v] of Object.entries(input)) put(m, v);
+    return { values, ignored };
   }
   const text = String(input ?? "").trim();
   if (/[=:]/.test(text)) {
-    for (const part of text.split(/[;,\n\t]+/)) {
-      const [m, v] = part.split(/[=:]/).map(x => x.trim());
-      const n = normValue(v);
-      if (m && n != null) out[m] = n;
+    let last = null;
+    for (const raw of text.split(/[;,\n\t]+/)) {
+      const part = raw.trim();
+      if (!part) continue;
+      const i = part.search(/[=:]/);
+      if (i < 0) {                                         // a number alone: one more copy of the marker before it
+        const n = normValue(part);
+        if (last && n != null) values[last] = normValue(`${values[last]}-${n}`);
+        continue;
+      }
+      const m = part.slice(0, i).trim();
+      last = m ? put(m, part.slice(i + 1)) : null;
     }
-    return out;
+    return { values, ignored };
   }
   const order = model?.order || model?.markers || [];
-  text.split(/[,;\t\n]/).forEach((v, i) => { const n = normValue(v); if (n != null && order[i]) out[order[i]] = n; });
-  return out;
+  text.split(/[,;\t\n]/).forEach((v, i) => { const n = normValue(v); if (n != null && order[i]) values[order[i]] = n; });
+  return { values, ignored };
+}
+
+/** { marker: value } (parseHaplotypeReport without the names set aside) */
+export function parseHaplotype(input, model) {
+  return parseHaplotypeReport(input, model).values;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

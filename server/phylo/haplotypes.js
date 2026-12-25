@@ -5,7 +5,7 @@ import { requireUser } from "../roles.js";
 import { Bad, log, tx, mayEdit, isAdmin } from "./common.js";
 import { reference, modal, panelOf, esc, csvCell, cleanTags, panelCond, panelStats, NO_TREE, branchOf, kitKey, checkArticle, kitPrefixOf, matchLib } from "./str.js";
 import { countryCode } from "./countries.js";
-import { ensurePositions, formsOf, suggestTrees, resolverOf, referenceSource } from "./position.js";
+import { ensurePositions, formsOf, suggestTrees, resolverOf, resolveWritings, referenceSource } from "./position.js";
 import { rebuildReport } from "./strReport.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -426,15 +426,18 @@ async function kitRows(db, sub, from, args, tree) {
   const rows = (await db.query(`${sub}
     SELECT s.id, s.kit, nullif(trim(s.haplo_declared), '') AS declared, upper(nullif(trim(s.country), '')) AS cc, t.slug AS tree,
            CASE WHEN pos.tree_id = ${D} THEN pid.id WHEN pos.atree = ${D} THEN pos.aid END AS node,
-           (pid.id IS NULL) AS nopos, pos.kind AS ev, ${KIT_KEY("s")} AS key
+           (pid.id IS NULL) AS nopos, pos.kind AS ev, ${KIT_KEY("s")} AS key, pos.name AS pname
       ${from}`, a)).rows;
-  const resolver = await resolverOf(db, tree.id, tree.ancestors || []);
+  // V0.9.3 a whole tree (YFull, FTDNA: up to 875 000 SNPs): the writings by targeted queries, nothing loaded in memory
+  const full = Boolean(tree.full);
+  const resolver = full ? null : await resolverOf(db, tree.id, tree.ancestors || []);
+  const found = full ? await resolveWritings(db, tree.id, rows.filter(r => r.node == null && r.nopos && r.declared).map(r => r.declared)) : null;
   const memo = new Map();
   for (const r of rows) {
     if (r.node == null && r.nopos && r.declared) {
       if (!memo.has(r.declared)) {
-        const x = resolver.node(r.declared);
-        memo.set(r.declared, x ? { node: x.node_id } : { kind: resolver.chain(r.declared) ? "upstream" : "unknown" });
+        const x = full ? (found.get(String(r.declared).trim()) != null ? { node_id: found.get(String(r.declared).trim()) } : null) : resolver.node(r.declared);
+        memo.set(r.declared, x ? { node: x.node_id } : { kind: !full && resolver.chain(r.declared) ? "upstream" : "unknown" });
       }
       const m = memo.get(r.declared);
       if (m.node) { r.node = m.node; r.ev = "declared"; } else r.kind = m.kind;
@@ -483,8 +486,96 @@ export async function selectKits(db, user, q) {
   return list(db, ids, q || {}, { ref: await reference(db), idsOnly: true });
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// V0.9.3 — window « Haplotypes » of a branch, in every Y-SNP tree (J2, whole YFull, whole FTDNA…): the kits of the trees the
+// user may edit placed on that tree as in the synthesis by branch (kitRows: position in the tree or through its anchor, else
+// the written haplogroup); a kit whose position is in another tree only is looked up there by the name of that branch.
+// Kept in memory a while per tree (1 to 3 s for 16 000 kits), computed again when kits, branches or imports changed.
+// GENETIC DATA: editors only (editable) — never in a shared view nor on the public site.
+// ---------------------------------------------------------------------------------------------------------------
+const placedCache = new Map();
+const PLACED_TTL_MS = 15 * 60_000;
+async function placedStamp(db, treeId) {
+  return (await db.query(`SELECT concat_ws('|', (SELECT count(*) FROM phylo.sample), (SELECT max(updated_at) FROM phylo.sample), (SELECT max(created_at) FROM phylo.sample),
+      (SELECT max(id) FROM phylo.change_log), (SELECT imported_at FROM phylo.tree WHERE id = $1), (SELECT count(*) FROM phylo.node WHERE tree_id = $1)) AS s`, [treeId])).rows[0].s;
+}
+/** { tree, kits: [{ id, node, ev }] } — the kits placed on the tree `slug` (403 when the user may not see it) */
+export async function kitsPlaced(db, user, slug) {
+  const { ids } = await editable(db, user);
+  const tree = (await offeredTrees(db, ids)).find(x => x.slug === slug);
+  if (!tree) throw new Bad(403, "Réservé aux éditeurs de cet arbre");
+  const key = `${tree.id}|${ids.join(",")}`, stamp = await placedStamp(db, tree.id), hit = placedCache.get(key);
+  if (hit && hit.stamp === stamp && Date.now() - hit.at < PLACED_TTL_MS) return { tree, kits: hit.kits };
+  const rows = await list(db, ids, {}, { kitsOn: tree });
+  // a position in another tree only: the name of its branch looked up in this one
+  const other = rows.filter(r => r.node == null && r.pname);
+  if (other.length) {
+    const names = [...new Set(other.map(r => r.pname))];
+    let get;
+    if (tree.full) { const m = await resolveWritings(db, tree.id, names); get = h => m.get(String(h).trim()) ?? null; }
+    else { const rs = await resolverOf(db, tree.id, tree.ancestors || []); get = h => rs.node(h)?.node_id ?? null; }
+    for (const r of other) { const x = get(r.pname); if (x != null) { r.node = x; r.ev = "branch"; } }
+  }
+  const kits = rows.filter(r => r.node != null).map(r => ({ id: r.id, node: r.node, ev: r.ev || null }));
+  placedCache.set(key, { stamp, at: Date.now(), kits });
+  if (placedCache.size > 20) placedCache.delete(placedCache.keys().next().value);
+  return { tree, kits };
+}
+
+const NK_SORT = {
+  kit: (a, b) => String(a.kit || "").localeCompare(String(b.kit || ""), undefined, { numeric: true }),
+  branch: (a, b) => String(a.at || "").localeCompare(String(b.at || "")),
+  country: (a, b) => String(a.country || "~").localeCompare(String(b.country || "~")),
+  place: (a, b) => String(a.place || "~").localeCompare(String(b.place || "~")),
+  tribe: (a, b) => String(a.tribe || "~").localeCompare(String(b.tribe || "~")),
+  markers: (a, b) => a.markers - b.markers,
+  tree: (a, b) => String(a.tree || "").localeCompare(String(b.tree || "")),
+};
+/** GET /api/phylo/trees/:slug/nodes/:id/kits?sub=1&count=1&q&country&sort&dir&page — V0.9.3 the kits of a branch
+ *  (sub=1: with its sub-branches); count=1: the two numbers only */
+const nodeKits = tx(async (db, req) => {
+  const { tree, kits } = await kitsPlaced(db, req.user, String(req.params.slug));
+  const n = (await db.query(`SELECT id, name, pre, post FROM phylo.node WHERE tree_id = $1 AND id = $2`, [tree.id, Number(req.params.id) || 0])).rows[0];
+  if (!n) throw new Bad(404, "Branche introuvable");
+  const names = n.pre == null ? new Map([[n.id, n.name]])
+    : new Map((await db.query(`SELECT id, name FROM phylo.node WHERE tree_id = $1 AND pre BETWEEN $2 AND $3`, [tree.id, n.pre, n.post])).rows.map(r => [r.id, r.name]));
+  const here = kits.filter(k => k.node === n.id), under = kits.filter(k => names.has(k.node));
+  if (req.query.count === "1") return { here: here.length, under: under.length };
+  const sub = req.query.sub === "1", sel = sub ? under : here;
+  const at = new Map(sel.map(k => [k.id, k]));
+  let rows = sel.length ? (await db.query(`
+    SELECT s.id, s.kit, t.slug AS tree, t.root_name AS "treeName", nd.name AS "ownBranch", nullif(trim(s.haplo_declared), '') AS declared,
+           CASE WHEN s.node_id IS NULL THEN 'unassigned' ELSE s.evidence END AS origin, upper(nullif(trim(s.country), '')) AS country,
+           nullif(trim(s.region), '') AS region, coalesce(lp.name_lat, lp.name_ar, nullif(trim(s.place), '')) AS place,
+           coalesce(lt.name_lat, lt.name_ar, nullif(trim(s.tribe), '')) AS tribe, nullif(trim(s.source), '') AS source,
+           nullif(trim(s.lab), '') AS lab, nullif(trim(s.test), '') AS test,
+           (SELECT count(*) FROM phylo.str_value v WHERE v.sample_id = s.id)::int AS markers
+      FROM phylo.sample s LEFT JOIN phylo.tree t ON t.id = s.tree_id LEFT JOIN phylo.node nd ON nd.id = s.node_id
+      LEFT JOIN lib.place lp ON lp.id = s.place_id LEFT JOIN lib.tribe lt ON lt.id = s.tribe_id
+     WHERE s.id = ANY($1::int[])`, [[...at.keys()]])).rows : [];
+  for (const r of rows) { const k = at.get(r.id); r.at = names.get(k.node) || n.name; r.atId = k.node; r.how = k.ev; }
+  const countries = {};
+  for (const r of rows) countries[r.country || ""] = (countries[r.country || ""] || 0) + 1;
+  if (/^[A-Za-z]{2}$|^none$/.test(String(req.query.country || ""))) { const c = req.query.country === "none" ? null : String(req.query.country).toUpperCase(); rows = rows.filter(r => r.country === c); }
+  const text = String(req.query.q || "").trim().toLowerCase().slice(0, 60);
+  if (text) rows = rows.filter(r => [r.kit, r.declared, r.ownBranch, r.at, r.place, r.tribe, r.region, r.source, r.lab, r.test].some(v => v && String(v).toLowerCase().includes(text)));
+  const cmp = NK_SORT[req.query.sort] || ((a, b) => NK_SORT.branch(a, b) || NK_SORT.kit(a, b));
+  rows.sort(req.query.dir === "desc" ? (a, b) => cmp(b, a) || a.id - b.id : (a, b) => cmp(a, b) || a.id - b.id);
+  const size = 50, total = rows.length, pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(req.query.page)) || 1));
+  const cut = rows.slice((page - 1) * size, page * size);
+  if (cut.length) {
+    const ref = await reference(db);
+    const vals = new Map((await db.query(`SELECT sample_id, json_object_agg(marker, value) AS v FROM phylo.str_value WHERE sample_id = ANY($1::int[]) GROUP BY 1`, [cut.map(r => r.id)])).rows.map(r => [r.sample_id, r.v]));
+    for (const r of cut) r.panel = panelOf(ref, vals.get(r.id) || {});
+  }
+  return { tree: { slug: tree.slug, name: tree.root_name, whole: tree.whole }, node: { id: n.id, name: n.name }, sub, here: here.length, under: under.length,
+           countries, total, page, pages, size, rows: cut };
+});
+
 export const haplos = Router();
 haplos.use("/phylo", requireUser);
+haplos.get("/phylo/trees/:slug/nodes/:id/kits", nodeKits);   // V0.9.3
 
 /** GET /api/phylo/haplotypes?tree&haplo&kids&origin&min&person&place&lot&src&project&tag&q&sort&dir&page&size */
 haplos.get("/phylo/haplotypes", tx(async (db, req) => {

@@ -105,7 +105,7 @@ function Report({ v, live, ctl }) {
       <ul className="pred-kpi">
         {v.zone === ROUTER && <li><b>{pc(e.zone?.consistent)}</b> {t("bonne zone choisie (zones : {{z}} ; autre haplogroupe)", { z: (v.stats?.zones || []).join(", ") })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>}
         {v.zone !== ROUTER && <>
-        {v.zone === WHOLE && <li>{t("Modèle « Y entier » : il prédit sur tout l’arbre YFull complet et passe la main au modèle spécialisé en service quand son chemin sûr en atteint le départ : {{z}}.", { z: (v.stats?.links || []).join(", ") || "—" })}</li>}
+        {v.zone === WHOLE && <li>{t("Modèle « Y entier » : il prédit sur tout l’arbre {{tree}} complet et passe la main au modèle spécialisé en service quand son chemin sûr en atteint le départ : {{z}}.", { tree: v.wholeTree || "YFull", z: (v.stats?.links || []).join(", ") || "—" })}</li>}
         {v.zone !== WHOLE && <li><b>{pc(e.root?.right)}</b> {t("bonne réponse « {{zone}} / non {{zone}} »", { zone: v.zone })}{le && delta(e.root?.right, le.root?.right, t("vs version en service"))}</li>}
         <li><b>{pc(e.zone?.consistent)}</b> {t("des kits {{zone}} : branche prédite sur la bonne lignée", { zone: v.zone })}{le && delta(e.zone?.consistent, le.zone?.consistent, t("vs version en service"))}</li>
         <li><b>{pc(e.zone?.wrong)}</b> {t("branche prédite hors de la lignée du kit")}</li>

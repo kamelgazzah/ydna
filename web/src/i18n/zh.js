@@ -2260,4 +2260,12 @@ export default {
   "Pays inconnu": "未知国家",
   "Tous": "全部",
   "écrit": "填写为",
+  "{{what}} a besoin de WebGL (dessin par la carte graphique), qui est désactivé ou indisponible dans ce navigateur.": "{{what}}需要 WebGL（由显卡绘图），而此浏览器中 WebGL 已关闭或不可用。",
+  "Fermez complètement le navigateur (toutes les fenêtres) puis rouvrez-le : après des incidents graphiques, Chrome et Edge coupent WebGL jusqu’au redémarrage.": "完全关闭浏览器（所有窗口）后重新打开：图形故障后，Chrome 和 Edge 会在重启前关闭 WebGL。",
+  "Sinon, dans les paramètres du navigateur → Système, activez « Utiliser l’accélération graphique si disponible », puis relancez le navigateur.": "否则，在浏览器设置 → 系统中开启“使用图形加速（如果可用）”，然后重启浏览器。",
+  "Pour vérifier, ouvrez chrome://gpu (ou edge://gpu) : la ligne « WebGL » doit indiquer « Hardware accelerated ».": "检查方法：打开 chrome://gpu（或 edge://gpu），“WebGL”一行应显示“Hardware accelerated”。",
+  "En bureau à distance ou dans une machine virtuelle, WebGL peut manquer : ouvrez la page depuis l’ordinateur lui-même, ou mettez à jour le pilote de la carte graphique.": "通过远程桌面或在虚拟机中可能没有 WebGL：请在电脑本机上打开页面，或更新显卡驱动。",
+  "Le reste de la page reste utilisable.": "页面的其余部分仍可使用。",
+  "La carte": "地图",
+  "Cette vue": "此视图",
 };

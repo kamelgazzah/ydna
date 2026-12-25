@@ -5400,4 +5400,12 @@ export default {
   "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "Indexes missing on a table of {{n}} persons: each “contains” search reads the whole table again (several seconds). Build the indexes below.",
   "Comptage des noms concernés dans toute la population…": "Counting the names concerned in the whole population…",
   "Comptage trop long : les règles restent utilisables, réessayez plus tard.": "Counting took too long: the rules can still be used, try again later.",
+  "{{what}} a besoin de WebGL (dessin par la carte graphique), qui est désactivé ou indisponible dans ce navigateur.": "{{what}} needs WebGL (drawing with the graphics card), which is turned off or unavailable in this browser.",
+  "Fermez complètement le navigateur (toutes les fenêtres) puis rouvrez-le : après des incidents graphiques, Chrome et Edge coupent WebGL jusqu’au redémarrage.": "Close the browser completely (all windows) then open it again: after graphics incidents, Chrome and Edge turn WebGL off until they are restarted.",
+  "Sinon, dans les paramètres du navigateur → Système, activez « Utiliser l’accélération graphique si disponible », puis relancez le navigateur.": "Otherwise, in the browser settings → System, turn on “Use graphics acceleration when available”, then restart the browser.",
+  "Pour vérifier, ouvrez chrome://gpu (ou edge://gpu) : la ligne « WebGL » doit indiquer « Hardware accelerated ».": "To check, open chrome://gpu (or edge://gpu): the “WebGL” line should say “Hardware accelerated”.",
+  "En bureau à distance ou dans une machine virtuelle, WebGL peut manquer : ouvrez la page depuis l’ordinateur lui-même, ou mettez à jour le pilote de la carte graphique.": "Over remote desktop or in a virtual machine, WebGL may be missing: open the page on the computer itself, or update the graphics card driver.",
+  "Le reste de la page reste utilisable.": "The rest of the page can still be used.",
+  "La carte": "The map",
+  "Cette vue": "This view",
 };

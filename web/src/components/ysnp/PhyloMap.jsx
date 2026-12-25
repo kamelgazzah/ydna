@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import WebglHelp, { hasWebGL, isWebglError } from "../WebglHelp.jsx";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -115,9 +116,11 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null,
   // the map itself (MapLibre loaded with this view only)
   useEffect(() => {
     let map, live = true;
+    if (!hasWebGL()) { setError("webgl"); return; }   // V0.9.9: a clear message instead of the raw error of the browser
     import("maplibre-gl").then(({ default: maplibregl }) => {
       if (!live || !box.current) return;
-      map = new maplibregl.Map({ container: box.current, style: OSM, center: cam.current?.center || [10.6, 35.7], zoom: cam.current?.zoom ?? 4, attributionControl: { compact: true }, dragRotate: false });
+      try { map = new maplibregl.Map({ container: box.current, style: OSM, center: cam.current?.center || [10.6, 35.7], zoom: cam.current?.zoom ?? 4, attributionControl: { compact: true }, dragRotate: false }); }
+      catch (e) { setError(isWebglError(e) ? "webgl" : String(e?.message || e)); return; }
       map.touchZoomRotate.disableRotation();
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
       mapRef.current = { map, maplibregl };
@@ -160,7 +163,7 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null,
         map.on("idle", draw); map.on("movestart", () => { for (const l of labels.current) l.remove(); labels.current = []; });
         setReady(true);
       });
-    }).catch(e => setError(e.message));
+    }).catch(e => setError(isWebglError(e) ? "webgl" : e.message));
     return () => { live = false; for (const l of labels.current) l.remove(); labels.current = []; map?.remove(); mapRef.current = null; };
   }, []);
 
@@ -228,7 +231,7 @@ export default function PhyloMap({ tree, sel, onSelect, slug, admin, pub = null,
           <input type="number" value={from} onChange={e => setFrom(e.target.value)} placeholder={t("de")} aria-label={t("de (année)")} dir="ltr" />
           <input type="number" value={to} onChange={e => setTo(e.target.value)} placeholder={t("à")} aria-label={t("à (année)")} dir="ltr" /></span>}
       </div>
-      {error ? <p className="error">{error}</p> : <div ref={box} className="viz ph-map" dir="ltr" role="region" aria-label={t("Carte")} />}
+      {error === "webgl" ? <WebglHelp what={t("La carte")} /> : error ? <p className="error">{error}</p> : <div ref={box} className="viz ph-map" dir="ltr" role="region" aria-label={t("Carte")} />}
       <ul className="plain ph-map-legend small">
         {[...groups.values()].filter(g => g.color !== OTHER).map(g => (
           <li key={g.node.id}><span className="ph-map-dot" style={{ background: g.color }} /><button type="button" className="link-btn" onClick={() => onSelect(g.node.id)}><bdi dir="ltr">{g.node.id === focus.id ? `${g.node.name} (${t("cette branche")})` : g.node.name}</bdi></button> <span className="muted">{g.n}</span></li>))}

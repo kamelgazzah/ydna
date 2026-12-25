@@ -1,6 +1,7 @@
 import { Component } from "react";
 import { tr } from "../../i18n/index.js";
 import { isStaleChunk, reloadOnce } from "../../lib/staleReload.js";
+import WebglHelp, { isWebglError } from "../WebglHelp.jsx";
 
 // A failing view (e.g. WebGL unavailable for the 3D galaxy) must not blank the whole page.
 export default class ViewBoundary extends Component {
@@ -18,6 +19,7 @@ export default class ViewBoundary extends Component {
         </div>
       );
     }
+    if (this.state.error && isWebglError(this.state.error)) return <WebglHelp what={tr("Cette vue")} />;   // V0.9.9
     if (this.state.error) {
       return (
         <div className="card">

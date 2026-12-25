@@ -7,6 +7,9 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+### Corrigé
+- **Carte sans WebGL** (prévu V0.9.9) — quand le navigateur a désactivé WebGL (dessin par la carte graphique), la carte affichait l’erreur brute du navigateur (« Could not create a WebGL context… ») ; elle affiche maintenant un message clair (5 langues de l’interface : fr, en, ar, et zh pour l’arbre Y-SNP) avec les étapes pour le réactiver (relancer le navigateur, accélération graphique, `chrome://gpu`, bureau à distance), le reste de la page restant utilisable ; même message pour la vue Galaxie 3D (`WebglHelp.jsx`, `ViewBoundary`). Aide « Carte » (fr, en, ar) : « Si la carte ne s’affiche pas (WebGL) ».
+
 ## [0.9.8] — 2026-12-25
 
 ### Modifié

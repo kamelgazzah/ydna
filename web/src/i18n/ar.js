@@ -5400,4 +5400,12 @@ export default {
   "Index absents sur une table de {{n}} personnes : chaque recherche « contient » relit toute la table (plusieurs secondes). Construisez les index ci-dessous.": "الفهارس غير موجودة في جدول يضم {{n}} شخصًا: كل بحث «يحتوي على» يعيد قراءة الجدول كله (عدة ثوانٍ). أنشئ الفهارس أدناه.",
   "Comptage des noms concernés dans toute la population…": "جارٍ عدّ الأسماء المعنية في كامل السكان…",
   "Comptage trop long : les règles restent utilisables, réessayez plus tard.": "استغرق العدّ وقتًا طويلًا: تبقى القواعد قابلة للاستعمال، أعد المحاولة لاحقًا.",
+  "{{what}} a besoin de WebGL (dessin par la carte graphique), qui est désactivé ou indisponible dans ce navigateur.": "{{what}} تحتاج إلى WebGL (الرسم بواسطة بطاقة الرسوميات)، وهو معطَّل أو غير متاح في هذا المتصفح.",
+  "Fermez complètement le navigateur (toutes les fenêtres) puis rouvrez-le : après des incidents graphiques, Chrome et Edge coupent WebGL jusqu’au redémarrage.": "أغلق المتصفح تمامًا (كل النوافذ) ثم افتحه من جديد: بعد أعطال الرسوميات يوقف Chrome وEdge تقنية WebGL حتى إعادة التشغيل.",
+  "Sinon, dans les paramètres du navigateur → Système, activez « Utiliser l’accélération graphique si disponible », puis relancez le navigateur.": "وإلا ففي إعدادات المتصفح ← النظام، فعّل «استخدام تسريع الرسومات عند توفره»، ثم أعد تشغيل المتصفح.",
+  "Pour vérifier, ouvrez chrome://gpu (ou edge://gpu) : la ligne « WebGL » doit indiquer « Hardware accelerated ».": "للتحقق افتح chrome://gpu (أو edge://gpu): يجب أن يشير سطر «WebGL» إلى «Hardware accelerated».",
+  "En bureau à distance ou dans une machine virtuelle, WebGL peut manquer : ouvrez la page depuis l’ordinateur lui-même, ou mettez à jour le pilote de la carte graphique.": "عبر سطح المكتب البعيد أو داخل جهاز افتراضي قد لا يتوفر WebGL: افتح الصفحة من الحاسوب نفسه، أو حدّث برنامج تشغيل بطاقة الرسوميات.",
+  "Le reste de la page reste utilisable.": "يبقى باقي الصفحة قابلًا للاستعمال.",
+  "La carte": "الخريطة",
+  "Cette vue": "هذا العرض",
 };

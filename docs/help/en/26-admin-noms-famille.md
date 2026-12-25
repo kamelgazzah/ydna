@@ -59,3 +59,16 @@ From the click in SmartDNA to the card read by a visitor, seven steps:
 
 ## The public page
 The visitor types a name in Arabic or in Latin letters; results show while typing, Enter opens the first one. All the names can also be browsed, by qsar. A name not found offers “Suggest this name”, a card “Suggest a correction”: these messages arrive in Administration → Site messages. Searches without result are counted anonymously (Site messages → Searches without result).
+
+## Genetic data and pages per name
+**Genetic data (V0.9.6)**: the section **Genetic data (Y-DNA)** of a card lists the members of the Y-SNP trees whose family name (the member’s, or that of the person of the family tree linked to him) matches **exactly** one of the writings of the card, and who are marked **« public » with a consent date** (Phylogeny → Members). The other members of that name are only counted (« without consent to publication »). The administrator can **set aside** a tester (box « Set aside », then Save), for example a namesake of another origin.
+
+Nothing is published while the box **Genetic data publishable** is not ticked. Then, at the publication:
+- each tester goes to the most precise branch of his lineage, below his major haplogroup (J2, E1b…), shared by at least **3 testers**; a lineage is published only from 3 testers on, with their exact number;
+- the **modal haplotype** of a lineage (the most frequent value of each marker) is published only from **5 testers** on, and only for the markers known for at least 5 of them; a tied marker is not published;
+- the testers of smaller lineages are neither named nor counted: the card only says that other lineages exist;
+- no kit code, no tester’s name, no value of one tester is published. The branches of the J2 tree and of the whole tree are compared through their link to the reference tree.
+
+The preview of the section shows what would be published **at the last save**.
+
+**Pages per name**: at each publication, SmartDNA makes one page per name and language, `noms/<address>_<language>.html` (for example `noms/gazzah_en.html`), from the « Family names » page of the site (same header, menu and footer): title, description and share tags of the name, the card written in the page (readable by search engines without a script), a link to the search of the names. The sitemap of these pages, `noms/sitemap.xml`, is declared in `robots.txt`. The preview gives the number of pages and those that change (compared by hash, without reading them one by one); the pages of hidden names are removed. Do not edit these pages by hand: they are made again at each publication. The card of the search page is written by `js/surnames-card.js` (copy of `shared/surnameCard.js`), the same code as the pages per name.

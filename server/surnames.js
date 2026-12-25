@@ -11,9 +11,12 @@ import { readFileSync } from "node:fs";
 import { pool } from "./db.js";
 import { requireAdmin } from "./roles.js";
 import { fold } from "./population.js";
-import { targetInfo, readFiles, writeFiles, PublishError } from "./site/target.js";
+import { targetInfo, readFiles, writeFiles, folderShas, blobSha, PublishError } from "./site/target.js";
 import { VERSION } from "./version.js";
-import { FORMAT, FORMAT_VERSION, nameKeys, roundCount, slugOf, isArabic } from "../shared/surnames.js";
+import { config } from "./config.js";
+import { FORMAT, FORMAT_VERSION, nameKeys, keysOf, roundCount, slugOf, isArabic } from "../shared/surnames.js";
+import { cardHtml, nameText, namePage, esc, fill, CARD_LABELS, LANGS as CARD_LANGS, SUFFIX } from "../shared/surnameCard.js";
+import { majorName, normValue } from "../shared/predict.js";
 
 export async function migrateSurnames() {
   await pool.query(`
@@ -28,7 +31,8 @@ export async function migrateSurnames() {
       created_by  TEXT
     );
     -- a family name. data: writings {ar, lat}, related [{id, kind}], about {fr, en, ar}, famous [{ar, lat, years, note, url}],
-    -- links [{kind, label, url}], count {manual, freqManual}, note (administrators only)
+    -- links [{kind, label, url}], count {manual, freqManual}, note (administrators only),
+    -- V0.9.6 genetics {publish (the administrator's box), exclude [phylo.sample ids set aside]}
     CREATE TABLE IF NOT EXISTS site.surname (
       id            SERIAL PRIMARY KEY,
       slug          TEXT NOT NULL UNIQUE,
@@ -119,7 +123,129 @@ function clean(b, { partial = false } = {}) {
     .filter(l => l.url).slice(0, 20);
   const num = (v, max) => (v === "" || v == null ? null : Math.max(0, Math.min(max, Number(v) || 0)));
   out.data = { writings, related, about: langs(d.about, 1500), famous, links,
-    count: { manual: num(d.count?.manual, 1e7), freqManual: num(d.count?.freqManual, 1000) }, note: txt(d.note, 2000) };
+    count: { manual: num(d.count?.manual, 1e7), freqManual: num(d.count?.freqManual, 1000) }, note: txt(d.note, 2000),
+    genetics: { publish: d.genetics?.publish === true, exclude: [...new Set((Array.isArray(d.genetics?.exclude) ? d.genetics.exclude : []).map(Number).filter(x => x > 0))].slice(0, 500) } };
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.9.6 genetic data of a name: the paternal lineages of the testers of the name who accepted the publication
+// (phylo.sample « public » with a dated consent, GDPR art. 9: the rule of the members of the Y-SNP trees). A tester belongs to
+// a card when his family name (member, or the linked person of the family tree) has one of the keys of the card's writings
+// (exact keys: no near match). A lineage is published from GEN.line testers on, its modal haplotype from GEN.modal on;
+// never a kit, a name or a value of one tester.
+// ---------------------------------------------------------------------------------------------------------------
+export const GEN = Object.freeze({ line: 3, modal: 5 });
+const cardKeys = x => nameKeys([x.nameAr, x.nameLat, ...(x.data?.writings?.ar || []), ...(x.data?.writings?.lat || [])]);
+/** the members whose family name has a key of the cards: Map card id → [{ id, kit, label, nodeId, eligible }] */
+async function testersOf(cards) {
+  const out = new Map(cards.map(x => [x.id, []]));
+  if (!cards.length) return out;
+  const byKey = new Map();
+  for (const x of cards) for (const k of cardKeys(x)) { if (!byKey.has(k)) byKey.set(k, new Set()); byKey.get(k).add(x.id); }
+  const rows = (await pool.query(`SELECT s.id, s.kit, s.label, s.node_id AS "nodeId", s.visibility = 'public' AND s.consent_at IS NOT NULL AS eligible,
+      s.family_name AS f1, p.family_name_ar AS f2, p.family_name_lat AS f3
+    FROM phylo.sample s LEFT JOIN tree.person p ON p.id = s.person_id
+    WHERE coalesce(s.family_name, '') <> '' OR coalesce(p.family_name_ar, '') <> '' OR coalesce(p.family_name_lat, '') <> ''`)).rows;
+  for (const r of rows) {
+    const ids = new Set();
+    for (const f of [r.f1, r.f2, r.f3]) if (f) for (const k of keysOf(f)) for (const id of byKey.get(k) || []) ids.add(id);
+    for (const id of ids) out.get(id).push({ id: r.id, kit: r.kit, label: r.label, nodeId: r.nodeId, eligible: r.eligible });
+  }
+  return out;
+}
+/** the names of the branches from the top to each branch: in its tree, then above the tree's root through the same branch of
+ *  the reference tree (phylo.node.anchor_id) — the members of the J2 tree and of the whole tree get comparable lines */
+async function pathsOf(nodeIds) {
+  const node = new Map();
+  let want = [...new Set(nodeIds.filter(Boolean))];
+  for (let i = 0; want.length && i < 400; i++) {
+    const rows = (await pool.query(`SELECT id, name, parent_id AS parent, anchor_id AS anchor FROM phylo.node WHERE id = ANY($1::int[])`, [want])).rows;
+    for (const r of rows) node.set(r.id, r);
+    want = [...new Set(rows.flatMap(r => [r.parent, r.anchor]).filter(x => x != null && !node.has(x)))];
+  }
+  const paths = new Map();
+  for (const id of new Set(nodeIds.filter(Boolean))) {
+    const names = [], seen = new Set();
+    let x = node.get(id);
+    for (let i = 0; x && i < 1000 && !seen.has(x.id); i++) {
+      seen.add(x.id);
+      if (names[names.length - 1] !== x.name) names.push(x.name);
+      if (x.parent != null) { x = node.get(x.parent); continue; }
+      const a = x.anchor != null && x.anchor !== x.id ? node.get(x.anchor) : null;      // the root: on in the reference tree
+      x = a && a.parent != null ? node.get(a.parent) : null;
+    }
+    paths.set(id, names.reverse());
+  }
+  return paths;
+}
+/** testers (eligible, not set aside) → { lines: [{ hg, n, modal }], others, placed }: each tester goes to the most precise branch
+ *  of his line (at or below his major haplogroup, J2, R1b…) shared by at least GEN.line testers; a line is published when it
+ *  gathers GEN.line testers, the others are only said to exist */
+async function lineagesOf(testers, paths, markerOrder) {
+  const placed = testers.map(t => {
+    const p = paths.get(t.nodeId) || [];
+    let i = -1;
+    p.forEach((n, j) => { if (majorName(n)) i = j; });
+    return { ...t, cand: i >= 0 ? p.slice(i) : p };
+  }).filter(t => t.cand.length);
+  const count = new Map();
+  for (const t of placed) for (const n of t.cand) count.set(n, (count.get(n) || 0) + 1);
+  const groups = new Map();
+  for (const t of placed) {
+    const at = [...t.cand].reverse().find(n => count.get(n) >= GEN.line);
+    if (!at) continue;
+    if (!groups.has(at)) groups.set(at, []);
+    groups.get(at).push(t);
+  }
+  const lines = [];
+  let inLines = 0;
+  for (const [hg, ts] of groups) {
+    if (ts.length < GEN.line) continue;
+    inLines += ts.length;
+    lines.push({ hg, n: ts.length, modal: ts.length >= GEN.modal ? await modalOf(ts.map(t => t.id), markerOrder) : null });
+  }
+  lines.sort((a, b) => b.n - a.n || (a.hg < b.hg ? -1 : 1));
+  return { lines, others: placed.length > inLines, placed: placed.length };
+}
+/** the most frequent value of each marker among the testers, for the markers at least GEN.modal of them have; a tie gives no
+ *  value (never the value of one tester) */
+async function modalOf(ids, markerOrder) {
+  const per = new Map();
+  for (const r of (await pool.query(`SELECT marker, value FROM phylo.str_value WHERE sample_id = ANY($1::int[])`, [ids])).rows) {
+    const v = normValue(r.value);
+    if (v == null) continue;
+    if (!per.has(r.marker)) per.set(r.marker, new Map());
+    const m = per.get(r.marker);
+    m.set(v, (m.get(v) || 0) + 1);
+  }
+  const out = [];
+  for (const [marker, m] of per) {
+    const n = [...m.values()].reduce((a, b) => a + b, 0);
+    if (n < GEN.modal) continue;
+    const top = [...m].sort((a, b) => b[1] - a[1]);
+    if (top[1] && top[1][1] === top[0][1]) continue;
+    out.push([marker, top[0][0]]);
+  }
+  const rank = new Map(markerOrder.map((m, i) => [m, i]));
+  return out.sort((a, b) => (rank.get(a[0]) ?? 1e6) - (rank.get(b[0]) ?? 1e6) || (a[0] < b[0] ? -1 : 1));
+}
+const markerOrderNow = async () => (await pool.query(`SELECT name FROM phylo.str_marker ORDER BY ftdna_order NULLS LAST, name`)).rows.map(r => r.name);
+/** the genetic data of cards: Map card id → { lines, others, placed, eligible, notEligible, testers (eligible ones, for the
+ *  administrators) } */
+async function geneticsOf(cards) {
+  const all = await testersOf(cards);
+  const elig = [...all.values()].flat().filter(t => t.eligible);
+  const paths = await pathsOf(elig.map(t => t.nodeId));
+  const order = await markerOrderNow();
+  const out = new Map();
+  for (const x of cards) {
+    const ts = all.get(x.id), ex = new Set(x.data?.genetics?.exclude || []);
+    const ok = ts.filter(t => t.eligible && !ex.has(t.id));
+    out.set(x.id, { ...(await lineagesOf(ok, paths, order)), eligible: ok.length, excluded: ts.filter(t => t.eligible && ex.has(t.id)).length,
+                    notEligible: ts.filter(t => !t.eligible).length,
+                    testers: ts.filter(t => t.eligible).map(t => ({ id: t.id, kit: t.kit, label: t.label, branch: (paths.get(t.nodeId) || []).slice(-1)[0] || null, excluded: ex.has(t.id) })) });
+  }
   return out;
 }
 
@@ -257,6 +383,7 @@ surnames.get("/admin/surnames/:id", run(async req => {
   x.keys = x.popKeys.map(k => ({ key: k, ...(counts[k] || { city: 0, all: 0 }) }));
   const tot = (await popReady()) ? await totalsNow() : { city: 0, all: 0 };
   x.estimate = estimate(x, x.n, tot, await settings());
+  x.genetics = (await geneticsOf([x])).get(x.id);                         // V0.9.6 (administrators: kits of the eligible members)
   x.suggestions = [];
   if (x.popKeys.length && (await popReady())) {
     const clans = (await pool.query(`SELECT clan_key AS k, mode() WITHIN GROUP (ORDER BY clan) AS clan, count(*)::int n FROM pop.person
@@ -353,7 +480,7 @@ surnames.delete("/admin/surnames/qsars/:id", run(async req => {
 // ---------------------------------------------------------------------------------------------------------------
 export const SHARDS = 16;
 const shardFile = i => `surnames/cards-${String(i).padStart(2, "0")}.json`;
-export async function siteFiles() {
+export async function siteFiles({ templates = null } = {}) {
   const all = (await pool.query(`${SEL} ORDER BY s.name_lat, s.name_ar`)).rows;
   const cards = all.filter(x => x.status === "validated");
   if (!cards.length) throw new Bad(400, "Aucune fiche validée : validez d’abord au moins une fiche");
@@ -371,6 +498,8 @@ export async function siteFiles() {
   }
   const shards = Array.from({ length: SHARDS }, () => ({}));
   const names = [];
+  // V0.9.6 genetic data: only for the cards whose box « publishable » is ticked, only lineages of at least GEN.line testers
+  const genOf = await geneticsOf(cards.filter(x => x.data?.genetics?.publish));
   for (const x of cards) {
     const d = x.data || {};
     const est = estimate(x, sumOf(x.popKeys, counts), tot, set);
@@ -385,6 +514,8 @@ export async function siteFiles() {
       about: d.about || {}, famous: d.famous || [], links: d.links || [],
       n: { est: est.est, freq: est.freq }, upd: new Date(x.updatedAt).toISOString().slice(0, 10),
     };
+    const g = genOf.get(x.id);
+    if (g?.lines.length) shards[c][x.slug].gen = { lines: g.lines, others: g.others };
   }
   const index = {
     format: FORMAT, formatVersion: FORMAT_VERSION, updated: new Date().toISOString(), app: `SmartDNA ${VERSION}`, shards: SHARDS,
@@ -395,25 +526,89 @@ export async function siteFiles() {
   const files = { "surnames/index.json": JSON.stringify(index) };
   shards.forEach((s, i) => { files[shardFile(i)] = JSON.stringify(s); });
   files["js/surnames-core.js"] = readFileSync(new URL("../shared/surnames.js", import.meta.url), "utf8");
-  return { files, index, ids: cards.map(x => x.id) };
+  files["js/surnames-card.js"] = readFileSync(new URL("../shared/surnameCard.js", import.meta.url), "utf8");     // V0.9.6
+  const pages = templates ? namePages(shards.flatMap(x => Object.values(x)), index, templates) : null;
+  return { files, pages, index, ids: cards.map(x => x.id) };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// V0.9.6 one page per name and language: noms/<name>_<suffix>.html, made from the page surnames_<suffix>.html of the site (same
+// header, menu, footer, scripts), with its own title, description, share tags and addresses, and the card written in the page
+// (read by search engines without running a script). <base href="../">: the addresses of the site stay those of its root.
+// noms/sitemap.xml lists them (declared in robots.txt).
+// ---------------------------------------------------------------------------------------------------------------
+const attr = s => esc(s).replace(/\n/g, " ");
+function namePage1(tpl, c, lang, index, site) {
+  const T = CARD_LABELS[lang], suf = SUFFIX[lang];
+  const name = nameText(c, lang);
+  const title = `${fill(T.title, { name })} | Kamel El Gazzah`;
+  const desc = fill(T.desc, { name, gen: c.gen?.lines?.length ? fill(T.descGen, { hg: c.gen.lines.map(l => l.hg).join(", ") }) : "" });
+  const hi = tpl.indexOf("</head>"), mi = tpl.search(/<main[\s>]/), me = tpl.indexOf("</main>");
+  if (hi < 0 || mi < 0 || me < 0) return null;
+  let head = tpl.slice(0, hi);
+  head = head.replace(/<head>/, `<head>\n    <base href="../">`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
+    .replace(/(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*"/g, `$1${attr(title)}"`)
+    .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*"/g, `$1${attr(desc)}"`)
+    .replace(/(https?:\/\/[^"]*\/)surnames_(en|fr|ar|cn|tur)\.html/g, (_m, base, sx) => `${base}noms/${c.s}_${sx}.html`);
+  const mainOpen = tpl.slice(mi, tpl.indexOf(">", mi) + 1).replace(/class="([^"]*)"/, 'class="$1 sn-name-page"');
+  const back = `surnames_${suf}.html`;
+  const body = `${mainOpen}
+        <!-- made by SmartDNA (Administration → Noms de famille → Publier): do not edit, published again with the cards -->
+        <link rel="stylesheet" href="surnames.css?v=2">
+        <nav class="sn-crumbs" aria-label="breadcrumb"><a href="${back}">${esc(T.all)}</a></nav>
+        <div class="sn-card" id="sn-card" data-slug="${esc(c.s)}">
+${cardHtml(c, { lang, source: index.source, heading: "h1", href: s => namePage(s, lang) })}
+        </div>
+        <p class="sn-again"><a class="btn btn-outline" href="${back}">🔎 ${esc(T.search)}</a></p>
+    `;
+  return head + tpl.slice(hi, mi) + body + tpl.slice(me);
+}
+function namePages(cards, index, templates) {
+  const site = String(config.site.siteUrl || "").replace(/\/?$/, "/");
+  const out = {};
+  const urls = [];
+  for (const lang of CARD_LANGS) {
+    const tpl = templates[`surnames_${SUFFIX[lang]}.html`];
+    if (!tpl) continue;
+    for (const c of cards) {
+      const html = namePage1(tpl, c, lang, index, site);
+      if (!html) continue;
+      out[namePage(c.s, lang)] = html;
+      urls.push(`  <url>\n    <loc>${esc(site + namePage(c.s, lang))}</loc>\n    <lastmod>${esc(c.upd)}</lastmod>\n  </url>`);
+    }
+  }
+  if (urls.length) out["noms/sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+  return out;
+}
+export const TEMPLATES = Object.values(SUFFIX).map(s => `surnames_${s}.html`);
 const sameIndex = (a, b) => { try { const x = JSON.parse(a), y = JSON.parse(b); delete x.updated; delete y.updated; delete x.app; delete y.app; return JSON.stringify(x) === JSON.stringify(y); } catch { return false; } };
 
 /** POST /api/admin/surnames/publish { commit } — commit = false: the files that would change; true: one commit on the dna site */
 surnames.post("/admin/surnames/publish", run(async req => {
-  const { files, index, ids } = await siteFiles();
   const target = targetInfo();
+  const paths0 = ["surnames/index.json", ...Array.from({ length: SHARDS }, (_, i) => shardFile(i)), "js/surnames-core.js", "js/surnames-card.js", ...TEMPLATES];
+  const cur = await readFiles(paths0);
+  const templates = Object.fromEntries(TEMPLATES.map(p => [p, cur.files[p]]));
+  const { files, pages, index, ids } = await siteFiles({ templates });
   const paths = Object.keys(files);
-  const cur = await readFiles(paths);
   const list = paths.map(p => ({ path: p, size: Buffer.byteLength(files[p]), changed: cur.files[p] !== files[p] && !(p === "surnames/index.json" && sameIndex(cur.files[p], files[p])) }));
   const changed = Object.fromEntries(list.filter(f => f.changed).map(f => [f.path, files[f.path]]));
-  if (!req.body?.commit) return { target, files: list, names: index.names.length };
-  if (!Object.keys(changed).length) return { ok: true, unchanged: true, target, files: list, names: index.names.length };
+  // V0.9.6 the pages of the names: compared by their hash (one request), those of names no longer published removed
+  const sh = await folderShas("noms/");
+  const pageList = Object.entries(pages || {}).map(([p, html]) => ({ path: p, size: Buffer.byteLength(html), changed: sh.shas[p] !== blobSha(html) }));
+  const gone = Object.keys(sh.shas).filter(p => !(pages || {})[p] && /\.(html|xml)$/.test(p));
+  for (const f of pageList) if (f.changed) changed[f.path] = pages[f.path];
+  for (const p of gone) changed[p] = null;
+  const summary = { pages: pageList.length, pagesChanged: pageList.filter(f => f.changed).length, removed: gone, templates: TEMPLATES.filter(p => !templates[p]).length ? "missing" : "ok" };
+  if (!req.body?.commit) return { target, files: list, names: index.names.length, ...summary };
+  if (!Object.keys(changed).length) return { ok: true, unchanged: true, target, files: list, names: index.names.length, ...summary };
   if (changed["surnames/index.json"] == null && Object.keys(changed).length) changed["surnames/index.json"] = files["surnames/index.json"];
+  const done = Object.keys(changed);                // V0.9.6 hundreds of pages: the journal keeps the first 40 and the count
   const sha = await writeFiles(cur.head, changed, `Family names of Msaken (SmartDNA): ${index.names.length} names`);
   await pool.query(`INSERT INTO site.surname_publish (user_email, target, commit_sha, files, names) VALUES ($1, $2, $3, $4, $5)`,
-    [req.user?.email, target.mode, sha, JSON.stringify(Object.keys(changed)), index.names.length]);
+    [req.user?.email, target.mode, sha, JSON.stringify(done.slice(0, 40)), index.names.length]);
   await pool.query(`UPDATE site.surname SET published_at = coalesce(published_at, now()) WHERE id = ANY($1)`, [ids]);
-  await note("surname-publish", { names: index.names.length, files: Object.keys(changed), commit: sha, where: target.mode }, req.user?.email);
-  return { ok: true, commit: sha, target, files: list, names: index.names.length };
+  await note("surname-publish", { names: index.names.length, files: done.slice(0, 40), count: done.length, commit: sha, where: target.mode }, req.user?.email);
+  return { ok: true, commit: sha, target, files: list, names: index.names.length, ...summary };
 }));

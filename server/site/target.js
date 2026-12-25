@@ -5,6 +5,7 @@
 //  - "local": a folder on this computer (SITE_LOCAL_DIR), for tests; never on Render or in production.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { config } from "../config.js";
 
 export class PublishError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -52,7 +53,9 @@ async function githubRead(paths) {
 async function githubWrite(head, changed, message) {
   const s = config.site;
   const baseTree = (await gh("GET", `/git/commits/${head}`)).tree.sha;
-  const tree = await gh("POST", "/git/trees", { base_tree: baseTree, tree: Object.entries(changed).map(([p, content]) => ({ path: p, mode: "100644", type: "blob", content })) });
+  // V0.9.6 a null content deletes the file
+  const tree = await gh("POST", "/git/trees", { base_tree: baseTree, tree: Object.entries(changed).map(([p, content]) => (content == null
+    ? { path: p, mode: "100644", type: "blob", sha: null } : { path: p, mode: "100644", type: "blob", content })) });
   const commit = await gh("POST", "/git/commits", { message, tree: tree.sha, parents: [head], author: { name: s.authorName, email: s.authorEmail, date: new Date().toISOString() } });
   await gh("PATCH", `/git/refs/heads/${s.branch}`, { sha: commit.sha, force: false });
   return commit.sha;
@@ -72,8 +75,32 @@ async function localRead(paths) {
   return { head: null, files };
 }
 async function localWrite(changed) {
-  for (const [p, content] of Object.entries(changed)) { await fs.mkdir(path.dirname(inside(p)), { recursive: true }); await fs.writeFile(inside(p), content); }
+  for (const [p, content] of Object.entries(changed)) {
+    if (content == null) { await fs.rm(inside(p), { force: true }); continue; }                 // V0.9.6 deletion
+    await fs.mkdir(path.dirname(inside(p)), { recursive: true }); await fs.writeFile(inside(p), content);
+  }
   return null;
+}
+
+/** V0.9.6 the git blob hash of a text: compared with the tree of the repository, a file is known unchanged without reading it */
+export const blobSha = text => { const b = Buffer.from(text, "utf8"); return createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex"); };
+/** V0.9.6 { head, shas: { path: blob hash } } of the files of a folder (dir ending with « / »), at the current head: one request
+ *  on GitHub for any number of files (the many pages of the family names) */
+export async function folderShas(dir) {
+  const t = targetInfo();
+  if (!t.ready) throw new PublishError(400, "Publication impossible : la variable GITHUB_DNA_TOKEN n’est pas définie sur le serveur");
+  const shas = {};
+  if (t.mode === "local") {
+    const names = await fs.readdir(inside(dir)).catch(() => []);
+    for (const n of names) { const f = inside(dir + n); if ((await fs.stat(f)).isFile()) shas[dir + n] = blobSha(await fs.readFile(f, "utf8")); }
+    return { head: null, shas };
+  }
+  const s = config.site;
+  const head = (await gh("GET", `/git/ref/heads/${s.branch}`)).object.sha;
+  const top = await gh("GET", `/git/trees/${head}`);
+  const folder = (top.tree || []).find(e => e.type === "tree" && e.path === dir.replace(/\/$/, ""));
+  if (folder) for (const e of (await gh("GET", `/git/trees/${folder.sha}`)).tree || []) if (e.type === "blob") shas[dir + e.path] = e.sha;
+  return { head, shas };
 }
 
 export async function readFiles(paths) {

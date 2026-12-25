@@ -15,7 +15,7 @@ const STATUS = { draft: "Brouillon", validated: "Validée", hidden: "Masquée" }
 const KINDS = { clan: "Même grande famille", branch: "Branche", variant: "Autre forme du nom", other: "Autre lien" };
 const LINKS = { wikipedia: "Wikipédia", article: "Article", video: "Vidéo", site: "Site", other: "Autre" };
 const LANGS = [["fr", "Français"], ["en", "Anglais"], ["ar", "Arabe"]];
-const EMPTY = { nameAr: "", nameLat: "", slug: "", qsarId: null, data: { writings: { ar: [], lat: [] }, related: [], about: {}, famous: [], links: [], count: {}, note: "" } };
+const EMPTY = { nameAr: "", nameLat: "", slug: "", qsarId: null, data: { writings: { ar: [], lat: [] }, related: [], about: {}, famous: [], links: [], count: {}, note: "", genetics: { publish: false, exclude: [] } } };
 const estText = (e, t) => (!e?.est ? "—" : e.est.lt ? t("moins de {{n}}", { n: e.est.lt }) : `≈ ${num(e.est.n)}`);
 const lines = s => String(s || "").split(/\n|،|,|;/).map(x => x.trim()).filter(Boolean);
 
@@ -72,6 +72,8 @@ export default function SurnamesAdmin() {
         <div className="site-publish sn-pub" role="status">
           <p>{t("{{n}} fiche(s) validée(s) seront publiées.", { n: pub.names })} {t("Fichiers qui changent : {{n}} sur {{m}}.", { n: pub.files.filter(f => f.changed).length, m: pub.files.length })}</p>
           <ul className="small">{pub.files.filter(f => f.changed).map(f => <li key={f.path}><code dir="ltr">{f.path}</code> · {num(Math.round(f.size / 1024))} Ko</li>)}</ul>
+          {pub.pages != null && <p className="small sn-pub-pages">{t("Pages par nom (noms/<nom>_<langue>.html) : {{n}}, dont {{c}} à écrire", { n: pub.pages, c: pub.pagesChanged })}{pub.removed?.length > 0 && <> · {t("{{n}} à retirer (noms qui ne sont plus publiés)", { n: pub.removed.length })}</>}</p>}
+          {pub.templates === "missing" && <p className="small error">{t("Page « Noms de famille » introuvable dans une langue du site : ses pages par nom ne sont pas fabriquées.")}</p>}
           <div className="actions">
             <button className="btn btn-primary btn-sm sn-publish" onClick={() => publish(true)} disabled={!!busy}>{busy === "publish" ? "…" : t("2. Publier sur le site")}</button>
             <button className="btn btn-ghost btn-sm" onClick={() => setPub(null)}>{t("Fermer")}</button>
@@ -220,6 +222,32 @@ function Settings({ value, totals, reload }) {
   );
 }
 
+/** V0.9.6 genetic data of a card: the members of the Y-SNP trees of this name who accepted the publication, the box
+ *  « publishable », the members set aside, and the lineages as they would be published (at the last save) */
+function Genetics({ g, value, onChange }) {
+  const { t } = useTranslation();
+  const ex = new Set(value.exclude || []);
+  const toggle = id => onChange({ ...value, exclude: ex.has(id) ? [...ex].filter(x => x !== id) : [...ex, id] });
+  return (
+    <div className="sn-gen">
+      <h4>{t("Données génétiques (ADN-Y)")} <HelpLink topic="admin-surnames" section={7} /></h4>
+      <p className="muted small">{t("Membres des arbres Y-SNP dont le nom de famille correspond exactement à une écriture de la fiche, marqués « public » avec une date de consentement. Une lignée n’est publiée qu’à partir de 3 testeurs, son haplotype modal à partir de 5 ; aucun kit, aucun nom ni aucune valeur d’un testeur n’est publié.")}</p>
+      <label className="sn-check"><input type="checkbox" className="sn-gen-publish" checked={!!value.publish} onChange={e => onChange({ ...value, publish: e.target.checked })} /> {t("Données génétiques publiables")}</label>
+      {!g ? <p className="muted small">{t("Enregistrez la fiche pour voir les testeurs de ce nom.")}</p> : <>
+        <p className="small sn-gen-count">{t("{{n}} testeur(s) publiable(s)", { n: g.eligible })} · {t("{{n}} écarté(s)", { n: g.excluded })} · {t("{{n}} autre(s) membre(s) de ce nom sans accord de publication", { n: g.notEligible })}</p>
+        {g.testers.length > 0 && <div className="table-scroll"><table className="table small sn-gen-testers">
+          <thead><tr><th>{t("Kit")}</th><th>{t("Nom")}</th><th>{t("Branche")}</th><th>{t("Écarter")}</th></tr></thead>
+          <tbody>{g.testers.map(x => <tr key={x.id} className={ex.has(x.id) ? "muted" : ""}><td dir="ltr">{x.kit || `#${x.id}`}</td><td dir="auto">{x.label || "—"}</td><td dir="ltr">{x.branch || t("non placé")}</td>
+            <td><input type="checkbox" checked={ex.has(x.id)} onChange={() => toggle(x.id)} aria-label={t("Écarter")} /></td></tr>)}</tbody>
+        </table></div>}
+        <p className="small"><b>{t("Publié (à la dernière sauvegarde)")}</b> : {!value.publish ? t("rien : case non cochée") : !g.lines.length ? t("rien : aucune lignée ne réunit encore 3 testeurs") : null}</p>
+        {value.publish && g.lines.length > 0 && <ul className="small sn-gen-lines">{g.lines.map(l => <li key={l.hg}><b dir="ltr">{l.hg}</b> · {t("{{n}} testeurs", { n: l.n })}{l.modal ? ` · ${t("haplotype modal de {{n}} marqueurs", { n: l.modal.length })}` : ` · ${t("pas d’haplotype modal (moins de 5 testeurs)")}`}</li>)}
+          {g.others && <li className="muted">{t("D’autres testeurs relèvent d’autres lignées (non nommées)")}</li>}</ul>}
+      </>}
+    </div>
+  );
+}
+
 function Editor({ id, list, qsars, onClose, onSaved, onGone }) {
   const { t } = useTranslation();
   const [v, setV] = useState(id === "new" ? EMPTY : null);
@@ -329,6 +357,7 @@ function Editor({ id, list, qsars, onClose, onSaved, onGone }) {
         <label>{t("Nombre estimé saisi à la main")}<input type="number" min="0" className="sn-manual" value={data.count.manual ?? ""} placeholder={t("calculé")} onChange={e => setData({ count: { ...data.count, manual: e.target.value } })} /></label>
         <label>{t("Fréquence saisie à la main (‰)")}<input type="number" min="0" step="0.01" value={data.count.freqManual ?? ""} placeholder={t("calculée")} onChange={e => setData({ count: { ...data.count, freqManual: e.target.value } })} /></label>
       </div>
+      <Genetics g={info?.genetics} value={data.genetics || EMPTY.data.genetics} onChange={genetics => setData({ genetics })} />
       <label className="sn-block">{t("Note interne (non publiée)")}<textarea rows={2} value={data.note || ""} onChange={e => setData({ note: e.target.value })} dir="auto" /></label>
 
       {error && <p className="error" role="alert">{error}</p>}

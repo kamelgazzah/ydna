@@ -1,6 +1,6 @@
 # Roadmap YDNA
 
-**Version actuelle : V0.9.5**
+**Version actuelle : V0.9.6**
 
 Légende : ✅ terminé · 🟦 en cours · ⬜ prévu · ⏸ reporté
 
@@ -216,7 +216,7 @@ Règle : cette roadmap est mise à jour **à chaque version** (`npm run release`
 | V0.9.3 | Haplotypes d’une branche dans tous les arbres (fenêtre au clic : kits, pays, lieux, tribus, sources, marqueurs) ; bouton 📋 toujours visible ; lecture tolérante « marqueur=valeur » de la prédiction ; arbre réel (FTDNA/YFull) du modèle « Y entier » | ✅ | Fait le 2026-12-25 | V0.9.2 |
 | V0.9.4 | Vitesse des recherches de la population : index trigrammes construits par l’administrateur (arrêt, suppression), journal des recherches lentes (noms des filtres seulement), lieux gardés en mémoire, option « Listes à jour selon les filtres » | ✅ | Fait le 2026-12-25 | V0.9.3 |
 | V0.9.5 | Noms de famille de Msaken : fiches saisies et validées dans SmartDNA (qsar, écritures, noms associés, personnalités, liens, nombre et fréquence estimés depuis la liste de population), publiées en fichiers statiques ; page publique en 5 langues avec recherche arabe / latine dans le navigateur | ✅ | Fait le 2026-12-25 | V0.9.4 |
-| V0.9.6 | Noms de famille : haplogroupe et haplotype modal publiés seulement à partir de 3 testeurs ayant accepté la publication, case « publiable » par fiche ; pages par nom (référencement) | ⏳ | Décidée le 2026-12-25 | V0.9.5 |
+| V0.9.6 | Noms de famille : lignées paternelles (branche partagée par au moins 3 testeurs ayant accepté la publication, haplotype modal à partir de 5), case « publiable » et testeurs à écarter par fiche ; une page par nom et par langue (`noms/`, plan du site) | ✅ | Fait le 2026-12-25 | V0.9.5 |
 | V0.9.7 | Prédicteur autonome : frein `τ` par grand haplogroupe et par profondeur relative, grands haplogroupes de l’arbre FTDNA, contrôle d’égalité de précision avec les modèles spécialisés (rapport, couverture, aide, document de méthode 3.9) | 🔄 | Code et tests faits le 2026-12-25 ; reconstruction de « Y entier » à faire par l’administrateur ; numéro de version à confirmer (V0.9.6 pas encore faite) | V0.9.6 |
 | V0.9.8 | Site public en russe (6e langue) | ⏳ | Reportée de V0.9.5, puis de V0.9.7 | V0.9.7 |
 | — | Lecture des arbres depuis les fichiers JSON, réglage de la source | ⏳ | Reportée | V0.8.97 |

@@ -59,3 +59,16 @@ Du clic dans SmartDNA à la fiche lue par un visiteur, sept étapes :
 
 ## La page publique
 Le visiteur tape un nom en arabe ou en lettres latines ; les résultats s’affichent pendant la frappe, Entrée ouvre le premier. Il peut aussi parcourir tous les noms, par qsar. Un nom introuvable propose « Proposer ce nom », une fiche « Proposer une correction » : ces messages arrivent dans Administration → Messages du site. Les recherches sans résultat sont comptées anonymement (Messages du site → Recherches sans résultat).
+
+## Données génétiques et pages par nom
+**Données génétiques (V0.9.6)** : la section **Données génétiques (ADN-Y)** d’une fiche liste les membres des arbres Y-SNP dont le nom de famille (celui du membre, ou celui de la personne de l’arbre généalogique qui lui est liée) correspond **exactement** à l’une des écritures de la fiche, et qui sont marqués **« public » avec une date de consentement** (Phylogénie → Membres). Les autres membres de ce nom ne sont que comptés (« sans accord de publication »). L’administrateur peut **écarter** un testeur (case « Écarter », puis Enregistrer), par exemple un homonyme d’une autre origine.
+
+Rien n’est publié tant que la case **Données génétiques publiables** n’est pas cochée. Ensuite, à la publication :
+- chaque testeur est rangé dans la branche la plus précise de sa lignée, sous son grand haplogroupe (J2, E1b…), partagée par au moins **3 testeurs** ; une lignée n’est publiée qu’à partir de 3 testeurs, avec leur nombre exact ;
+- l’**haplotype modal** d’une lignée (valeur la plus fréquente de chaque marqueur) n’est publié qu’à partir de **5 testeurs**, et seulement pour les marqueurs connus d’au moins 5 d’entre eux ; un marqueur à égalité n’est pas publié ;
+- les testeurs des lignées plus petites ne sont ni nommés ni comptés : la fiche dit seulement que d’autres lignées existent ;
+- aucun code de kit, aucun nom de testeur, aucune valeur d’un testeur n’est publié. Les branches de l’arbre J2 et de l’arbre complet sont comparées par leur rattachement à l’arbre de référence.
+
+L’aperçu de la section montre ce qui serait publié **à la dernière sauvegarde**.
+
+**Pages par nom** : à chaque publication, SmartDNA fabrique une page par nom et par langue, `noms/<adresse>_<langue>.html` (par exemple `noms/gazzah_fr.html`), à partir de la page « Noms de famille » du site (même en-tête, menu et pied de page) : titre, description et balises de partage propres au nom, fiche écrite dans la page (lisible par les moteurs de recherche sans script), lien vers la recherche des noms. Le plan du site de ces pages, `noms/sitemap.xml`, est déclaré dans `robots.txt`. L’aperçu indique le nombre de pages et celles qui changent (comparées par empreinte, sans les relire une à une) ; les pages des noms masqués sont retirées. Ne modifiez pas ces pages à la main : elles sont refaites à chaque publication. La fiche de la page de recherche est écrite par `js/surnames-card.js` (copie de `shared/surnameCard.js`), le même code que les pages par nom.

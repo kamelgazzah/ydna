@@ -41,5 +41,21 @@ A card is a **draft**, **validated** or **hidden**. Only validated cards are pub
 
 The address of a card (`surnames_en.html#n=…`) no longer changes once published, so that shared links stay valid. A published card is not deleted: hide it, it leaves the site at the next publication. A draft never published can be deleted.
 
+## How the publication works (technical)
+From the click in SmartDNA to the card read by a visitor, seven steps:
+
+1. **Entry** — each “Save” sends the card to the SmartDNA API (`PUT /api/admin/surnames/:id`, administrators only), which checks it (Arabic letters for the Arabic name, http/https links, lengths) and writes it in the PostgreSQL database of SmartDNA: tables `site.surname` (the card), `site.qsar` (the qsours), `site.surname_setting` (reference population, source). The Arabic writings, reduced to their search form, become the **keys** of the name in the population list (`pop.person.family_key`). Nothing goes to the site yet.
+2. **Validation** — “Validate” gives the card the status `validated`. Any validated card changed after the last publication shows “Changes not published”.
+3. **Preview** — “1. Preview of the publication” (`POST /api/admin/surnames/publish`, `commit: false`) builds the files of the site in memory, on the server, from the **validated cards only**:
+   - the numbers: persons of each key in the city of Msaken (imadas of the perimeter “City of Msaken”), estimate, frequency, then **rounding** — only these rounded numbers go out, never a person nor an exact count;
+   - the associated names made mutual, the qsours, the source;
+   - the **search keys** of each name (all its writings, Arabic and Latin, reduced by `shared/surnames.js`);
+   - `surnames/index.json` (the list of the names and their keys, a few dozen bytes per name), `surnames/cards-00.json` to `cards-15.json` (the cards, spread over 16 files by their number, so that the visitor loads only a small file), `js/surnames-core.js` (copy of `shared/surnames.js`, the search).
+   The server then reads the same files in the GitHub repository of the site and shows those that **change**. The internal note, the drafts and the hidden cards are never written.
+4. **Publication** — “2. Publish on the site” (`commit: true`) writes the files that change through the GitHub API, with the token `GITHUB_DNA_TOKEN` (token limited to the repository of the site, “Contents” read and write, kept in the environment of the server): **a single commit** “Family names of Msaken (SmartDNA): N names” on top of the latest version of the branch, without forcing — if the repository changed between the preview and the publication, the publication is refused: preview again. If nothing changed, nothing is written. The publication is noted (`site.surname_publish`, change log) and each published card gets its date of first publication (its address no longer changes).
+5. **Going online** — the commit starts the GitHub action of the site (`search-index.yml`), which builds the search index of the site again and deploys GitHub Pages: the card is online **a few minutes** later. In the local copy of the repository of the site, run `git pull`.
+6. **Reading by the visitor** — the page `surnames_<lang>.html` (fixed file, generated once by `tools/gen_surnames.py`) loads `js/surnames-page.js`, which reads `surnames/index.json` (checked again at each visit) and searches **in the browser** with `js/surnames-core.js`; opening a card (`#n=<name>`) loads its file `cards-NN.json`. The site never asks SmartDNA to show a card: it works even when SmartDNA is stopped. Only a search without result (text and language, anonymous count) and the messages “Suggest this name” / “Suggest a correction” go to SmartDNA.
+7. **Tests** — on a test computer, the variable `SITE_LOCAL_DIR` replaces GitHub with a local folder (never in production).
+
 ## The public page
 The visitor types a name in Arabic or in Latin letters; results show while typing, Enter opens the first one. All the names can also be browsed, by qsar. A name not found offers “Suggest this name”, a card “Suggest a correction”: these messages arrive in Administration → Site messages. Searches without result are counted anonymously (Site messages → Searches without result).

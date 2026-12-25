@@ -5357,4 +5357,5 @@ export default {
   "Vidéo": "Video",
   "Français": "French",
   "Anglais": "English",
+  "Comment une fiche est publiée sur le site": "How a card is published on the site",
 };

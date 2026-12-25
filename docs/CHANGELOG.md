@@ -7,6 +7,9 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 
 ## [Non publié]
 
+### Ajouté
+- Aide « Administration — noms de famille de Msaken » (fr, en, ar) : section « Fonctionnement technique de la publication » (saisie dans la base, validation, aperçu des fichiers fabriqués à partir des seules fiches validées, commit unique par l’API de GitHub, mise en ligne par l’action GitHub du site, lecture dans le navigateur du visiteur) ; lien « ? » à côté de « 1. Aperçu de la publication ».
+
 ## [0.9.5] — 2026-12-25
 
 ### Ajouté

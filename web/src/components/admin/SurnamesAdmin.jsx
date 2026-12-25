@@ -66,6 +66,7 @@ export default function SurnamesAdmin() {
       <div className="actions">
         <button className="btn btn-primary btn-sm sn-new" onClick={() => setEdit("new")} disabled={!!edit}>+ {t("Nouvelle fiche")}</button>
         <button className="btn btn-ghost btn-sm sn-preview" onClick={() => publish(false)} disabled={!!busy || !tg.ready || !counts.validated}>{busy === "preview" ? "…" : t("1. Aperçu de la publication")}</button>
+        <HelpLink topic="admin-surnames" section={5} label={t("Comment une fiche est publiée sur le site")} />
       </div>
       {pub && (
         <div className="site-publish sn-pub" role="status">

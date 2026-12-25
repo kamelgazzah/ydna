@@ -5357,4 +5357,5 @@ export default {
   "Vidéo": "فيديو",
   "Français": "الفرنسية",
   "Anglais": "الإنجليزية",
+  "Comment une fiche est publiée sur le site": "كيف تُنشر بطاقة على الموقع",
 };

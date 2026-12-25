@@ -190,6 +190,85 @@ as `Map`s; the computation runs in a separate memory-capped thread (`PREDICT_WOR
 recomputed): 10,930 kits, 10,084 different haplotypes, 1,987 branches, about 8 minutes, process peak 377 MB, lineage 93.2 % in
 cross-validation, model file 8 MB.
 
+### 3.9 Wide coverage and precision: confidence drop, hand-over or autonomy (V0.9.6)
+
+**Observation.** The same 111-marker haplotype, of branch J-L271 (under J-SK1382 › J-L192), given to two models built on the same
+J2 kits:
+- the **J2** zone model asserts J-L192 (cumulative confidence 90.8 %);
+- the **Whole Y** model, built on the whole tree and on all kits, stops at J-Z7706 (93 %) and gives J-SK1382 only 56.5 %, although
+  its J2 kits are the same ones, plus others.
+
+Both models follow the same lineage; only the second is less sure. The drop comes almost entirely from **one decision**, the
+choice among the children of J-Z7706:
+
+| Model | Level of the decision | `τ_L` | Counts (J-SK1382 / sister branch) | `P(J-SK1382)` |
+|---|---|---|---|---|
+| J2 | 11 | 0.15 | 67 / 209 | 91.2 % |
+| Whole Y | 24 | 0.10 | 90 / 334 | 60.8 % |
+
+*Local measures of 2026-12-25 (J2 version 2 and Whole Y version 2), to be computed again.*
+
+**Mechanism.** With two classes, the formula of 3.3 reads
+
+```
+P(c_1 | h) = 1 / ( 1 + (N_2 + 1)/(N_1 + 1) · exp( −τ_L · Δℒ ) ),     Δℒ = ℒ(c_1) − ℒ(c_2)
+```
+
+Three quantities decide: the ratio of the counts (prior), the log-likelihood gap `Δℒ` between the two classes, and the tempering
+`τ_L`. Inverting the formula on the measured values gives `Δℒ ≈ 23.1` in the J2 model and `Δℒ ≈ 17.4` in the Whole Y model.
+The share of each factor:
+
+1. **The tempering `τ_L` (main effect).** `τ_L` is estimated **per depth level** (section 4). In the J2 model, level 11 holds J2
+   decisions only. In the Whole Y model, the same decision is at level 24, because the tree starts at A; this level mixes the
+   decisions of every haplogroup at that depth (R1b, E, G…). Their common `τ`, 0.10, fits on average but not J2. This factor
+   alone takes the decision of the J2 model from 91.2 % to 76.5 %; conversely, the Whole Y model with `τ = 0.15` gives 78.7 %
+   instead of 60.8 %.
+2. **The likelihood gap `Δℒ`.** The whole tree (here the FTDNA tree) cuts the zone differently: the sister branch is not the same
+   (J-FGC9883 instead of J-Y13534), it holds other haplotypes, and intermediate levels are added (J-CTS7683, J-Z393, J-Z7700,
+   J-FT286021). The haplotype is closer to the sister branch of the whole tree than to that of the J2 tree: `Δℒ` goes from
+   23.1 to 17.4.
+3. **The prior (small effect).** The ratio of the counts goes from 3.1 to 3.7: with the same `Δℒ` and `τ`, the decision moves by
+   a few points only.
+
+As the confidence shown is the product of the decisions (3.4), a single more cautious decision is enough to stop the descent
+below the 0.9 threshold.
+
+**Solution 1 — hand-over (“routing”, in place since V0.8.136).** The Whole Y model only serves down to the root of a zone in
+service (3.8); the zone model, built and calibrated on its own kits only, continues the descent. For the haplotype above, the
+combination “Whole Y then J2” gives exactly the result of the J2 model (J-L192, 90.8 %).
+- *Advantages*: the precision of each zone is that of its model; each zone has its own evaluation and its own putting into
+  service.
+- *Limits*: one model per zone must be built, evaluated and put into service (J2 today; J1, E, R…). Outside the zones, the
+  precision stays that of the Whole Y model. The answer depends on two files and on their consistency (versions, trees).
+
+**Solution 2 — autonomous model: tempering per haplogroup and per relative depth (proposed).** The Whole Y model keeps its tree
+and its kits, but `τ` is no longer estimated per absolute level: it is estimated per **group** `g` (major haplogroup, defined as in
+the coverage document: J2, J1, E1b, R1b…) and per **relative depth** `d` (level of the decision minus the level of the root of the
+group):
+
+```
+τ(g, d)   estimated, as in section 4, on the decisions of group g at depth d only
+          (at least 300 decisions; else the value of depth d − 1 of the same group;
+           else, for a group too small, τ_L per absolute level, as today)
+τ(g, d+1) ≤ τ(g, d)   (monotony within each group)
+```
+
+A decision takes the `τ` of its group and relative depth. The J2 decisions of the Whole Y model are then tempered as in the J2
+model, since `τ` is estimated on the same decisions, at the same rank under the J2 root. The decisions above the groups
+(A › BT › CT…) keep the per-level `τ`. The model file holds `params.tauGroups = { g: [τ(g,0), τ(g,1), …] }` and, for each branch,
+its group; the computation of the prediction is unchanged, only the choice of `τ` changes.
+- *Advantages*: a single, autonomous file over the whole tree; each haplogroup with enough kits gets back the calibration a zone
+  model would have, without building a zone model.
+- *Limits*: factor 2 (`Δℒ`, how the whole tree is cut) remains: a finer tree or other kits can make a decision truly more
+  uncertain, and the confidence shown says so. For our example, the tempering alone takes the decision from 60.8 % to about 79 %,
+  not to 91 %. A group with few decisions keeps the per-level tempering.
+
+**Equal-precision check.** To check that a wide model is as precise as a zone model, the internal evaluation (section 5) compares,
+on the same test kits of the zone and the same folds, the right lineage, the precision, the mean depth and the calibration of the
+wide model and of the zone model. A gap above 2 points on the right lineage or on the precision is flagged before putting into
+service. As long as a zone model in service is better on its zone, solution 1 stays applied to that zone. The site uses either
+one without any change of page.
+
 ---
 
 ## 4. Estimating the tempering parameter `τ_L`
@@ -445,6 +524,7 @@ they are **to be checked** with their authors and documentation before publicati
 | Reproducible versions, prerequisites and controls before service | Narrower coverage than general-purpose tools |
 
 ### 11.4 Ways to improve
+- **Autonomous wide model**: tempering `τ` per major haplogroup and per relative depth, and equal-precision check against the zone models (section 3.9).
 - **Common benchmark**: compare, on the same set of SNP-tested kits kept out of training, our predictor, NevGen and Athey's
   predictor, with the same scoring rule (section 6.2) and per panel (Y-12 to Y-111).
 - **Dependence between markers**: model linked markers explicitly (DYS389i/ii, multi-copy markers), or move to a model on

@@ -201,6 +201,85 @@ forme compacte et les tables en `Map` ; le calcul a lieu dans un fil séparé li
 Mesures locales (V0.8.136, à recalculer) : 10 930 kits, 10 084 haplotypes différents, 1 987 branches, environ 8 minutes,
 pic du processus 377 Mo, bonne lignée 93,2 % en validation croisée, fichier du modèle 8 Mo.
 
+### 3.9 Couverture large et précision : chute de confiance, passage de main ou autonomie (V0.9.6)
+
+**Constat.** Un même haplotype de 111 marqueurs, de la branche J-L271 (sous J-SK1382 › J-L192), soumis à deux modèles construits
+sur les mêmes kits J2 :
+- le modèle de zone **J2** affirme J-L192 (confiance cumulée 90,8 %) ;
+- le modèle **Y entier**, construit sur l’arbre complet et sur tous les kits, s’arrête à J-Z7706 (93 %) et ne donne J-SK1382
+  qu’à 56,5 %, alors que ses kits J2 sont les mêmes, plus d’autres.
+
+Les deux modèles suivent la même lignée ; seul le second est moins sûr. La chute se joue presque entièrement sur **une seule
+décision**, le choix entre les enfants de J-Z7706 :
+
+| Modèle | Niveau de la décision | `τ_L` | Effectifs (J-SK1382 / branche sœur) | `P(J-SK1382)` |
+|---|---|---|---|---|
+| J2 | 11 | 0,15 | 67 / 209 | 91,2 % |
+| Y entier | 24 | 0,10 | 90 / 334 | 60,8 % |
+
+*Mesures locales du 2026-12-25 (version J2 2 et Y entier 2), à recalculer.*
+
+**Mécanisme.** Avec deux classes, la formule de 3.3 s’écrit
+
+```
+P(c_1 | h) = 1 / ( 1 + (N_2 + 1)/(N_1 + 1) · exp( −τ_L · Δℒ ) ),     Δℒ = ℒ(c_1) − ℒ(c_2)
+```
+
+Trois quantités décident donc : le rapport des effectifs (a priori), l’écart de log-vraisemblance `Δℒ` entre les deux
+classes, et le frein `τ_L`. En inversant la formule sur les valeurs mesurées, on obtient `Δℒ ≈ 23,1` dans le modèle J2 et
+`Δℒ ≈ 17,4` dans le modèle Y entier. La part de chaque facteur :
+
+1. **Le frein `τ_L` (effet principal).** `τ_L` est estimé **par niveau de profondeur** (section 4). Dans le modèle J2, le niveau 11
+   ne contient que des décisions J2. Dans le modèle Y entier, la même décision est au niveau 24, car l’arbre part de A ; ce niveau
+   mêle les décisions de tous les haplogroupes à cette profondeur (R1b, E, G…). Leur `τ` commun, 0,10, convient en moyenne mais
+   pas à J2. À lui seul, ce facteur fait passer la décision du modèle J2 de 91,2 % à 76,5 % ; inversement, le modèle Y entier
+   avec `τ = 0,15` donne 78,7 % au lieu de 60,8 %.
+2. **L’écart de vraisemblance `Δℒ`.** L’arbre complet (ici l’arbre FTDNA) découpe autrement la zone : la branche sœur n’est pas
+   la même (J-FGC9883 au lieu de J-Y13534), elle contient d’autres haplotypes, et des étages intermédiaires s’ajoutent
+   (J-CTS7683, J-Z393, J-Z7700, J-FT286021). L’haplotype ressemble davantage à la branche sœur de l’arbre complet qu’à celle de
+   l’arbre J2 : `Δℒ` passe de 23,1 à 17,4.
+3. **L’a priori (effet faible).** Le rapport des effectifs passe de 3,1 à 3,7 : avec les mêmes `Δℒ` et `τ`, la décision ne
+   varie que de quelques points.
+
+La confiance affichée étant le produit des décisions (3.4), une seule décision plus prudente suffit à arrêter la descente sous
+le seuil de 0,9.
+
+**Solution 1 — passage de main (« aiguillage », en place depuis V0.8.136).** Le modèle Y entier ne sert que jusqu’à la racine
+d’une zone en service (3.8) ; le modèle de la zone, construit et calibré sur ses seuls kits, continue la descente. Pour
+l’haplotype ci-dessus, la combinaison « Y entier puis J2 » redonne exactement le résultat du modèle J2 (J-L192, 90,8 %).
+- *Avantages* : la précision de chaque zone est celle de son modèle ; chaque zone a sa propre évaluation et sa propre mise en
+  service.
+- *Limites* : il faut construire, évaluer et mettre en service un modèle par zone (J2 aujourd’hui ; J1, E, R…). Hors des zones,
+  la précision reste celle du modèle Y entier. La réponse dépend de deux fichiers et de leur cohérence (versions, arbres).
+
+**Solution 2 — modèle autonome : frein par haplogroupe et par profondeur relative (proposée).** Le modèle Y entier garde son
+arbre et ses kits, mais `τ` n’est plus estimé par niveau absolu : il est estimé par **groupe** `g` (grand haplogroupe, défini
+comme dans le document de couverture : J2, J1, E1b, R1b…) et par **profondeur relative** `d` (niveau de la décision moins le niveau
+de la racine du groupe) :
+
+```
+τ(g, d)   estimé, comme en section 4, sur les seules décisions du groupe g à la profondeur d
+          (au moins 300 décisions ; sinon la valeur de la profondeur d − 1 du même groupe ;
+           sinon, pour un groupe trop petit, τ_L par niveau absolu, comme aujourd’hui)
+τ(g, d+1) ≤ τ(g, d)   (monotonie dans chaque groupe)
+```
+
+Une décision prend le `τ` de son groupe et de sa profondeur relative. Les décisions J2 du modèle Y entier sont alors freinées
+comme dans le modèle J2, puisque `τ` est estimé sur les mêmes décisions, au même rang sous la racine J2. Les décisions au-dessus
+des groupes (A › BT › CT…) gardent le `τ` par niveau. Le fichier du modèle porte `params.tauGroups = { g: [τ(g,0), τ(g,1), …] }`
+et, pour chaque branche, son groupe ; le calcul de la prédiction reste le même, seul le choix de `τ` change.
+- *Avantages* : un seul fichier, autonome, sur tout l’arbre ; chaque haplogroupe bien fourni en kits retrouve la calibration
+  qu’aurait un modèle de zone, sans construire de modèle de zone.
+- *Limites* : le facteur 2 (`Δℒ`, découpage de l’arbre complet) demeure : un arbre plus fin ou d’autres kits peuvent rendre
+  une décision réellement plus incertaine, et la confiance affichée le dit. Pour notre exemple, le seul frein ramène la décision
+  de 60,8 % à environ 79 %, pas à 91 %. Un groupe pauvre en décisions garde le frein par niveau.
+
+**Contrôle d’égalité de précision.** Pour vérifier qu’un modèle large est aussi précis qu’un modèle de zone, l’évaluation
+interne (section 5) compare, sur les mêmes kits de test de la zone et les mêmes plis, la bonne lignée, la précision, la
+profondeur moyenne et la calibration du modèle large et du modèle de zone. Un écart supérieur à 2 points sur la bonne lignée ou
+sur la précision est signalé avant la mise en service. Tant qu’un modèle de zone en service est meilleur sur sa zone, la
+solution 1 reste appliquée pour cette zone. Le site utilise l’une ou l’autre sans changement de page.
+
 ---
 
 ## 4. Estimation du paramètre de tempérance `τ_L`
@@ -469,6 +548,7 @@ connaissance de ces outils ; elles sont **à vérifier** auprès de leurs auteur
   modèle à paires de marqueurs.
 - **Vitesse de mutation** : pondérer les marqueurs selon leur taux de mutation connu.
 - **Recalibrage** des probabilités à partir de la table annoncé / observé.
+- **Modèle large autonome** : frein `τ` par grand haplogroupe et par profondeur relative, et contrôle d’égalité de précision avec les modèles de zone (section 3.9).
 - **Second avis par distance génétique** avec les kits voisins de la base, à confronter au résultat bayésien.
 - **Conseil de SNP à tester** là où la descente s’arrête, pour passer de « probable » à « certain » au moindre coût.
 - **Nouvelles zones** (J1, E, R) et aiguillage entre zones mesuré sur des kits hors zone.

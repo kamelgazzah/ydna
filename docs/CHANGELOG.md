@@ -8,6 +8,7 @@ Les modifications en cours s'ajoutent sous **Non publié** ; `npm run release` l
 ## [Non publié]
 
 ### Ajouté
+- Document de méthode de la prédiction STR (fr, en), section 3.9 « Couverture large et précision » : pourquoi un modèle « Y entier » est moins sûr qu’un modèle de zone sur la même décision (frein `τ` estimé par niveau absolu, découpage de l’arbre complet, a priori), chiffres mesurés, et les deux solutions — passage de main au modèle de zone (en place) ou modèle autonome avec un frein par grand haplogroupe et par profondeur relative (proposé), avec un contrôle d’égalité de précision.
 - Aide « Administration — noms de famille de Msaken » (fr, en, ar) : section « Fonctionnement technique de la publication » (saisie dans la base, validation, aperçu des fichiers fabriqués à partir des seules fiches validées, commit unique par l’API de GitHub, mise en ligne par l’action GitHub du site, lecture dans le navigateur du visiteur) ; lien « ? » à côté de « 1. Aperçu de la publication ».
 
 ## [0.9.5] — 2026-12-25
